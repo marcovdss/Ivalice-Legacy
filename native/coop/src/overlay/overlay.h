@@ -76,9 +76,37 @@ bool picker_gate(const picker_in& in);
 void note_picker_tick();
 // Any thread: the handle under the picker's cursor while the picker beat within LIVE_MS, else 0.
 uint32_t picker_handle(uint64_t now_ms);
+// Host tests: the party id published with the last picker beat.
+uint32_t test_picker_member();
 // Render thread: our party list showed that row this frame. Game thread: it did within LIVE_MS.
 void note_picker_shown(uint64_t now_ms);
 bool picker_shown(uint64_t now_ms);
+// Party wipe ("Reform the party", frontend 0x18): the game tears down the HUD window and the log, so neither heartbeat
+// runs, and keeps its party panel drawn. That panel is the heartbeat while every regular in the current party is KO by
+// its battle record. The HUD's field gate opens for it; firewall::field_open (input) does not.
+constexpr uint32_t FRONTEND_WIPE = 0x18;
+struct wipe_in {
+    uint32_t command_flag;
+    uint32_t command_actor;
+    uint64_t pause_a;
+    uint64_t pause_b;
+    uint32_t render_flags;
+    uint32_t panel_flags;
+    uint64_t panel;
+    uint64_t panel_handler;
+    uint64_t expected;
+    uint8_t panel_alpha;
+    uint8_t regulars;         // regulars in the current party's four slots
+    uint8_t down;             // ... of them fallen (HP 0, KO or Stone)
+    uint8_t reserved[5];
+};
+bool wipe_gate(const wipe_in& in);
+// Game thread, every UI tick in LIVE mode.
+void note_wipe_tick();
+// Any thread: a wipe beat within LIVE_MS and the wipe prompt still up with no pause.
+bool wipe_open(uint64_t now_ms);
+// The HUD's field gate: field_open_now() or wipe_open().
+bool hud_open_now(uint64_t now_ms);
 // Co-op thread, once per beat: hook.log lines for what the render thread recorded.
 void step(uint64_t now_ms);
 void stop();
@@ -133,6 +161,7 @@ struct counters {
     volatile uint64_t hud_quads_target;
     volatile uint64_t hud_quads_log;
     volatile uint64_t picker_beats;   // note_picker_tick calls that refreshed the heartbeat
+    volatile uint64_t wipe_beats;     // note_wipe_tick calls that refreshed the heartbeat
 };
 const counters* stats();
 // Any thread: module clock of the frame hook's last call (0 = never), stamped first thing in the handler: proof the

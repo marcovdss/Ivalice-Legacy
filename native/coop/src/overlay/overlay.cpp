@@ -103,7 +103,9 @@ constexpr int32_t PANEL_ROWS = 4;              // the panel walks rows 0..3 (0x2
 
 uintptr_t g_base = 0x120000;   // NOTADDR: the pinned image base until attach
 volatile uint32_t g_picker_handle = 0;     // game thread -> render thread: the member under the picker's cursor
+volatile uint32_t g_picker_member = sf::MEMBER_NONE;   // its party id, read through its battle record
 volatile uint64_t g_picker_ms = 0;         // its last picker beat
+volatile uint64_t g_wipe_ms = 0;           // the last party-wipe beat
 volatile uint64_t g_picker_shown_ms = 0;   // render thread -> game thread: our list showed that row
 volatile uint32_t g_attached = 0;
 volatile uint32_t g_dead = 0;
@@ -189,6 +191,7 @@ struct job {
     uint8_t party_on;          // the party list element is switched on
     uint8_t reserved[2];
     uint32_t picker_handle;    // the member under the stock leader picker's cursor (0 none)
+    uint32_t picker_member;    // its party id (MEMBER_NONE unknown)
     float alpha;
     int32_t result;            // gpu::result
     uint32_t finished;
@@ -237,6 +240,7 @@ void run_job(void* arg)
         in.boss_gauge = j.boss_gauge;
         in.party_on = j.party_on;
         in.picker_handle = j.picker_handle;
+        in.picker_member = j.picker_member;
         in.theme_icons = icons::choice() == ILC_STATUS_ICONS_OURS ? 1 : 0;
         in.icon_set = gpu::icons_ready(icon_id) ? icons::get(icon_id) : nullptr;
         if ((j.hud & HAVE_TI) != 0 && g_ti.handle != g_ti_handle) {
@@ -614,7 +618,8 @@ void report(uint64_t now)
     c.s("overlay live: ").s(live(now) ? "yes" : "no").s(", field ").s(field_open_now() ? "open" : "closed")
         .s(", heartbeat age ").u(hud != 0 && now >= hud ? now - hud : 0).s(" ms, presented age ")
         .u(present != 0 && now >= present ? now - present : 0).s(" ms; beats HD-01 ").u(load(g_counters.heartbeats))
-        .s(", UI tick ").u(load(g_counters.tick_heartbeats)).s(", picker beats ").u(load(g_counters.picker_beats));
+        .s(", UI tick ").u(load(g_counters.tick_heartbeats)).s(", picker beats ").u(load(g_counters.picker_beats))
+        .s(", wipe beats ").u(load(g_counters.wipe_beats));
     log::post(log::INFO, c);
     log::line c2;
     c2.s("overlay menus: stamps ").u(load(g_counters.stamps)).s(", windows ").u(load(g_counters.windows))
@@ -770,7 +775,7 @@ bool live(uint64_t now_ms)
     return __atomic_load_n(&g_attached, __ATOMIC_ACQUIRE) != 0 && __atomic_load_n(&g_dead, __ATOMIC_ACQUIRE) == 0 &&
            control::current_state() == control::STATE_ON && patch::subsystem_live(ILC_SUBSYS_RENDER) &&
            fresh(__atomic_load_n(&g_present_ms, __ATOMIC_ACQUIRE), now_ms, LIVE_MS) &&
-           fresh(__atomic_load_n(&g_counters.hud_ms, __ATOMIC_ACQUIRE), now_ms, LIVE_MS) && field_open_now();
+           fresh(__atomic_load_n(&g_counters.hud_ms, __ATOMIC_ACQUIRE), now_ms, LIVE_MS) && hud_open_now(now_ms);
 }
 
 bool usable()
@@ -900,6 +905,38 @@ bool picker_gate(const picker_in& in)
            (in.panel_flags & WINDOW_DYING) == 0 && in.panel_alpha != 0;
 }
 
+// The party id behind an actor handle, through the actor's battle record; no position check, so a KO body resolves.
+static uint32_t member_of_handle(uint32_t handle)
+{
+    namespace gf = session::facts;
+    const auto ptr_at = [](uint64_t address, uint64_t* out) {
+        return load_game(out, reinterpret_cast<const void*>(address), sizeof(*out));
+    };
+    const uint32_t index = handle & gf::HANDLE_INDEX_MASK;
+    uint64_t manager = 0;
+    uint64_t entry = 0;
+    uint64_t actor = 0;
+    uint64_t record = 0;
+    uint64_t state = 0;
+    uint32_t count = 0;
+    uint32_t held = 0;
+    if (!ptr_at(game(gf::ACTOR_MANAGER_PTR), &manager) || manager == 0 ||
+        !load_game(&count, reinterpret_cast<const void*>(manager + gf::ACTOR_COUNT), sizeof(count)) ||
+        count > gf::ACTOR_COUNT_MAX || index >= count ||
+        !ptr_at(manager + gf::ACTOR_ENTRIES + uint64_t{index} * 8, &entry) || entry == 0 ||
+        !ptr_at(entry + gf::ENTRY_ACTOR, &actor) || actor == 0 ||
+        !load_game(&held, reinterpret_cast<const void*>(actor + gf::ACTOR_HANDLE), sizeof(held)) || held != handle ||
+        !ptr_at(actor + gf::ACTOR_BATTLE, &record) || !ptr_at(game(sf::BATTLE_STATE_PTR), &state) || state == 0 ||
+        record < state + sf::MEMBER_RECORDS) {
+        return sf::MEMBER_NONE;
+    }
+    const uint64_t offset = record - (state + sf::MEMBER_RECORDS);
+    if (offset % sf::MEMBER_RECORD_SIZE != 0 || offset / sf::MEMBER_RECORD_SIZE >= sf::MEMBER_IDS) {
+        return sf::MEMBER_NONE;
+    }
+    return static_cast<uint32_t>(offset / sf::MEMBER_RECORD_SIZE);
+}
+
 void note_picker_tick()
 {
     namespace tf = hud::target_info::giveback::facts;
@@ -930,6 +967,7 @@ void note_picker_tick()
         if (__atomic_load_n(&g_picker_ms, __ATOMIC_RELAXED) != 0) {
             __atomic_store_n(&g_picker_ms, uint64_t{0}, __ATOMIC_RELEASE);   // the band leaves with the picker
             __atomic_store_n(&g_picker_handle, 0u, __ATOMIC_RELAXED);
+            __atomic_store_n(&g_picker_member, uint32_t{sf::MEMBER_NONE}, __ATOMIC_RELAXED);
         }
         return;
     }
@@ -944,6 +982,8 @@ void note_picker_tick()
         !u32_at(PARTY_HUD + PARTY_HUD_HANDLE + static_cast<uint32_t>(row) * PARTY_HUD_STRIDE, &handle)) {
         handle = 0;
     }
+    __atomic_store_n(&g_picker_member, handle != 0 ? member_of_handle(handle) : uint32_t{sf::MEMBER_NONE},
+                     __ATOMIC_RELAXED);
     __atomic_store_n(&g_picker_handle, handle, __ATOMIC_RELAXED);
     __atomic_store_n(&g_picker_ms, now != 0 ? now : uint64_t{1}, __ATOMIC_RELEASE);
 }
@@ -963,6 +1003,119 @@ void note_picker_shown(uint64_t now_ms)
 bool picker_shown(uint64_t now_ms)
 {
     return fresh(__atomic_load_n(&g_picker_shown_ms, __ATOMIC_ACQUIRE), now_ms, LIVE_MS);
+}
+
+// ---- the party-wipe prompt (game thread, UI tick; see overlay.h) ------------------------------------------------------------
+bool wipe_gate(const wipe_in& in)
+{
+    return in.command_flag == 1 && (in.command_actor & session::facts::FRONTEND_ID_MASK) == FRONTEND_WIPE &&
+           in.pause_a == 0 && in.pause_b == 0 && (in.render_flags & sf::RENDER_UI) != 0 && in.panel != 0 &&
+           in.panel_handler == in.expected && (in.panel_flags & WINDOW_SHOWN) != 0 &&
+           (in.panel_flags & WINDOW_DYING) == 0 && in.panel_alpha != 0 && in.regulars != 0 && in.down == in.regulars;
+}
+
+namespace {
+
+// Regulars in the current party's four slots and how many have fallen (KO or Stone), from their battle records. False on a
+// failed read.
+bool party_down_count(uint8_t* regulars, uint8_t* down)
+{
+    namespace gf = session::facts;
+    *regulars = 0;
+    *down = 0;
+    uint64_t state = 0;
+    if (!load_game(&state, reinterpret_cast<const void*>(game(sf::BATTLE_STATE_PTR)), sizeof(state)) || state == 0) {
+        return false;
+    }
+    const uint64_t layout = state + gf::LAYOUT_TABLE + gf::LAYOUT_CURRENT * gf::LAYOUT_STRIDE;
+    for (uint32_t k = 0; k < 4; ++k) {
+        uint16_t m = gf::MEMBER_NONE;
+        if (!load_game(&m, reinterpret_cast<const void*>(layout + k * sizeof(m)), sizeof(m))) {
+            return false;   // u16 reads: the layout is only 2-aligned
+        }
+        if (m == gf::MEMBER_NONE || !gf::is_regular(m)) {
+            continue;
+        }
+        const uint64_t record = state + gf::MEMBER_RECORDS + uint64_t{m} * gf::MEMBER_RECORD_SIZE;
+        uint32_t hp = 0;
+        uint32_t lasting = 0;
+        uint32_t timed = 0;
+        if (!load_game(&hp, reinterpret_cast<const void*>(record + gf::BATTLE_HP), sizeof(hp)) ||
+            !load_game(&lasting, reinterpret_cast<const void*>(record + gf::BATTLE_STATUS_LASTING), sizeof(lasting)) ||
+            !load_game(&timed, reinterpret_cast<const void*>(record + gf::BATTLE_STATUS_TIMED), sizeof(timed))) {
+            return false;
+        }
+        ++*regulars;
+        if (hp == 0 || ((lasting | timed) & (gf::ST_KO | gf::ST_STONE)) != 0) {
+            ++*down;
+        }
+    }
+    return true;
+}
+
+bool wipe_prompt_up()
+{
+    namespace tf = hud::target_info::giveback::facts;
+    namespace gf = session::facts;
+    uint32_t command_actor = 0, command_flag = 0;
+    uint64_t pause_a = 1, pause_b = 1;
+    return load_game(&command_flag, reinterpret_cast<const void*>(game(gf::COMMAND_FLAG)), sizeof(command_flag)) &&
+           command_flag == 1 &&
+           load_game(&command_actor, reinterpret_cast<const void*>(game(gf::COMMAND_ACTOR)), sizeof(command_actor)) &&
+           (command_actor & gf::FRONTEND_ID_MASK) == FRONTEND_WIPE &&
+           load_game(&pause_a, reinterpret_cast<const void*>(game(tf::PAUSE_PRIMARY)), sizeof(pause_a)) && pause_a == 0 &&
+           load_game(&pause_b, reinterpret_cast<const void*>(game(tf::PAUSE_SECONDARY)), sizeof(pause_b)) && pause_b == 0;
+}
+
+}  // namespace
+
+void note_wipe_tick()
+{
+    namespace tf = hud::target_info::giveback::facts;
+    namespace gf = session::facts;
+    if (__atomic_load_n(&g_attached, __ATOMIC_ACQUIRE) == 0) {
+        return;
+    }
+    const auto u32_at = [](uint64_t va, uint32_t* out) {
+        return load_game(out, reinterpret_cast<const void*>(game(va)), sizeof(*out));
+    };
+    const auto u64_at = [](uint64_t address, uint64_t* out) {
+        return load_game(out, reinterpret_cast<const void*>(address), sizeof(*out));
+    };
+    wipe_in in = {};
+    in.pause_a = in.pause_b = 1;
+    in.expected = game(hide::facts::PARTY_HANDLER);
+    uint64_t manager = 0;
+    if (!u32_at(gf::COMMAND_FLAG, &in.command_flag) || in.command_flag != 1 ||
+        !u32_at(gf::COMMAND_ACTOR, &in.command_actor) ||
+        (in.command_actor & gf::FRONTEND_ID_MASK) != FRONTEND_WIPE || !u64_at(game(tf::PAUSE_PRIMARY), &in.pause_a) ||
+        !u64_at(game(tf::PAUSE_SECONDARY), &in.pause_b) || !u32_at(sf::RENDER_FLAGS, &in.render_flags) ||
+        !u64_at(game(hide::facts::UI_MANAGER_PTR), &manager) || manager == 0 ||
+        !u64_at(manager + hide::facts::UI_PARTY_PANEL, &in.panel) || in.panel == 0 ||
+        !u64_at(in.panel, &in.panel_handler) ||
+        !load_game(&in.panel_flags, reinterpret_cast<const void*>(in.panel + WINDOW_FLAGS), sizeof(in.panel_flags)) ||
+        !load_game(&in.panel_alpha, reinterpret_cast<const void*>(in.panel + WINDOW_ALPHA), sizeof(in.panel_alpha)) ||
+        !party_down_count(&in.regulars, &in.down) || !wipe_gate(in)) {
+        if (__atomic_load_n(&g_wipe_ms, __ATOMIC_RELAXED) != 0) {
+            __atomic_store_n(&g_wipe_ms, uint64_t{0}, __ATOMIC_RELEASE);
+        }
+        return;
+    }
+    const uint64_t now = patch::now_ms();
+    store(g_counters.hud_alpha, in.panel_alpha);
+    __atomic_store_n(&g_counters.hud_ms, now, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_wipe_ms, now != 0 ? now : uint64_t{1}, __ATOMIC_RELEASE);
+    bump(g_counters.wipe_beats);
+}
+
+bool wipe_open(uint64_t now_ms)
+{
+    return fresh(__atomic_load_n(&g_wipe_ms, __ATOMIC_ACQUIRE), now_ms, LIVE_MS) && wipe_prompt_up();
+}
+
+bool hud_open_now(uint64_t now_ms)
+{
+    return field_open_now() || wipe_open(now_ms);
 }
 
 // ---- the frame hook (render thread) ----------------------------------------------------------------------------------------
@@ -990,7 +1143,7 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
         return patch::RUN_ORIGINAL;   // the main menu is the diorama's this frame
     }
     const uint64_t hud = __atomic_load_n(&g_counters.hud_ms, __ATOMIC_ACQUIRE);
-    if (!fresh(hud, now, HUD_FRESH_MS) || !field_open_now()) {
+    if (!fresh(hud, now, HUD_FRESH_MS) || !hud_open_now(now)) {
         // The game hides its HUD, or a menu or the pause screen is up while it still fades (read here so the overlay
         // leaves on that very frame).
         bump(g_counters.hidden);
@@ -1010,6 +1163,8 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
     // The party list element's switch: off, the list draws nothing, so the vanilla panel is never hidden.
     j.party_on = hud::party_rows::enabled() ? 1 : 0;
     j.picker_handle = picker_handle(now);
+    j.picker_member = j.picker_handle != 0 ? __atomic_load_n(&g_picker_member, __ATOMIC_RELAXED)
+                                           : uint32_t{sf::MEMBER_NONE};
     if (j.test_card == 0 && j.menus == 0 && j.hud == 0) {
         bump(g_counters.idle);
         frontend::presenter::break_run();
@@ -1047,7 +1202,7 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
         const uint32_t drawn = j.hud_out.drawn;
         if ((drawn & (1u << hud_scene::EL_PARTY)) != 0) {
             hide::note_presented(hide::ELEM_PARTY, now);
-            if (j.picker_handle != 0 && hud_scene::picker_row(&g_snap, j.picker_handle) >= 0) {
+            if (j.picker_handle != 0 && hud_scene::picker_row(&g_snap, j.picker_handle, j.picker_member) >= 0) {
                 note_picker_shown(now);   // the vanilla picker panel may stay hidden: ours shows its cursor row
             }
         }
@@ -1146,10 +1301,14 @@ status_view status()
 }
 
 // ---- host tests ------------------------------------------------------------------------------------------------------------
+uint32_t test_picker_member() { return g_picker_member; }
+
 void test_reset()
 {
     g_picker_handle = 0;
+    g_picker_member = sf::MEMBER_NONE;
     g_picker_ms = 0;
+    g_wipe_ms = 0;
     g_picker_shown_ms = 0;
     static_assert(sizeof(counters) % sizeof(uint64_t) == 0, "counters are 64-bit fields");
     volatile uint64_t* field = &g_counters.reached;

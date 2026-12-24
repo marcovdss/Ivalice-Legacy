@@ -709,8 +709,13 @@ int32_t ILCT_OvCall(patch::ctx* c, uint32_t epoch) { return overlay::frame_hook(
 void ILCT_OvNoteHud(uint64_t manager, uint64_t context) { overlay::note_hud(manager, context); }
 void ILCT_OvUiTick(void) { overlay::note_ui_tick(); }
 void ILCT_OvPickerTick(void) { overlay::note_picker_tick(); }
+void ILCT_OvWipeTick(void) { overlay::note_wipe_tick(); }
+int32_t ILCT_OvWipeGate(const overlay::wipe_in* in) { return overlay::wipe_gate(*in) ? 1 : 0; }
+int32_t ILCT_OvWipeOpen(uint64_t now) { return overlay::wipe_open(now) ? 1 : 0; }
+int32_t ILCT_OvHudOpen(uint64_t now) { return overlay::hud_open_now(now) ? 1 : 0; }
 int32_t ILCT_OvPickerGate(const overlay::picker_in* in) { return overlay::picker_gate(*in) ? 1 : 0; }
 uint32_t ILCT_OvPickerHandle(uint64_t now) { return overlay::picker_handle(now); }
+uint32_t ILCT_OvPickerMember(void) { return overlay::test_picker_member(); }
 void ILCT_OvPickerShown(uint64_t now) { overlay::note_picker_shown(now); }
 void ILCT_OvStats(overlay::counters* out) { memcpy(out, const_cast<const overlay::counters*>(overlay::stats()), sizeof(*out)); }
 void ILCT_OvStatus(overlay::status_view* out) { *out = overlay::status(); }

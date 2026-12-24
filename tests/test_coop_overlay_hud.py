@@ -70,7 +70,8 @@ SIG = {
     'ILCT_HsCompose': ([u32, u32, VP, VP, VP, VP, VP, VP, VP, u64, u32, P(Quad), u32, P(Output), u32], u32),
     'ILCT_HsRowTop': ([u32, u32], f32), 'ILCT_HsConstants': ([P(f32)], None), 'ILCT_HsSeatRgba': ([VP, u32], u32),
     'ILCT_HideWanted': ([P(WantIn)], u32), 'ILCT_HideMayHide': ([u64, u64, u32], i32),
-    'ILCT_HsPicker': ([u32], None), 'ILCT_HsPickerRow': ([VP, u32], i32), 'ILCT_HidePickerShown': ([u64], None),
+    'ILCT_HsPicker': ([u32], None), 'ILCT_HsPickerRow': ([VP, u32], i32),
+    'ILCT_HsPickerMember': ([u32], None), 'ILCT_HsPickerRowM': ([VP, u32, u32], i32), 'ILCT_HidePickerShown': ([u64], None),
     'ILCT_HideModeOf': ([u32], u32), 'ILCT_HideFieldUi': ([u32, u32], i32),
     'ILCT_HideForceNeverDraw': ([i32], None), 'ILCT_NdReset': ([], None), 'ILCT_NdCount': ([u32], u32),
     'ILCT_NdFind': ([u64, P(NdEntry)], i32), 'ILCT_NdLookup': ([u64, u64], u32),
@@ -356,6 +357,24 @@ class PartyListTest(HudCase):
         finally:
             d.ILCT_HsPicker(0)
 
+    def test_the_band_finds_a_ko_row_by_its_party_id(self):
+        d = self.d
+        s = snapshot(leader=0)
+        s.members[2].flags &= ~0x02   # a KO body drifts off its physics position: the scan drops its actor
+        s.members[2].handle = 0
+        try:
+            self.assertEqual(d.ILCT_HsPickerRowM(addr(s), 0x100003, 0xFFFF), -1, 'control: no party id, no match')
+            self.assertEqual(d.ILCT_HsPickerRowM(addr(s), 0x100003, 2), 2, 'the KO row by its party id')
+            self.assertEqual(d.ILCT_HsPickerRowM(addr(s), 0x100002, 2), 1, 'a live handle match comes first')
+            self.assertEqual(d.ILCT_HsPickerRowM(addr(s), 0x100003, 9), -1, 'a party id on no row')
+            d.ILCT_HsPicker(0x100003)
+            d.ILCT_HsPickerMember(2)
+            qs, o = self.element(EL_PARTY, snap=s, rows=rows_record(), feed=feed_record())
+            self.assertEqual(self.band_rows(qs), {2}, 'the band sits on the KO row under the cursor')
+        finally:
+            d.ILCT_HsPicker(0)
+            d.ILCT_HsPickerMember(0xFFFF)
+
     def test_seat_colours_follow_the_rows_record(self):
         self.assertEqual(self.d.ILCT_HsSeatRgba(addr(rows_record()), 4) & 0xFFFFFF,
                          tov.rgba(206, 128, 50) & 0xFFFFFF, 'bronze as the party palette has it (0x80 scale, doubled)')
@@ -609,6 +628,36 @@ class HideTickTest(unittest.TestCase):
 
     def assert_untouched(self):
         self.assertEqual(self.all_flags(), self.initial, 'no window flag is ever written')
+
+    def test_a_party_wipe_keeps_the_party_panel_never_drawn(self):
+        d = self.d
+        a = ctypes.addressof
+        d.ILCT_CtlReset()
+        d.ILCT_OvReset()
+        self.assertEqual(d.ILCT_OvAttach(th.TWIN_BASE), 1)
+        try:
+            struct.pack_into('<B', self.panel, 0xA0, 0x80)
+            state = ctypes.create_string_buffer(0x6000)
+            struct.pack_into('<9H', state, 0x5A48 + 0x12, 0, 2, 4, 5, *([0xFFFF] * 5))
+            for m in (0, 2, 4, 5):
+                struct.pack_into('<I', state, 0x08 + m * 0x1C8 + 0x64, 1)   # KO, HP 0
+            tw = self.hw.twin
+            tw.poke(0x2EBF190, struct.pack('<Q', a(state)))
+            tw.poke(0x22C7F90, struct.pack('<I', 1 << 3))   # RENDER_FLAGS: the UI draws
+            tw.poke(self.COMMAND_ACTOR, struct.pack('<I', 0x18))
+            tw.poke(self.COMMAND_FLAG, struct.pack('<I', 1))
+            d.ILCT_OvWipeTick()
+            d.ILCT_OvSetPresented(NOW)
+            d.ILCT_HideForceLive(-1)   # the real overlay_live
+            self.assertEqual(d.ILCT_OvLive(NOW), 1, 'instrument: live through the wipe beat')
+            d.ILCT_HideTick(1)
+            st = self.status()
+            self.assertTrue(st.wanted & 1 and st.held & 1, f'the party piece is wanted and held ({st.wanted:#x})')
+            self.assertEqual(self.mode(self.addr(self.panel)), ND_SUBTREE)
+            self.assertEqual(st.wanted & 0b110, 0, "the help pieces stay the game's (no field)")
+            self.assert_untouched()
+        finally:
+            d.ILCT_OvReset()
 
     def test_every_piece_never_drawn_while_live_and_drawn_again_after(self):
         d = self.d

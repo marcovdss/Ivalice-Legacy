@@ -604,7 +604,7 @@ bool party_list(batch& b, const input& in, uint32_t budget)
     scope sc(b, budget);
     const uint32_t rows = in.snap->member_count < hud::SNAP_MEMBERS ? in.snap->member_count : hud::SNAP_MEMBERS;
     // Under the stock leader picker the band follows its cursor (the row the pick would make leader).
-    const int32_t picked = in.picker_handle != 0 ? picker_row(in.snap, in.picker_handle) : -1;
+    const int32_t picked = in.picker_handle != 0 ? picker_row(in.snap, in.picker_handle, in.picker_member) : -1;
     for (uint32_t k = 0; k < rows; ++k) {
         const hud::hud_unit& u = *member_of(*in.snap, k);
         if ((u.flags & hud::UNIT_PRESENT) == 0 || u.member == hud::snapfacts::MEMBER_NONE) {
@@ -616,7 +616,7 @@ bool party_list(batch& b, const input& in, uint32_t budget)
     return sc.close();
 }
 
-int32_t picker_row(const hud::hud_snapshot* snap, uint32_t handle)
+int32_t picker_row(const hud::hud_snapshot* snap, uint32_t handle, uint32_t member)
 {
     if (snap == nullptr || handle == 0 || (snap->head.flags & hud::SNAP_PARTY) == 0) {
         return -1;
@@ -625,6 +625,16 @@ int32_t picker_row(const hud::hud_snapshot* snap, uint32_t handle)
     for (uint32_t k = 0; k < rows; ++k) {
         const hud::hud_unit& u = *member_of(*snap, k);
         if ((u.flags & hud::UNIT_PRESENT) != 0 && (u.flags & hud::UNIT_ACTOR) != 0 && u.handle == handle) {
+            return static_cast<int32_t>(k);
+        }
+    }
+    // A KO body drifts off its physics position, so the party scan drops its actor: match the row by party id.
+    if (member >= hud::snapfacts::MEMBER_IDS) {
+        return -1;
+    }
+    for (uint32_t k = 0; k < rows; ++k) {
+        const hud::hud_unit& u = *member_of(*snap, k);
+        if ((u.flags & hud::UNIT_PRESENT) != 0 && u.member == member) {
             return static_cast<int32_t>(k);
         }
     }

@@ -54,7 +54,7 @@ COUNTERS = ('reached', 'declined', 'hidden', 'idle', 'drawn', 'ready', 'failures
             'dropped_frames', 'no_view', 'no_snapshot', 'quads_last', 'cost_us_last', 'cost_us_max', 'cost_us_total',
             'frame_us', 'hud_ms', 'hud_alpha', 'last_result', 'heartbeats', 'bb_w', 'bb_h', 'bb_format', 'events',
             'tick_heartbeats', 'hud_frames', 'hud_refused', 'hud_quads_party', 'hud_quads_target', 'hud_quads_log',
-            'picker_beats')
+            'picker_beats', 'wipe_beats')
 Counters = S('Counters', [(n, u64) for n in COUNTERS])
 OvStatus = S('OvStatus', [('attached', u8), ('row_hooked', u8), ('test_card', u8), ('dead', u8)])
 
@@ -99,7 +99,9 @@ SIG = {
     'ILCT_OvCall': ([ctypes.c_void_p, u32], i32), 'ILCT_OvNoteHud': ([u64, u64], None),
     'ILCT_OvUiTick': ([], None), 'ILCT_TiGbForcePins': ([i32], None), 'ILCT_OvPickerTick': ([], None),
     'ILCT_OvPickerGate': ([ctypes.c_void_p], i32), 'ILCT_OvPickerHandle': ([u64], u32),
-    'ILCT_OvPickerShown': ([u64], None),
+    'ILCT_OvPickerShown': ([u64], None), 'ILCT_OvPickerMember': ([], u32),
+    'ILCT_OvWipeTick': ([], None), 'ILCT_OvWipeGate': ([ctypes.c_void_p], i32), 'ILCT_OvWipeOpen': ([u64], i32),
+    'ILCT_OvHudOpen': ([u64], i32),
     'ILCT_OvStats': ([P(Counters)], None), 'ILCT_OvStatus': ([P(OvStatus)], None),
     'ILCT_OvConfigure': ([ctypes.c_char_p], None), 'ILCT_OvLastDropped': ([], u32),
     'ILCT_OvLastBatch': ([P(Quad), u32], u32), 'ILCT_OvLogCapture': ([i32], None), 'ILCT_OvStep': ([u64], None),
@@ -1445,6 +1447,40 @@ class HookTest(unittest.TestCase):
         self.assertEqual(d.ILCT_OvPickerHandle(NOW), 0x100003, 'row 2 of the party-HUD array')
         self.assertEqual(d.ILCT_OvPickerHandle(NOW + 251), 0, 'stale after LIVE_MS')
 
+    ACTOR_MANAGER, BATTLE_STATE = 0x2098E18, 0x2EBF190
+
+    def picker_actor(self, handle, member):
+        a = ctypes.addressof
+        self.state = ctypes.create_string_buffer(0x08 + 0x28 * 0x1C8)
+        self.actor = ctypes.create_string_buffer(0x700)
+        self.entry = ctypes.create_string_buffer(0x40)
+        self.amgr = ctypes.create_string_buffer(0x100)
+        index = handle & 0xFFFF
+        struct.pack_into('<I', self.amgr, 0, 16)
+        struct.pack_into('<Q', self.amgr, 8 + index * 8, a(self.entry))
+        struct.pack_into('<Q', self.entry, 0x30, a(self.actor))
+        struct.pack_into('<I', self.actor, 0x08, handle)
+        struct.pack_into('<Q', self.actor, 0x698, a(self.state) + 0x08 + member * 0x1C8)
+        self.hw.twin.poke(self.ACTOR_MANAGER, struct.pack('<Q', a(self.amgr)))
+        self.hw.twin.poke(self.BATTLE_STATE, struct.pack('<Q', a(self.state)))
+
+    def test_the_picker_names_the_party_id_under_its_cursor_without_the_drift_check(self):
+        d = self.d
+        self.picker_up(row=0)
+        self.picker_actor(0x100001, 2)   # Vaan KO: only the battle record links the handle to party id 2
+        d.ILCT_OvPickerTick()
+        self.assertEqual((d.ILCT_OvPickerHandle(NOW), d.ILCT_OvPickerMember()), (0x100001, 2))
+        struct.pack_into('<I', self.actor, 0x08, 0x100009)
+        d.ILCT_OvPickerTick()
+        self.assertEqual(d.ILCT_OvPickerMember(), 0xFFFF, 'a recycled actor slot names nobody')
+        struct.pack_into('<I', self.actor, 0x08, 0x100001)
+        struct.pack_into('<Q', self.actor, 0x698, ctypes.addressof(self.state) + 0x08 + 2 * 0x1C8 + 4)
+        d.ILCT_OvPickerTick()
+        self.assertEqual(d.ILCT_OvPickerMember(), 0xFFFF, 'a record off the member grid names nobody')
+        self.hw.twin.poke(self.COMMAND_FLAG, struct.pack('<I', 0))
+        d.ILCT_OvPickerTick()
+        self.assertEqual(d.ILCT_OvPickerMember(), 0xFFFF, 'cleared with the picker')
+
     def test_no_picker_beat_outside_the_drawn_picker(self):
         d = self.d
         cases = {
@@ -1505,7 +1541,7 @@ class HookTest(unittest.TestCase):
         hook = src[src.index('int32_t frame_hook('):]
         party = hook[hook.index('(drawn & (1u << hud_scene::EL_PARTY)) != 0'):]
         party = party[:party.index('(drawn & (1u << hud_scene::EL_TARGET)) != 0')]
-        self.assertIn('hud_scene::picker_row(&g_snap, j.picker_handle) >= 0', party)
+        self.assertIn('hud_scene::picker_row(&g_snap, j.picker_handle, j.picker_member) >= 0', party)
         self.assertIn('note_picker_shown(now);', party)
         self.assertIn('j.picker_handle = picker_handle(now);', hook)
         tick = (coop_src / 'runtime' / 'tick.cpp').read_text(encoding='utf-8')
@@ -1521,6 +1557,132 @@ class HookTest(unittest.TestCase):
                 d.ILCT_OvPickerTick()
                 self.assertEqual(d.ILCT_OvPickerHandle(NOW), 0, 'the beat counts, the cursor names nobody')
         self.assertEqual(self.stats().picker_beats, 3)
+
+    # ---- a party wipe: the HUD window and the log are torn down, the party panel stays under the reform prompt ----
+    def wipe_up(self, frontend=0x18, members=(0, 2, 4, 5), alive=(), stone=(), **kw):
+        self.picker_up(frontend=frontend, **kw)
+        self.wipe_state = ctypes.create_string_buffer(0x6000)
+        values = list(members) + [0xFFFF] * (9 - len(members))
+        struct.pack_into('<9H', self.wipe_state, 0x5A48 + 0x12, *values)
+        for m in members:
+            if m == 0xFFFF:
+                continue
+            rec = 0x08 + m * 0x1C8
+            struct.pack_into('<I', self.wipe_state, rec + 0x24, 500)
+            if m in stone:
+                struct.pack_into('<I', self.wipe_state, rec + 0x48, 120)
+                struct.pack_into('<I', self.wipe_state, rec + 0x3C, 2)   # Stone with HP left
+            elif m in alive:
+                struct.pack_into('<I', self.wipe_state, rec + 0x48, 120)
+            else:
+                struct.pack_into('<I', self.wipe_state, rec + 0x64, 1)   # KO, HP 0 (as read live at the wipe)
+        self.hw.twin.poke(self.BATTLE_STATE, struct.pack('<Q', ctypes.addressof(self.wipe_state)))
+
+    def test_a_party_wipe_keeps_the_hud_shown_and_the_input_gate_shut(self):
+        d = self.d
+        d.ILCT_OvSetHeartbeat(NOW - 300, 0x80)
+        self.wipe_up(alpha=0x70)
+        d.ILCT_OvUiTick()
+        d.ILCT_OvPickerTick()
+        c = self.stats()
+        self.assertEqual((c.tick_heartbeats, c.picker_beats), (0, 0), 'control: neither other source fires here')
+        d.ILCT_OvWipeTick()
+        c = self.stats()
+        self.assertEqual((c.wipe_beats, c.hud_alpha, c.hud_ms), (1, 0x70, NOW))
+        self.assertEqual(d.ILCT_OvFieldOpen(), 0, "the firewall's field gate stays shut: no input is taken")
+        self.assertEqual((d.ILCT_OvWipeOpen(NOW), d.ILCT_OvHudOpen(NOW)), (1, 1))
+        self.assertEqual(d.ILCT_OvWipeOpen(NOW + LIVE_MS + 1), 0, 'stale after LIVE_MS')
+        before = self.stats()
+        self.call()
+        after = self.stats()
+        self.assertEqual(after.hidden - before.hidden, 0, 'the frame hook draws through the wipe')
+        self.assertEqual(d.ILCT_OvLive(NOW), 1, 'overlay_live holds: the vanilla party panel stays hidden')
+
+    def test_the_wipe_gate_shuts_the_frame_the_prompt_leaves(self):
+        d = self.d
+        self.wipe_up()
+        d.ILCT_OvWipeTick()
+        self.assertEqual(d.ILCT_OvHudOpen(NOW), 1, 'instrument')
+        self.hw.twin.poke(self.COMMAND_ACTOR, struct.pack('<I', 0xD))   # the main menu (the reform Party screen)
+        self.assertEqual((d.ILCT_OvWipeOpen(NOW), d.ILCT_OvHudOpen(NOW)), (0, 0), 'within LIVE_MS, yet shut at once')
+        d.ILCT_OvWipeTick()
+        self.hw.twin.poke(self.COMMAND_ACTOR, struct.pack('<I', 0x18))
+        self.assertEqual(d.ILCT_OvWipeOpen(NOW), 0, 'the next tick without the prompt dropped the beat')
+
+    def test_no_wipe_beat_unless_the_whole_party_is_down_under_the_prompt(self):
+        d = self.d
+        cases = {
+            'one regular alive': dict(alive=(4,)),
+            'no regular in the party (a guest only)': dict(members=(6,)),
+            'the main menu': dict(frontend=0x2),
+            'no frontend': dict(flag=0),
+            "P1's battle menu": dict(frontend=0x1),
+            'the stock leader picker': dict(frontend=0x3),
+            'the pause screen': dict(pause=0x1234),
+            'the UI not drawn (RENDER_FLAGS bit 3)': dict(render=False),
+            'no party panel': dict(panel=False),
+            'another handler': dict(handler=0x2BE490),
+            'the panel not drawn': dict(panel_flags=0x82E),
+            'the panel being destroyed': dict(panel_flags=0x42F),
+            'the panel faded out': dict(alpha=0),
+        }
+        for name, kw in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                d.ILCT_OvSetHeartbeat(NOW - 300, 0x80)
+                self.wipe_up(**kw)
+                d.ILCT_OvWipeTick()
+                self.assertEqual((self.stats().wipe_beats, d.ILCT_OvWipeOpen(NOW)), (0, 0), name)
+                self.tearDown()
+        self.setUp()
+
+    def test_a_stoned_member_counts_as_fallen(self):
+        d = self.d
+        self.wipe_up(stone=(4,))
+        d.ILCT_OvWipeTick()
+        self.assertEqual(self.stats().wipe_beats, 1)
+
+    def test_a_guest_left_standing_does_not_block_the_wipe_beat(self):
+        d = self.d
+        self.wipe_up(members=(0, 2, 4, 9), alive=(9,))   # party id 9: a story guest, not a regular
+        d.ILCT_OvWipeTick()
+        self.assertEqual(self.stats().wipe_beats, 1)
+
+    def test_the_wipe_gate_as_a_pure_rule(self):
+        class WipeIn(ctypes.Structure):
+            _fields_ = [('command_flag', u32), ('command_actor', u32), ('pause_a', u64), ('pause_b', u64),
+                        ('render_flags', u32), ('panel_flags', u32), ('panel', u64), ('panel_handler', u64),
+                        ('expected', u64), ('panel_alpha', ctypes.c_uint8), ('regulars', ctypes.c_uint8),
+                        ('down', ctypes.c_uint8), ('reserved', ctypes.c_uint8 * 5)]
+        g = self.d.ILCT_OvWipeGate
+
+        def gate(**kw):
+            i = WipeIn(command_flag=1, command_actor=0x8018, render_flags=thd.RENDER_UI, panel_flags=0x82F,
+                       panel=0x1000, panel_handler=0x29BE50, expected=0x29BE50, panel_alpha=0x80, regulars=4, down=4)
+            for k, v in kw.items():
+                setattr(i, k, v)
+            return g(ctypes.byref(i))
+
+        self.assertEqual(gate(), 1, 'frontend 0x18 (masked 0x7FFF), the panel drawn, all four down')
+        for kw in ({'command_actor': 3}, {'command_flag': 0}, {'pause_a': 1}, {'pause_b': 1}, {'render_flags': 0},
+                   {'panel': 0}, {'panel_handler': 0x2BE490}, {'panel_flags': 0x82E}, {'panel_flags': 0x42F},
+                   {'panel_alpha': 0}, {'down': 3}, {'regulars': 0, 'down': 0}):
+            with self.subTest(kw=kw):
+                self.assertEqual(gate(**kw), 0)
+
+    def test_the_wipe_wiring(self):
+        coop_src = Path(__file__).resolve().parents[1] / 'native' / 'coop' / 'src'
+        src = (coop_src / 'overlay' / 'overlay.cpp').read_text(encoding='utf-8')
+        hook = src[src.index('int32_t frame_hook('):]
+        self.assertIn('!fresh(hud, now, HUD_FRESH_MS) || !hud_open_now(now)', hook)
+        live = src[src.index('bool live(uint64_t now_ms)'):]
+        self.assertIn('hud_open_now(now_ms);', live[:live.index(chr(10) + '}' + chr(10))])
+        fw = (coop_src / 'firewall' / 'firewall.cpp').read_text(encoding='utf-8')
+        self.assertIn('in.field_open = overlay::field_open_now() ? 1 : 0;', fw, 'input keeps the strict field gate')
+        tick = (coop_src / 'runtime' / 'tick.cpp').read_text(encoding='utf-8')
+        self.assertLess(tick.index('overlay::note_wipe_tick();'), tick.index('overlay::hide::tick('))
+        block = tick[tick.index('if (patch::current_mode() == patch::MODE_LIVE) {\n        overlay::note_ui_tick();'):]
+        self.assertLess(block.index('overlay::note_wipe_tick();'), block.index('}'), 'inside the LIVE-mode block')
 
     def test_a_menu_hides_the_overlay_the_frame_it_opens(self):
         d = self.d

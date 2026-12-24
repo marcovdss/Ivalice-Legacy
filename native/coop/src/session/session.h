@@ -7,6 +7,7 @@
 
 #include "ilc/bridge_abi.h"
 #include "patch/detour.h"
+#include "session/game_facts.h"
 #include "session/handoff.h"
 #include "session/policy.h"
 
@@ -66,7 +67,7 @@ enum seat_flag : uint16_t {
     SEATF_COHERENT = 0x0004,      // in both party layouts
     SEATF_ACTOR = 0x0008,         // actor and physics pointers valid for this pass
     SEATF_ALIVE = 0x0010,         // clear + SEATF_ALIVE_KNOWN = down
-    SEATF_ALIVE_KNOWN = 0x0020,
+    SEATF_ALIVE_KNOWN = 0x0020,   // without SEATF_ACTOR: read from the member's battle record
     SEATF_WALKS = 0x0040,         // valid with SEATF_ACTOR
     SEATF_STEERS = 0x0080,        // committed to steer this pass
     SEATF_LEADER = 0x0100,
@@ -86,6 +87,13 @@ struct seat_entry {
     uint64_t phys;
 };
 static_assert(sizeof(seat_entry) == 32, "seat_entry layout");
+
+// Down by its battle record while the scan has no body for it (a fallen body drifts off its physics).
+inline bool down_without_body(const seat_entry& e)
+{
+    return (e.flags & SEATF_ACTOR) == 0 && e.member != facts::MEMBER_NONE &&
+           (e.flags & (SEATF_ALIVE_KNOWN | SEATF_ALIVE)) == SEATF_ALIVE_KNOWN;
+}
 
 // Wait-free via record_slot.
 struct session_record {

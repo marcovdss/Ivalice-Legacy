@@ -509,6 +509,21 @@ class LivePickerTest(TargetCase):
         rec.seat[1].flags = 0x0003
         self.assertEqual(self.read(rec)[0], -1)
 
+    def test_p1_down_without_a_body_still_reads_the_party(self):
+        rec = Record()
+        for s in range(4):
+            rec.seat[s].member, rec.seat[s].party_slot = NONE, 0xFF
+        rec.seat[0].flags, rec.seat[0].member = 0x0001 | 0x0020, 0   # ALIVE_KNOWN without ACTOR or ALIVE
+        out = PickerInput()
+        self.assertEqual(self.d.ILCT_TgtReadPicker(self.img.base, ctypes.byref(rec), 0, ctypes.byref(out)), 0)
+        self.assertEqual((out.issuer_handle, out.issuer_x), (0, 0.0))
+        self.assertEqual([out.party[k].member for k in range(out.party_count)], [2, 0, 1])
+        rec.seat[0].flags = 0x0001 | 0x0020 | 0x0010   # alive without a body: no issuer
+        self.assertEqual(self.d.ILCT_TgtReadPicker(self.img.base, ctypes.byref(rec), 0, ctypes.byref(out)), -1)
+        rec.seat[0].flags = 0x0001 | 0x0020
+        rec.seat[1].flags, rec.seat[1].member = 0x0001 | 0x0002 | 0x0020, 1
+        self.assertEqual(self.read(rec)[0], -1, 'a guest has no KO selector')
+
     def test_live_actor(self):
         a = self.party[0]
         handle = 0x100000 | a.index

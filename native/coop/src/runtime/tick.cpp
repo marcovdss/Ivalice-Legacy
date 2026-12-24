@@ -174,6 +174,7 @@ int32_t ut01(patch::ctx* c, uint32_t epoch)
     if (patch::current_mode() == patch::MODE_LIVE) {
         overlay::note_ui_tick();
         overlay::note_picker_tick();   // the stock leader picker fades the log the same way
+        overlay::note_wipe_tick();     // a party wipe tears the HUD window and the log down
     }
     overlay::hide::tick(patch::current_mode() == patch::MODE_LIVE);
     // A gameplay rule: any mode, any co-op state.

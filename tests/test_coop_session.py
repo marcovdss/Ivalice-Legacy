@@ -1213,6 +1213,64 @@ class SessionLifecycleTest(SessionCase):
         rec = self.step()
         self.assertEqual(self.steering(rec), [1, 2])
 
+    def member_record(self, member, hp, hp_max=500, lasting=0):
+        rec = self.world.battle + 0x08 + member * 0x1C8
+        self.img.p32(rec + 0x24, hp_max)
+        self.img.p32(rec + 0x48, hp)
+        self.img.p32(rec + 0x3C, lasting)
+        self.img.p32(rec + 0x64, 0)
+
+    def drift(self, actor):
+        actor.set_position((10.0, 2.0, 30.0), phys_xyz=(13.0, 2.0, 30.0))   # d2 9: the scan drops the body
+
+    def test_a_ko_p1_whose_body_drifted_is_down_by_its_record(self):
+        actors = self.field()
+        self.start()
+        self.step(2)
+        actors[0].set_hp(0)
+        actors[0].set_status(ST_KO)
+        self.member_record(0, 0, lasting=ST_KO)
+        self.drift(actors[0])
+        rec = self.step(2, dt=300)
+        e = rec.seat[0]
+        self.assertFalse(e.flags & SEATF['ACTOR'], 'instrument: the drifted body left the scan')
+        self.assertEqual((e.actor, e.handle), (0, 0), 'no actor is invented')
+        self.assertTrue(e.flags & SEATF['ALIVE_KNOWN'])
+        self.assertFalse(e.flags & SEATF['ALIVE'])
+
+    def test_a_living_member_without_a_body_is_known_alive_but_not_steered(self):
+        actors = self.field()
+        self.start()
+        self.step(2)
+        self.member_record(5, 120)
+        self.drift(actors[1])
+        rec = self.step(2, dt=300)
+        e = rec.seat[1]
+        self.assertFalse(e.flags & (SEATF['ACTOR'] | SEATF['STEERS']))
+        self.assertEqual(e.flags & (SEATF['ALIVE_KNOWN'] | SEATF['ALIVE']), SEATF['ALIVE_KNOWN'] | SEATF['ALIVE'])
+        self.assertEqual(self.steering(rec), [2])
+
+    def test_a_blank_record_without_a_body_stays_unknown(self):
+        actors = self.field()
+        self.start()
+        self.step(2)
+        self.drift(actors[0])
+        rec = self.step(2, dt=300)
+        self.assertFalse(rec.seat[0].flags & (SEATF['ACTOR'] | SEATF['ALIVE_KNOWN'] | SEATF['ALIVE']))
+
+    def test_with_a_body_the_actor_decides_not_the_record(self):
+        actors = self.field()
+        self.start()
+        self.member_record(0, 0, lasting=ST_KO)   # contradicts the body: never read while the body is scanned
+        rec = self.step(2, dt=300)
+        e = rec.seat[0]
+        self.assertTrue(e.flags & SEATF['ACTOR'])
+        self.assertEqual(e.flags & (SEATF['ALIVE_KNOWN'] | SEATF['ALIVE']), SEATF['ALIVE_KNOWN'] | SEATF['ALIVE'])
+        actors[0].set_hp(0)
+        rec = self.step()
+        self.assertEqual(rec.seat[0].flags & (SEATF['ACTOR'] | SEATF['ALIVE_KNOWN'] | SEATF['ALIVE']),
+                         SEATF['ACTOR'] | SEATF['ALIVE_KNOWN'])
+
     def test_ko_promotion_keeps_the_promoted_guest_steering(self):
         actors = self.field()
         self.start()

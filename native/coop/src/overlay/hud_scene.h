@@ -97,7 +97,7 @@ struct input {
     uint64_t ti_since;                           // when Target Info's target last changed (its name's carousel)
     const icons::set* icon_set;                  // the status icon set drawn (its texture bound), or null: tokens
     uint32_t picker_handle;                      // the stock leader picker's cursored member: its row takes the band
-    uint32_t reserved2;
+    uint32_t picker_member;                      // that member's party id (MEMBER_NONE unknown): a KO row has no actor
 };
 
 struct output {
@@ -117,8 +117,8 @@ output compose(batch& b, const input& in);
 // ---- pure helpers (tested directly) ----------------------------------------------------------------------------------
 // Row k of n (bottom-anchored) and its top.
 float party_row_top(uint32_t index, uint32_t rows);
-// The party row whose actor handle is `handle` (the stock leader picker's cursor), -1 none.
-int32_t picker_row(const hud::hud_snapshot* snap, uint32_t handle);
+// The party row under the stock leader picker's cursor: its actor handle, else its party id, -1 none.
+int32_t picker_row(const hud::hud_snapshot* snap, uint32_t handle, uint32_t member);
 // The seat of a party row (snapshot hud_unit::seat, 1..4) holds an open co-op menu in the view.
 bool seat_choosing(const hud::menus_draw::menu_view* menus, uint8_t seat);
 // The seat colour of seat 1..4 as rgba (the rows record's resolved colour; a default when unknown).

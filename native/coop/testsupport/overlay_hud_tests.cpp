@@ -22,6 +22,7 @@ namespace {
 batch g_hud_batch;
 uint32_t g_hs_icon_set = 0;      // 0: none
 uint32_t g_hs_picker = 0;         // 0 none
+uint32_t g_hs_picker_member = 0xFFFF;
 uint8_t g_hs_theme_icons = 1;    // the theme's icons before the tokens
 
 uint32_t copy_out(quad* out, uint32_t cap)
@@ -50,6 +51,7 @@ hud_scene::input make_input(const hud::hud_snapshot* s, const hud::party_rows::r
     in.party_on = (boss & 2u) != 0 ? 0 : 1;   // bit 1: the party list element off
     in.theme_icons = g_hs_theme_icons;
     in.picker_handle = g_hs_picker;
+    in.picker_member = g_hs_picker_member;
     in.icon_set = icons::get(g_hs_icon_set);
     return in;
 }
@@ -152,7 +154,12 @@ uint32_t ILCT_HsSeatRgba(const hud::party_rows::rows_record* rows, uint32_t seat
 
 uint32_t ILCT_HideWanted(const hide::want_in* in) { return hide::wanted(*in); }
 void ILCT_HsPicker(uint32_t handle) { g_hs_picker = handle; }
-int32_t ILCT_HsPickerRow(const hud::hud_snapshot* s, uint32_t handle) { return hud_scene::picker_row(s, handle); }
+void ILCT_HsPickerMember(uint32_t member) { g_hs_picker_member = member; }
+int32_t ILCT_HsPickerRow(const hud::hud_snapshot* s, uint32_t handle) { return hud_scene::picker_row(s, handle, 0xFFFF); }
+int32_t ILCT_HsPickerRowM(const hud::hud_snapshot* s, uint32_t handle, uint32_t member)
+{
+    return hud_scene::picker_row(s, handle, member);
+}
 void ILCT_HidePickerShown(uint64_t now) { overlay::note_picker_shown(now); }
 int32_t ILCT_HideMayHide(uint64_t handler, uint64_t expected, uint32_t flags)
 {

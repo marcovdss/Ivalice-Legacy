@@ -17,6 +17,9 @@ constexpr uint32_t LAYOUT_UI = 2;                   // the party the HUD shows
 constexpr uint32_t LEADER_MEMBER = 0x5AA4;          // u32 party id of the controlled leader, 0xFFFF none
 constexpr uint32_t MODE_BITS = 0x5B04;              // u32; bit 1 = mounted on a chocobo
 constexpr uint32_t MODE_CHOCOBO = 0x02;
+constexpr uint32_t MEMBER_RECORDS = 0x08;            // battle state + 0x08 + id * 0x1C8 = the member's battle record
+constexpr uint32_t MEMBER_RECORD_SIZE = 0x1C8;
+constexpr uint32_t MEMBER_IDS = 0x28;
 
 // Cutscenes and scripted dialogue clear it.
 constexpr uintptr_t CONTROL_PTR = 0x2099D70;        // VA
@@ -79,6 +82,7 @@ constexpr uint16_t ACTION_FOLLOW = 0x4124;
 constexpr uint16_t ACTION_IDLE = 0x4021;
 
 constexpr uint32_t BATTLE_HP = 0x48;                // u32
+constexpr uint32_t BATTLE_HP_MAX = 0x24;            // u32; 0 in a blank record
 constexpr uint32_t BATTLE_STATUS_LASTING = 0x3C;    // u32 status bits
 constexpr uint32_t BATTLE_STATUS_TIMED = 0x64;      // u32 status bits
 constexpr uint32_t STATUS_SAMPLE_TRIES = 3;

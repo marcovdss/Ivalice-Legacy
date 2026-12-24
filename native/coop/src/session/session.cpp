@@ -581,6 +581,15 @@ void step(uint64_t now)
             if (actor_walks(r, pa->actor) == T_YES) {
                 e.flags |= SEATF_WALKS;
             }
+        } else if (coherent) {
+            // A KO body drifts off its physics and leaves the scan; its record still says down or alive.
+            const tri recorded = member_alive(r, static_cast<uintptr_t>(w.battle_state), e.member);
+            if (recorded != T_UNKNOWN) {
+                e.flags |= SEATF_ALIVE_KNOWN;
+                if (recorded == T_YES) {
+                    e.flags |= SEATF_ALIVE;
+                }
+            }
         }
         if (c.world_epoch != 0 &&
             c.gens.observe(static_cast<uint8_t>(s), e.member, e.actor, e.phys, e.handle, c.world_epoch, alive[s],

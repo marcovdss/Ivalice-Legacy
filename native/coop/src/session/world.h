@@ -68,6 +68,8 @@ uintptr_t actor_physics(game_reader& r, uintptr_t actor);
 bool battle_status(game_reader& r, uintptr_t battle, uint32_t* status_out);
 
 tri actor_alive(game_reader& r, uintptr_t actor);          // HP > 0 and no KO bit
+// The same test on the member's record in the battle state; UNKNOWN for a blank or unread record.
+tri member_alive(game_reader& r, uintptr_t battle_state, uint16_t member);
 tri actor_walks(game_reader& r, uintptr_t actor);          // no status that stops walking
 tri actor_command_blocked(game_reader& r, uintptr_t actor); // a status that refuses ordinary commands
 tri actor_berserk(game_reader& r, uintptr_t actor);

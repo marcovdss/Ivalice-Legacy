@@ -332,6 +332,22 @@ tri actor_alive(game_reader& r, uintptr_t actor)
     return tri_of(hp != 0 && (status & ST_KO) == 0);
 }
 
+tri member_alive(game_reader& r, uintptr_t battle_state, uint16_t member)
+{
+    if (battle_state == 0 || member >= MEMBER_IDS) {
+        return T_UNKNOWN;
+    }
+    const uintptr_t record = battle_state + MEMBER_RECORDS + static_cast<uintptr_t>(member) * MEMBER_RECORD_SIZE;
+    uint32_t hp_max = 0;
+    uint32_t hp = 0;
+    uint32_t status = 0;
+    if (!r.u32(record + BATTLE_HP_MAX, &hp_max) || hp_max == 0 || !r.u32(record + BATTLE_HP, &hp) ||
+        !battle_status(r, record, &status)) {
+        return T_UNKNOWN;
+    }
+    return tri_of(hp != 0 && (status & ST_KO) == 0);
+}
+
 tri actor_walks(game_reader& r, uintptr_t actor)
 {
     uintptr_t battle = 0;

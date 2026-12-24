@@ -1294,6 +1294,91 @@ class KoRecoveryLayerTest(LayerCase):
         self.assertEqual((self.state().owns_p1, self.state().report.leader_gate), (1, 1))
         self.assertTrue(self.fw().head.flags & tf.F_GATE, 'instrument: the gate arms again')
 
+    def bodiless(self, flags):
+        """P1 with no scanned body (a fallen body drifts off its physics): no actor, handle or physics."""
+        self.flags[0] = flags & ~SEATF['ACTOR']
+        self.publish()
+        e = self.rec.seat[0]
+        e.handle, e.actor, e.phys = 0, 0, 0
+        self.d.ILCT_TownSessionPublish(ctypes.byref(self.rec))
+
+    def test_a_ko_p1_without_a_body_gets_the_ko_selector_from_its_record(self):
+        before = self.requested(0)[0]
+        self.picker(0, party=self.party_of([(1, 100, 0), (2, 100, 0), (3, 100, 0)]))
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'])
+        self.beat()
+        st = self.state()
+        self.assertEqual((st.p1_ko, st.ko_live, st.owns_p1, self.seat(0).selector_kind), (1, 1, 1, SEL_KO))
+        self.assertEqual((st.report.leader_pending, st.report.leader_gate), (1, 1))
+        self.assertTrue(self.fw().refused & (1 << LEADER_ID), 'the stock KO leader select stays shut')
+        self.assertEqual(list(self.selector(0).member[:self.selector(0).count]), [3])
+        self.press(1, A_CONFIRM)
+        self.assertEqual(self.requested(0), (before + 1, 3), 'Basch leads')
+        self.assertEqual(self.seat(0).selector_kind, SEL_KO, 'up until a living character leads')
+
+    def test_a_body_drifting_away_keeps_the_open_ko_selector_and_its_cursor(self):
+        self.ko([(0, 0, ST_KO), (1, 100, 0), (3, 100, 0), (4, 100, 0)])
+        self.assertEqual(self.seat(0).selector_kind, SEL_KO, 'instrument: opened with the body scanned')
+        self.press(1, A_DOWN)
+        index = self.selector(0).index
+        self.assertEqual(index, 1, 'instrument: the cursor moved')
+        closes = self.stats().hard_closes
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'])
+        self.beat()
+        self.assertEqual((self.seat(0).selector_kind, self.selector(0).index), (SEL_KO, index))
+        self.assertEqual(self.stats().hard_closes, closes, 'losing the body is not a character change')
+
+    def test_the_body_coming_back_with_the_same_handle_keeps_the_ko_selector(self):
+        self.ko([(0, 0, ST_KO), (1, 100, 0), (3, 100, 0), (4, 100, 0)])
+        self.press(1, A_DOWN)
+        index = self.selector(0).index
+        self.assertEqual(index, 1, 'instrument: the cursor moved')
+        closes = self.stats().hard_closes
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'])
+        self.beat()
+        self.flags[0] = SEAT_FULL & ~SEATF['ALIVE']   # scanned again, same handle
+        self.publish()
+        self.beat()
+        self.assertEqual((self.seat(0).selector_kind, self.selector(0).index), (SEL_KO, index))
+        self.assertEqual(self.stats().hard_closes, closes)
+
+    def test_a_body_first_seen_after_a_bodiless_bind_is_adopted(self):
+        self.picker(0, party=self.party_of([(0, 0, ST_KO), (1, 100, 0), (3, 100, 0), (4, 100, 0)]))
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'] & ~SEATF['ALIVE_KNOWN'])
+        self.beat()   # unbound: the bodiless bind below starts without a handle
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'])
+        self.beat()
+        self.assertEqual(self.seat(0).selector_kind, SEL_KO, 'instrument: opened without a body')
+        self.press(1, A_DOWN)
+        index = self.selector(0).index
+        self.assertEqual(index, 1, 'instrument: the cursor moved')
+        closes = self.stats().hard_closes
+        self.flags[0] = SEAT_FULL & ~SEATF['ALIVE']
+        self.publish()
+        self.beat()
+        self.beat()
+        self.assertEqual((self.seat(0).selector_kind, self.selector(0).index), (SEL_KO, index))
+        self.assertEqual(self.stats().hard_closes, closes, 'the handle is adopted, not a character change')
+
+    def test_revived_without_a_body_closes_the_ko_selector_and_owns_nothing(self):
+        self.picker(0, party=self.party_of([(1, 100, 0), (2, 100, 0), (3, 100, 0)]))
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'])
+        self.beat()
+        self.assertEqual(self.seat(0).selector_kind, SEL_KO, 'instrument: the KO selector is up')
+        self.bodiless(SEAT_FULL)   # alive by its record, body still drifted
+        self.beat()
+        st = self.state()
+        self.assertEqual((st.p1_ko, st.ko_live, st.owns_p1, st.report.leader_pending), (0, 0, 0, 0))
+        self.assertEqual(self.seat(0).selector_kind, SEL_NONE)
+
+    def test_without_a_body_or_a_record_nothing_changes(self):
+        self.picker(0, party=self.party_of([(1, 100, 0), (2, 100, 0), (3, 100, 0)]))
+        self.bodiless(SEAT_FULL & ~SEATF['ALIVE'] & ~SEATF['ALIVE_KNOWN'])
+        self.beat()
+        st = self.state()
+        self.assertEqual((st.p1_ko, st.ko_live, st.owns_p1, st.report.leader_pending), (0, 0, 0, 0))
+        self.assertEqual(self.seat(0).selector_kind, SEL_NONE)
+
 
 # ---- a native Quickening chain ------------------------------------------------------------------------------------------
 class QuickeningLayerTest(LayerCase):

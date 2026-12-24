@@ -120,17 +120,20 @@ int32_t read_picker(session::game_reader& r, const session::session_record& rec,
         return PICK_NO_ISSUER;
     }
     const session::seat_entry& me = rec.seat[seat];
-    uint32_t handle_now = 0;
-    float pos[3] = {};
-    if ((me.flags & session::SEATF_ACTOR) == 0 || me.actor == 0 || me.handle == 0 ||
-        !r.u32(me.actor + facts::ACTOR_HANDLE, &handle_now) || handle_now != me.handle ||
-        !r.read(me.actor + facts::ACTOR_POSITION, pos, sizeof(pos))) {
-        return PICK_NO_ISSUER;
+    // P1 down without a body (KO selector) has no position or handle; the party list still reads.
+    if (seat != 0 || !session::down_without_body(me)) {
+        uint32_t handle_now = 0;
+        float pos[3] = {};
+        if ((me.flags & session::SEATF_ACTOR) == 0 || me.actor == 0 || me.handle == 0 ||
+            !r.u32(me.actor + facts::ACTOR_HANDLE, &handle_now) || handle_now != me.handle ||
+            !r.read(me.actor + facts::ACTOR_POSITION, pos, sizeof(pos))) {
+            return PICK_NO_ISSUER;
+        }
+        out->issuer_x = pos[0];
+        out->issuer_y = pos[1];
+        out->issuer_z = pos[2];
+        out->issuer_handle = me.handle;
     }
-    out->issuer_x = pos[0];
-    out->issuer_y = pos[1];
-    out->issuer_z = pos[2];
-    out->issuer_handle = me.handle;
 
     uintptr_t battle = 0;
     uint16_t current[LAYOUT_ENTRIES];

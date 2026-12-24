@@ -498,15 +498,20 @@ uint8_t run_seat(uint32_t s, const session_record& rec, const seat_edges& edges,
     seat_rt& st = g_seat[s];
     const seat_entry& e = rec.seat[s];
     const bool in_session = s == 0 || (e.flags & session::SEATF_IN_SESSION) != 0;
-    const bool bound = in_session && (s == 0 || (e.flags & session::SEATF_MANUAL) != 0) &&
-                       (e.flags & session::SEATF_ACTOR) != 0 && (e.flags & session::SEATF_BENCHED) == 0 &&
-                       e.member != targets::MEMBER_NONE && e.handle != 0;
-    if (!bound || (st.bound && (st.member != e.member || st.handle != e.handle))) {
+    // A downed P1 without a body still runs its KO selector. It keeps the handle it was bound with (0 if none),
+    // and a handle of 0 is adopted, not a character change, once the same member's body is scanned again.
+    const bool bodiless = s == 0 && g.p1_down && session::down_without_body(e);
+    const bool bound = bodiless || (in_session && (s == 0 || (e.flags & session::SEATF_MANUAL) != 0) &&
+                                    (e.flags & session::SEATF_ACTOR) != 0 && (e.flags & session::SEATF_BENCHED) == 0 &&
+                                    e.member != targets::MEMBER_NONE && e.handle != 0);
+    const uint32_t bound_handle = bodiless ? (st.bound ? st.handle : 0u) : e.handle;
+    const bool adopt = !bodiless && st.bound && st.handle == 0 && st.member == e.member;
+    if (!bound || (st.bound && (st.member != e.member || (st.handle != bound_handle && !adopt)))) {
         hard_close(s);  // another character, or none: restart from the new character's root
     }
     st.bound = bound ? 1 : 0;
     st.member = e.member;
-    st.handle = e.handle;
+    st.handle = bound_handle;
     st.eligible = bound && (e.flags & session::SEATF_MENU) != 0 && control_ok ? 1 : 0;
     st.last_commands = 0;
     const bool fallback = s != 0 && confirm_open && st.sm.model.mode == menu::MODE_CLOSED && st.sel.kind == SEL_NONE;
@@ -1086,8 +1091,8 @@ void step(uint64_t now)
     // P1 down: the co-op selector offers free living characters; the stock leader select runs only if none. Once the game
     // promoted someone, the stock select and battle menu are P1's (FORCED_OFF: no battle menu while down).
     const seat_entry& p1e = rec.seat[0];
-    g.p1_down = !recovering && has_character(p1e) && (p1e.flags & session::SEATF_ALIVE_KNOWN) != 0 &&
-                (p1e.flags & session::SEATF_ALIVE) == 0;
+    g.p1_down = !recovering && (has_character(p1e) || session::down_without_body(p1e)) &&
+                (p1e.flags & session::SEATF_ALIVE_KNOWN) != 0 && (p1e.flags & session::SEATF_ALIVE) == 0;
     g.p1_ko = g.p1_down && rec.leader == p1e.member;
     seat_rt& p1s = g_seat[0];
 
@@ -1217,10 +1222,9 @@ void step(uint64_t now)
     const seat_entry& p1 = rec.seat[0];
     g.ko_live = g.p1_ko && !hidden_now && p1s.sel.kind == SEL_KO && p1s.sel.count > 0;
     // A downed P1 is owned only while the KO selector is live.
-    g.owns_p1 = !recovering && !p1_out && (p1.flags & session::SEATF_ACTOR) != 0 &&
-                p1.member != targets::MEMBER_NONE && (!g.p1_down || g.ko_live);
-    g.down_only = !g.owns_p1 && !recovering && !p1_out && (p1.flags & session::SEATF_ACTOR) != 0 &&
-                  p1.member != targets::MEMBER_NONE && g.p1_down;
+    const bool p1_body = ((p1.flags & session::SEATF_ACTOR) != 0 || g.p1_down) && p1.member != targets::MEMBER_NONE;
+    g.owns_p1 = !recovering && !p1_out && p1_body && (!g.p1_down || g.ko_live);
+    g.down_only = !g.owns_p1 && !recovering && !p1_out && p1_body && g.p1_down;
     firewall::menu_report m = qk;
     g.quickening = m.quickening;
     m.p1_menus = g.owns_p1 ? 1 : 0;
