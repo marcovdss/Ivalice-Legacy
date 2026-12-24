@@ -1,7 +1,7 @@
 # Ivalice Legacy
 
 ![Game](https://img.shields.io/badge/FINAL%20FANTASY%20XII-The%20Zodiac%20Age%20(PC)-1f4e79)
-![Version](https://img.shields.io/badge/version-0.1.96-2e7d32)
+![Version](https://img.shields.io/badge/version-0.1.102-2e7d32)
 ![Players](https://img.shields.io/badge/players-1--4%20couch%20co--op-6a1b9a)
 ![Status](https://img.shields.io/badge/status-early%20development-c77c02)
 
@@ -67,9 +67,9 @@ and can put Legacy's settings back. Solo play works as before. LAN and online pl
 
 With co-op on, Legacy draws its own HUD (second screenshot): a command window per seat along the bottom, the party
 list, Target Info and a colour-coded battle log. Damage dealt is amber, damage taken red, healing green, buffs blue,
-ailments violet and loot gold. Poison ticks and "out of range" messages are left out. Chests open without pausing the
-fight and the reward goes to the log. Three themes are built in and more can be dropped into a folder. With co-op off
-you get the game's normal HUD.
+ailments violet and loot gold. Revives, traps, level-ups and restored MP show too. Poison ticks and "out of range"
+messages are left out. Chests open without pausing the fight and the reward goes to the log. Three themes are built in
+and more can be dropped into a folder. With co-op off you get the game's normal HUD.
 
 The main menu (first screenshot) shows the active party standing in the area you're in, with the reserve on the
 right. You can swap members, open their screens and change the leader from there.

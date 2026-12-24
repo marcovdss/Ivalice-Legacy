@@ -21,6 +21,7 @@ HUD_SRC = COOP / 'src' / 'hud'
 NATIVE = CAN_BUILD or REQUIRE_NATIVE
 
 u8, u16, u32, u64, i32 = ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int32
+i16 = ctypes.c_int16
 P = ctypes.POINTER
 
 # ---- facts (restated) ---------------------------------------------------------------------------------------------------
@@ -32,8 +33,10 @@ EV_ARGS = 1
 SIDE_PARTY, SIDE_FOE = 1, 2
 OBS_PRESENT, OBS_TARGET = 1, 2
 LK_DAMAGE, LK_HEAL, LK_ACTION, LK_STATUS, LK_KO, LK_REVIVE, LK_KILL, LK_REWARD, LK_STEAL, LK_SYSTEM = range(1, 11)
-LF_IMPORTANT, LF_PARTY_HIT, LF_ATTACK, LF_SINGLE, LF_LOOT, LF_POACH = 1, 2, 4, 8, 0x10, 0x20
-TAG_CRIT, TAG_WEAK, TAG_MISS, TAG_HOLDING, TAG_BLOCK, TAG_PARRY, TAG_IMMUNE = 1, 2, 4, 8, 0x10, 0x20, 0x40
+LF_IMPORTANT, LF_PARTY_HIT, LF_ATTACK, LF_SINGLE, LF_LOOT, LF_POACH, LF_REVIVE = 1, 2, 4, 8, 0x10, 0x20, 0x40
+F2_COUNTER, F2_MORE, F2_TRAP, F2_JOINT, F2_LEVEL = 1, 2, 4, 8, 0x10
+TAG_CRIT, TAG_WEAK, TAG_MISS, TAG_HOLDING, TAG_BLOCK, TAG_PARRY, TAG_IMMUNE, TAG_REFLECT = \
+    1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80
 DOT_GAMBIT, DOT_FOE, DOT_REWARD, DOT_SYSTEM = 5, 6, 7, 8
 CAT_PARTY, CAT_FOE, CAT_STATUS, CAT_REWARD, CAT_SYSTEM = 1, 2, 4, 8, 16
 FILTER_ALL, FILTER_PARTY, FILTER_FOES, FILTER_STATUSES, FILTER_MINE = range(5)
@@ -70,11 +73,12 @@ UnitObs = S('UnitObs', [('handle', u32), ('side', u8), ('seat', u8), ('flags', u
                         ('name', ctypes.c_char * 24), ('action_name', ctypes.c_char * 24)])
 Line = S('Line', [('id', u32), ('cls', u8), ('flags', u8), ('tags', u8), ('dot', u8), ('categories', u8), ('seats', u8),
                   ('actor_tone', u8), ('target_tone', u8), ('count', u8), ('target_count', u8),
-                  ('amount_count', u8), ('icon_count', u8), ('icons', u8 * 4), ('action', u16), ('reserved', u16),
+                  ('amount_count', u8), ('icon_count', u8), ('icons', u8 * 4), ('action', u16), ('flags2', u8),
+                  ('joint', u8),
                   ('actor', u32), ('target', u32), ('amounts', i32 * 4), ('born_ms', u64), ('touched_ms', u64),
                   ('actor_name', ctypes.c_char * 24), ('body', ctypes.c_char * 24),
                   ('target_name', ctypes.c_char * 24), ('extra', ctypes.c_char * 24), ('exp', u32), ('lp', u16),
-                  ('chain', u16), ('chain_level', u8), ('reward', u8), ('reserved3', u8 * 6)])
+                  ('chain', u16), ('chain_level', u8), ('reward', u8), ('mp', i16), ('caster_hp', i32)])
 View = S('View', [('epoch', u32), ('flags', u32), ('generation', u64), ('built_ms', u64), ('filter', u8),
                   ('filter_seat', u8), ('line_count', u8), ('reserved', u8), ('seat_colour', u32 * 4),
                   ('compact_lines', u8), ('expanded_lines', u8), ('fade_s', u8), ('reserved2', u8),
@@ -82,7 +86,7 @@ View = S('View', [('epoch', u32), ('flags', u32), ('generation', u64), ('built_m
 Counters = S('Counters', [(n, u64) for n in ('pushed', 'declined', 'drained', 'filtered', 'unresolved', 'lines',
                                              'published', 'withdrawn', 'drawn', 'skipped', 'capped', 'toggles',
                                              'native_hidden', 'hits', 'numbers', 'foreign', 'kills', 'chain_off',
-                                             'held', 'discarded', 'aged')])
+                                             'held', 'discarded', 'aged', 'parked', 'strays', 'waited')])
 Status = S('Status', [('attached', u8), ('feed', u8), ('enabled', u8), ('expanded', u8), ('hit_rows', u8),
                       ('chain', u8), ('reserved', u8 * 2)])
 Settings = S('Settings', [('enabled', u8), ('expanded', u8), ('expand_control', u8), ('filter', u8),
@@ -249,6 +253,29 @@ def code_only(path: Path) -> str:
 
 # ---- static ------------------------------------------------------------------------------------------------------------
 class StaticTest(unittest.TestCase):
+    def test_notes_are_short_and_checked_at_compile_time(self):
+        model = (HUD_SRC / 'battle_log_model.cpp').read_text(encoding='utf-8')
+        self.assertIn('"Shield: magick immune"', model)
+        self.assertIn('"White Wind: no ailments"', model)
+        self.assertIn('static_assert(notes_fit()', model)
+        for note in re.findall(r'case f::MSG_\w+: return "([^"]*)";', model):
+            self.assertLess(len(note), 24, note)
+
+    def test_the_hit_end_closes_only_its_own_bracket(self):
+        code = code_only(HUD_SRC / 'battle_log.cpp')
+        body = code[code.index('int32_t hr05'):]
+        body = body[:body.index('\n}\n')]
+        self.assertIn('__atomic_compare_exchange_n(&g_open', body)
+        self.assertNotIn('__atomic_store_n(&g_open', body)
+
+    def test_the_feed_counters_reach_the_session_log(self):
+        boot = (COOP / 'src' / 'boot' / 'boot.cpp').read_text(encoding='utf-8')
+        line = boot[boot.index('battle log feed: hits '):]
+        line = line[:line.index('log::post')]
+        for name in ('hits', 'numbers', 'parked', 'strays', 'foreign', 'waited', 'kills', 'unresolved', 'capped',
+                     'skipped', 'chain_off', 'torn', 'unreadable'):
+            self.assertIn(name, line)
+
     def test_lg01_row(self):
         legacy = (COOP / 'tools' / 'sites_legacy.json').read_text(encoding='utf-8')
         self.assertIn('"id": "LG-01"', legacy)
@@ -898,6 +925,23 @@ class PresentationTest(unittest.TestCase):
         n = self.d.ILCT_BlSelect(ctypes.byref(v), now, idx, al, 20)
         return list(idx[:n]), list(al[:n])
 
+    def test_tags_keep_their_colours_on_a_crowded_line(self):
+        line = make_line(1, cls=LK_STATUS, body=b'Bio', amounts=(-999, -999, -999, -999),
+                         icons=(POISON, PROTECT | ICON_OFF, SHELL | ICON_OFF, REGEN | ICON_OFF))
+        line.target_name, line.target_count, line.target, line.count, line.flags = b'Hyena A', 4, 9, 3, LF_SINGLE
+        line.extra, line.tags, line.flags2 = b'stone', TAG_CRIT | TAG_WEAK | TAG_REFLECT, F2_COUNTER | F2_MORE
+        line.mp, line.caster_hp = 120, 300
+        got = [text_.strip() for text_, tone in runs(self.d, line)]
+        for tag in ('CRIT', 'WEAK', 'REFLECT', 'COUNTER'):
+            self.assertIn(tag, got, 'a tag keeps its own run when the body uses up the rest')
+
+    def test_more_only_when_amounts_were_left_out(self):
+        line = make_line(1, cls=LK_DAMAGE, body=b'Fira', amounts=(-100, -200))
+        line.target_name, line.target_count, line.target, line.count, line.flags = b'Hyena A', 1, 9, 3, LF_SINGLE
+        self.assertTrue(text(self.d, line).endswith('100, 200'), 'three hits summed into two amounts: nothing hidden')
+        line.flags2 = F2_MORE
+        self.assertTrue(text(self.d, line).endswith('100, 200, ...'))
+
     def test_colours_tell_healing_damage_buffs_and_ailments_apart(self):
         TEXT, DAMAGE, HURT, HEAL, REWARD, DIM, BUFF, AILMENT = 0, 7, 8, 9, 10, 11, 17, 18
         heal = make_line(1, cls=LK_HEAL, body=b'Cure', amounts=(348,))
@@ -1239,6 +1283,19 @@ class SettingsTest(unittest.TestCase):
         d.ILCT_BlStep(None, later, ctypes.byref(v))
         d.ILCT_BlStep(ctypes.byref(tdrv.snapshot(epoch=EPOCH + 6, sampled=later + 10)), later + 10, ctypes.byref(v))
         self.assertEqual(stats(d).aged, 1, 'an event stamped after now is not aged')
+        del blk
+
+    def test_a_new_epoch_drops_the_old_worlds_events(self):
+        d = self.d
+        d.ILCT_BlSetNamesOnly(1)
+        d.ILCT_BlSetImageBase(0x10000)
+        d.ILCT_BlForceLocation(304)
+        v = View()
+        d.ILCT_BlStep(ctypes.byref(tdrv.snapshot(epoch=EPOCH, sampled=T0)), T0, ctypes.byref(v))
+        blk = self.chest(T0 + 10)
+        d.ILCT_BlStep(ctypes.byref(tdrv.snapshot(epoch=EPOCH + 2, sampled=T0 + 20)), T0 + 20, ctypes.byref(v))
+        c = stats(d)
+        self.assertEqual((c.discarded, c.drained), (1, 0), 'the world was rebuilt without a gap: its events go')
         del blk
 
     def test_no_world_withdraws(self):

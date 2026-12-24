@@ -349,6 +349,13 @@ void hud_lines(log_watch& w, uint64_t now)
             .u(u(tc->no_pause_opens)).s(", stock in flight ").u(u(tc->stock_in_flight)).s(", stock other ")
             .u(u(tc->stock_other));
         log::post(log::INFO, b);
+        log::line h;
+        h.s("battle log feed: hits ").u(u(bc->hits)).s(", numbers ").u(u(bc->numbers)).s(" (").u(u(bc->parked))
+            .s(" parked, ").u(u(bc->strays)).s(" stray), foreign ").u(u(bc->foreign)).s(", waits ").u(u(bc->waited))
+            .s(", kills ").u(u(bc->kills)).s(", unresolved ").u(u(bc->unresolved))
+            .s(", capped ").u(u(bc->capped)).s(", skipped ").u(u(bc->skipped)).s(", chain off ")
+            .u(u(bc->chain_off)).s(", torn ").u(rv.torn).s(", unreadable ").u(rv.unreadable);
+        log::post(log::INFO, h);
     }
     {
         const overlay::backdrop::counters* kc = overlay::backdrop::stats();

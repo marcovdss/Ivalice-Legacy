@@ -152,6 +152,7 @@ volatile uint32_t g_serial_next = 0;
 volatile uint32_t g_open = 0;          // 0 = none
 volatile uint64_t g_open_thread = 0;
 volatile uint64_t g_open_ms = 0;
+volatile uint32_t g_open_outcome = 0;  // serial whose HR-02 has run
 
 // UI draw thread; the hook is not re-entered.
 view g_pass;
@@ -246,7 +247,7 @@ void put(runs& r, const char* s, uint8_t tone)
         return;
     }
     if (r.n == 0 || r.tone[r.n - 1] != tone) {
-        if (r.n == RUNS) {
+        if (r.n >= r.cap || r.n >= RUNS) {
             tone = r.tone[r.n - 1];   // out of runs: the rest keeps the last colour
         } else {
             r.start[r.n] = static_cast<uint8_t>(r.used);
@@ -332,6 +333,8 @@ void put_targets(runs& r, const line& l, const char* joiner)
     }
 }
 
+constexpr uint32_t LINE_TEXT_MAX = 84;   // characters of the text bound
+
 void put_amounts(runs& r, const line& l)
 {
     for (uint32_t k = 0; k < l.amount_count; ++k) {
@@ -345,8 +348,25 @@ void put_amounts(runs& r, const line& l)
             put_number(r, "", static_cast<uint32_t>(-static_cast<int64_t>(a)), TONE_DAMAGE);
         }
     }
-    if (l.count > l.amount_count && l.amount_count != 0) {
+    if ((l.flags2 & F2_MORE) != 0 && l.amount_count != 0) {
         put(r, ", ...", TONE_TEXT);
+    }
+    if (l.caster_hp > 0) {
+        put_number(r, "  +", static_cast<uint32_t>(l.caster_hp), TONE_HEAL);
+        put(r, " HP", TONE_HEAL);
+    }
+    // Joint casters share one name list, so their gain stays unnamed; so does one that would push the line past
+    // LINE_TEXT_MAX characters.
+    const uint32_t named = r.used + 2 + length(l.actor_name, NAME) + 2 + 4 + 3;
+    if (l.mp > 0 && (l.flags2 & (F2_CASTER_MP | F2_JOINT)) == F2_CASTER_MP && has_target(l) &&
+        named <= LINE_TEXT_MAX) {
+        put(r, ", ", TONE_TEXT);
+        put(r, l.actor_name, l.actor_tone);
+        put_number(r, " +", static_cast<uint32_t>(l.mp), TONE_DIM);
+        put(r, " MP", TONE_DIM);
+    } else if (l.mp > 0) {
+        put_number(r, "  +", static_cast<uint32_t>(l.mp), TONE_DIM);
+        put(r, " MP", TONE_DIM);
     }
 }
 
@@ -370,6 +390,12 @@ void put_tags(runs& r, const line& l)
     if ((l.tags & TAG_IMMUNE) != 0) {
         put(r, "  IMMUNE", TONE_MISS);
     }
+    if ((l.tags & TAG_REFLECT) != 0) {
+        put(r, "  REFLECT", TONE_MISS);
+    }
+    if ((l.flags2 & F2_COUNTER) != 0) {
+        put(r, "  COUNTER", TONE_CRIT);
+    }
     if ((l.tags & TAG_HOLDING) != 0) {
         put(r, "  HOLDING", TONE_HOLDING);
     }
@@ -389,13 +415,17 @@ void build(const line& l, runs& r, bool status_words)
     r.n = 0;
     r.used = 0;
     r.text[0] = '\0';
+    r.cap = RUNS - TAG_RUNS;
     const uint8_t tone = main_tone(l);
     switch (l.cls) {
     case LK_DAMAGE:
     case LK_HEAL:
         put(r, l.actor_name, l.actor_tone);
+        if (l.joint != 0) {
+            put_number(r, " +", l.joint, TONE_TEXT);
+        }
         if ((l.flags & LF_ATTACK) != 0) {
-            put(r, " attacks", tone);
+            put(r, (l.flags2 & F2_JOINT) != 0 ? " attack" : " attacks", tone);
             put_targets(r, l, " ");
         } else if (l.body[0] != '\0') {
             put(r, ": ", TONE_TEXT);
@@ -404,6 +434,9 @@ void build(const line& l, runs& r, bool status_words)
             put_targets(r, l, " on ");
         } else {
             put_targets(r, l, " on ");
+        }
+        if ((l.flags & LF_REVIVE) != 0) {
+            put(r, ", revived", TONE_HEAL);
         }
         if (l.count > 1 && (l.flags & LF_SINGLE_TARGET) != 0) {
             put_number(r, " x", l.count, TONE_DIM);
@@ -446,6 +479,13 @@ void build(const line& l, runs& r, bool status_words)
     case LK_REWARD:
         if (l.actor_name[0] != '\0') {
             put(r, l.actor_name, l.actor_tone);
+            if ((l.flags2 & F2_LEVEL) != 0 && l.target_count != 0) {
+                put(r, ", ", TONE_TEXT);
+                put(r, l.target_name, l.target_tone);
+                if (l.target_count > 1) {
+                    put_number(r, " +", static_cast<uint32_t>(l.target_count - 1), TONE_TEXT);
+                }
+            }
             put(r, " ", TONE_TEXT);
         }
         put(r, l.body, tone);
@@ -470,7 +510,11 @@ void build(const line& l, runs& r, bool status_words)
             put(r, " ", TONE_TEXT);
         }
         put(r, l.body, tone);
-        if (l.extra[0] != '\0') {
+        if ((l.flags2 & F2_TRAP) != 0) {
+            put(r, " ", TONE_TEXT);
+            put(r, l.extra, tone);
+            put_amounts(r, l);
+        } else if (l.extra[0] != '\0') {
             put(r, " (", TONE_DIM);
             put(r, l.extra, TONE_DIM);
             put(r, ")", TONE_DIM);
@@ -501,6 +545,7 @@ void build(const line& l, runs& r, bool status_words)
         }
     }
     r.tags = r.n;
+    r.cap = RUNS;
     put_tags(r, l);
     if (r.tags > r.n) {
         r.tags = r.n;
@@ -660,6 +705,25 @@ uint32_t open_here(uint64_t self, uint64_t now)
     return now >= at && now - at <= BRACKET_MS ? serial : 0;
 }
 
+// Another thread's bracket before its HR-02: under the Forge the hit's thread is parked in tif_wait_call (0x307577)
+// while the Lua thread applies the hit and calls the pop-up.
+uint32_t open_parked(uint64_t self, uint64_t now)
+{
+    const uint32_t serial = __atomic_load_n(&g_open, __ATOMIC_ACQUIRE);
+    if (serial == 0 || __atomic_load_n(&g_open_thread, __ATOMIC_ACQUIRE) == self) {
+        return 0;
+    }
+    // Without HR-02 nothing would end the window.
+    if ((__atomic_load_n(&g_hit_rows, __ATOMIC_ACQUIRE) & HROW_OUTCOME) == 0) {
+        return 0;
+    }
+    const uint64_t at = __atomic_load_n(&g_open_ms, __ATOMIC_ACQUIRE);
+    if (now < at || now - at > BRACKET_MS || __atomic_load_n(&g_open_outcome, __ATOMIC_ACQUIRE) == serial) {
+        return 0;
+    }
+    return __atomic_load_n(&g_open, __ATOMIC_ACQUIRE) == serial ? serial : 0;
+}
+
 }
 
 // Entry of 0x307300 (cx = action, rdx = caster actor, r8 = target actor).
@@ -700,6 +764,9 @@ int32_t hr02(patch::ctx* c, uint32_t epoch)
     const uint64_t now = patch::now_ms();
     hook_payload p = {};
     p.serial = open_here(self, now);
+    if (p.serial != 0) {
+        __atomic_store_n(&g_open_outcome, p.serial, __ATOMIC_RELEASE);
+    }
     p.action = static_cast<uint16_t>(c->r15);
     p.flags = static_cast<uint8_t>(c->rax & 0x0F);
     p.actor = handle_of(c->rdi, HK_ACTOR, &p.known);
@@ -731,7 +798,8 @@ int32_t hr02(patch::ctx* c, uint32_t epoch)
     return patch::RUN_ORIGINAL;
 }
 
-// Entry of pop-up 0x3283d0 (rcx = actor, edx = amount, r8b = heal, r9b = MP); only the bracket's thread is copied.
+// Entry of pop-up 0x3283d0 (rcx = actor, edx = amount, r8b = heal, r9b = MP); copied from the bracket's own thread,
+// or from another thread while the bracket's thread is parked before HR-02.
 int32_t hr03(patch::ctx* c, uint32_t epoch)
 {
     (void)epoch;
@@ -740,7 +808,8 @@ int32_t hr03(patch::ctx* c, uint32_t epoch)
     }
     const uint64_t self = current_thread();
     const uint64_t now = patch::now_ms();
-    const uint32_t serial = open_here(self, now);
+    uint32_t serial = open_here(self, now);
+    const bool parked = serial == 0 && (serial = open_parked(self, now)) != 0;
     if (serial == 0) {
         bump(detail::g_counters.foreign);
         return patch::RUN_ORIGINAL;
@@ -753,6 +822,9 @@ int32_t hr03(patch::ctx* c, uint32_t epoch)
     p.kind = static_cast<uint8_t>(c->r9);
     ring_put(EV_HIT_NUMBER, self, p, now);
     bump(detail::g_counters.numbers);
+    if (parked) {
+        bump(detail::g_counters.parked);
+    }
     return patch::RUN_ORIGINAL;
 }
 
@@ -769,7 +841,10 @@ int32_t hr05(patch::ctx* c, uint32_t epoch)
     if (serial == 0 || __atomic_load_n(&g_open_thread, __ATOMIC_ACQUIRE) != self) {
         return patch::RUN_ORIGINAL;   // entry missed, or another thread's
     }
-    __atomic_store_n(&g_open, 0u, __ATOMIC_RELEASE);
+    uint32_t expected = serial;
+    if (!__atomic_compare_exchange_n(&g_open, &expected, 0u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        return patch::RUN_ORIGINAL;   // another thread opened its own bracket meanwhile
+    }
     hook_payload p = {};
     p.serial = serial;
     ring_put(EV_HIT_END, self, p, patch::now_ms());
@@ -1185,6 +1260,7 @@ void ring_test_reset()
     __atomic_store_n(&g_open, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&g_open_thread, uint64_t{0}, __ATOMIC_RELEASE);
     __atomic_store_n(&g_open_ms, uint64_t{0}, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_open_outcome, 0u, __ATOMIC_RELEASE);
 }
 
 int32_t feed_row()
@@ -1228,9 +1304,15 @@ uint8_t hit_rows()
 
 void test_set_bracket(uint32_t serial, uint64_t thread, uint64_t ms)
 {
+    __atomic_store_n(&g_open_outcome, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&g_open_thread, thread, __ATOMIC_RELEASE);
     __atomic_store_n(&g_open_ms, ms, __ATOMIC_RELEASE);
     __atomic_store_n(&g_open, serial, __ATOMIC_RELEASE);
+}
+
+void test_set_outcome(uint32_t serial)
+{
+    __atomic_store_n(&g_open_outcome, serial, __ATOMIC_RELEASE);
 }
 
 uint64_t test_ring_address()

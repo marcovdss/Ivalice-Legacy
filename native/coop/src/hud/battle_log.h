@@ -1,8 +1,9 @@
 // Battle log. Sources: LG-01 at emitter 0x46AB10 (templates carry no numbers), HR-01/02/05 bracketing hits in 0x307300,
 // HR-03 at pop-up 0x3283D0 (inside the bracket only), KR-01 at kill pop-up 0x28FB80, and HP/status diffs.
-// The Forge calls the pop-up from its Lua thread; those calls are not recorded.
+// The Forge calls the pop-up from its Lua thread while the hit's thread is parked before HR-02; those calls count.
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "hud/canvas.h"
@@ -177,11 +178,21 @@ enum line_flag : uint8_t {
     LF_SINGLE_TARGET = 0x08,              // every merged hit was on the first target ("xN")
     LF_LOOT = 0x10,                       // item in extra; none = failed
     LF_POACH = 0x20,
+    LF_REVIVE = 0x40,                     // the action revived its target
+};
+
+enum line_flag2 : uint8_t {
+    F2_COUNTER = 0x01,                    // a tag: the hit was a counter
+    F2_MORE = 0x02,                       // more amounts than AMOUNTS_SHOWN
+    F2_TRAP = 0x04,                       // "B triggered <trap>"; takes the victim's next HP change
+    F2_JOINT = 0x08,                      // actor_name lists every caster whose hit shared one HP change
+    F2_LEVEL = 0x10,                      // level-ups; more members are the targets
+    F2_CASTER_MP = 0x20,                  // mp is the caster's gain (Syphon), named on the line
 };
 
 enum tag_bit : uint8_t {
     TAG_CRIT = 0x01, TAG_WEAK = 0x02, TAG_MISS = 0x04, TAG_HOLDING = 0x08, TAG_BLOCK = 0x10, TAG_PARRY = 0x20,
-    TAG_IMMUNE = 0x40,
+    TAG_IMMUNE = 0x40, TAG_REFLECT = 0x80,
 };
 
 enum dot_kind : uint8_t {
@@ -234,7 +245,8 @@ struct line {
     uint8_t icon_count;
     uint8_t icons[ICONS];
     uint16_t action;                      // 0xffff none
-    uint16_t reserved;
+    uint8_t flags2;                       // line_flag2
+    uint8_t joint;                        // joint casters whose names did not fit actor_name
     uint32_t actor;                       // merge keys
     uint32_t target;
     int32_t amounts[AMOUNTS_SHOWN];       // < 0 damage, > 0 healing; gil on a kill line
@@ -249,9 +261,11 @@ struct line {
     uint16_t chain;                       // after the kill
     uint8_t chain_level;                  // 0..3
     uint8_t reward;
-    uint8_t reserved3[6];
+    int16_t mp;                           // MP restored, shown dim
+    int32_t caster_hp;                    // HP the caster gained from the hit (Drain)
 };
-static_assert(sizeof(line) == 176, "line layout (host tests read it)");
+static_assert(sizeof(line) == 176 && offsetof(line, mp) == 170 && offsetof(line, caster_hp) == 172,
+              "line layout (host tests read it)");
 
 enum reward_bit : uint8_t { REWARD_EXP = 0x01, REWARD_CHAIN = 0x02 };
 
@@ -275,6 +289,9 @@ struct tracked {
     uint8_t reserved[3];
     int32_t absorb;                       // HP change already shown as exact numbers, absorbed from the next diff
     uint64_t absorb_ms;
+    uint64_t claim_ms;                    // a pending hit took this unit's HP change into line claim_id
+    uint32_t claim_id;
+    uint32_t reserved2;
     char name[NAME];
     char event_name[ACTION_NAME];
     char action_name[ACTION_NAME];
@@ -300,13 +317,17 @@ struct pending {
     char name[NAME];
     char action_name[ACTION_NAME];
     char victim_name[NAME];
+    uint8_t tags2;                        // F2_COUNTER
+    uint8_t counted;                      // the hit's line already counts it (an MP or caster number made it)
+    uint8_t reserved[6];
 };
 
 struct model {
     uint32_t next_id;
     uint32_t head;                        // ring of HISTORY
     uint32_t count;
-    uint32_t reserved;
+    uint8_t hits;                         // the per-hit feed reports outcomes: a drop without a hit is no attack
+    uint8_t reserved[3];
     uint64_t last_kill_ms;
     uint32_t last_kill_id;
     uint32_t hint_victim;
@@ -323,6 +344,8 @@ void model_reset(model* m);
 uint32_t model_message(model* m, const message& msg);
 // element may be null.
 void model_units(model* m, uint64_t now, const unit_obs* units, uint32_t n, element_fn element, void* ctx);
+// A unit held back for an open hit: its absorb and pending clocks wait with it.
+void model_hold(model* m, uint32_t handle, uint64_t now);
 // A damage line on `victim` within HINT_MS gets the tags, now or when it appears.
 void model_hint(model* m, uint32_t victim, uint8_t tags, uint64_t now);
 // Oldest first by born time.
@@ -342,13 +365,16 @@ struct hit {
     uint8_t weak;                         // no immunity or absorption
     uint8_t pinned;                       // HR-03 numbers from inside the bracket
     uint8_t amount_count;
-    uint8_t reserved;
+    uint8_t more;                         // more HP numbers than AMOUNTS_SHOWN
     int32_t amounts[AMOUNTS_SHOWN];
     int32_t total;
-    uint32_t reserved2;
+    int16_t mp;                           // MP numbers on the target
+    int16_t caster_mp;                    // MP numbers on the caster (Syphon)
     char action_name[ACTION_NAME];
+    int32_t caster_hp;                    // HP numbers on the caster (Drain)
+    uint64_t delivered_ms;                // the beat that drained it (0 = time_ms); clock of its absorb and pending
 };
-static_assert(sizeof(hit) == 136, "hit layout (host tests build it)");
+static_assert(sizeof(hit) == 144, "hit layout (host tests build it)");
 
 struct kill {
     uint64_t time_ms;
@@ -362,7 +388,7 @@ struct kill {
 };
 static_assert(sizeof(kill) == 56, "kill layout (host tests build it)");
 
-// MISS, BLOCK, PARRY, IMMUNE; 0 for a hit, reflect, skip or unknown.
+// MISS, BLOCK, PARRY, IMMUNE, REFLECT; 0 for a hit, skip or unknown.
 uint8_t outcome_tags(uint8_t outcome);
 // Unpinned hits become a pending attribution for the victim's next HP change.
 uint32_t model_hit(model* m, const hit& h);
@@ -425,7 +451,8 @@ uint32_t line_text(const line& l, char* out, uint32_t cap);
 
 // `tags` is the first tag run, n when none.
 constexpr uint32_t RUN_TEXT = 160;
-constexpr uint32_t RUNS = 16;            // room for the status colours plus the tags
+constexpr uint32_t RUNS = 24;
+constexpr uint32_t TAG_RUNS = 8;         // kept for the tags, so a long body cannot take their colours
 struct runs {
     char text[RUN_TEXT];
     uint8_t start[RUNS];
@@ -434,6 +461,7 @@ struct runs {
     uint32_t n;
     uint32_t used;
     uint32_t tags;
+    uint32_t cap;                         // runs the text being put may open
 };
 void build_runs(const line& l, runs& r, bool status_words);
 // Blue when it lands; a foe losing one still logs (Dispel).
@@ -479,7 +507,7 @@ int32_t lg01(patch::ctx* c, uint32_t epoch);
 // Copy-only, always RUN_ORIGINAL.
 int32_t hr01(patch::ctx* c, uint32_t epoch);   // 0x307300 entry
 int32_t hr02(patch::ctx* c, uint32_t epoch);   // 0x307601
-int32_t hr03(patch::ctx* c, uint32_t epoch);   // 0x3283d0 entry; bracket thread only
+int32_t hr03(patch::ctx* c, uint32_t epoch);   // 0x3283d0 entry; the bracket's thread, or any while it is parked
 int32_t hr05(patch::ctx* c, uint32_t epoch);   // 0x307b91
 int32_t kr01(patch::ctx* c, uint32_t epoch);   // 0x28fb80 entry
 
@@ -507,13 +535,16 @@ struct counters {
     volatile uint64_t toggles;
     volatile uint64_t native_hidden;
     volatile uint64_t hits;
-    volatile uint64_t numbers;
-    volatile uint64_t foreign;           // HR-03 from another thread (the Forge's Lua), no bracket, or stale
+    volatile uint64_t numbers;           // HR-03 copied into a bracket
+    volatile uint64_t foreign;           // HR-03 not copied: no bracket, stale, or another thread after HR-02
     volatile uint64_t kills;
     volatile uint64_t chain_off;
     volatile uint64_t held;              // beats without a world that kept the ring
     volatile uint64_t discarded;         // drained with no world in another area
     volatile uint64_t aged;              // kept through a gap but older than LIFE_MS on return
+    volatile uint64_t parked;            // of numbers: from another thread while the bracket's thread waited
+    volatile uint64_t strays;            // copied numbers on neither the hit's caster nor its target
+    volatile uint64_t waited;            // beats that held a hit's units back: the hit was still open at the drain
 };
 const counters* stats();
 
@@ -541,6 +572,7 @@ void test_set_names_only(bool on);
 void test_force_location(int64_t location);
 void test_set_hit_rows(uint8_t rows);
 void test_set_bracket(uint32_t serial, uint64_t thread, uint64_t ms);
+void test_set_outcome(uint32_t serial);   // the bracket with this serial has passed HR-02
 // True with counter and level, false when off.
 bool test_chain(uint16_t* shown, uint8_t* level);
 uint64_t test_ring_address();

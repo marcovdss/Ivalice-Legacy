@@ -107,7 +107,10 @@ struct hit_build {
     hook_payload outcome;
     int32_t amounts[AMOUNTS_SHOWN];
     int32_t total;
-    uint32_t reserved2;
+    int32_t mp;                            // target's MP numbers
+    int32_t caster_mp;
+    int32_t caster_hp;
+    uint32_t others;                       // numbers that are not the target's HP
 };
 hit_build g_build;
 hit_build g_solo;                          // an outcome without its own bracket
@@ -165,6 +168,11 @@ void copy_text(char* dst, uint32_t cap, const char* src)
     }
 }
 
+bool unnamed(const char* s)
+{
+    return s[0] == '\0' || (s[0] == '?' && s[1] == '\0');
+}
+
 bool name_of(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uint32_t cap)
 {
     out[0] = '\0';
@@ -202,6 +210,9 @@ void foe_name(game_reader& r, uint64_t actor, char* out, uint32_t cap)
         uint32_t n = 0;
         while (n < cap && out[n] != '\0') {
             ++n;
+        }
+        if (letter >= 1 && letter <= 26 && cap >= 4 && n + 2 >= cap) {
+            n = cap - 3;   // the name is cut, never the letter
         }
         if (letter >= 1 && letter <= 26 && n + 2 < cap) {
             out[n] = ' ';
@@ -252,6 +263,23 @@ resolved* cache_put(uint64_t record)
     return c;
 }
 
+bool attackable(uint8_t type)
+{
+    return type == f::UNIT_FOE || type == f::UNIT_MIMIC || type == f::UNIT_HUNT;
+}
+
+// A unit record is a foe unless its unit type says otherwise (neutrals, summoned allies).
+uint8_t unit_side(game_reader& r, uint64_t actor)
+{
+    uintptr_t unit = 0;
+    uint8_t type = 0;
+    if (actor == 0 || !r.ptr(actor + f::ACTOR_UNIT, &unit) || unit == 0 || !r.u8(unit + f::UNIT_TYPE, &type)) {
+        return SIDE_FOE;
+    }
+    type = static_cast<uint8_t>(type & 0x0F);
+    return type == 0 || attackable(type) ? static_cast<uint8_t>(SIDE_FOE) : static_cast<uint8_t>(SIDE_NONE);
+}
+
 // This beat's units first, then one walk of the actor manager.
 uint64_t actor_of_record(game_reader& r, uint64_t record)
 {
@@ -296,13 +324,37 @@ bool resolve(game_reader& r, uint64_t record, const hud_snapshot& snap, who* out
         } else if (still) {
             const uint64_t actor = live_actor(r, stale->handle);
             uintptr_t battle = 0;
-            still = side_byte != 0 && actor != 0 && r.ptr(actor + f::ACTOR_BATTLE, &battle) && battle == record;
+            if (actor != 0) {
+                still = side_byte != 0 && r.ptr(actor + f::ACTOR_BATTLE, &battle) && battle == record;
+            } else {
+                // A despawned foe's record keeps its name until another actor owns the record.
+                still = side_byte != 0 && stale->handle != 0 && actor_of_record(r, record) == 0;
+            }
         }
         if (!still) {
             stale->record = 0;
         }
     }
-    if (const resolved* c = cache_find(record)) {
+    if (resolved* c = cache_find(record)) {
+        // The cached handle can be stale for a member (respawn, reform).
+        if (c->side == SIDE_PARTY) {
+            bool listed = false;
+            for (uint32_t k = 0; k < snap.member_count && k < SNAP_MEMBERS; ++k) {
+                const hud_unit& u = snap.members[k];
+                if (u.member == c->member && (u.flags & UNIT_ACTOR) != 0 && u.handle != 0) {
+                    c->handle = u.handle;
+                    listed = true;
+                }
+            }
+            // Off the HUD rows (a guest): the cached actor must still carry this record.
+            const uint64_t actor = listed ? 0 : live_actor(r, c->handle);
+            uintptr_t battle = 0;
+            if (!listed && (actor == 0 || !r.ptr(actor + f::ACTOR_BATTLE, &battle) || battle != record)) {
+                const uint64_t found = actor_of_record(r, record);
+                uint32_t handle = 0;
+                c->handle = found != 0 && r.u32(found + f::ACTOR_HANDLE, &handle) ? handle : 0;
+            }
+        }
         out->handle = c->handle;
         out->side = c->side;
         out->seat = c->seat;
@@ -344,8 +396,8 @@ bool resolve(game_reader& r, uint64_t record, const hud_snapshot& snap, who* out
             bump(detail::g_counters.unresolved);
         }
     } else {
-        c->side = SIDE_FOE;
         const uint64_t actor = actor_of_record(r, record);
+        c->side = unit_side(r, actor);
         uint32_t handle = 0;
         if (actor != 0 && r.u32(actor + f::ACTOR_HANDLE, &handle)) {
             c->handle = handle;
@@ -360,7 +412,39 @@ bool resolve(game_reader& r, uint64_t record, const hud_snapshot& snap, who* out
     out->seat = c->seat;
     out->member = c->member;
     copy_text(out->name, NAME, c->name);
+    if (unnamed(c->name)) {
+        c->record = 0;   // retried next time, and the slot is reused
+        g_resolved_next = (g_resolved_next + RESOLVED - 1) % RESOLVED;
+    }
     return true;
+}
+
+// Last name seen for the handle, so a unit that died or despawned before its event drained keeps it.
+bool remembered_name(uint32_t handle, char* out, uint32_t cap)
+{
+    if (handle == 0) {
+        return false;
+    }
+    for (const tracked& t : g_model.units) {
+        if (t.handle == handle && !unnamed(t.name)) {
+            copy_text(out, cap, t.name);
+            return true;
+        }
+    }
+    for (const extra& e : g_extras) {
+        if (e.handle == handle && !unnamed(e.name)) {
+            copy_text(out, cap, e.name);
+            return true;
+        }
+    }
+    return false;
+}
+
+void name_fallback(who* w)
+{
+    if (unnamed(w->name) && !remembered_name(w->handle, w->name, NAME)) {
+        copy_text(w->name, NAME, "?");
+    }
 }
 
 void note_extra(const who& w, uint64_t now)
@@ -507,30 +591,33 @@ void who_by_handle(game_reader& r, uint32_t handle, const hud_snapshot& snap, wh
     const uint64_t actor = live_actor(r, handle);
     uintptr_t record = 0;
     if (actor != 0 && r.ptr(actor + f::ACTOR_BATTLE, &record) && record != 0 && resolve(r, record, snap, out) &&
-        (out->handle == handle || out->handle == 0)) {
+        (out->handle == handle || out->handle == 0 || out->side == SIDE_PARTY)) {
         out->handle = handle;
+        name_fallback(out);
         return;
     }
     zero_bytes(out, sizeof(who));
     out->member = 0xFFFF;
     out->handle = handle;
-    copy_text(out->name, NAME, "?");
+    name_fallback(out);
 }
 
-// The record copied at the hit wins over a handle lookup.
+// The record copied at the hit wins over a handle lookup; a party record names its member whatever handle it had.
 void who_of(game_reader& r, uint64_t record, uint32_t handle, const hud_snapshot& snap, who* out)
 {
-    if (record != 0 && resolve(r, record, snap, out) && (out->handle == handle || out->handle == 0)) {
+    if (record != 0 && resolve(r, record, snap, out) &&
+        (out->handle == handle || out->handle == 0 || out->side == SIDE_PARTY)) {
         out->handle = handle;
+        name_fallback(out);
         return;
     }
     who_by_handle(r, handle, snap, out);
 }
 
-void finish_hit(game_reader& r, const hud_snapshot& snap, hit_build& b)
+void finish_hit(game_reader& r, const hud_snapshot& snap, hit_build& b, uint64_t now)
 {
     const bool outcome = b.has_outcome != 0;
-    if (!outcome && b.numbers == 0) {
+    if (!outcome && b.numbers == 0 && b.others == 0) {
         zero_bytes(&b, sizeof(b));   // the reserve path leaves before the outcome
         return;
     }
@@ -538,6 +625,7 @@ void finish_hit(game_reader& r, const hud_snapshot& snap, hit_build& b)
     zero_bytes(&g_hit, sizeof(g_hit));
     g_hit.serial = b.serial;
     g_hit.time_ms = b.time_ms;
+    g_hit.delivered_ms = now;
     g_hit.action = src.action;
     g_hit.outcome = outcome && (src.known & HK_OUTCOME) != 0 ? src.outcome : OUTCOME_UNKNOWN;
     g_hit.flags = outcome ? static_cast<uint8_t>(src.flags & 0x0F) : 0;
@@ -548,10 +636,15 @@ void finish_hit(game_reader& r, const hud_snapshot& snap, hit_build& b)
     g_hit.weak = outcome ? weak_of(r, src) : 0;
     g_hit.pinned = b.numbers != 0 ? 1 : 0;
     g_hit.amount_count = b.amount_count;
+    g_hit.more = b.numbers > b.amount_count ? 1 : 0;
     for (uint32_t k = 0; k < b.amount_count && k < AMOUNTS_SHOWN; ++k) {
         g_hit.amounts[k] = b.amounts[k];
     }
     g_hit.total = b.total;
+    const auto clamp16 = [](int32_t v) { return static_cast<int16_t>(v > 9999 ? 9999 : (v < -9999 ? -9999 : v)); };
+    g_hit.mp = clamp16(b.mp);
+    g_hit.caster_mp = clamp16(b.caster_mp);
+    g_hit.caster_hp = b.caster_hp;
     // Followed from now on so the diffs carrying this hit's amount are seen.
     note_extra(g_hit.caster, b.time_ms);
     note_extra(g_hit.target, b.time_ms);
@@ -561,14 +654,14 @@ void finish_hit(game_reader& r, const hud_snapshot& snap, hit_build& b)
     zero_bytes(&b, sizeof(b));
 }
 
-void hook_event(game_reader& r, const hud_snapshot& snap, const event& e)
+void hook_event(game_reader& r, const hud_snapshot& snap, const event& e, uint64_t now)
 {
     hook_payload p;
     copy_bytes(&p, e.args, sizeof(p));
     switch (e.msg) {
     case EV_HIT_BEGIN:
         if (g_build.serial != 0) {
-            finish_hit(r, snap, g_build);   // exit missed or lost in the ring
+            finish_hit(r, snap, g_build, now);   // exit missed or lost in the ring
         }
         zero_bytes(&g_build, sizeof(g_build));
         g_build.serial = p.serial;
@@ -586,13 +679,21 @@ void hook_event(game_reader& r, const hud_snapshot& snap, const event& e)
         g_solo.time_ms = e.time_ms;
         g_solo.outcome = p;
         g_solo.has_outcome = 1;
-        finish_hit(r, snap, g_solo);
+        finish_hit(r, snap, g_solo, now);
         break;
     case EV_HIT_NUMBER: {
-        const uint32_t target = g_build.has_outcome != 0 ? g_build.outcome.target : g_build.begin.target;
-        // Only HP numbers on this hit's target belong to it.
-        if (g_build.serial != 0 && p.serial == g_build.serial && p.actor == target && target != 0 && p.kind == 0 &&
-            (p.known & HK_ACTOR) != 0) {
+        const hook_payload& who_hit = g_build.has_outcome != 0 ? g_build.outcome : g_build.begin;
+        const uint32_t target = who_hit.target;
+        const uint32_t caster = who_hit.actor;
+        if (g_build.serial == 0 || p.serial != g_build.serial || (p.known & HK_ACTOR) == 0 || p.actor == 0) {
+            break;
+        }
+        if (p.actor != target && p.actor != caster) {
+            bump(detail::g_counters.strays);
+            break;
+        }
+        // The amounts are the target's HP numbers; its MP and the caster's numbers (Drain, Syphon) ride along.
+        if (p.actor == target && p.kind == 0) {
             if (g_build.amount_count < AMOUNTS_SHOWN) {
                 g_build.amounts[g_build.amount_count++] = p.value;
             }
@@ -600,12 +701,23 @@ void hook_event(game_reader& r, const hud_snapshot& snap, const event& e)
             if (g_build.numbers < 0xFF) {
                 ++g_build.numbers;
             }
+        } else if (p.value <= 0) {
+            break;   // only gains show beside the amounts
+        } else if (p.actor == target && p.kind == 1) {
+            g_build.mp += p.value;
+            ++g_build.others;
+        } else if (p.actor == caster && p.kind == 0) {
+            g_build.caster_hp += p.value;
+            ++g_build.others;
+        } else if (p.actor == caster && p.kind == 1) {
+            g_build.caster_mp += p.value;
+            ++g_build.others;
         }
         break;
     }
     case EV_HIT_END:
         if (g_build.serial != 0 && p.serial == g_build.serial) {
-            finish_hit(r, snap, g_build);
+            finish_hit(r, snap, g_build, now);
         }
         break;
     case EV_KILL:
@@ -624,6 +736,35 @@ void hook_event(game_reader& r, const hud_snapshot& snap, const event& e)
     default:
         bump(detail::g_counters.filtered);
         break;
+    }
+}
+
+// A hit still open after the drain may already show in this beat's records (the Forge applies HP before the pop-up
+// and before HR-05): its units keep their last sample until the hit is finished, so its numbers absorb the change.
+void hold_open_hit(uint32_t n, uint64_t now)
+{
+    if (g_build.serial == 0) {
+        return;
+    }
+    const uint32_t units[4] = {g_build.begin.actor, g_build.begin.target, g_build.outcome.actor,
+                               g_build.outcome.target};
+    bool held = false;
+    for (uint32_t k = 0; k < n && k < OBS_MAX; ++k) {
+        unit_obs& o = g_obs[k];
+        if (o.handle == 0 || (o.flags & OBS_PRESENT) == 0) {
+            continue;
+        }
+        for (uint32_t u : units) {
+            if (u != 0 && o.handle == u) {
+                o.flags = static_cast<uint8_t>(o.flags & ~OBS_PRESENT);
+                model_hold(&g_model, o.handle, now);
+                held = true;
+                break;
+            }
+        }
+    }
+    if (held) {
+        bump(detail::g_counters.waited);
     }
 }
 
@@ -646,7 +787,7 @@ void feed(game_reader& r, const hud_snapshot& snap, uint64_t now, bool aged)
             continue;
         }
         if (e.msg >= EV_HOOK_FIRST && (e.flags & EV_ARGS) != 0) {
-            hook_event(r, snap, e);
+            hook_event(r, snap, e, now);
             continue;
         }
         const int32_t action = arg32(e, f::ARG_ACTION);
@@ -666,6 +807,12 @@ void feed(game_reader& r, const hud_snapshot& snap, uint64_t now, bool aged)
         g_msg.count = arg32(e, f::ARG_COUNT);
         resolve(r, arg64(e, f::ARG_ACTOR_A), snap, &g_msg.a);
         resolve(r, arg64(e, f::ARG_ACTOR_B), snap, &g_msg.b);
+        if (g_msg.a.handle != 0) {
+            name_fallback(&g_msg.a);
+        }
+        if (g_msg.b.handle != 0) {
+            name_fallback(&g_msg.b);
+        }
         action_name(g_msg.action, g_msg.action_name, ACTION_NAME);
         if (g_msg.action == f::ACTION_ATTACK) {
             copy_text(g_msg.action_name, ACTION_NAME, "Attack");
@@ -714,7 +861,7 @@ void feed(game_reader& r, const hud_snapshot& snap, uint64_t now, bool aged)
         }
     }
     if (g_build.serial != 0 && (now < g_build.time_ms || now - g_build.time_ms > BRACKET_MS)) {
-        finish_hit(r, snap, g_build);
+        finish_hit(r, snap, g_build, now);
     }
 }
 
@@ -774,7 +921,6 @@ uint32_t gather(game_reader& r, const hud_snapshot& snap, uint64_t now)
         unit_obs& o = g_obs[n++];
         zero_bytes(&o, sizeof(o));
         o.handle = u.handle;
-        o.side = SIDE_FOE;
         o.flags = OBS_PRESENT;
         o.weakness = u.weakness;
         o.hp = u.hp;
@@ -788,7 +934,18 @@ uint32_t gather(game_reader& r, const hud_snapshot& snap, uint64_t now)
             r.ptr(actor + f::ACTOR_BATTLE, &record);
         }
         g_beat_units[g_beat_count++] = {u.handle, actor, record};
-        foe_name(r, actor, o.name, NAME);
+        // Guests, summons and neutrals past the HUD rows: the record says who they are.
+        who w;
+        if (record != 0 && resolve(r, record, snap, &w) && (w.handle == u.handle || w.handle == 0)) {
+            o.side = w.side;
+            o.seat = w.seat;
+            o.member = w.member;
+            copy_text(o.name, NAME, w.name);
+        } else {
+            o.side = u.unit_type == 0 || attackable(u.unit_type) ? static_cast<uint8_t>(SIDE_FOE)
+                                                                 : static_cast<uint8_t>(SIDE_NONE);
+            foe_name(r, actor, o.name, NAME);
+        }
         unit_actor_state(r, actor, &o);
     }
     for (extra& e : g_extras) {
@@ -957,13 +1114,18 @@ bool beat(const hud_snapshot& snap, uint64_t now, bool have_snapshot, view* out)
     g_world_location = location;
     g_world_location_known = located ? 1 : 0;
     if (snap.head.epoch != g_epoch_model) {
+        if (g_epoch_model != 0 && !aged) {
+            discard_ring();   // the old world's events name its actors; a held gap keeps them
+        }
         reset_state();
         g_epoch_model = snap.head.epoch;
     }
     refresh_colours();
     game_reader r(image_base());
+    g_model.hits = (hit_rows() & HROW_OUTCOME) != 0 ? 1 : 0;
     const uint32_t n = gather(r, snap, now);   // the beat's records resolve the feed's actors
     feed(r, snap, now, aged);
+    hold_open_hit(n, now);
     model_units(&g_model, now, g_obs, n, nullptr, nullptr);
     expand_control(s);
     const settings now_s = current();

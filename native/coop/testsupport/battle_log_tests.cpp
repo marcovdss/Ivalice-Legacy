@@ -209,6 +209,7 @@ int32_t ILCT_BlHitHandler(uint32_t which, patch::ctx* c, uint32_t epoch)
 void ILCT_BlSetHitRows(uint32_t rows) { bl::test_set_hit_rows(static_cast<uint8_t>(rows)); }
 int32_t ILCT_BlHitRowIndex(uint32_t bit) { return bl::hit_row_index(bit); }
 void ILCT_BlSetBracket(uint32_t serial, uint64_t thread, uint64_t ms) { bl::test_set_bracket(serial, thread, ms); }
+void ILCT_BlSetOutcome(uint32_t serial) { bl::test_set_outcome(serial); }
 uint64_t ILCT_BlThreadId(void) { return bl::current_thread(); }
 int32_t ILCT_BlAttach(uint64_t base) { return bl::attach(static_cast<uintptr_t>(base)) ? 1 : 0; }
 void ILCT_BlRingAddresses(uint64_t* ring, uint64_t* write)
@@ -218,6 +219,7 @@ void ILCT_BlRingAddresses(uint64_t* ring, uint64_t* write)
 }
 uint32_t ILCT_BlOutcomeTags(uint32_t outcome) { return bl::outcome_tags(static_cast<uint8_t>(outcome)); }
 uint32_t ILCT_BlModelHit(const bl::hit* h) { return bl::model_hit(bl::test_model(), *h); }
+void ILCT_BlModelFeed(uint32_t armed) { bl::test_model()->hits = armed != 0 ? 1 : 0; }
 uint32_t ILCT_BlModelKill(const bl::kill* k) { return bl::model_kill(bl::test_model(), *k); }
 int32_t ILCT_BlChain(uint16_t* shown, uint8_t* level) { return bl::test_chain(shown, level) ? 1 : 0; }
 int32_t ILCT_BlStep(const hud::hud_snapshot* snap, uint64_t now, bl::view* out)

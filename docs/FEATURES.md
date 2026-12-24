@@ -664,6 +664,8 @@ makes reachable get proper names and descriptions.
   buffs blue, ailments violet, loot, gil and EXP gold, foe names copper; worn-off statuses and repeat counts are dimmed.
   It leaves out routine noise: small Poison, Sap and Regen ticks, a foe's ailments wearing off (a foe losing a buff
   still shows), "out of range" and "out of time" cancels, "target too far" and the reserve members' restores.
+  A revive shows on the line of the action that did it, a trap names who set it off, party members who level up
+  together share one line, and an action that restores MP shows how much.
   Steal, poach and chest lines name every item, Potions included; a steal or poach shows on its action's own line. A party member's name turns red while any foe
   targets them. Each command-menu item, the motes included, shows the name and help of the item it uses.
 - **Main menu** (with co-op on): the Diorama replaces the game's own main menu. It draws the active party as live 3D models on a dark background, with a card for each member:
@@ -671,7 +673,7 @@ makes reachable get proper names and descriptions.
   gil, steps and play time with the button hints. On the Party page, A picks a member and A on another swaps them,
   X moves an active member to the reserve, and B cancels. A member a foe is targeting shows in red with a lock and
   cannot be moved. Status, Equip and Licenses return to the member list. The game's own party list, battle log and
-  target window stay hidden while ours are on.
+  target window stay hidden while ours are on, through a party wipe too.
 
 
 ## Separate saves and settings
