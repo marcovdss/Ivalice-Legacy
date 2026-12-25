@@ -64,6 +64,9 @@ public:
     uint32_t refused() const { return refused_; }
     // A caller that rolled back the part that did not fit (truncate) takes the refusals since `count` back.
     void forgive(uint32_t count) { refused_ = count < refused_ ? count : refused_; }
+    // Whole elements rolled back since clear(): over their budget, or a quad refused.
+    void note_cut() { ++cuts_; }
+    uint32_t cuts() const { return cuts_; }
     // Moves the quads from `first` on by dy units (a list that dropped its first rows closes the gap).
     void shift_y(uint32_t first, float dy);
     float alpha = 1.0f;                  // multiplies every alpha pushed (0..1)
@@ -73,6 +76,7 @@ private:
     quad q_[QUAD_CAP];
     uint32_t n_ = 0;
     uint32_t refused_ = 0;
+    uint32_t cuts_ = 0;
 };
 
 // ---- primitives (authoring units) ------------------------------------------------------------------------------------

@@ -109,6 +109,9 @@ volatile int32_t g_force_gate = -1;
 volatile int32_t g_force_p1 = -1;
 volatile int32_t g_force_live = -1;
 volatile int32_t g_force_elements = -1;
+volatile int32_t g_force_hud_up = -1;
+serve_state g_serve = {};              // game thread, under g_owner
+volatile uint32_t g_unserved = 0;      // g_serve.unserved, for the other threads
 uint64_t g_live_ms = 0;                // the last tick overlay::live held (game thread, under g_owner)
 uint64_t g_picker_since = 0;           // the tick the stock leader picker was first seen up (game thread)
 bool g_pins_once = false;
@@ -210,6 +213,23 @@ bool live_now(uint64_t now_ms)
         return forced != 0;
     }
     return overlay::live(now_ms);
+}
+
+// Without a world the overlay has nothing to show and nothing is missing.
+bool hud_up_now(uint64_t now_ms, const session::session_record* rec)
+{
+    const int32_t forced = __atomic_load_n(&g_force_hud_up, __ATOMIC_ACQUIRE);
+    if (forced >= 0) {
+        return forced != 0;
+    }
+    return rec != nullptr && rec->head.epoch != 0 && (rec->head.flags & session::GATE_WORLD) != 0 &&
+           overlay::hud_beating(now_ms);
+}
+
+void serve_reset()
+{
+    g_serve = serve_state{};
+    __atomic_store_n(&g_unserved, 0u, __ATOMIC_RELEASE);
 }
 
 // Bit 0 party list, bit 1 Target Info, bit 2 battle log.
@@ -419,16 +439,17 @@ uint32_t wanted(const want_in& in)
         return 0;   // AUTO's fail-safe: a pin row off, or not live for longer than LIVE_HOLD_MS, gives everything back
     }
     uint32_t mask = 0;
-    if (in.party_on != 0 && in.leader_vanilla == 0 && in.summon == 0) {
+    const auto ours = [&in](uint32_t element) { return (in.unserved & (1u << element)) == 0; };
+    if (in.party_on != 0 && in.leader_vanilla == 0 && in.summon == 0 && ours(ELEM_PARTY)) {
         mask |= 1u << PIECE_PARTY;   // not while the stock picker's cursor shows only on its own panel, nor an Esper
     }
     if (in.field != 0 && in.p1_ours != 0 && in.picker == 0) {
         mask |= (1u << PIECE_HELP0) | (1u << PIECE_HELP1);   // the main menu's help is the same window
     }
-    if (in.target_on != 0) {
+    if (in.target_on != 0 && ours(ELEM_TARGET)) {
         mask |= 1u << PIECE_TARGET;
     }
-    if (in.log_on != 0) {
+    if (in.log_on != 0 && ours(ELEM_LOG)) {
         // LOGA's child, the log manager, runs HD-01: only LOGA's own box is skipped (OWN).
         mask |= (1u << PIECE_LOGB) | (1u << PIECE_CHAIN);
         if (in.own_ok != 0 || in.forced != 0) {
@@ -436,6 +457,32 @@ uint32_t wanted(const want_in& in)
         }
     }
     return mask;
+}
+
+uint32_t serve_step(serve_state& s, bool hud_up, uint64_t now, const uint64_t (&stamps)[ELEM_COUNT])
+{
+    if (!hud_up) {
+        s.since = 0;
+    } else if (s.since == 0) {
+        s.since = now != 0 ? now : 1;
+        for (uint32_t& t : s.ticks) {
+            t = 0;
+        }
+    }
+    for (uint32_t e = 0; e < ELEM_COUNT; ++e) {
+        if (stamps[e] != s.seen[e]) {
+            s.seen[e] = stamps[e];
+            s.ticks[e] = 0;
+            s.unserved &= ~(1u << e);
+        } else if (hud_up && s.ticks[e] < UNSERVED_TICKS) {
+            ++s.ticks[e];
+        }
+        const uint64_t from = stamps[e] > s.since ? stamps[e] : s.since;
+        if (hud_up && s.ticks[e] >= UNSERVED_TICKS && now >= from && now - from >= UNSERVED_MS) {
+            s.unserved |= 1u << e;
+        }
+    }
+    return s.unserved;
 }
 
 // ---- module ----
@@ -489,6 +536,11 @@ void note_presented(uint32_t element, uint64_t now_ms)
     }
 }
 
+bool unserved(uint32_t element)
+{
+    return (__atomic_load_n(&g_unserved, __ATOMIC_ACQUIRE) >> element & 1u) != 0;
+}
+
 uint64_t presented(uint32_t element)
 {
     return element < ELEM_COUNT ? __atomic_load_n(&g_presented[element], __ATOMIC_ACQUIRE) : 0;
@@ -511,6 +563,7 @@ void tick(bool live)
     in.forced = forced() && presenting_now(in.now) ? 1 : 0;
     // Not live past the hysteresis or the gate shut: give everything back with no other game read.
     if (!gate || (!held_live && in.forced == 0)) {
+        serve_reset();
         __atomic_store_n(&g_wanted_mask, 0u, __ATOMIC_RELEASE);
         if (__atomic_load_n(&g_held_mask, __ATOMIC_ACQUIRE) != 0) {
             give_back_all();
@@ -548,7 +601,14 @@ void tick(bool live)
     const bool grace = in.picker != 0 && in.now >= g_picker_since && in.now - g_picker_since < PICKER_GRACE_MS;
     in.leader_vanilla = in.picker != 0 && !grace && !overlay::picker_shown(in.now) ? 1 : 0;
     session::session_record rec;
-    in.summon = session::read(&rec) && (rec.facts & session::FACT_SUMMON) != 0 ? 1 : 0;
+    const bool have_session = session::read(&rec);
+    in.summon = have_session && (rec.facts & session::FACT_SUMMON) != 0 ? 1 : 0;
+    uint64_t stamps[ELEM_COUNT];
+    for (uint32_t e = 0; e < ELEM_COUNT; ++e) {
+        stamps[e] = presented(e);
+    }
+    in.unserved = static_cast<uint8_t>(serve_step(g_serve, hud_up_now(in.now, have_session ? &rec : nullptr), in.now, stamps));
+    __atomic_store_n(&g_unserved, uint32_t{in.unserved}, __ATOMIC_RELEASE);
     uint32_t want = gate ? wanted(in) : 0u;
     if (in.forced == 0 && !hud::target_info::giveback::pins_ok() && __atomic_load_n(&g_force_pins, __ATOMIC_ACQUIRE) < 0) {
         want &= ~(1u << PIECE_TARGET);
@@ -661,6 +721,7 @@ status_view status()
     v.pins = static_cast<uint8_t>(__atomic_load_n(&g_pins, __ATOMIC_ACQUIRE));
     v.pin_row = __atomic_load_n(&g_pin_row, __ATOMIC_RELAXED);
     v.own = static_cast<uint8_t>(__atomic_load_n(&g_own_pin, __ATOMIC_ACQUIRE));
+    v.unserved = static_cast<uint8_t>(__atomic_load_n(&g_unserved, __ATOMIC_ACQUIRE));
     return v;
 }
 
@@ -690,6 +751,8 @@ void test_reset()
     g_force_p1 = -1;
     g_force_live = -1;
     g_force_elements = -1;
+    g_force_hud_up = -1;
+    serve_reset();
     g_live_ms = 0;
     g_pins_once = false;
     g_pins_ms = 0;
@@ -748,6 +811,11 @@ void test_force_p1_ours(int32_t ours)
 void test_force_live(int32_t live)
 {
     __atomic_store_n(&g_force_live, live, __ATOMIC_RELEASE);
+}
+
+void test_force_hud_up(int32_t up)
+{
+    __atomic_store_n(&g_force_hud_up, up, __ATOMIC_RELEASE);
 }
 
 void test_force_elements(int32_t mask)

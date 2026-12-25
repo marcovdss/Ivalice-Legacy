@@ -113,6 +113,7 @@ uint32_t ILCT_HsCompose(uint32_t which, uint32_t budget, const hud::hud_snapshot
     const hud_scene::input in = make_input(s, rows, f, v, ti, log, st, now, boss);
     hud_scene::output res = {};
     bool drawn = false;
+    const uint32_t cuts = g_hud_batch.cuts();
     switch (which) {
     case hud_scene::EL_PARTY: drawn = hud_scene::party_list(g_hud_batch, in, budget); break;
     case hud_scene::EL_TARGET: drawn = hud_scene::target_info(g_hud_batch, in, budget); break;
@@ -122,6 +123,7 @@ uint32_t ILCT_HsCompose(uint32_t which, uint32_t budget, const hud::hud_snapshot
     if (which < hud_scene::EL_COUNT) {
         res.drawn = drawn ? 1u << which : 0u;
         res.quads[which] = g_hud_batch.count() - start;
+        res.refused = g_hud_batch.cuts() != cuts ? 1u << which : 0u;
     }
     if (o != nullptr) {
         *o = res;
@@ -174,6 +176,9 @@ void ILCT_HideForcePins(int32_t s) { hide::test_force_pins(s); }
 void ILCT_HideForceGate(int32_t s) { hide::test_force_gate(s); }
 void ILCT_HideForceP1(int32_t s) { hide::test_force_p1_ours(s); }
 void ILCT_HideForceLive(int32_t s) { hide::test_force_live(s); }
+void ILCT_HideForceHudUp(int32_t s) { hide::test_force_hud_up(s); }
+uint64_t ILCT_HidePresented(uint32_t element) { return hide::presented(element); }
+int32_t ILCT_HideUnserved(uint32_t element) { return hide::unserved(element) ? 1 : 0; }
 void ILCT_HideSetForced(int32_t on) { hide::set_forced(on != 0); }
 void ILCT_HideForcePresent(int32_t s) { hide::test_force_present(s); }
 void ILCT_HideForceElements(int32_t mask) { hide::test_force_elements(mask); }

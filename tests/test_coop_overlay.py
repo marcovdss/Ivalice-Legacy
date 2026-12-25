@@ -1189,6 +1189,41 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.drawn_ms(), NOW)
         self.assertEqual(self.d.ILCT_OvLastDropped(), 0)
 
+    def test_a_hud_element_is_served_when_its_view_was_there_even_with_nothing_to_show(self):
+        d = self.d
+        import test_coop_hud_battle_log as tbl
+        import test_coop_hud_target_info as tti
+        d.ILCT_HidePresented.argtypes, d.ILCT_HidePresented.restype = [u32], u64
+        d.ILCT_TiPublish.argtypes, d.ILCT_TiPublish.restype = [P(tti.View)], None
+        d.ILCT_BlPublish.argtypes, d.ILCT_BlPublish.restype = [P(tbl.View)], None
+        served = lambda: tuple(d.ILCT_HidePresented(e) for e in (0, 2, 3))   # party, target, log
+        d.ILCT_HideReset()
+        self.call()
+        self.assertEqual(served(), (0, 0, 0), 'no party in the snapshot either')
+        snap = party_snapshot()
+        snap.flags |= 0x02                              # SNAP_PARTY
+        d.ILCT_HudSnapPublish(ctypes.byref(snap))
+        self.call()
+        self.assertEqual(served(), (NOW, 0, 0), 'no target view and no log view: the game shows its own')
+        ti, log = tti.View(), tbl.View()
+        ti.epoch, ti.built_ms = EPOCH, NOW              # nobody has a target
+        log.epoch, log.built_ms = EPOCH, NOW            # no line yet
+        try:
+            d.ILCT_TiPublish(ctypes.byref(ti))
+            d.ILCT_BlPublish(ctypes.byref(log))
+            self.call()
+            self.assertEqual(served(), (NOW, NOW, NOW))
+            ti.built_ms = log.built_ms = NOW - 251      # their writer stopped
+            d.ILCT_HideReset()
+            d.ILCT_TiPublish(ctypes.byref(ti))
+            d.ILCT_BlPublish(ctypes.byref(log))
+            self.call()
+            self.assertEqual(served(), (NOW, 0, 0))
+        finally:
+            d.ILCT_TiReset()
+            d.ILCT_BlReset()
+            d.ILCT_HideReset()
+
     def test_guest_windows_draw_and_stamp_player_1_left_out_while_native(self):
         self.d.ILCT_FeSetP1Native(1)
         try:
@@ -1539,8 +1574,8 @@ class HookTest(unittest.TestCase):
         coop_src = Path(__file__).resolve().parents[1] / 'native' / 'coop' / 'src'
         src = (coop_src / 'overlay' / 'overlay.cpp').read_text(encoding='utf-8')
         hook = src[src.index('int32_t frame_hook('):]
-        party = hook[hook.index('(drawn & (1u << hud_scene::EL_PARTY)) != 0'):]
-        party = party[:party.index('(drawn & (1u << hud_scene::EL_TARGET)) != 0')]
+        party = hook[hook.index('(j.hud_out.drawn & (1u << hud_scene::EL_PARTY)) != 0'):]
+        party = party[:party.index('store(g_counters.hud_quads_party')]
         self.assertIn('hud_scene::picker_row(&g_snap, j.picker_handle, j.picker_member) >= 0', party)
         self.assertIn('note_picker_shown(now);', party)
         self.assertIn('j.picker_handle = picker_handle(now);', hook)

@@ -107,6 +107,8 @@ void note_wipe_tick();
 bool wipe_open(uint64_t now_ms);
 // The HUD's field gate: field_open_now() or wipe_open().
 bool hud_open_now(uint64_t now_ms);
+// Any thread: the HUD heartbeat is at most HUD_FRESH_MS old and hud_open_now: the overlay should be drawing its HUD.
+bool hud_beating(uint64_t now_ms);
 // Co-op thread, once per beat: hook.log lines for what the render thread recorded.
 void step(uint64_t now_ms);
 void stop();

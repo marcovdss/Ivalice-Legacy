@@ -15,6 +15,7 @@ import test_coop_hud_party_rows as tpr
 import test_coop_hud_target_info as tti
 import test_coop_overlay as tov
 from coop_native_support import native_test
+from coop_session_support import Record
 from test_coop_input_service import fresh_test_dll
 from test_coop_patch_engine import GAME
 
@@ -50,9 +51,9 @@ Output = S('Output', [('drawn', u32), ('refused', u32), ('quads', u32 * 3)])
 WantIn = S('WantIn', [('now', u64), ('live_ms', u64), ('coop_on', u8), ('render_live', u8), ('pins_ok', u8),
                       ('field', u8), ('p1_ours', u8), ('leader_vanilla', u8), ('summon', u8), ('party_on', u8),
                       ('target_on', u8), ('log_on', u8), ('own_ok', u8), ('forced', u8), ('picker', u8),
-                      ('reserved', u8 * 3)])
-HideStatus = S('HideStatus', [('held', u32), ('wanted', u32), ('pins', u8), ('own', u8), ('reserved', u8 * 2),
-                              ('pin_row', i32)])
+                      ('unserved', u8), ('reserved', u8 * 2)])
+HideStatus = S('HideStatus', [('held', u32), ('wanted', u32), ('pins', u8), ('own', u8), ('unserved', u8),
+                              ('reserved', u8), ('pin_row', i32)])
 HideCounters = S('HideCounters', [('hides', u64 * 7), ('give_backs', u64 * 7), ('dropped', u64 * 7), ('pin_checks', u64),
                                   ('pin_off', u64), ('exit_restores', u64), ('kept_unreadable', u64),
                                   ('orphan_restores', u64), ('watch_deferred', u64),
@@ -78,7 +79,8 @@ SIG = {
     'ILCT_HideReset': ([], None), 'ILCT_HideSetBase': ([u64], None), 'ILCT_HideForcePins': ([i32], None),
     'ILCT_HideForceGate': ([i32], None), 'ILCT_HideForceP1': ([i32], None), 'ILCT_HideNote': ([u32, u64], None),
     'ILCT_HideForceLive': ([i32], None), 'ILCT_HideForceElements': ([i32], None), 'ILCT_HideSetForced': ([i32], None),
-    'ILCT_HideForcePresent': ([i32], None),
+    'ILCT_HideForcePresent': ([i32], None), 'ILCT_HideForceHudUp': ([i32], None),
+    'ILCT_HidePresented': ([u32], u64), 'ILCT_HideUnserved': ([u32], i32),
     'ILCT_HideTick': ([i32], None), 'ILCT_HideStale': ([], None), 'ILCT_HideExit': ([], None),
     'ILCT_HideSample': ([u64], None), 'ILCT_HideStatus': ([P(HideStatus)], None),
     'ILCT_HideWatch': ([u64], None), 'ILCT_HideSetTickMs': ([u64], None),
@@ -326,8 +328,12 @@ class PartyListTest(HudCase):
     def test_rolled_back_whole_when_it_does_not_fit(self):
         qs, o = self.element(EL_PARTY, budget=20, snap=snapshot(), rows=rows_record(), feed=feed_record())
         self.assertEqual((len(qs), o.drawn), (0, 0), 'over its budget: nothing, never half a list')
+        self.assertEqual(o.refused, 1 << EL_PARTY, 'and reported')
         qs, o = self.element(EL_PARTY, snap=snapshot(), rows=rows_record(), feed=feed_record(), room=50)
         self.assertEqual(len(qs), 0, 'a full batch: nothing')
+        self.assertEqual(o.refused, 1 << EL_PARTY)
+        qs, o = self.element(EL_LOG, budget=2, log=log_view())
+        self.assertEqual((len(qs), o.refused), (0, 1 << EL_LOG))
 
     def band_rows(self, qs):
         tops = [self.d.ILCT_HsRowTop(k, 4) for k in range(4)]
@@ -512,6 +518,16 @@ class HideRuleTest(HudCase):
             setattr(v, field, 0)
             self.assertEqual(d.ILCT_HideWanted(ctypes.byref(v)), 0, field)
 
+    def test_an_unserved_element_gives_back_only_its_own_pieces(self):
+        d = self.d
+        everything = ALL_PIECES | (1 << PIECE_CHAIN)
+        for forced in (0, 1):
+            for element, bits in ((ELEM_PARTY, 1 << PIECE_PARTY), (ELEM_HELP, 0), (ELEM_TARGET, 1 << PIECE_TARGET),
+                                  (ELEM_LOG, (1 << PIECE_LOGB) | (1 << PIECE_LOGA) | (1 << PIECE_CHAIN))):
+                w = WantIn(now=NOW, live_ms=NOW, coop_on=1, render_live=1, pins_ok=1, field=1, p1_ours=1, party_on=1,
+                           target_on=1, log_on=1, own_ok=1, forced=forced, unserved=1 << element)
+                self.assertEqual(d.ILCT_HideWanted(ctypes.byref(w)), everything & ~bits, (forced, element))
+
     def test_a_log_box_pin_off_keeps_every_other_piece(self):
         d = self.d
         w = WantIn(now=NOW, live_ms=NOW - 50, coop_on=1, render_live=1, pins_ok=1, field=1, p1_ours=1, party_on=1,
@@ -546,9 +562,12 @@ class HideTickTest(unittest.TestCase):
         cls.d = declare(tov.declare(cls.hw.d))
 
     def setUp(self):
-        d = self.d
         self.hw.setup()
-        d.ILCT_SetFixedClock.argtypes = [u64]
+        self.d.ILCT_SetFixedClock.argtypes = [u64]
+        self.fresh()
+
+    def fresh(self):
+        d = self.d
         d.ILCT_SetFixedClock(NOW)
         d.ILCT_HideReset()
         d.ILCT_HideSetForced(0)
@@ -560,6 +579,10 @@ class HideTickTest(unittest.TestCase):
         d.ILCT_HideForceElements(7)
         d.ILCT_HideForceNeverDraw(1)
         d.ILCT_HidePickerShown(0)   # the overlay's "shown" stamp outlives the hide reset: stale from the start
+        self.windows_up()
+        self.initial = self.all_flags()
+
+    def windows_up(self):
         a = ctypes.addressof
         self.mgr = ctypes.create_string_buffer(0x11000)
         self.panel = ctypes.create_string_buffer(0x100)
@@ -586,7 +609,6 @@ class HideTickTest(unittest.TestCase):
         tw.poke(self.UI_MANAGER, struct.pack('<Q', a(self.mgr)))
         tw.poke(self.COMMAND_ACTOR, struct.pack('<I', 0))
         tw.poke(self.COMMAND_FLAG, struct.pack('<I', 0))
-        self.initial = self.all_flags()
 
     def tearDown(self):
         self.d.ILCT_HideReset()
@@ -977,6 +999,116 @@ class HideTickTest(unittest.TestCase):
         d.ILCT_HideTick(1)
         self.assertEqual(self.modes(), NOTHING, 'co-op off')
         self.assert_untouched()
+
+    # ---- an element of ours that is not on screen ----
+    def forced_hud(self, up=1):
+        """The default setting (FORCED_OFF) with the overlay presenting and the HUD up."""
+        d = self.d
+        d.ILCT_HideSetForced(1)
+        d.ILCT_HideForcePresent(1)
+        d.ILCT_HideForceHudUp(up)
+
+    def ticks(self, times, served):
+        """UI ticks at NOW + each time, the elements in `served` presented just before each one; the held pieces."""
+        held = []
+        for t in times:
+            self.d.ILCT_SetFixedClock(NOW + t)
+            for e in served:
+                self.d.ILCT_HideNote(e, NOW + t)
+            self.d.ILCT_HideTick(1)
+            held.append(self.status().held)
+        return held
+
+    def test_a_missing_element_gives_its_vanilla_pieces_back_and_no_others(self):
+        served = (ELEM_PARTY, ELEM_TARGET, ELEM_LOG)
+        for step in (33, 16, 8):   # 30, 60 and 120 frames a second
+            for gone, pieces in ((ELEM_PARTY, 1 << PIECE_PARTY), (ELEM_TARGET, 1 << PIECE_TARGET),
+                                 (ELEM_LOG, (1 << PIECE_LOGB) | (1 << PIECE_LOGA))):
+                with self.subTest(step=step, gone=gone):
+                    self.fresh()
+                    self.forced_hud()
+                    self.assertEqual(set(self.ticks(range(0, 330, step), served)), {HELD_LIVE})
+                    last = range(0, 330, step)[-1]
+                    rest = [e for e in served if e != gone]
+                    times = range(last + step, last + 1000, step)
+                    held = self.ticks(times, rest)
+                    back = next(t - last for t, h in zip(times, held) if h != HELD_LIVE)
+                    self.assertTrue(250 <= back <= 250 + 2 * step, f'given back after {back} ms')
+                    self.assertEqual(set(held), {HELD_LIVE, HELD_LIVE & ~pieces}, 'only its own pieces')
+                    self.assertEqual(self.d.ILCT_HideUnserved(gone), 1)
+                    self.assertEqual(self.ticks((last + 1000 + step,), served), [HELD_LIVE], 'hidden again at once')
+                    self.assertEqual(self.d.ILCT_HideUnserved(gone), 0)
+
+    def test_a_short_gap_or_one_long_frame_never_shows_a_vanilla_piece(self):
+        served = (ELEM_PARTY, ELEM_TARGET, ELEM_LOG)
+        for step in (33, 16, 8):
+            for missed in (1, 2, 5):
+                with self.subTest(step=step, missed=missed):
+                    self.fresh()
+                    self.forced_hud()
+                    self.ticks(range(0, 330, step), served)
+                    for k in range(1, 40):
+                        t = 330 + k * step
+                        held = self.ticks((t,), served if k % (missed + 1) == 0 else ())
+                        self.assertEqual(held, [HELD_LIVE], f'{t} ms')
+        self.fresh()
+        self.forced_hud()
+        self.ticks(range(0, 330, 33), served)
+        self.assertEqual(self.ticks((3000, 3033, 3066), ()), [HELD_LIVE] * 3, 'a load hitch: too few ticks yet')
+        self.assertEqual(self.ticks((3099,), served), [HELD_LIVE])
+        gives = HideCounters()
+        self.d.ILCT_HideStats(ctypes.byref(gives))
+        self.assertEqual(sum(gives.give_backs), 0)
+
+    def test_nothing_is_missing_while_the_hud_is_down(self):
+        served = (ELEM_PARTY, ELEM_TARGET, ELEM_LOG)
+        self.forced_hud()
+        self.ticks(range(0, 330, 33), served)
+        self.d.ILCT_HideForceHudUp(0)      # a scene, a chest's control lock, a menu: ours is down with the game's
+        self.assertEqual(set(self.ticks(range(363, 1700, 33), ())), {HELD_LIVE})
+        self.d.ILCT_HideForceHudUp(1)      # back up: the hold starts here
+        self.assertEqual(set(self.ticks(range(1716, 1716 + 231, 33), ())), {HELD_LIVE})
+        self.assertEqual(self.ticks((1960,), served), [HELD_LIVE])
+
+    def test_an_overlay_that_never_draws_the_element_keeps_the_vanilla_one_across_a_menu(self):
+        self.forced_hud()
+        self.ticks(range(0, 660, 33), (ELEM_PARTY, ELEM_LOG))
+        self.assertEqual(self.status().held, HELD_LIVE & ~(1 << PIECE_TARGET))
+        self.d.ILCT_HideForceHudUp(0)
+        self.ticks(range(660, 990, 33), ())
+        self.d.ILCT_HideForceHudUp(1)
+        self.assertEqual(set(self.ticks(range(990, 1300, 33), (ELEM_PARTY, ELEM_LOG))),
+                         {HELD_LIVE & ~(1 << PIECE_TARGET)}, 'no second wait without a target window')
+        self.d.ILCT_HideForceGate(0)
+        self.ticks((1333,), ())
+        self.assertEqual(self.d.ILCT_HideUnserved(ELEM_TARGET), 0, 'co-op off forgets it')
+
+    def test_the_hud_is_up_only_in_a_world_with_the_heartbeat(self):
+        d = self.d
+        self.forced_hud(up=-1)
+        d.ILCT_OvReset()
+        self.assertEqual(d.ILCT_OvAttach(th.TWIN_BASE), 1)
+        rec = Record()
+        rec.head.epoch, rec.head.flags = EPOCH, 0x0001   # GATE_WORLD
+        d.ILCT_IxSessionPublish.argtypes = [P(Record)]
+        try:
+            for world, beat, gone in ((1, 1, True), (0, 1, False), (1, 0, False)):
+                with self.subTest(world=world, beat=beat):
+                    self.fresh()
+                    self.forced_hud(up=-1)
+                    if world:
+                        d.ILCT_IxSessionPublish(ctypes.byref(rec))
+                    else:
+                        d.ILCT_IxSessionWithdraw()
+                    held = []
+                    for t in range(0, 660, 33):
+                        d.ILCT_OvSetHeartbeat(NOW + t if beat else 0, 0x80)
+                        held += self.ticks((t,), ())
+                    self.assertEqual(held[-1] == 0b110, gone, f'{held[-1]:#x}')
+                    self.assertEqual(held[7], HELD_LIVE)
+        finally:
+            d.ILCT_IxSessionWithdraw()
+            d.ILCT_OvReset()
 
     def test_stale_exit_pins_and_the_gate(self):
         d = self.d

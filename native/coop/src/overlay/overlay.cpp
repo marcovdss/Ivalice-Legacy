@@ -628,7 +628,8 @@ void report(uint64_t now)
     log::line d;
     d.s("overlay HUD quads: party ").u(load(g_counters.hud_quads_party)).s(", target ")
         .u(load(g_counters.hud_quads_target)).s(", log ").u(load(g_counters.hud_quads_log)).s("; refused ")
-        .u(load(g_counters.hud_refused));
+        .u(load(g_counters.hud_refused)).s("; given back to the game (party 1, target 4, log 8) ")
+        .x(hide::status().unserved & ~(1u << hide::ELEM_HELP));
     log::post(log::INFO, d);
     const hide::status_view hs = hide::status();
     log::line e;
@@ -849,7 +850,7 @@ void note_hud(uint64_t manager, uint64_t context)
 
 bool log_replaces_native(uint64_t now_ms)
 {
-    return hud::battle_log::current().enabled != 0 && live(now_ms);
+    return hud::battle_log::current().enabled != 0 && !hide::unserved(hide::ELEM_LOG) && live(now_ms);
 }
 
 // ---- the heartbeat's second source (game thread, UI tick; see overlay.h) ------------------------------------------------------
@@ -1117,6 +1118,11 @@ bool hud_open_now(uint64_t now_ms)
     return field_open_now() || wipe_open(now_ms);
 }
 
+bool hud_beating(uint64_t now_ms)
+{
+    return fresh(__atomic_load_n(&g_counters.hud_ms, __ATOMIC_ACQUIRE), now_ms, HUD_FRESH_MS) && hud_open_now(now_ms);
+}
+
 // ---- the frame hook (render thread) ----------------------------------------------------------------------------------------
 int32_t frame_hook(patch::ctx* c, uint32_t epoch)
 {
@@ -1194,22 +1200,20 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
         __atomic_store_n(&g_present_ms, now != 0 ? now : uint64_t{1}, __ATOMIC_RELEASE);   // overlay_live's frame
     }
     if (shown && j.hud != 0) {
-        if ((j.hud & HAVE_TI) != 0) {
+        // Served: its input was there and it fitted. No target and an empty log are served with nothing to show.
+        const uint32_t cut = j.hud_out.refused;
+        if ((j.hud & HAVE_TI) != 0 && (cut & (1u << hud_scene::EL_TARGET)) == 0) {
             hud::target_info::note_composed(now);   // TI-01 keeps the native window closed meanwhile
+            hide::note_presented(hide::ELEM_TARGET, now);
         }
-        // The vanilla pieces our elements replace stay hidden while ours are presented (hide.h).
-        const uint32_t drawn = j.hud_out.drawn;
-        if ((drawn & (1u << hud_scene::EL_PARTY)) != 0) {
+        if ((j.hud & HAVE_LOG) != 0 && (cut & (1u << hud_scene::EL_LOG)) == 0) {
+            hide::note_presented(hide::ELEM_LOG, now);
+        }
+        if ((j.hud_out.drawn & (1u << hud_scene::EL_PARTY)) != 0) {
             hide::note_presented(hide::ELEM_PARTY, now);
             if (j.picker_handle != 0 && hud_scene::picker_row(&g_snap, j.picker_handle, j.picker_member) >= 0) {
                 note_picker_shown(now);   // the vanilla picker panel may stay hidden: ours shows its cursor row
             }
-        }
-        if ((drawn & (1u << hud_scene::EL_TARGET)) != 0) {
-            hide::note_presented(hide::ELEM_TARGET, now);
-        }
-        if ((drawn & (1u << hud_scene::EL_LOG)) != 0) {
-            hide::note_presented(hide::ELEM_LOG, now);
         }
         store(g_counters.hud_quads_party, j.hud_out.quads[hud_scene::EL_PARTY]);
         store(g_counters.hud_quads_target, j.hud_out.quads[hud_scene::EL_TARGET]);

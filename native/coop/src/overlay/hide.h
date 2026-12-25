@@ -3,7 +3,8 @@
 // first log window only its own box (OWN: its child, the log manager, runs HD-01). An entry is the exact window and
 // its handler; no flag is ever written. In the set only while overlay::live holds (or held within LIVE_HOLD_MS), the
 // HH-V rows hold their pinned bytes and DN-01 is armed; FORCED_OFF ignores the pins and the heartbeat but still needs
-// co-op on and the overlay presenting.
+// co-op on and the overlay presenting. While the HUD is up, an element the overlay has not served for UNSERVED_MS and
+// UNSERVED_TICKS gives its own pieces back until it is served again.
 #pragma once
 
 #include <stdint.h>
@@ -32,6 +33,8 @@ enum element : uint32_t {
 
 constexpr uint64_t FRESH_MS = 100;          // an element presented this recently (informational stamps)
 constexpr uint64_t LIVE_HOLD_MS = 250;      // the fail-safe: not live for longer than this gives every piece back
+constexpr uint64_t UNSERVED_MS = 250;       // 7 frames at 30 fps, 15 at 60; the records an element needs go stale at 250
+constexpr uint32_t UNSERVED_TICKS = 8;      // and this many UI ticks, so one long frame never shows a vanilla piece
 constexpr uint64_t PICKER_GRACE_MS = 250;   // the picker panel stays hidden this long after the picker opens
 constexpr uint64_t PIN_RECHECK_MS = 5000;   // the HH-V rows are compared again this often
 
@@ -88,10 +91,21 @@ struct want_in {
     uint8_t own_ok;                   // HH-V8 stock: the draw code around DN-01's own-draw resume is the pinned one
     uint8_t forced;                   // FORCED_OFF and presenting: pin rows and the heartbeat do not give pieces back
     uint8_t picker;                   // the stock leader picker (frontend 3) is up: its "Select Leader" prompt stays
-    uint8_t reserved[3];
+    uint8_t unserved;                 // bit per element whose vanilla pieces are given back (serve_step)
+    uint8_t reserved[2];
 };
 // Bit per piece that should be hidden now.
 uint32_t wanted(const want_in& in);
+
+struct serve_state {
+    uint64_t since;                   // the HUD has been up since this tick (0 not up)
+    uint64_t seen[ELEM_COUNT];        // the last stamp a tick saw
+    uint32_t ticks[ELEM_COUNT];       // ticks since that stamp changed, while the HUD is up
+    uint32_t unserved;
+};
+// One UI tick. An element's bit is set once the HUD has been up without a new stamp for UNSERVED_MS and UNSERVED_TICKS,
+// and cleared by a new stamp. With the HUD down nothing is counted and the bits stay.
+uint32_t serve_step(serve_state& s, bool hud_up, uint64_t now, const uint64_t (&stamps)[ELEM_COUNT]);
 
 // ---- module -----------------------------------------------------------------------------------------------------------
 void attach(uintptr_t image_base);
@@ -100,7 +114,8 @@ bool forced();
 void sample(uint64_t now_ms);                 // co-op thread: compare the HH-V rows (first call, then every recheck)
 bool pins_ok();
 bool own_pin_ok();                            // HH-V8 holds its pinned bytes (test_force_pins overrides it too)
-void note_presented(uint32_t element, uint64_t now_ms);   // render thread
+void note_presented(uint32_t element, uint64_t now_ms);   // render thread: presented, even with nothing to show
+bool unserved(uint32_t element);                          // any thread: its vanilla pieces are given back
 uint64_t presented(uint32_t element);                    // any thread: the element's last stamp (0 never)
 void tick(bool live);                         // game thread, every UI tick (live = LIVE mode)
 void stale();                                 // game thread, UT-01's stale handler: give everything back
@@ -130,7 +145,8 @@ struct status_view {
     uint32_t wanted;                          // bit per piece wanted at the last tick
     uint8_t pins;                             // 0 unknown, 1 ok, 2 a row off
     uint8_t own;                              // HH-V8: 0 unknown, 1 ok, 2 off
-    uint8_t reserved[2];
+    uint8_t unserved;                         // bit per element whose pieces are given back
+    uint8_t reserved;
     int32_t pin_row;                          // the first HH-V row off (site index), -1 none
 };
 status_view status();
@@ -143,6 +159,7 @@ void test_force_present(int32_t state);       // -1 the overlay's present clock;
 void test_force_gate(int32_t coop_and_render);// -1 the live gate; 0 shut; 1 open
 void test_force_p1_ours(int32_t ours);        // -1 frontend::p1_native; 0 / 1 forced
 void test_force_live(int32_t live);           // -1 overlay::live; 0 / 1 forced
+void test_force_hud_up(int32_t up);           // -1 a world and overlay::hud_beating; 0 / 1 forced
 void test_force_elements(int32_t mask);       // -1 the elements' own switches; else bit 0 party, 1 target, 2 log
 uint64_t test_presented(uint32_t element);
 void test_set_tick_ms(uint64_t ms);           // the last UI tick, as watch() sees it

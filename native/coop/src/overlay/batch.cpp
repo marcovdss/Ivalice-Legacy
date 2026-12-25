@@ -161,6 +161,7 @@ void batch::clear()
 {
     n_ = 0;
     refused_ = 0;
+    cuts_ = 0;
     alpha = 1.0f;
     clip = clip_rect{};
 }

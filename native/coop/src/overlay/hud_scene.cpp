@@ -106,6 +106,7 @@ struct scope {
     {
         if (!fits()) {
             b.truncate(start);
+            b.note_cut();
             return false;
         }
         return b.count() > start;
@@ -869,11 +870,11 @@ output compose(batch& b, const input& in)
     output out = {};
     const auto run = [&](uint32_t el, bool (*fn)(batch&, const input&, uint32_t), uint32_t budget) {
         const uint32_t before = b.count();
-        const uint32_t refused = b.refused();
+        const uint32_t cuts = b.cuts();
         if (fn(b, in, budget)) {
             out.drawn |= 1u << el;
         }
-        if (b.refused() != refused) {
+        if (b.cuts() != cuts) {
             out.refused |= 1u << el;
         }
         out.quads[el] = b.count() - before;
