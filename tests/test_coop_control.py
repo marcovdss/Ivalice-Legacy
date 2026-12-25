@@ -236,6 +236,22 @@ class KillSwitchTest(ControlCase):
         self.assertEqual((s['released_by_cap'], s['released_by_settle'], s['last_release_ms']), (1, 0, 250))
         self.assertEqual(self.masks(), [ALL & ~ISOLATION, 0])
 
+    def test_a_fault_of_the_input_service_turns_co_op_off_for_good(self):
+        self.ctl_only()
+        self.assertEqual(self.d.ILCT_CtlState(), ON)
+        self.addCleanup(self.d.ILCT_ForgetFault)
+        self.d.ILCT_Abandon(0)
+        self.ctl_only()
+        self.assertEqual(self.d.ILCT_CtlState(), RELEASING, "the switch's own way off")
+        self.now += 300
+        self.ctl_only()
+        self.assertEqual(self.d.ILCT_CtlState(), OFF)
+        self.assertEqual(self.masks()[-1], 0, "Player 1's menus are the game's")
+        for _ in range(3):
+            self.d.ILCT_CtlKill(0)
+            self.ctl_only()
+        self.assertEqual((self.d.ILCT_CtlState(), self.stats()['revives']), (OFF, 0), 'an on request is not taken')
+
     def test_an_on_request_during_the_release_is_kept_until_off(self):
         self.ctl_only()
         self.d.ILCT_CtlKill(1)

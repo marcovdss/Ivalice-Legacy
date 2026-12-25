@@ -17,7 +17,7 @@ enum run_state : uint32_t {
     RUN_STOPPED = 0,
     RUN_STARTING = 1,
     RUN_RUNNING = 2,
-    RUN_FAILED = 3,  // neither XInput nor SDL could be started
+    RUN_FAILED = 3,  // neither XInput nor SDL could be started, or a pass faulted
 };
 
 enum backend_bit : uint32_t {
@@ -32,6 +32,7 @@ enum start_issue : uint32_t {
     ISSUE_SDL_INIT = 0x02,       // SDL_Init(GAMECONTROLLER) failed
     ISSUE_TIMER = 0x04,          // no high-resolution waitable timer; a normal one is used
     ISSUE_THREAD = 0x08,
+    ISSUE_FAULT = 0x10,          // a pass faulted: the service ended and does not start again
 };
 
 struct control_view {
@@ -81,11 +82,17 @@ uint32_t devices_view(ilc_devices_reply* reply);
 // start returns false if a service runs or the thread cannot start; stop waits up to timeout_ms.
 bool start_live();
 bool stop_live(uint32_t timeout_ms);
+// Any thread: a pass faulted. No seat has input any more, so co-op turns itself off (control.cpp).
+bool faulted();
 
 // Host tests: no thread, one tick per step() on the caller's thread.
 void manual_begin(xinput_api* xinput, sdl_api* sdl, uint32_t session);
 void manual_step(uint64_t now_us);
 void manual_end();
+bool test_start_live(xinput_api* xinput, sdl_api* sdl);  // the service thread on these backends
+// What a fault leaves: bit 0 the queues' lock held, bit 1 the config lock held, bit 2 the snapshot half written.
+void test_abandon(uint32_t left_open);
+void test_forget_fault();
 
 // Local devices.
 seat_frame_source& local_frames();

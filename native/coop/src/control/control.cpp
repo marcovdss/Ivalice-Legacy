@@ -294,13 +294,14 @@ void step(uint64_t now_ms)
         bump(g_counters.kill_presses);
     }
     const uint32_t state = __atomic_load_n(&g_state, __ATOMIC_ACQUIRE);
-    const bool want_off = (kill_key && state == STATE_ON) || (request == 1 && state == STATE_ON);
+    const bool no_input = input::faulted();   // Player 1's menus are driven by the service too: back to the game's own
+    const bool want_off = state == STATE_ON && (kill_key || request == 1 || no_input);
     if (request == 2) {
         g_on_after_release = state == STATE_RELEASING;
     } else if (request == 1 || kill_key) {
         g_on_after_release = false;
     }
-    const bool want_on = state == STATE_OFF && (kill_key || request == 2 || g_on_after_release);
+    const bool want_on = state == STATE_OFF && !no_input && (kill_key || request == 2 || g_on_after_release);
 
     if (state == STATE_ON) {
         if (want_off) {

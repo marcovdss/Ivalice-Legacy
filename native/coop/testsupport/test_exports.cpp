@@ -8,12 +8,42 @@
 #include "input/input_core.h"
 #include "input/input_service.h"
 #include "input/sha256.h"
+#include "runtime/guard.h"
 #include "input_replay.h"
 
 extern "C" int32_t ILC_Bridge(uint64_t op, const void* in, uint64_t in_len, void* out, uint64_t out_cap);
 
 using namespace ilc;
 using namespace ilc::input;
+
+namespace {
+
+class breaking_xinput final : public xinput_api {
+public:
+    uint32_t kind = 0;
+    uint32_t left = 0;
+    uint32_t get_state(uint32_t slot, xinput_reading* out) override
+    {
+        if (slot != 0) {
+            return ERROR_DEVICE_NOT_CONNECTED;
+        }
+        memset(out, 0, sizeof(*out));
+        out->pad.buttons = 0x1000;   // A, held
+        if (left != 0 && --left == 0) {
+            if (kind == 2) {
+                static const uint8_t UD2[2] = {0x0F, 0x0B};
+                void* page = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+                memcpy(page, UD2, sizeof(UD2));
+                reinterpret_cast<void (*)()>(page)();
+            }
+            const volatile uint32_t* volatile bad = reinterpret_cast<const volatile uint32_t*>(8);
+            out->packet = *bad;
+        }
+        return ERROR_SUCCESS;
+    }
+};
+
+}
 
 extern "C" {
 
@@ -248,6 +278,46 @@ int32_t ILCT_StartLive(void)
 int32_t ILCT_StopLive(uint32_t timeout_ms)
 {
     return stop_live(timeout_ms) ? 1 : 0;
+}
+
+// The live service on a pad source that breaks on its `at`-th pass (0 never): kind 1 reads address 8 in this module,
+// kind 2 runs an illegal instruction outside every module.
+int32_t ILCT_StartBreaking(uint32_t kind, uint32_t at)
+{
+    static breaking_xinput pads;
+    pads.kind = kind;
+    pads.left = at;
+    return test_start_live(&pads, nullptr) ? 1 : 0;
+}
+
+void ILCT_Abandon(uint32_t left_open)
+{
+    guard::attach();
+    test_abandon(left_open);
+}
+void ILCT_ForgetFault(void) { test_forget_fault(); }
+int32_t ILCT_InputFaulted(void) { return faulted() ? 1 : 0; }
+
+// Nanoseconds a guarded empty pass costs over calling it, over n rounds.
+double ILCT_ServiceGuardCost(uint32_t n)
+{
+    static volatile uint32_t sink = 0;
+    const guard::fn body = [](void*) { sink = sink + 1; };
+    const guard::fn volatile plain = body;
+    guard::attach();
+    LARGE_INTEGER f, a, b, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&a);
+    for (uint32_t k = 0; k < n; ++k) {
+        plain(nullptr);
+    }
+    QueryPerformanceCounter(&b);
+    for (uint32_t k = 0; k < n; ++k) {
+        guard::call_service(body, nullptr);
+    }
+    QueryPerformanceCounter(&c);
+    return static_cast<double>((c.QuadPart - b.QuadPart) - (b.QuadPart - a.QuadPart)) * 1e9 /
+           static_cast<double>(f.QuadPart) / n;
 }
 
 }  // extern "C"

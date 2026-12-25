@@ -101,13 +101,15 @@ enum : long { NOT_INSTALLED = 0, INSTALLING = 1, INSTALLED = 2, FAILED = 3 };
 long g_state = NOT_INSTALLED;
 void* g_handler = nullptr;
 
-// Slot 0: call(), any fault site. Slot 1: call_filtered(), faults in our module, the game image or the CRT only.
+// Slot 0: call(), any fault site. Slot 1: call_filtered(), slot 2: call_service(): faults in our module, the game image
+// or the CRT only.
 struct slot {
     volatile uint32_t active;
     volatile uint64_t owner;    // TEB ClientId.UniqueThread
     volatile uint64_t frame;    // RSP of its guard frame
 };
-slot g_slots[2] = {};
+constexpr int32_t SLOTS = 3;
+slot g_slots[SLOTS] = {};
 
 struct range {
     uint64_t lo, hi;
@@ -170,10 +172,10 @@ range image_of(const void* base)
     return range{reinterpret_cast<uint64_t>(b), reinterpret_cast<uint64_t>(b) + size};
 }
 
-// Slot 1 first: the worker never nests a slot 0 call.
+// The last slot first: neither worker nests a slot 0 call.
 slot* owned(uint64_t tid)
 {
-    for (int32_t k = 1; k >= 0; --k) {
+    for (int32_t k = SLOTS - 1; k >= 0; --k) {
         slot& s = g_slots[k];
         if (__atomic_load_n(&s.active, __ATOMIC_ACQUIRE) != 0 && __atomic_load_n(&s.owner, __ATOMIC_RELAXED) == tid) {
             return &s;
@@ -192,7 +194,7 @@ LONG CALLBACK guard_handler(EXCEPTION_POINTERS* info)
     if (s == nullptr || probe_fault_site(c->Rip)) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    if (s == &g_slots[1] && !in_modules(c->Rip)) {
+    if (s != &g_slots[0] && !in_modules(c->Rip)) {
         return EXCEPTION_CONTINUE_SEARCH;   // another module's own fault
     }
     const uint64_t frame = __atomic_load_n(&s->frame, __ATOMIC_RELAXED);
@@ -274,6 +276,8 @@ int32_t call_in(slot& s, fn f, void* arg)
 int32_t call(fn f, void* arg) { return call_in(g_slots[0], f, arg); }
 
 int32_t call_filtered(fn f, void* arg) { return call_in(g_slots[1], f, arg); }
+
+int32_t call_service(fn f, void* arg) { return call_in(g_slots[2], f, arg); }
 
 bool test_filter_takes(uint64_t rip) { return in_modules(rip); }
 

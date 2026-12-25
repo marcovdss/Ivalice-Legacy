@@ -17,6 +17,8 @@ bool ready();
 int32_t call(fn f, void* arg);
 // Second slot for a worker thread: only faults in this module, the game image or ucrtbase.dll are taken.
 int32_t call_filtered(fn f, void* arg);
+// Third slot, the input service thread's: the same filter.
+int32_t call_service(fn f, void* arg);
 
 struct fault_view {
     uint64_t faults;   // since start

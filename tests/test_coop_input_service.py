@@ -8,15 +8,17 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from ctypes import wintypes
 from pathlib import Path
 
 from coop_native_support import (CANARY, COMPILER, COOP, SCHEMA, Bridge, built_dll, coop_build, manifest,
-                                 native_test, scratch_dir)
+                                 native_test, quiet_faulthandler, scratch_dir)
 
 S = SCHEMA
 OP = S.enums['op']
@@ -1160,6 +1162,121 @@ class LiveServiceTest(ServiceCase):
         # Restartable.
         self.assertEqual(self.s.dll.ILCT_StartLive(), 1)
         self.assertEqual(self.s.dll.ILCT_StopLive(3000), 1)
+
+
+class FaultView(ctypes.Structure):
+    _fields_ = [('faults', ctypes.c_uint64), ('code', ctypes.c_uint32), ('reserved', ctypes.c_uint32),
+                ('rip', ctypes.c_uint64)]
+
+
+BREAK_ALONE = """
+import ctypes, sys, time
+d = ctypes.WinDLL(sys.argv[1])
+ctypes.WinDLL('kernel32').SetErrorMode(3)
+d.ILCT_StartBreaking(int(sys.argv[2]), 5)
+time.sleep(1.5)
+out = (ctypes.c_uint32 * 14)()
+d.ILCT_Status(out)
+print(out[0], d.ILCT_InputFaulted())
+"""
+
+
+@native_test
+class BrokenServiceTest(unittest.TestCase):
+    """A pass that faults ends the service, not the process."""
+    ACCESS_VIOLATION, ILLEGAL_INSTRUCTION = 0xC0000005, 0xC000001D
+    FAILED, ISSUE_FAULT = 3, 0x10
+
+    def setUp(self):
+        self.s = Service(fresh_test_dll())
+        d = self.s.dll
+        d.ILCT_LogCaptured.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+        d.ILCT_IsoMirrorRead.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+        d.ILCT_LogCapture(1)
+
+    def fault(self) -> FaultView:
+        v = FaultView()
+        self.s.dll.ILCT_HudGuardFault(ctypes.byref(v))
+        return v
+
+    def log(self) -> str:
+        self.s.dll.ILCT_LogDrain()
+        buf, lines = ctypes.create_string_buffer(8192), ctypes.c_uint32()
+        self.s.dll.ILCT_LogCaptured(buf, 8192, ctypes.byref(lines))
+        return buf.value.decode()
+
+    def wait_for(self, state):
+        deadline = time.monotonic() + 5
+        while self.s.status()['state'] != state and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.s.status()['state'], state)
+
+    def test_a_pass_that_faults_ends_the_service_once_and_for_good(self):
+        d = self.s.dll
+        faults = self.fault().faults
+        pad = ctypes.create_string_buffer(64)
+        with quiet_faulthandler():
+            self.assertEqual(d.ILCT_StartBreaking(1, 60), 1)
+            self.wait_for(2)
+            time.sleep(0.05)
+            self.assertEqual(d.ILCT_IsoMirrorRead(1, pad), 1, 'instrument: the pad copy is written')
+            self.wait_for(self.FAILED)
+        st = self.s.status()
+        self.assertEqual((st['issues'], st['inventory'], d.ILCT_InputFaulted()), (self.ISSUE_FAULT, 0, 1))
+        self.assertEqual((self.fault().faults - faults, self.fault().code), (1, self.ACCESS_VIOLATION))
+        time.sleep(0.1)
+        self.assertEqual((self.s.status()['seq'], self.fault().faults - faults), (st['seq'], 1), 'no second pass')
+        self.assertEqual(self.s.devices_reply()[1]['service_state'], S.e('service_state', 'NOT_READY'))
+        for seat in range(1, 5):
+            self.assertIsNone(self.s.frame(seat))
+            self.assertEqual(d.ILCT_IsoMirrorRead(seat, pad), 0, 'no button stays held')
+        self.assertEqual(self.log().count('input service: fault (code 0xc0000005'), 1)
+        self.assertEqual(d.ILCT_StopLive(1000), 1, 'the thread is gone')
+        self.assertEqual((d.ILCT_StartLive(), d.ILCT_StartBreaking(1, 0)), (0, 0), 'not started again')
+
+    def test_the_same_source_unbroken_runs_on(self):
+        d = self.s.dll
+        self.assertEqual(d.ILCT_StartBreaking(1, 0), 1)
+        self.wait_for(2)
+        time.sleep(0.2)
+        self.assertEqual((self.s.status()['state'], d.ILCT_InputFaulted()), (2, 0))
+        self.assertEqual(d.ILCT_StopLive(1000), 1)
+        self.assertEqual((self.s.status()['state'], self.log()), (0, ''))
+
+    def test_a_lock_or_a_publish_left_open_is_closed(self):
+        d = self.s.dll
+        for left in (1 | 4, 2 | 4):
+            with self.subTest(left=left):
+                self.assertEqual(d.ILCT_StartBreaking(1, 0), 1)
+                self.wait_for(2)
+                d.ILCT_StopLive(1000)
+                d.ILCT_Abandon(left)
+                done = []
+
+                def use():   # both locks and the snapshot, from another thread
+                    d.ILCT_ConfigureFromSettings(bytes(S.defaults()), len(S.defaults()))
+                    done.append(d.ILC_Bridge(OP['POP_EVENTS'], None, 0, ctypes.create_string_buffer(4096), 4096))
+                t = threading.Thread(target=use, daemon=True)
+                t.start()
+                t.join(3)
+                self.assertEqual(len(done), 1, 'nothing is left locked')
+                self.assertEqual((self.s.status()['ok'], self.s.status()['state']), (1, self.FAILED))
+                d.ILCT_ForgetFault()
+
+    def alone(self, kind):
+        return subprocess.run([sys.executable, '-c', BREAK_ALONE, str(_test_dll_path()), str(kind)], capture_output=True,
+                              text=True, timeout=60)
+
+    def test_only_a_fault_in_our_modules_is_taken(self):
+        r = self.alone(1)
+        self.assertEqual((r.returncode & 0xFFFFFFFF, r.stdout.split()), (0, ['3', '1']), r.stderr)
+        r = self.alone(2)   # code outside this module, the exe and the CRT
+        self.assertEqual((r.returncode & 0xFFFFFFFF, r.stdout), (self.ILLEGAL_INSTRUCTION, ''), r.stderr)
+
+    def test_the_guard_costs_nothing_a_pass_would_notice(self):
+        cost = self.s.dll.ILCT_ServiceGuardCost
+        cost.restype, cost.argtypes = ctypes.c_double, [ctypes.c_uint32]
+        self.assertLess(min(cost(20000) for _ in range(5)), 500.0, 'nanoseconds, one pass every 8 ms')
 
 
 @native_test

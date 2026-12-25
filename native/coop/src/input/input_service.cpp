@@ -10,6 +10,8 @@
 #include "input/input_live.h"
 #include "input/input_service.h"
 #include "input/sha256.h"
+#include "runtime/guard.h"
+#include "runtime/log.h"
 #include "runtime/loopback.h"
 
 namespace ilc::input {
@@ -60,6 +62,22 @@ uint64_t g_manual_now = 0;
 
 uint32_t g_pub_seq = 0;
 snapshot g_pub;
+volatile uint32_t g_faulted = 0;
+
+// The writer's sections, so that a pass that faults inside one gives its lock back.
+SRWLOCK* volatile g_writer_lock = nullptr;
+
+void writer_enter(SRWLOCK& l)
+{
+    AcquireSRWLockExclusive(&l);
+    g_writer_lock = &l;
+}
+
+void writer_leave(SRWLOCK& l)
+{
+    g_writer_lock = nullptr;
+    ReleaseSRWLockExclusive(&l);
+}
 
 // Bit 0 running, the rest a serial that moves at every start and end; never reset, so a missed session still shows.
 volatile uint32_t g_kill_word = 0;
@@ -114,7 +132,7 @@ uint32_t make_session()
 
 void publish(const snapshot& s)
 {
-    const uint32_t q = __atomic_load_n(&g_pub_seq, __ATOMIC_RELAXED);
+    const uint32_t q = __atomic_load_n(&g_pub_seq, __ATOMIC_RELAXED) & ~1u;   // odd only after a fault in here
     __atomic_store_n(&g_pub_seq, q + 1, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_RELEASE);
     memcpy(&g_pub, &s, sizeof(g_pub));
@@ -125,7 +143,7 @@ class outbox_sink final : public event_sink {
 public:
     void emit(const control_event& e) override
     {
-        AcquireSRWLockExclusive(&g_ctl_lock);
+        writer_enter(g_ctl_lock);
         if (g_out_count == OUTBOX) {
             g_out_head = (g_out_head + 1) % OUTBOX;  // drop the oldest, count it
             --g_out_count;
@@ -133,7 +151,7 @@ public:
         }
         g_outbox[(g_out_head + g_out_count) % OUTBOX] = e;
         ++g_out_count;
-        ReleaseSRWLockExclusive(&g_ctl_lock);
+        writer_leave(g_ctl_lock);
     }
 };
 
@@ -143,7 +161,7 @@ void take_config()
 {
     static config next;  // writer-owned scratch, too large for every tick's stack frame
     bool changed = false;
-    AcquireSRWLockExclusive(&g_cfg_lock);
+    writer_enter(g_cfg_lock);
     if (g_cfg_serial != g_cfg_applied_serial) {
         next = g_cfg_staged;
         changed = true;
@@ -151,7 +169,7 @@ void take_config()
     }
     memcpy(g_fast, g_knob_fast, sizeof(g_fast));
     g_swap = g_knob_swap;
-    ReleaseSRWLockExclusive(&g_cfg_lock);
+    writer_leave(g_cfg_lock);
     if (changed) {
         control_on_settings(g_ctl, g_core, g_settings, next, g_sink);
         g_settings = next;
@@ -161,11 +179,11 @@ void take_config()
 void take_commands(uint64_t now)
 {
     command_msg batch[INBOX];
-    AcquireSRWLockExclusive(&g_ctl_lock);
+    writer_enter(g_ctl_lock);
     const uint32_t n = g_inbox_count;
     memcpy(batch, g_inbox, n * sizeof(command_msg));
     g_inbox_count = 0;
-    ReleaseSRWLockExclusive(&g_ctl_lock);
+    writer_leave(g_ctl_lock);
     for (uint32_t i = 0; i < n; ++i) {
         control_command(g_ctl, g_core, batch[i], g_work.session, g_settings.kbm_seat, now, g_sink);
     }
@@ -173,21 +191,21 @@ void take_commands(uint64_t now)
 
 void set_accepting(bool on)
 {
-    AcquireSRWLockExclusive(&g_ctl_lock);
+    writer_enter(g_ctl_lock);
     __atomic_store_n(&g_accepting, on ? 1u : 0u, __ATOMIC_RELEASE);
-    ReleaseSRWLockExclusive(&g_ctl_lock);
+    writer_leave(g_ctl_lock);
 }
 
 // Queued starts and running sessions end as CANCELLED.
 void stop_commands()
 {
     command_msg batch[INBOX];
-    AcquireSRWLockExclusive(&g_ctl_lock);
+    writer_enter(g_ctl_lock);
     __atomic_store_n(&g_accepting, 0u, __ATOMIC_RELEASE);
     const uint32_t n = g_inbox_count;
     memcpy(batch, g_inbox, n * sizeof(command_msg));
     g_inbox_count = 0;
-    ReleaseSRWLockExclusive(&g_ctl_lock);
+    writer_leave(g_ctl_lock);
     control_shutdown(g_ctl, g_sink);
     publish_kill_capture();
     for (uint32_t i = 0; i < n; ++i) {
@@ -236,9 +254,9 @@ void begin_run(uint32_t backends, uint32_t issues, uint32_t session)
     g_effective_set = 0;
     control_reset(g_ctl);
     actions_reset(g_actions);
-    AcquireSRWLockExclusive(&g_ctl_lock);
+    writer_enter(g_ctl_lock);
     g_inbox_count = 0;  // a command from an earlier run never reaches this one
-    ReleaseSRWLockExclusive(&g_ctl_lock);
+    writer_leave(g_ctl_lock);
     memset(&g_work, 0, sizeof(g_work));
     g_work.state = RUN_RUNNING;
     g_work.backends = backends;
@@ -311,9 +329,9 @@ void tick(uint64_t now, xinput_api* xinput, sdl_api* sdl, keyboard_api* keyboard
     v.focused = focused ? 1 : 0;
     memcpy(v.move_request, g_ctl.move_request, sizeof(v.move_request));
     memcpy(v.move_character, g_ctl.move_character, sizeof(v.move_character));
-    AcquireSRWLockExclusive(&g_ctl_lock);
+    writer_enter(g_ctl_lock);
     v.events_dropped = g_out_dropped;
-    ReleaseSRWLockExclusive(&g_ctl_lock);
+    writer_leave(g_ctl_lock);
     ILC_LOOPBACK(FAM_CONTROL_VIEW, g_work.control);
     publish(g_work);
 }
@@ -338,10 +356,53 @@ void drain_thread_messages()
     }
 }
 
-DWORD WINAPI service_thread(void*)
+struct service_pass {
+    xinput_api* xinput;
+    sdl_api* sdl;
+    keyboard_api* keyboard;
+};
+
+void run_pass(void* arg)
+{
+    const service_pass& p = *static_cast<const service_pass*>(arg);
+    tick(qpc_now_us(), p.xinput, p.sdl, p.keyboard);
+    drain_thread_messages();
+}
+
+void leave_writer_lock()
+{
+    SRWLOCK* l = g_writer_lock;
+    if (l != nullptr) {
+        writer_leave(*l);
+    }
+}
+
+// Service thread, after a pass that faulted: no seat keeps a held button, waiting requests are answered, and the
+// backends are not touched again.
+void abandon()
+{
+    leave_writer_lock();
+    __atomic_store_n(&g_faulted, 1u, __ATOMIC_RELEASE);
+    const guard::fault_view f = guard::last_fault();
+    guard::call_service([](void*) { stop_commands(); }, nullptr);
+    leave_writer_lock();
+    __atomic_store_n(&g_accepting, 0u, __ATOMIC_RELEASE);
+    edges::reset(g_work.session + 1 != 0 ? g_work.session + 1 : 1);
+    pads::reset();
+    memset(g_work.frames, 0, sizeof(g_work.frames));
+    memset(g_work.actions, 0, sizeof(g_work.actions));
+    publish_state(RUN_FAILED, ISSUE_FAULT);
+    log::line l;
+    l.s("input service: fault (code ").x(f.code).s(" at ").x(f.rip).s("): stopped, co-op turns off until the next launch");
+    log::post(log::ERR, l);
+}
+
+// arg: the backends of a host test, else null.
+DWORD WINAPI service_thread(void* arg)
 {
     uint32_t issues = 0;
-    live_backends backends = live_open(&issues);
+    const live_backends* given = static_cast<const live_backends*>(arg);
+    live_backends backends = given != nullptr ? *given : live_open(&issues);
     if (backends.xinput == nullptr && backends.sdl == nullptr) {
         live_close();
         memset(&g_work, 0, sizeof(g_work));
@@ -355,10 +416,20 @@ DWORD WINAPI service_thread(void*)
     }
     const uint32_t bits = (backends.xinput ? BACKEND_XINPUT : 0u) | (backends.sdl ? BACKEND_SDL : 0u);
     begin_run(bits, issues, make_session());
-    keyboard_api* keyboard = live_keyboard();
+    service_pass pass = {backends.xinput, backends.sdl, live_keyboard()};
+    const bool guarded = guard::attach();
     for (;;) {
-        tick(qpc_now_us(), backends.xinput, backends.sdl, keyboard);
-        drain_thread_messages();
+        const int32_t r = guarded ? guard::call_service(run_pass, &pass) : int32_t{guard::NOT_READY};
+        if (r == guard::FAULTED) {
+            abandon();
+            if (timer != nullptr) {
+                CloseHandle(timer);
+            }
+            return 0;
+        }
+        if (r != guard::RETURNED) {
+            run_pass(&pass);
+        }
         DWORD wait;
         if (timer != nullptr) {
             LARGE_INTEGER due;
@@ -375,7 +446,9 @@ DWORD WINAPI service_thread(void*)
     }
     stop_commands();
     core_close_all(g_core, backends.sdl);
-    live_close();
+    if (given == nullptr) {
+        live_close();
+    }
     if (timer != nullptr) {
         CloseHandle(timer);
     }
@@ -504,15 +577,17 @@ uint32_t devices_view(ilc_devices_reply* reply)
     return count;
 }
 
-bool start_live()
+namespace {
+
+bool start_thread(live_backends* given)
 {
     AcquireSRWLockExclusive(&g_life);
     bool ok = false;
-    if (g_mode == MODE_NONE) {
+    if (g_mode == MODE_NONE && !faulted()) {
         g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         if (g_stop != nullptr) {
             __atomic_store_n(&g_mode, MODE_LIVE, __ATOMIC_RELEASE);
-            g_thread = CreateThread(nullptr, THREAD_STACK, service_thread, nullptr, 0, nullptr);
+            g_thread = CreateThread(nullptr, THREAD_STACK, service_thread, given, 0, nullptr);
             if (g_thread != nullptr) {
                 ok = true;
             } else {
@@ -526,6 +601,43 @@ bool start_live()
     }
     ReleaseSRWLockExclusive(&g_life);
     return ok;
+}
+
+}
+
+bool faulted()
+{
+    return __atomic_load_n(&g_faulted, __ATOMIC_ACQUIRE) != 0;
+}
+
+bool start_live()
+{
+    return start_thread(nullptr);
+}
+
+bool test_start_live(xinput_api* xinput, sdl_api* sdl)
+{
+    static live_backends given;
+    given = live_backends{xinput, sdl};
+    return start_thread(&given);
+}
+
+void test_abandon(uint32_t left_open)
+{
+    if ((left_open & 1u) != 0) {
+        writer_enter(g_ctl_lock);
+    } else if ((left_open & 2u) != 0) {
+        writer_enter(g_cfg_lock);
+    }
+    if ((left_open & 4u) != 0) {
+        __atomic_or_fetch(&g_pub_seq, 1u, __ATOMIC_RELEASE);
+    }
+    abandon();
+}
+
+void test_forget_fault()
+{
+    __atomic_store_n(&g_faulted, 0u, __ATOMIC_RELEASE);
 }
 
 bool stop_live(uint32_t timeout_ms)
