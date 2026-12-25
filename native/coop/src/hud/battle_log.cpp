@@ -8,6 +8,7 @@
 #include "hud/hud_internal.h"
 #include "hud/layout.h"
 #include "hud/target_info.h"
+#include "patch/detour.h"
 #include "patch/site_table.h"
 #include "runtime/probe.h"
 
@@ -1202,14 +1203,9 @@ void note_native_hidden()
 
 bool latest(view& out)
 {
-    const uint32_t first = __atomic_load_n(&detail::g_slot.seq, __ATOMIC_ACQUIRE);
-    if ((first & 1u) != 0) {
-        return false;
-    }
-    const uint32_t ok = detail::g_slot.valid;
-    copy_bytes(&out, const_cast<const view*>(&detail::g_slot.value), sizeof(view));
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
-    return __atomic_load_n(&detail::g_slot.seq, __ATOMIC_RELAXED) == first && ok == 1;
+    return patch::read_seqlock(detail::g_slot.seq, detail::g_slot.valid, patch::VIEW_RETRIES, [&] {
+               copy_bytes(&out, const_cast<const view*>(&detail::g_slot.value), sizeof(view));
+           }) == patch::READ_OK;
 }
 
 namespace detail {

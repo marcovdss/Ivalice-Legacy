@@ -12,6 +12,7 @@
 #include "ilc/bridge_abi.h"
 #include "ilc/seat_input.h"
 #include "overlay/overlay.h"
+#include "patch/detour.h"
 #include "patch/patch_engine.h"
 
 namespace ilc::hud::target_info {
@@ -940,14 +941,9 @@ bool hide_native(const native_in& in)
 
 bool latest(view& out)
 {
-    const uint32_t first = __atomic_load_n(&g_view.seq, __ATOMIC_ACQUIRE);
-    if ((first & 1u) != 0) {
-        return false;
-    }
-    const uint32_t ok = g_view.valid;
-    copy_bytes(&out, const_cast<const view*>(&g_view.value), sizeof(view));
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
-    return __atomic_load_n(&g_view.seq, __ATOMIC_RELAXED) == first && ok == 1;
+    return patch::read_seqlock(g_view.seq, g_view.valid, patch::VIEW_RETRIES, [&] {
+               copy_bytes(&out, const_cast<const view*>(&g_view.value), sizeof(view));
+           }) == patch::READ_OK;
 }
 
 void draw(canvas& cv, const driver::pass_input& in)
@@ -956,7 +952,7 @@ void draw(canvas& cv, const driver::pass_input& in)
         return;
     }
     view v;
-    if (!latest(v) && !latest(v)) {
+    if (!latest(v)) {
         bump(g_counters.skipped_epoch);
         return;
     }

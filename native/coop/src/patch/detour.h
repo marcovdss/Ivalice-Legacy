@@ -1,7 +1,8 @@
 // Fail-open detour template. record_slot<T>: one co-op-thread writer, a seqlock whose sequence only grows; readers
-// copy and discard torn copies. fail_open re-checks subsystem_live and the record's epoch, else RUN_ORIGINAL.
-// An epoch match is not a valid world: Bodies touching world objects must check GATE_WORLD. Isolation, TW-01 and the
-// camera rows are documented exceptions. Mid-function Bodies never call game functions; call-row Bodies may.
+// copy, wait out a publish in progress and discard torn copies. fail_open re-checks subsystem_live and the record's
+// epoch, else RUN_ORIGINAL. An epoch match is not a valid world: Bodies touching world objects must check GATE_WORLD.
+// Isolation, TW-01 and the camera rows are documented exceptions. Mid-function Bodies never call game functions;
+// call-row Bodies may.
 // The stub does not save YMM upper halves, so mid-function Bodies must not call UCRT string functions (AVX), and records
 // read there must stay small enough that the fixed-size memcpy is inlined.
 #pragma once
@@ -20,6 +21,42 @@ struct record_head {
     uint32_t flags;       // subsystem-defined
     uint64_t generation;
 };
+
+enum read_result : uint32_t { READ_OK = 0, READ_NONE = 1, READ_TORN = 2 };  // NONE: never published, or withdrawn
+
+constexpr uint32_t RECORD_RETRIES = 64;   // one pause each: about a microsecond, past any 640-byte publish
+constexpr uint32_t VIEW_RETRIES = 256;    // for records of several KiB
+
+template <typename Copy>
+[[gnu::always_inline]] inline read_result read_seqlock_once(const volatile uint32_t& seq, const volatile uint32_t& valid,
+                                                            Copy copy)
+{
+    const uint32_t first = __atomic_load_n(&seq, __ATOMIC_ACQUIRE);
+    if ((first & 1u) != 0) [[unlikely]] {
+        return READ_TORN;
+    }
+    const uint32_t ok = valid;
+    copy();
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (__atomic_load_n(&seq, __ATOMIC_RELAXED) != first) [[unlikely]] {
+        return READ_TORN;
+    }
+    return ok == 1 ? READ_OK : READ_NONE;
+}
+
+// Waits out a publish in progress, at most `retries` pauses. An undisturbed read is one pass.
+template <typename Copy>
+[[gnu::always_inline]] inline read_result read_seqlock(const volatile uint32_t& seq, const volatile uint32_t& valid,
+                                                       uint32_t retries, Copy copy)
+{
+    read_result r = read_seqlock_once(seq, valid, copy);
+    while (r == READ_TORN && retries != 0) [[unlikely]] {
+        --retries;
+        __builtin_ia32_pause();
+        r = read_seqlock_once(seq, valid, copy);
+    }
+    return r;
+}
 
 template <typename T>
 struct record_slot {
@@ -49,18 +86,14 @@ struct record_slot {
         end_write(odd);
     }
 
-    // Any thread, wait-free. False if never published, withdrawn or torn.
-    bool read(T& out) const
+    // Any thread, bounded. READ_TORN only when the writer stopped mid-publish for all of RECORD_RETRIES.
+    read_result try_read(T& out) const
     {
-        const uint32_t first = __atomic_load_n(&seq, __ATOMIC_ACQUIRE);
-        if ((first & 1u) != 0) {
-            return false;
-        }
-        const uint32_t ok = valid;
-        __builtin_memcpy(&out, const_cast<const T*>(&value), sizeof(T));
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        return __atomic_load_n(&seq, __ATOMIC_RELAXED) == first && ok == 1;
+        return read_seqlock(seq, valid, RECORD_RETRIES,
+                            [&] { __builtin_memcpy(&out, const_cast<const T*>(&value), sizeof(T)); });
     }
+
+    bool read(T& out) const { return try_read(out) == READ_OK; }
 
 private:
     uint32_t begin_write()

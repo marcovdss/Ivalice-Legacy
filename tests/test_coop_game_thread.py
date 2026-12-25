@@ -663,6 +663,21 @@ class FailOpenTemplateTest(unittest.TestCase):
         self.assertEqual([torn for _, torn in results], [0, 0], f'torn copies accepted: {results}')
         self.assertGreater(sum(a for a, _ in results), 0, 'instrument: no copy was ever accepted')
 
+    def test_a_reader_waits_out_a_publish_in_progress(self):
+        d = self.d
+        d.ILCT_SlotMidPublish.argtypes = [ctypes.c_uint32] * 3
+        d.ILCT_SlotMidPublish.restype = ctypes.c_int32
+        d.ILCT_SlotStuckWriter.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint64)]
+        d.ILCT_SlotStuckWriter.restype = ctypes.c_int32
+        for kind, name in enumerate(('small record', '640-byte record', 'session', 'battle log view', 'target view')):
+            with self.subTest(name):
+                failed = d.ILCT_SlotMidPublish(kind, 2000, 0)
+                self.assertGreaterEqual(failed, 0)
+                self.assertLess(failed, 100, 'of 2000 reads, each started while the write was open')
+                ns = ctypes.c_uint64()
+                self.assertEqual(d.ILCT_SlotStuckWriter(kind, ctypes.byref(ns)), 0,
+                                 'a write that never ends is refused, after a bounded wait')
+
     def test_dry_mode_declines(self):
         self.d.ILCT_RecordPublish(EPOCH, GEN, 0xBEEF)
         self.d.ILCT_PatchSetMode(DRY)
