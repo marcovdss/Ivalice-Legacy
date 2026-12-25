@@ -352,5 +352,133 @@ class FoeMarkTest(CombatRules):
         self.assertEqual((reused, other), (2, 2))
 
 
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class PlayClockTest(CombatRules):
+    """Windows given in seconds count seconds of play: the pause and Wait menus do not use them up."""
+    OVERRIDES = ('accessory_effects', 'status_resist')
+    SETUP = FISTS + '''
+      local S = R.Resist
+      memory.u8[S.GAME_MODE], memory.u64[S.PAUSE_A], memory.u64[S.PAUSE_B] = 2, 0, 0
+      function pause(on) memory.u64[S.PAUSE_A] = on and 0x20000 or 0 end
+      function wait(seconds)
+        for _ = 1, seconds * 4 do NOW = NOW + 250000; runTicks() end
+      end
+      function paused(seconds) pause(true); wait(seconds); pause(false) end
+      function off() S.settings.enabled = 0; S.settings.observe = 0; assert(S.mode() == 'off') end
+      function on() S.settings.enabled = 1; assert(S.mode() ~= 'off') end
+      function elapsed(fn) local t = R.playClock(); fn(); return (R.playClock() - t) / 1000000 end
+      runTicks()
+    '''
+
+    def test_the_clock_stops_in_a_pause_with_status_resistance_on_or_off(self):
+        got = self.run_lua(self.SETUP + '''
+          local out = {}
+          for _, set in ipairs({on, off}) do
+            set(); wait(1)
+            out[#out + 1] = elapsed(function() wait(12) end)
+            out[#out + 1] = elapsed(function() paused(60) end)
+          end
+          return table.unpack(out)
+        ''')
+        for value, expected in zip(got, (12, 0, 12, 0)):
+            self.assertAlmostEqual(value, expected, delta=0.5)
+
+    def test_the_wait_menu_stops_it_too(self):
+        self.assertLessEqual(self.run_lua(self.SETUP + '''
+          on(); wait(1)
+          return elapsed(function() memory.u32[S.REASONS_HELD] = S.WAIT_BIT; wait(30) end)
+        '''), 0.5)
+
+    def check(self, body):
+        for mode in ('on', 'off'):
+            with self.subTest(status_resistance=mode):
+                held, ended = self.run_lua(self.SETUP + f'{mode}() wait(1)\n' + body)
+                self.assertTrue(held, 'a minute in the menu does not end it')
+                self.assertFalse(ended, 'its seconds of play do')
+
+    def test_broken(self):
+        self.check('''
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          Family.noteBroken(foe, Family.deps().clock(), 5)
+          wait(4); paused(60)
+          local held = R.isBroken(foe, R.playClock()) and Family.isBroken(foe, Family.deps().clock())
+          wait(8)
+          return held, R.isBroken(foe, R.playClock())
+        ''')
+
+    def test_cadence(self):
+        self.check('''
+          PARTY_IDS = {0}
+          local monk = party(0, {job1=4, weapon=0x1009})
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          punch(monk, foe, 100); punch(monk, foe, 100)
+          wait(4); paused(60)
+          local held = punch(monk, foe, 100).target.removedHp > 100
+          wait(12)
+          return held, punch(monk, foe, 100).target.removedHp > 100
+        ''')
+
+    def test_a_combo_is_still_told_by_the_time_between_its_hits(self):
+        self.assertEqual(self.run_lua(self.SETUP + '''
+          on(); wait(1)
+          local monk = party(0, {job1=4, weapon=0x1009})
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          local d = Family.deps()
+          local a = Family.cadenceStep(monk, foe, d).fresh
+          NOW = NOW + 200000
+          local b = Family.cadenceStep(monk, foe, d).fresh
+          pause(true); wait(2); pause(false)
+          return a, b, Family.cadenceStep(monk, foe, d).fresh
+        '''), (True, False, True))
+
+    def test_hermes_fight_gap(self):
+        self.check('''
+          PARTY_IDS = {0}
+          local m = party(0, {job1=4, weapon=0x1008})
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          hit(m, foe); local fight = R.Accessory.fight()
+          wait(4); paused(60); hit(m, foe)
+          local held = R.Accessory.fight() == fight
+          wait(32); hit(m, foe)
+          return held, R.Accessory.fight() == fight
+        ''')
+
+    def test_spotter_and_burst(self):
+        self.check('''
+          PARTY_IDS = {0, 1}
+          local m, ally = wear(party(0, {weapon=0x1008}), R.Accessory.ID.cameo), party(1, {weapon=0x1008})
+          local foe = unit({type=1, address=900, hp=9000, maxHp=9000})
+          local x = F(); x.identifier = 20
+          hit(m, foe, {critical=true}); wait(2); paused(60)
+          local held = R.spotter34(x, ally, foe, classes, helpers)
+          wait(1); hit(m, foe, {critical=true}); wait(8)
+          return held, R.spotter34(x, ally, foe, classes, helpers)
+        ''')
+        self.check('''
+          PARTY_IDS = {0, 1}
+          local mage, ally = wear(party(0, {}), R.Accessory.ID.nishijin), party(1, {weapon=0x1007})
+          local foe = unit({type=1, address=900, hp=90000, maxHp=90000})
+          hit(ally, foe); wait(2); paused(60)
+          local held = spell(mage, foe, 60).target.removedHp == 1200
+          wait(1); hit(ally, foe); wait(7)
+          return held, spell(mage, foe, 60).target.removedHp == 1200
+        ''')
+
+    def test_the_hud_counts_broken_down_in_play_and_its_tags_in_real_time(self):
+        before, after, tags, stale = self.run_lua(self.SETUP + '''
+          on(); wait(1)
+          local foe = unit({type=1, address=900000, id=9, hp=9000, maxHp=9000})
+          Family.noteBroken(foe, Family.deps().clock(), 5)
+          Family.noteProc('SUNDER', 1008, NOW)
+          local function view() return Family.hudStates(R.playClock(), 1000, NOW) end
+          wait(2)
+          local a, tags = view().foes[1].broken_s, #view().procs
+          paused(60)
+          return a, view().foes[1].broken_s, tags, #view().procs
+        ''')
+        self.assertEqual((before, tags, stale), (after, 1, 0))
+        self.assertEqual(before, 8)
+
+
 if __name__ == '__main__':
     unittest.main()

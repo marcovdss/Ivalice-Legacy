@@ -871,6 +871,7 @@ function R.register()
       R.Resist = nil
     end
   end
+  if R.Resist and type(event.executeAfterMs) == 'function' then event.executeAfterMs(R.CLOCK_POLL_MS, R.clockTick) end
   return ok
 end
 
@@ -890,7 +891,24 @@ local function foeStatusSet(flags, foe, now)
 end
 R.foeStatusSet = foeStatusSet
 
-local function clock() return event.getClock and event.getClock() or 0 end
+local function wallClock() return event.getClock and event.getClock() or 0 end
+-- Microseconds of play: status resistance's battle clock, which stops in the pause and Wait menus. It starts at 0, which
+-- every window reads as "no clock", hence the offset. `resolving`: the call comes from inside a Forge formula.
+R.CLOCK_START = 1000000
+function R.playClock(resolving)
+  if R.Resist and type(R.Resist.now) == 'function' then
+    local ok, now = pcall(R.Resist.now, resolving)
+    if ok and type(now) == 'number' then return R.CLOCK_START + now end
+  end
+  return wallClock()
+end
+local function clock() return R.playClock(true) end
+-- One step of the battle clock counts at most a second, and its own poll rests while status resistance is off.
+R.CLOCK_POLL_MS = 250
+function R.clockTick()
+  pcall(function() if R.Resist and R.Resist.mode() == 'off' then R.playClock() end end)
+  event.executeAfterMs(R.CLOCK_POLL_MS, R.clockTick)
+end
 
 -- An area spell reaches targets about a second apart, so casts are keyed by Forge's onCastPre (222) for the spell's
 -- initial target. Only Magicks (menu category 1): 222 also runs in onHitPre. P.CAST_WINDOW is the fallback.
@@ -1103,7 +1121,7 @@ end
 local CHARGE_POLL_MS, CHARGE_WAIT = 100, 10000000
 local chargePolling = false
 local function chargeTick()
-  local now, any = clock(), false
+  local now, any = R.playClock(), false
   for address, p in pairs(pendingCharge) do
     local w = p.classes.getBattleUnitWork(p.helpers.getBattleUnitWork(address))
     if w.address == 0 or now > p.expires then pendingCharge[address] = nil
@@ -1231,7 +1249,7 @@ function R.foeStaggered(address, classes, helpers)
 end
 -- One foe action reaches hook 240 once per target and hit; the first call reads Staggered and ends the record, later
 -- calls of the same action (same foe, action id, first target, within ACTION_WINDOW, charge unchanged) reuse that reading.
-R.ACTION_WINDOW = 1000000  -- event clock, microseconds
+R.ACTION_WINDOW = 1000000  -- microseconds of play
 Hybrid.ACTION_WINDOW = R.ACTION_WINDOW   -- the same window groups the hits of one foe attack for the struck stages
 R.COUNTER_SWING_WINDOW = 3000000  -- how long after a rolled counter its swing can land
 R.counterSwing = {}                -- defender address -> clock of the rolled counter whose swing has not landed yet
@@ -1570,8 +1588,8 @@ function R.hook165(formula, caster, target, classes, helpers)
     end
     s.targetId, s.foe, s.target, s.damage = formula.target.identifier, true, target.address, damage
     s.weapon, s.weaponCt = caster.weapon, weaponCt
-    local now, prev = clock(), lastHit[caster.address]
-    s.comboFollow = prev ~= nil and prev.target == target.address and now - prev.at < R.COMBO_WINDOW
+    local now, struck, prev = clock(), wallClock(), lastHit[caster.address]
+    s.comboFollow = prev ~= nil and prev.target == target.address and struck - prev.at < R.COMBO_WINDOW
     -- A hit that answers the blow the defender just parried or blocked is the reaction's own swing.
     local swungAt = R.counterSwing[caster.address]
     if swungAt and now - swungAt <= R.COUNTER_SWING_WINDOW then
@@ -1579,7 +1597,7 @@ function R.hook165(formula, caster, target, classes, helpers)
       R.counterSwing[caster.address] = nil
     end
     s.critical = formula.criticalState == 1
-    lastHit[caster.address] = {at = now, target = target.address}
+    lastHit[caster.address] = {at = struck, target = target.address}
     s.targetHp, s.laterScale = target.currentHp, R.cadenceScale(formula, caster, target)
     s.kill = P.lethal(s)
     s.targetHpPct = R.hpPct(target)
@@ -1904,7 +1922,7 @@ function R.accessory165(formula, caster, target, classes, helpers)
     fightStart(classes, helpers)
     local status = statusSet(formula.target.statusEffects)
     Accessory.noteStatus(target.address, status)
-    local follow = Accessory.noteHit(caster.address, target.address, now, R.COMBO_WINDOW)
+    local follow = Accessory.noteHit(caster.address, target.address, wallClock(), R.COMBO_WINDOW)
     local s = R.accessoryBase(caster, formula.caster.statusEffects, classes, helpers)
     if s then
       s.foe, s.target, s.targetId, s.targetStatus = true, target.address, formula.target.identifier, status

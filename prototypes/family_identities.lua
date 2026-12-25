@@ -17,7 +17,7 @@ M.COUNTERFLOW_BOOSTED = 2  -- ...or Speed x 2 with Counter Boost (Forge 7's own 
 M.COUNTER_BOOST = 'counterBoost'  -- Forge's name for the Counter Boost augment (classes/getAugments.lua bit 7)
 M.COUNTERFLOW_STEP = 10      -- every blow taken without countering adds 10 to the next chance (flow)
 M.COUNTERFLOW_CAP = 75       -- without the Counter augment the chance never passes 75; with it, 100
-M.COUNTERFLOW_WINDOW = 20000000  -- event clock, microseconds
+M.COUNTERFLOW_WINDOW = 20000000  -- microseconds of play
 M.CHAIN_EXTRA = 1  -- Katana: one extra hit once a combo rolls
 M.CHAIN_MAX = 11  -- the engine's own PC cap (function 10)
 M.AFFLICT_FACTOR = 2         -- Crossbow: double the on-hit status chance
@@ -55,6 +55,16 @@ local broken = {}
 function M.reset()
   dents = {} cadence = {} flows = {} fatigue = {} pendingCharge = {} broken = {}
   if M.resetProcs then M.resetProcs() end
+end
+
+local function wallClock()
+  return type(event) == 'table' and type(event.getClock) == 'function' and event.getClock() or 0
+end
+-- The Proficiency runtime's clock of play, shared so both modules date Broken alike; the event clock without it.
+function M.playClock(resolving)
+  local R = rawget(_G, 'IvaliceLegacyProficiency')
+  if type(R) == 'table' and type(R.playClock) == 'function' then return R.playClock(resolving) end
+  return wallClock()
 end
 
 -- `keepLive` (the axe) restarts the window but keeps a live entry's breaker while now - byAt <= BROKEN_WINDOW;
@@ -211,7 +221,7 @@ function M.wrap68(original, deps)
       local before, after, floored = M.dent(target, formula.target, twice and M.SUNDER_STAGGER or 1, deps.clock and deps.clock() or 0)
       -- a fresh dent, or a hit at the floor, Breaks the foe; a live Broken keeps its breaker
       if before or floored then M.noteBroken(target, deps.clock and deps.clock() or 0, caster.address, true) end
-      if before then M.noteProc('SUNDER', caster.address, deps.clock and deps.clock() or 0) end   -- the log tag only
+      if before then M.noteProc('SUNDER', caster.address, wallClock()) end   -- the log tag only
       return before, after, twice, floored
     end)
     if ok and before and deps.report then
@@ -357,12 +367,13 @@ end
 local function cadenceNext(caster, target, deps)
   local now = deps.clock and deps.clock() or 0
   if type(now) ~= 'number' then now = 0 end
+  local struck = deps.wall and deps.wall() or now
   local m = cadence[caster.address]
   local same = m and m.target == target.address and m.hp == target.maxHp
     and (now == 0 or now - m.at <= M.CADENCE_WINDOW)
   local hits = same and m.hits or 0
-  local fresh = hits == 0 or now == 0 or now - m.at >= M.COMBO_WINDOW
-  return same and m or nil, fresh, hits + (fresh and 1 or 0), now
+  local fresh = hits == 0 or now == 0 or struck - m.struck >= M.COMBO_WINDOW
+  return same and m or nil, fresh, hits + (fresh and 1 or 0), now, struck
 end
 
 local function plainHit(formula, caster, target, deps)
@@ -380,12 +391,12 @@ function M.cadenceScale(formula, caster, target, deps)
 end
 
 function M.cadenceStep(caster, target, deps)
-  local m, fresh, hits, now = cadenceNext(caster, target, deps)
+  local m, fresh, hits, now, struck = cadenceNext(caster, target, deps)
   if not m then
     m = {target = target.address, hp = target.maxHp}
     cadence[caster.address] = m
   end
-  m.hits, m.at = hits, now
+  m.hits, m.at, m.struck = hits, now, struck
   -- completed: the Attack that fills the streak (step CADENCE_CAP), once per streak
   local completed = fresh and m.hits - 1 >= M.CADENCE_CAP and not m.completed
   if completed then m.completed = true end
@@ -770,7 +781,7 @@ end
 local CHARGE_POLL_MS, CHARGE_WAIT = 100, 10000000
 local chargePolling = false
 local function chargeTick()
-  local now, any = event.getClock(), false
+  local now, any = M.playClock(), false
   for address, p in pairs(pendingCharge) do
     local okW, w = pcall(function() return p.classes.getBattleUnitWork(p.helpers.getBattleUnitWork(address)) end)
     if not okW or w.address == 0 or now > p.expires then pendingCharge[address] = nil
@@ -797,7 +808,7 @@ function M.armCharge(address, fraction, classes, helpers)
   end
   local w = classes.getBattleUnitWork(helpers.getBattleUnitWork(address))
   if w.address == 0 then return false end
-  pendingCharge[address] = {fraction = fraction, expires = event.getClock() + CHARGE_WAIT, classes = classes,
+  pendingCharge[address] = {fraction = fraction, expires = M.playClock(true) + CHARGE_WAIT, classes = classes,
                             helpers = helpers, above = w.currentChargeTime >= w.requiredChargeTime,
                             last = w.currentChargeTime}
   if not chargePolling then
@@ -851,7 +862,8 @@ function M.register()
   end
   registered = {
     active = function() return legacyMode() end,
-    clock = function() return type(event.getClock) == 'function' and event.getClock() or 0 end,
+    clock = function() return M.playClock(true) end,
+    wall = wallClock,
     armCharge = M.armCharge,
     category = function(unit)
       local weapon = unit.weapon
@@ -894,8 +906,9 @@ end
 
 local function ceilSeconds(us) return math.max(0, math.ceil(us / 1000000)) end
 
--- HUD states at `now` (microseconds); party record = root + 8 + id * 0x1C8. Pure: no memory read.
-function M.hudStates(now, root)
+-- HUD states at `now` (play microseconds) and `wall` (the proc tags' clock); party record = root + 8 + id * 0x1C8.
+-- Pure: no memory read.
+function M.hudStates(now, root, wall)
   local out = {foes = {}, words = {}, procs = {}}
   if type(now) ~= 'number' or now <= 0 then return out end
   local foes, order = {}, {}
@@ -969,7 +982,7 @@ function M.hudStates(now, root)
     end
   end
   for _, p in ipairs(procs) do
-    local age = now - p.at
+    local age = (wall or now) - p.at
     if age >= 0 and age <= 5000000 then
       out.procs[#out.procs + 1] = {record = p.address, tag = p.tag, age_ms = age // 1000}
     end
@@ -1093,10 +1106,10 @@ function M.hudSharePublish()
     share.base = base
     memory.writeU32(base, S.MAGIC)
   end
-  local now = type(event.getClock) == 'function' and event.getClock() or 0
+  local now = wallClock()
   if type(now) ~= 'number' or now <= 0 then return false end
   local ok, root = pcall(function() return memory.u64[M.HUD_SHARE_ROOT] end)
-  local view = M.hudStates(now, ok and root or nil)
+  local view = M.hudStates(M.playClock(), ok and root or nil, now)
   local bytes = M.hudSharePack(view, now)
   local base = share.base
   memory.writeU32(base + S.SEQ, (share.seq + 1) % 0x100000000)                    -- odd: being written
