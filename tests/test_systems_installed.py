@@ -102,9 +102,9 @@ class InstalledSystemsTest(unittest.TestCase):
 
     def test_mp_economy_numbers(self):
         self.lua.execute(r'''
-          assert(ECON.DIVISOR == 30 and ECON.CAP == 3 and ECON.RETURN_SHARE == 0.5)
-          assert(ECON.total(26, 20) == 26 and ECON.total(26, 57) == 49 and ECON.total(46, 99) == 138 and ECON.total(46, 200) == 138)
-          assert(ECON.returnCap(26, 57) == 24 and ECON.returnCap(18, 20) == 9)
+          assert(ECON.DIVISOR == 30 and ECON.CAP == 1 and ECON.RETURN_SHARE == 0.5)
+          assert(ECON.total(26, 20) == 26 and ECON.total(26, 57) == 26 and ECON.total(46, 99) == 46 and ECON.total(46, 200) == 46)
+          assert(ECON.returnCap(26, 57) == 13 and ECON.returnCap(18, 20) == 9)
           local function aug(list, params)
             local set = {}
             for _, n in ipairs(list) do set[n] = true end

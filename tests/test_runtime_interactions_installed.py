@@ -98,11 +98,11 @@ class InstalledRuntimeTest(unittest.TestCase):
           local wm = party(1, {job1=P.JOB.whiteMage, magick=30, maxMp=500, mp=100})
           reset(); curaga(wm)
           assert(mpGain() == 20, 'cast cap: got ' .. mpGain())                     -- floor(40 x 1.0 x 1/2)
-          -- the cap follows the Magick-scaled price (x2 at Magick 60) ...
+          -- Magick does not raise the price, so it does not raise the cap ...
           local wm2 = party(1, {job1=P.JOB.whiteMage, magick=60, maxMp=500, mp=100})
           reset(); R.resetBudgets(); curaga(wm2)
-          assert(mpGain() == 40, 'scaled cap: got ' .. mpGain())
-          -- ... and what the game really charged: Parsimony halves the price, so the cap halves too
+          assert(mpGain() == 20, 'cap at Magick 60: got ' .. mpGain())
+          -- ... but it follows what the game really charged: Parsimony halves the price, so the cap halves too
           local wm3 = party(1, {job1=P.JOB.whiteMage, magick=30, maxMp=500, mp=100, augments={parsimony=true}})
           reset(); R.resetBudgets(); curaga(wm3)
           assert(mpGain() == 10, 'Parsimony cap: got ' .. mpGain())
