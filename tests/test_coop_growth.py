@@ -48,6 +48,7 @@ TEMPLATE_STRIDE = 0x40
 JOBS, MEMBERS, ROWS, LEVELS = 12, 6, 78, 100
 NO_JOB = 0xFF
 WHITE_MAGE, LANCER, KNIGHT, BLACK_MAGE = 0, 1, 4, 9
+SLOT_SESSION, E_BUSY = 2, -15   # testsupport/slot_tests.cpp
 STEP_NATIVE, STEP_CURRENT, STEP_RECORDED, STEP_UNTRACKED, STEP_LOOSE, STEP_BROKEN = 0, 1, 2, 3, 4, 5
 RESET, LOAD, ATTACHED, ON = 1, 2, 4, 8
 OP_GET_GROWTH, OP_SET_GROWTH, REC_GROWTH = 12, 13, 14
@@ -110,6 +111,7 @@ SIG = {
     'ILCT_GaConfigure': ([u32], None), 'ILCT_GaDefaultSetting': ([], u32), 'ILCT_GaTick': ([u32], None),
     'ILCT_GaStep': ([u64], None), 'ILCT_GaStats': ([P(Counters)], None), 'ILCT_GaStatus': ([P(Status)], None),
     'ILCT_GaHistory': ([u32, P(History)], i32), 'ILCT_GaSetHistory': ([u32, P(History)], i32),
+    'ILCT_SlotHold': ([u32, i32], None),
     'ILCT_GaGet': ([P(Growth)], i32), 'ILCT_GaSet': ([P(Growth)], i32),
     'ILCT_IxSessionPublish': ([P(Record)], None), 'ILCT_IxSessionWithdraw': ([], None),
     'ILCT_LogCapture': ([i32], None), 'ILCT_LogCaptured': ([ctypes.c_char_p, u32, P(u32)], u32),
@@ -883,6 +885,29 @@ class TickTest(Base):
         w.publish('FIELD', world=5)
         self.d.ILCT_GaTick(1)
         self.assertEqual(self.status().awaiting, 0)
+
+    def test_a_load_whose_session_read_tears_is_busy_and_changes_nothing(self):
+        d = self.d
+        w = self.world()
+        w.publish('FIELD', world=4)
+        d.ILCT_GaTick(1)
+        h = DecideTest.penelo()
+        h.fp = native_accs(5, 30)
+        load = growth_record(LOAD, {5: member_of(h)})
+        d.ILCT_SlotHold(SLOT_SESSION, 1)
+        try:
+            self.assertEqual(d.ILCT_GaSet(ctypes.byref(load)), E_BUSY)
+        finally:
+            d.ILCT_SlotHold(SLOT_SESSION, 0)
+        d.ILCT_GaTick(1)
+        self.assertEqual((self.status().awaiting, self.stats().sets), (0, 0))
+        self.assertEqual(d.ILCT_GaSet(ctypes.byref(load)), 0, 'the lock was given back')
+        d.ILCT_GaTick(1)
+        self.assertEqual(self.status().awaiting, 0x3F, 'not judged against the party of the world being left')
+        w.set_member(5, 30, native_accs(5, 30))
+        w.publish('FIELD', world=5)
+        d.ILCT_GaTick(1)
+        self.assertEqual((self.history(5).tracked_from, self.history(5).max), (10, 30))
 
     def test_reset_drops_every_history(self):
         w = self.world()

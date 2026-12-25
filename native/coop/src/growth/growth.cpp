@@ -930,7 +930,12 @@ int32_t set_record(const ilc_growth& in)
         return ILC_E_BUSY;
     }
     session::session_record s;
-    const bool known = session::read(&s);
+    const patch::read_result got = session::slot().try_read(s);
+    if (got == patch::READ_TORN) {   // "no world" would let the next tick judge the record against the old party
+        __atomic_store_n(&g_set_lock, 0u, __ATOMIC_RELEASE);
+        return ILC_E_BUSY;
+    }
+    const bool known = got == patch::READ_OK;
     __atomic_add_fetch(&g_set_seq, 1u, __ATOMIC_ACQ_REL);
     __builtin_memcpy(&g_set, &in, sizeof(g_set));
     g_set_had_world = known && (s.head.flags & session::GATE_WORLD) != 0 ? 1 : 0;
