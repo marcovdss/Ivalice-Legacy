@@ -941,6 +941,17 @@ function R.partyActor(unit)
   return id
 end
 
+-- keep.maxHp stays undoubled under Bubble, while currentHp may reach twice it.
+function R.maxHp(unit)
+  local max = unit.maxHp
+  if unit.temporaryStatusEffects.bubble == 1 or unit.permanentStatusEffects.bubble == 1 then return max * 2 end
+  return max
+end
+function R.hpPct(unit)
+  local max = R.maxHp(unit)
+  return max > 0 and 100 * unit.currentHp // max or 100
+end
+
 function R.party(classes, helpers)
   local out = {}
   for i = 0, 3 do
@@ -950,7 +961,7 @@ function R.party(classes, helpers)
       local k = classes.getBattleUnitKeep(addr)
       if k.currentHp > 0 and k.maxHp > 0 then
         out[#out + 1] = {address = addr, job = R.lineOf(k.job1, k.job2),
-                         hpPct = 100 * k.currentHp // k.maxHp, hp = k.currentHp, maxHp = k.maxHp, mp = k.currentMp, maxMp = k.maxMp,
+                         hpPct = R.hpPct(k), hp = k.currentHp, maxHp = R.maxHp(k), mp = k.currentMp, maxMp = k.maxMp,
                          status = statusSet(k.temporaryStatusEffects)}
       end
     end
@@ -1028,8 +1039,8 @@ function R.base(unit, flags, classes, helpers)
   if not actor then return nil end
   local status = statusSet(flags)
   return {job = job, actorId = actor, self = unit.address, party = R.party(classes, helpers),
-          casterStatus = status, casterHpPct = unit.maxHp > 0 and 100 * unit.currentHp // unit.maxHp or 100, casterHp = unit.currentHp,
-          casterMp = unit.currentMp, casterMaxMp = unit.maxMp, selfMaxHp = unit.maxHp,
+          casterStatus = status, casterHpPct = R.hpPct(unit), casterHp = unit.currentHp,
+          casterMp = unit.currentMp, casterMaxMp = unit.maxMp, selfMaxHp = R.maxHp(unit),
           roll = function(percent) return helpers.getRandomNumber(100) < percent end,
           canLand = function(address, id)
             if not address then return true end
@@ -1560,7 +1571,7 @@ function R.hook165(formula, caster, target, classes, helpers)
     s.critical = formula.criticalState == 1
     lastHit[caster.address] = {at = now, target = target.address}
     s.kill, s.targetHp = damage >= target.currentHp, target.currentHp
-    s.targetHpPct = target.maxHp > 0 and 100 * target.currentHp // target.maxHp or 100
+    s.targetHpPct = R.hpPct(target)
     s.now = now   -- the "right after" memory stamps and reads the clock on every event
     s.distance = R.distance(formula)
     s.bystander = formula.initialTargetPointer ~= 0 and formula.initialTargetPointer ~= target.address
@@ -1580,7 +1591,7 @@ function R.hook165(formula, caster, target, classes, helpers)
       windows[target.address] = nil
     end
   elseif caster.type == 1 and target.type == 0 and formula.target.removedHp ~= -1 and target.maxHp > 0 then
-    local quarter = target.maxHp // 4
+    local quarter = R.maxHp(target) // 4
     local dropped = target.currentHp > quarter and target.currentHp - formula.target.removedHp <= quarter
     -- The struck member's own line (hybrids): reactions to being hit.
     local mine = formula.target.removedHp > 0 and R.listens(R.lineOf(target.job1, target.job2), 'struck')
@@ -1664,11 +1675,11 @@ function R.hook110(formula, caster, target, classes, helpers, _, item)
   local s = R.base(caster, formula.caster.statusEffects, classes, helpers)
   if not s or not R.listens(s.job, 'heal') then return end
   s.target = target.address
-  s.overflow = math.floor(formula.target.addedHp) - (target.maxHp - target.currentHp)
+  s.overflow = math.floor(formula.target.addedHp) - (R.maxHp(target) - target.currentHp)
   s.item = item
   s.healAmount = math.floor(formula.target.addedHp)
   s.targetStatus = statusSet(target.temporaryStatusEffects)
-  s.targetHpPct = target.maxHp > 0 and 100 * target.currentHp // target.maxHp or 100
+  s.targetHpPct = R.hpPct(target)
   s.foes = R.foes(classes)
   s.now = clock()   -- a heal arms "your first hit after a heal" with a clock, so it expires
   if not item then s.castId, s.action = R.castId(caster, formula.action), formula.action end
@@ -1704,7 +1715,7 @@ function R.hook170(formula, caster, target, classes, helpers)
     end
   end
   s.kill = s.damage ~= -1 and s.damage >= target.currentHp
-  s.targetHpPct = target.maxHp > 0 and 100 * target.currentHp // target.maxHp or 100
+  s.targetHpPct = R.hpPct(target)
   s.now = clock()
   s.targetStatus = foeStatusSet(formula.target.statusEffects, target, s.now)
   -- another member's hit or spell of this element on the foe in the last 5 s
@@ -1790,7 +1801,7 @@ function R.hook181(formula, caster, target, classes, helpers, before)
   if target.type == 1 then s.staggered = R.foeStaggered(target.address, classes, helpers) end
   s.targetMaxMp = target.maxMp
   if s.job >= Hybrid.FIRST_ID and target.type == 1 then s.tough = R.isTough(target.address, classes, helpers) end
-  s.targetHpPct = target.maxHp > 0 and 100 * target.currentHp // target.maxHp or 100
+  s.targetHpPct = R.hpPct(target)
   s.foes = R.foes(classes, target.address)
   local a = P.decide('cast', s, effective())
   if a then a.mpBudget = R.castBudget(caster, formula.action, s.now) end
@@ -1820,8 +1831,8 @@ function R.accessoryBase(unit, flags, classes, helpers)
   if not actor then return nil end
   local status = statusSet(flags)
   return {ids = ids, actorId = actor, self = unit.address, party = R.party(classes, helpers), casterStatus = status,
-          casterHpPct = unit.maxHp > 0 and 100 * unit.currentHp // unit.maxHp or 100,
-          casterHp = unit.currentHp, casterMp = unit.currentMp, casterMaxMp = unit.maxMp, selfMaxHp = unit.maxHp,
+          casterHpPct = R.hpPct(unit),
+          casterHp = unit.currentHp, casterMp = unit.currentMp, casterMaxMp = unit.maxMp, selfMaxHp = R.maxHp(unit),
           targetStatus = {}, now = clock(),
           roll = function(percent) return helpers.getRandomNumber(100) < percent end,
           canLand = function(address, id)
@@ -1896,7 +1907,7 @@ function R.accessory165(formula, caster, target, classes, helpers)
     if type(removed) ~= 'number' or removed <= 0 then return end
     Accessory.touch(now)
     fightStart(classes, helpers)
-    local quarter = target.maxHp // 4
+    local quarter = R.maxHp(target) // 4
     if not (target.currentHp > quarter and target.currentHp - removed <= quarter and target.currentHp - removed > 0) then return end
     local attackerStatus = statusSet(caster.temporaryStatusEffects)
     local mine = R.accessoryBase(target, formula.target.statusEffects, classes, helpers)
@@ -1948,7 +1959,7 @@ function R.accessory110(formula, caster, target, classes, helpers)
   if not Accessory or target.type ~= 0 or not R.inCampaign() then return end
   local healed = formula.target.addedHp
   if type(healed) ~= 'number' or healed <= 0 then return end
-  local overflow = math.floor(healed) - (target.maxHp - target.currentHp)
+  local overflow = math.floor(healed) - (R.maxHp(target) - target.currentHp)
   if overflow <= 0 then return end
   local s = R.accessoryBase(target, target.temporaryStatusEffects, classes, helpers)
   if not s or not Accessory.wears(s, Accessory.ID.mistflow) then return end

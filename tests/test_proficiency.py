@@ -500,7 +500,8 @@ class ProficiencyApplyTest(unittest.TestCase):
         r = self.lua.execute('''
           memory.u64[0x02EBF190] = 1000
           local function unit(job1, job2) return {type=0, identifier=2, address=1000 + 8 + 2 * 0x1C8,
-                                                  job1=job1, job2=job2, maxHp=100, currentHp=100} end
+                                                  job1=job1, job2=job2, maxHp=100, currentHp=100,
+                                                  temporaryStatusEffects={}, permanentStatusEffects={}} end
           helpers.getActivePartyMember = function() return -1 end
           local function job(u) local s = R.base(u, {}, classes, helpers); return s and s.job or 'none' end
           return job(unit(4, 255)), job(unit(4, 0)), job(unit(4, 4)), job(unit(4, 12)), job(unit(4, -1))
