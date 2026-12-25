@@ -7,6 +7,7 @@
 #include <MinHook.h>
 
 #include "patch/call_island.h"
+#include "patch/detour.h"
 #include "patch/patch_engine.h"
 #include "runtime/probe.h"
 
@@ -847,13 +848,11 @@ bool subsystem_live(uint32_t subsystem)
 liveness_view sample_liveness()
 {
     liveness_view v;
-    const uint32_t first = __atomic_load_n(&g_live.seq, __ATOMIC_ACQUIRE);
-    v.epoch = g_live.epoch;
-    v.heartbeat_ms = g_live.heartbeat_ms;
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
-    const uint32_t second = __atomic_load_n(&g_live.seq, __ATOMIC_RELAXED);
+    v.coherent = read_seqlock(g_live.seq, g_live.armed, RECORD_RETRIES, [&] {
+        v.epoch = g_live.epoch;
+        v.heartbeat_ms = g_live.heartbeat_ms;
+    }) != READ_TORN;
     v.armed = g_live.armed;
-    v.coherent = first == second && (first & 1u) == 0;
     v.now_ms = g_clock();
     v.fresh = v.coherent && v.armed == 1 && v.epoch != 0 && v.now_ms >= v.heartbeat_ms &&
               v.now_ms - v.heartbeat_ms <= LIVENESS_STALE_MS;

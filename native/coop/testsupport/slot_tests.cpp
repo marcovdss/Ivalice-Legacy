@@ -32,8 +32,9 @@ small_record g_small_out;
 wide_record g_wide_out;
 hud::battle_log::view g_log_out;
 hud::target_info::view g_target_out;
+volatile uint32_t g_liveness_unused;   // the liveness record has no valid word
 
-enum kind : uint32_t { KIND_SMALL = 0, KIND_WIDE = 1, KIND_SESSION = 2, KIND_LOG = 3, KIND_TARGET = 4 };
+enum kind : uint32_t { KIND_SMALL = 0, KIND_WIDE = 1, KIND_SESSION = 2, KIND_LOG = 3, KIND_TARGET = 4, KIND_LIVENESS = 5 };
 
 volatile uint32_t* seq_of(uint32_t k)
 {
@@ -43,6 +44,7 @@ volatile uint32_t* seq_of(uint32_t k)
     case KIND_SESSION: return &session::slot().seq;
     case KIND_LOG: return &hud::battle_log::detail::g_slot.seq;
     case KIND_TARGET: return &hud::target_info::detail_ti::g_view.seq;
+    case KIND_LIVENESS: return const_cast<volatile uint32_t*>(&patch::liveness_record()->seq);
     default: return nullptr;
     }
 }
@@ -55,6 +57,7 @@ volatile uint32_t* valid_of(uint32_t k)
     case KIND_SESSION: return &session::slot().valid;
     case KIND_LOG: return &hud::battle_log::detail::g_slot.valid;
     case KIND_TARGET: return &hud::target_info::detail_ti::g_view.valid;
+    case KIND_LIVENESS: return &g_liveness_unused;
     default: return nullptr;
     }
 }
@@ -67,6 +70,7 @@ bool read_one(uint32_t k)
     case KIND_SESSION: return session::read(&g_session_out);
     case KIND_LOG: return hud::battle_log::latest(g_log_out);
     case KIND_TARGET: return hud::target_info::latest(g_target_out);
+    case KIND_LIVENESS: return patch::sample_liveness().coherent;
     default: return false;
     }
 }

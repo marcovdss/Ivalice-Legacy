@@ -98,7 +98,7 @@ using handler_fn = int32_t (*)(ctx* c, uint32_t epoch);
 using after_fn = void (*)(ctx* c, uint32_t epoch);
 
 // `armed` is written under the layer lock; epoch and heartbeat_ms by the co-op tick in a seqlock (odd seq = writing).
-// Game-thread readers never wait: a torn sample counts as stale and runs stock.
+// Game-thread readers wait out a write for a bounded number of pauses; a sample still torn counts as stale and runs stock.
 struct liveness {
     volatile uint32_t armed;         // exactly 1 = armed
     volatile uint32_t epoch;         // 0 = no world yet = stock
@@ -153,7 +153,7 @@ uint32_t faulted_mask();
 uint32_t subsystems_mask();
 // LIVE, armed == 1, the bit armed (CORE: always) and not faulted. Lock-free.
 bool subsystem_live(uint32_t subsystem);
-// Wait-free.
+// Bounded: at most RECORD_RETRIES pauses.
 liveness_view sample_liveness();
 uint64_t now_ms();
 void note_declined(uint32_t row);                  // counted per row

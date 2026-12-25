@@ -669,7 +669,8 @@ class FailOpenTemplateTest(unittest.TestCase):
         d.ILCT_SlotMidPublish.restype = ctypes.c_int32
         d.ILCT_SlotStuckWriter.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint64)]
         d.ILCT_SlotStuckWriter.restype = ctypes.c_int32
-        for kind, name in enumerate(('small record', '640-byte record', 'session', 'battle log view', 'target view')):
+        for kind, name in enumerate(('small record', '640-byte record', 'session', 'battle log view', 'target view',
+                                      'liveness record')):
             with self.subTest(name):
                 failed = d.ILCT_SlotMidPublish(kind, 2000, 0)
                 self.assertGreaterEqual(failed, 0)
