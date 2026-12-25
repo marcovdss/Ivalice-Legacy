@@ -1,7 +1,7 @@
 # Ivalice Legacy
 
 ![Game](https://img.shields.io/badge/FINAL%20FANTASY%20XII-The%20Zodiac%20Age%20(PC)-1f4e79)
-![Version](https://img.shields.io/badge/version-0.1.102-2e7d32)
+![Version](https://img.shields.io/badge/version-0.1.104-2e7d32)
 ![Players](https://img.shields.io/badge/players-1--4%20couch%20co--op-6a1b9a)
 ![Status](https://img.shields.io/badge/status-early%20development-c77c02)
 
@@ -42,12 +42,15 @@ The full list, system by system, is in the [feature guide](docs/FEATURES.md). Sh
 - **Enemies.** All 911 main-game foes were gone through by hand: stats, weaknesses, immunities, statuses, skills, AI
   and loot, balanced against their own level. That is over 1,100 new AI behaviours across 610 scripts. Support foes
   rescue allies, packs punish a bunched-up party, wounded foes escalate. The 29 story bosses are crowned, scale to the
-  party, change tactics mid-fight and drop their rarest steal with triple LP. Boss HP was never cut to shorten fights. Bosses, hunts and Kings fight
-  in phases, clear their own ailments once per phase, and build up resistance to control ailments, so the first Stop
-  or Sleep always lands and each one after it lasts shorter.
-  Ordinary foes from the middle of the game on get a fitting weakness or a half resistance, and some casters pause
-  and telegraph a single move once they fall below half HP.
-- **Kings.** Every rare game is the King of its zone. It stays until you beat it once and rarely comes back after.
+  party, change tactics mid-fight and drop their rarest steal with triple LP. Their HP was never cut to shorten
+  fights. Bosses, hunts and Kings fight in phases, clear their own ailments once per phase, and build up resistance to
+  control ailments, so the first Stop or Sleep always lands and each one after it lasts shorter. Silence on them wears
+  off after about a minute. Hell Wyrm and Yiazmat have much less HP, for fights of about one and two hours. Ordinary
+  foes from the middle of the game on get a fitting weakness or a half resistance, and some casters pause and
+  telegraph a single move once they fall below half HP.
+- **Kings.** Every rare game is the King of its zone, with its own signature move and last stand. It stays until you
+  beat it once and rarely comes back after. Each one drops a spoil and a piece of gear, and the spoils unlock Bazaar
+  recipes.
 - **World.** Rabanastre sells a wider starting kit, shops restock as the story moves on, and weapons that used to be
   findable far too early now turn up later.
 - **Saves and gambits.** Legacy saves to its own `LEGCY_###` files, apart from your `FFXII_###` saves, with separate
@@ -166,7 +169,7 @@ tests. The Lua tests need [Lupa](https://pypi.org/project/lupa/).
 ## Planned
 
 - LAN and online co-op
-- A unique fight and reward for each King, and a reworked Clan Centurio
+- A reworked Clan Centurio
 - Job armour lines and more gear with real trade-offs
 - A signature command for each hybrid
 - Monster family signatures for every family

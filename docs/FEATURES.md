@@ -526,8 +526,7 @@ AI. The crown's element never matches a native weakness. Reward: the boss's rare
 Optional bosses, marks and rare games take the ordinary roll instead. Foes in Trial Mode are left exactly as they are: no roll, crown, size change or tint.
 
 **Enemy strategies.** 1,132 behaviour branches across 610 AI scripts in 124 areas, plus 17 phase substitutions. The
-game's own leading rules keep priority, every addition happens once per foe, and each uses only skills that foe's
-model already performs.
+game's own leading rules keep priority, and each addition uses only skills that foe's model already performs.
 
 | Behaviour | Branches | What it does |
 |---|---|---|
@@ -541,8 +540,8 @@ model already performs.
 Sleep, Confuse, Disable, Immobilize, Slow or Berserk lands on one, the next lasts shorter: full, then three quarters,
 half and a quarter, which is the floor. When any of these, or Blind, Silence or Disease, leaves the foe (it wears off,
 is cured, or the foe cleanses itself), the foe is immune to that ailment for 30 seconds of battle time, and a status
-spell shows Immune. Silence on one of them lifts after 60 seconds of battle time, so a silenced boss gets its magick
-back and the party has to land it again after the immunity. Each full minute without that ailment gives one step back. The first one always works. Every party
+spell shows Immune. Silence on one of them lifts on the first hit after 60 seconds of battle time, and it is then immune for
+30 seconds. Each full minute without that ailment gives one step back. The first one always works. Every party
 source counts the same: spells, weapon riders and bombs, and Proficiency (Detonate's Stop and its Slow on other foes,
 Contagion's spread, reactions). Recasting an ailment that is still on never runs it past the end its
 landing was allowed. Poison, Oil, Sap, Reverse and Doom are unchanged, and so are ordinary foes. The switch is Mod
@@ -582,11 +581,14 @@ from behaviour and composition instead.
   Some foes gain a fitting weakness (Crystalbug to Lightning, Magick Pot to Wind), a few gain a half resistance to one
   element while keeping their weakness, and only on foes that never fill a whole pack. Nightmare and Undin Entite pause
   for two seconds and use a single Dark or Fear once below half HP; Dark is never cast into Reflect.
-- **Bosses** keep their full HP and fight in phases. Each phase brings a new problem, a window and an answer the party
-  has at that point, with warnings before the big moves. A boss, hunt or King that casts magick clears its own
-  ailments once per phase line, with a short wind-up you can see coming, so a status lock never carries a whole fight. Story bosses use an authored crown per boss (28 of them): its
-  own element or none, immunities, an offence floor against the party average, an MP floor and twice its HP. Esper,
-  optional-boss and superboss HP pools are kept.
+- **Bosses** fight in phases, and story bosses keep their full HP. Each phase brings a new problem, a window and an
+  answer the party has at that point, with warnings before the big moves. A boss, hunt or King that casts magick
+  clears its own ailments once per phase line, so one status does not last the whole fight. A Silenced one cannot.
+  Story bosses use an authored crown per boss (28 of them): its own element or none, immunities, an offence floor
+  against the party average, an MP floor and twice its HP. Esper and optional-boss HP pools are kept. Nineteen bosses
+  that gave only items or loot drop one piece of gear the first time you beat them.
+- **Superbosses.** Hell Wyrm and Yiazmat have far less HP than in the original game: about one hour and two hours at
+  level 60 by our estimate. They hit as hard as before and use more moves.
 - **Hunts** keep their HP pools, gain phases, and aim for about 20 minutes at most.
 - **MP is a casting budget.** A foe heals, buffs and casts from a small, real pool, so draining it stops its spells.
 - **Set pieces.** A few spawns change: more foes at once in some packs, a different foe in a pack of the same size,
@@ -609,10 +611,35 @@ rarely. "Defeated" is the Bestiary's own count, so Kings you defeated before ins
 - Keep Bountiful Bundle's "Always Spawn Rare Game" **off**: it answers "yes" everywhere, so every defeated King would
   return on every visit.
 
-**Each King's own fight.** Every King has one mechanic of its own and lasts about 4-5 minutes on an average
-roll. Kings stay dangerous and keep the King threat floor described under Enemies. A King far above its zone keeps its level
-and gives a visible warning instead, so it is a fight you choose to take later. Reward: its best drop is guaranteed,
-and its rare steal also fills the common slot.
+**Each King's own fight.** Every King fights with its own moves, in three parts.
+
+- **Signature.** One move it keeps coming back to, usually when the fight starts, below 70% HP and below 50%. It stops
+  for a moment before using it, so you can heal, move or get a status on it. A close-range area move that comes once a
+  fight waits until the King is below 90% HP.
+- **An answer.** Most Kings are open to an ailment that shuts down part of what they do, for example Silence on a
+  caster or Slow on a rusher. Status resistance applies, so each landing is shorter than the last.
+- **Last stand.** Low on HP, usually below 30%, it makes one final push with a warning first. Many leave an opening
+  right after.
+
+A King also clears its own ailments once at each of its phase lines if it has a move for that. If it is Silenced or out
+of MP at that moment, it loses that chance.
+
+Most Kings are meant to take about 4-5 minutes with a party near their level. Razorfin, Ripe Rampager and Nekhbet are
+short early fights. Kings keep their own level wherever they live, so some are far stronger than the zone around them
+and are better left for later.
+
+### Rewards
+
+A King's best drop is still guaranteed, and its rare steal also fills the common slot. On top of that:
+
+- **Spoil and piece.** Each King carries a spoil of its own and one piece of gear. Both are guaranteed drops until you
+  have picked up its spoil once. Kings you beat before this update carry them too, the next time they appear.
+- **Later kills.** The spoil becomes a rare drop and the piece is not dropped again.
+- **Bazaar.** Selling the spoils of a region's Kings (usually three) unlocks a repeatable recipe for that region's
+  pieces. These recipes replace consumable bundles and one early armour recipe.
+- **Strongest pieces.** Eighteen of them are never part of a recipe, so a King gives them only on that first kill, for
+  example Hermes Sandals, Masamune and Miracle Shoes.
+- **Bosses.** Nineteen bosses that gave only items or loot also drop a piece of gear the first time you beat them.
 
 
 ## Shops, loot and the world
