@@ -1343,6 +1343,18 @@ end
 
 -- modifyHp/modifyMp change the pool silently; numbers go through Forge 324's showNumberText.
 -- Number types: 0 MP loss, 1 HP damage, 2 HP heal, 3 MP gain.
+-- Forge's modifyHp leaves out the KO status the native routine sets, so a lethal change adds it as Forge 324 does.
+function R.changeHp(classes, helpers, by, unit, amount)
+  local keep = classes.getBattleUnitKeep(unit)
+  local okWork, low = pcall(function() return classes.getBattleUnitWork(helpers.getBattleUnitWork(unit)).hpLowLimit end)
+  low = okWork and type(low) == 'number' and low or 0
+  local alive = keep and keep.currentHp > low
+  helpers.modifyHp(by, unit, amount, 0, 0, 0)
+  if alive and keep.currentHp <= low then
+    helpers.addStatusEffect(by, unit, 0, helpers.getStatusEffectDuration(by, 0), helpers.getStatusEffectTickDuration(0))
+  end
+end
+
 function R.changeShown(classes, helpers, unit, field, amount, change)
   local okBefore, before = pcall(function() return classes.getBattleUnitKeep(unit)[field] end)
   change()
@@ -1474,7 +1486,7 @@ function R.apply(a, formula, member, classes, helpers, target)
     elseif o.op == 'mp' then if o.amount ~= 0 then R.changeShown(classes, helpers, o.unit, 'currentMp', o.amount,
         function() helpers.modifyMp(o.unit, o.amount) end) end
     elseif o.op == 'hp' then R.changeShown(classes, helpers, o.unit, 'currentHp', o.amount,
-        function() helpers.modifyHp(member.address, o.unit, o.amount, 0, 0, 0) end)
+        function() R.changeHp(classes, helpers, member.address, o.unit, o.amount) end)
       local k = classes.getBattleUnitKeep(o.unit)
       if k and k.type == 1 and k.currentHp <= 0 then P.foeFell(o.unit) end
     elseif o.op == 'push' then pushCharge(classes, helpers, o.unit, o.fraction, member.address)

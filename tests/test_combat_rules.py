@@ -521,6 +521,29 @@ class TimerTest(CombatRules):
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class SplashTest(CombatRules):
+    def test_a_foe_killed_by_splash_gets_the_ko_status_once(self):
+        self.assertEqual(self.run_lua('''
+          local m = party(0, {})
+          local foe = unit({type=1, address=901, id=10, hp=150, maxHp=9000})
+          local function kos() local n = 0 for _, a in ipairs(LOG.added) do if a.id == 0 and a.unit == 901 then n = n + 1 end end return n end
+          local function splash(n)
+            R.apply({others={{op='hp', unit=901, amount=-n}}}, F(), m, classes, helpers, foe)
+            return kos()
+          end
+          local alive, dead = splash(100), splash(100)
+          return alive, dead, splash(100), foe.currentHp
+        '''), (0, 1, 1, 0))
+
+    def test_a_heal_adds_nothing(self):
+        self.assertEqual(self.run_lua('''
+          local m, ally = party(0, {}), party(1, {hp=100})
+          R.apply({others={{op='hp', unit=ally.address, amount=200}}}, F(), m, classes, helpers, ally)
+          return #LOG.added, ally.currentHp
+        '''), (0, 300))
+
+
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
 class CastIdTest(CombatRules):
     SETUP = '''
       PARTY_IDS = {0}
