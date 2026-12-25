@@ -123,5 +123,41 @@ class BubbleTest(CombatRules):
         '''), 'invisible')
 
 
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class CriticalTest(CombatRules):
+    def test_a_lethal_hit_is_not_a_drop_to_critical(self):
+        lethal, exact, alive = self.run_lua('''
+          PARTY_IDS = {0, 1}
+          party(0, {job1=4})
+          local ally = party(1, {job1=9, maxHp=1000, hp=400})
+          local foe = unit({type=1, address=900, id=9})
+          local function struck(amount)
+            reset()
+            hook(165, F({initial=ally.address, target={removedHp=amount}}), foe, ally)
+            return names(LOG.added)
+          end
+          return struck(900), struck(400), struck(399)
+        ''')
+        self.assertEqual((lethal, exact), ('', ''))
+        self.assertEqual(alive, 'bravery,lure,protect')
+
+    def test_the_struck_member_hears_no_drop_when_the_hit_kills(self):
+        lethal, alive = self.run_lua('''
+          local seen
+          local decide = P.decide
+          P.decide = function(ev, s, l) if ev == 'struck' then seen = s.dropCritical end return decide(ev, s, l) end
+          local a, b
+          for x = 0, 11 do for y = x + 1, 11 do if R.listens(R.lineOf(x, y), 'struck') then a, b = x, y end end end
+          PARTY_IDS = {0}
+          local m = party(0, {job1=a, job2=b, maxHp=1000, hp=400})
+          local foe = unit({type=1, address=900, id=9})
+          hook(165, F({initial=m.address, target={removedHp=900}}), foe, m)
+          local first = seen
+          hook(165, F({initial=m.address, target={removedHp=200}}), foe, m)
+          return first, seen
+        ''')
+        self.assertEqual((lethal, alive), (False, True))
+
+
 if __name__ == '__main__':
     unittest.main()

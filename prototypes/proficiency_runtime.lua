@@ -1592,7 +1592,8 @@ function R.hook165(formula, caster, target, classes, helpers)
     end
   elseif caster.type == 1 and target.type == 0 and formula.target.removedHp ~= -1 and target.maxHp > 0 then
     local quarter = R.maxHp(target) // 4
-    local dropped = target.currentHp > quarter and target.currentHp - formula.target.removedHp <= quarter
+    local left = target.currentHp - formula.target.removedHp
+    local dropped = target.currentHp > quarter and left <= quarter and left > 0
     -- The struck member's own line (hybrids): reactions to being hit.
     local mine = formula.target.removedHp > 0 and R.listens(R.lineOf(target.job1, target.job2), 'struck')
       and R.base(target, formula.target.statusEffects, classes, helpers) or nil
