@@ -74,14 +74,14 @@ class HudStatesLuaTest(unittest.TestCase):
                    #errs end''')
         self.assertEqual(tuple(roundtrip(self.C, rec)), (296, 12, 7, 255, 1, 0))
 
-    def test_the_timer_pushes_and_stops_after_three_refusals(self):
+    def test_the_timer_pushes_and_pauses_after_three_refusals(self):
         L = self.lua
         env = L.eval('''function(fam)
-          local env = {queue = {}, pushed = {}, logs = {}, refuse = false}
+          local env = {queue = {}, delays = {}, pushed = {}, logs = {}, refuse = false}
           env.bridge = {is_ready = function() return true end,
                         push_hud_states = function(rec) env.pushed[#env.pushed + 1] = rec
                           if env.refuse then return nil, 'BAD_FIELD' end return {} end}
-          env.after = function(ms, fn) env.queue[#env.queue + 1] = fn end
+          env.after = function(ms, fn) env.queue[#env.queue + 1] = fn; env.delays[#env.delays + 1] = ms end
           env.opts = {bridge = env.bridge, after = env.after, clock = function() return 5000000 end,
                       view = function() return fam.hudStates(5000000, 0x10000) end,
                       log = function(t) env.logs[#env.logs + 1] = t end}
@@ -97,7 +97,16 @@ class HudStatesLuaTest(unittest.TestCase):
             run(env)
         self.assertEqual(P.refused, 3)
         self.assertEqual(len(env.logs), 1)
-        self.assertEqual(len(env.queue), 0, 'stopped: no timer re-armed')
+        self.assertEqual(len(env.queue), 1)
+        self.assertEqual(env.delays[len(env.delays)], self.mod.PAUSE_MS, 'paused: the next try comes later')
+        env.refuse = False
+        run(env)
+        self.assertEqual(P.pushes, 2, 'a push that passes again resumes the timer')
+        self.assertEqual(env.delays[len(env.delays)], self.mod.PERIOD_MS)
+        env.refuse = True
+        for _ in range(3):
+            run(env)
+        self.assertEqual(len(env.logs), 1, 'one log line per session')
 
 
     def test_a_dent_ages_out_of_the_hud_but_the_rule_keeps_its_baseline(self):

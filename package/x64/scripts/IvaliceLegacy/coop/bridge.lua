@@ -10,6 +10,8 @@ M.GAME = {base = 0x120000, timestamp = 0x5DCA7FD7, iat_gmhw = 0x8C2360, iat_gmha
 M.MAX_CONSECUTIVE_FAILURES = 3
 M.MAX_ATTEMPTS = 40
 M.MAX_TRANSIENT_RETRIES = 1
+M.REVIVE_MS = 5000
+M.MAX_REVIVES = 3
 
 -- Delay before attempt n+1 (ms): 100 x10, then 250, 500, 1000, 2000, 5000 capped.
 function M.backoff_ms(attempt)
@@ -37,7 +39,7 @@ function M.create(opts)
          and OUT_CAP >= C.size('ilc_events_reply'), 'out buffer too small for the largest reply')
 
   local fn, nameBuf, inBuf, outBuf = 0, 0, 0, 0
-  local failures, stopped, timerArmed, transient = 0, false, false, 0
+  local failures, stopped, timerArmed, transient, revives = 0, false, false, 0, 0
 
   -- state: starting | missing | unsupported | mismatch | error | ready
   B.status = {state = 'starting', reason = 'waiting for the game to finish loading'}
@@ -138,6 +140,16 @@ function M.create(opts)
       if failures >= M.MAX_CONSECUTIVE_FAILURES then
         stopped = true
         set('error', 'bridge calls are being refused', 'stopped after repeated loader refusals')
+        -- The module itself keeps running: look it up again after a pause, a few times per session.
+        if after and revives < M.MAX_REVIVES then
+          revives = revives + 1
+          after(M.REVIVE_MS, function()
+            if stopped and B.status.reason == 'bridge calls are being refused' then
+              B.reset()
+              B.start()
+            end
+          end)
+        end
       end
       return nil, 'refused'
     end

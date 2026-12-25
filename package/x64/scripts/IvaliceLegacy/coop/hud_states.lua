@@ -1,10 +1,11 @@
 -- Pushes the Legacy script states players coordinate on (Broken, Sunder, Guard/Cadence/Flow, procs) to the co-op HUD.
 -- The Family module runs in the Forge script's Lua state, so it publishes a block at global symbol ilc_hud_share that
--- this state copies (sequence word and checksum reject torn reads). Fail closed; three refused pushes stop it.
+-- this state copies (sequence word and checksum reject torn reads). Fail closed; three refused pushes pause it.
 local M = {}
 
 M.PERIOD_MS = 250
 M.MAX_FAILURES = 3
+M.PAUSE_MS = 5000
 M.STALE_US = 2000000          -- a block published longer ago than this is ignored (the Forge side stopped)
 M.SHARE_SYMBOL = 'ilc_hud_share'
 -- The block layout: the same constants and a full description sit at the end of family_identities.lua (the writer).
@@ -86,7 +87,7 @@ function M.create(opts)
   local C = opts.codec
   local E = C.enums
   local P = {pushes = 0, refused = 0, errors = 0, generation = 0}
-  local failures, stopped, armed, logged = 0, false, false, false
+  local failures, armed, logged, pauseLogged = 0, false, false, false
 
   -- family view -> wire record: bounded by the schema counts, unknown tags dropped, numbers clamped into range
   function P.record(view)
@@ -128,7 +129,7 @@ function M.create(opts)
     end
   end
 
-  -- One tick's work. Returns true when it stopped the timer for good (three refused pushes in a row).
+  -- One tick's work. Returns true when the timer should pause (three refused pushes in a row).
   local function work()
     local bridge = opts.bridge
     if not (bridge and bridge.is_ready()) then return false end
@@ -142,8 +143,11 @@ function M.create(opts)
       failures = failures + 1
       P.refused = P.refused + 1
       if failures >= M.MAX_FAILURES then
-        stopped = true
-        opts.log('Legacy co-op HUD states: stopped after ' .. failures .. ' refused pushes (' .. tostring(err) .. ')')
+        if not pauseLogged then
+          pauseLogged = true
+          opts.log('Legacy co-op HUD states: paused after ' .. failures .. ' refused pushes (' .. tostring(err) .. ')')
+        end
+        failures = 0
         return true
       end
     else
@@ -155,17 +159,15 @@ function M.create(opts)
 
   function P.tick()
     armed = false
-    if stopped then return end
     local okWork, halted = pcall(work)
     if not okWork then note('tick failed (' .. tostring(halted) .. ')') halted = false end
-    if halted then return end
-    P.start()
+    P.start(halted and M.PAUSE_MS or nil)
   end
 
-  function P.start()
-    if armed or stopped or not opts.after then return end
+  function P.start(delay)
+    if armed or not opts.after then return end
     armed = true
-    opts.after(M.PERIOD_MS, P.tick)
+    opts.after(delay or M.PERIOD_MS, P.tick)
   end
 
   return P
