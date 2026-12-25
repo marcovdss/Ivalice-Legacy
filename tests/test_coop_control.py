@@ -236,6 +236,47 @@ class KillSwitchTest(ControlCase):
         self.assertEqual((s['released_by_cap'], s['released_by_settle'], s['last_release_ms']), (1, 0, 250))
         self.assertEqual(self.masks(), [ALL & ~ISOLATION, 0])
 
+    def test_an_on_request_during_the_release_is_kept_until_off(self):
+        self.ctl_only()
+        self.d.ILCT_CtlKill(1)
+        self.ctl_only()
+        self.d.ILCT_CtlKill(0)
+        self.ctl_only()
+        self.assertEqual((self.d.ILCT_CtlState(), self.masks()), (RELEASING, []), 'the release is not cut short')
+        self.now += 300
+        self.ctl_only()
+        self.assertEqual((self.d.ILCT_CtlState(), self.masks()), (OFF, [ALL & ~ISOLATION, 0]), 'the full disarm ran')
+        self.ctl_only()
+        self.assertEqual((self.d.ILCT_CtlState(), self.stats()['revives']), (ON, 1))
+        mask = u32()
+        self.assertEqual(self.d.ILCT_CtlTakeReapply(ctypes.byref(mask)), 1)
+        self.d.ILCT_CtlKill(1)
+        self.ctl_only()
+        self.now += 300
+        for _ in range(3):
+            self.ctl_only()
+        self.assertEqual((self.d.ILCT_CtlState(), self.stats()['revives']), (OFF, 1), 'used once')
+
+    def test_the_last_request_during_the_release_wins(self):
+        for last in ('menu', 'key'):
+            with self.subTest(last):
+                self.d.ILCT_CtlReset()
+                self.setUp()
+                self.ctl_only()
+                self.d.ILCT_CtlKill(1)
+                self.ctl_only()
+                self.d.ILCT_CtlKill(0)
+                self.ctl_only()
+                if last == 'menu':
+                    self.d.ILCT_CtlKill(1)
+                else:
+                    self.d.ILCT_CtlKey(VK_F8, 1)
+                self.ctl_only()
+                self.now += 300
+                for _ in range(3):
+                    self.ctl_only()
+                self.assertEqual((self.d.ILCT_CtlState(), self.stats()['revives']), (OFF, 0))
+
     def test_safe_points_while_off_and_the_revive(self):
         self.assertEqual(self.d.ILCT_CtlMaskForSafePoint(0xF7), 0xF7)
         self.d.ILCT_CtlKill(1)

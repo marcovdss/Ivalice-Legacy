@@ -48,6 +48,7 @@ uint8_t g_prev_down[256];
 edges::edge_cursor g_cursor = {};
 bool g_releasing_for_drop = false;
 uint64_t g_release_t0 = 0;
+bool g_on_after_release = false;   // "on" was asked for while the switch was still turning off
 uint32_t g_override_mask = 0;   // seats whose park bit a toggle set and the input service has not yet reported
 uint32_t g_override_value = 0;
 uint64_t g_override_until[ILC_SEATS] = {};
@@ -254,6 +255,7 @@ void finish_kill(uint64_t now)
 
 void revive()
 {
+    g_on_after_release = false;
     session::set_live_enabled(true);
     __atomic_store_n(&g_reapply_mask, settings_mask(), __ATOMIC_RELEASE);
     __atomic_store_n(&g_reapply, 1u, __ATOMIC_RELEASE);
@@ -293,7 +295,12 @@ void step(uint64_t now_ms)
     }
     const uint32_t state = __atomic_load_n(&g_state, __ATOMIC_ACQUIRE);
     const bool want_off = (kill_key && state == STATE_ON) || (request == 1 && state == STATE_ON);
-    const bool want_on = (kill_key && state == STATE_OFF) || (request == 2 && state == STATE_OFF);
+    if (request == 2) {
+        g_on_after_release = state == STATE_RELEASING;
+    } else if (request == 1 || kill_key) {
+        g_on_after_release = false;
+    }
+    const bool want_on = state == STATE_OFF && (kill_key || request == 2 || g_on_after_release);
 
     if (state == STATE_ON) {
         if (want_off) {
@@ -431,6 +438,7 @@ void test_reset()
     memset(&g_cursor, 0, sizeof(g_cursor));
     g_releasing_for_drop = false;
     g_release_t0 = 0;
+    g_on_after_release = false;
     g_override_mask = 0;
     g_override_value = 0;
     memset(g_override_until, 0, sizeof(g_override_until));
