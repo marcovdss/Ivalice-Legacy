@@ -520,5 +520,39 @@ class TimerTest(CombatRules):
         '''), (1, True))
 
 
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class CastIdTest(CombatRules):
+    SETUP = '''
+      PARTY_IDS = {0}
+      local symbol = memory.getSymbol
+      memory.getSymbol = function(name) if name == 'tif_fpa' then return 0x70000 end return symbol(name) end
+      local mage = party(0, {job1=0})
+      local aimed, near = unit({type=1, address=900, id=9}), unit({type=1, address=901, id=10})
+      function see(stage, target, action)
+        memory.u8[0x70012] = stage
+        R.hook222(F({action=action or 60, initial=aimed.address}), mage, target)
+        return R.castId(mage, action or 60)
+      end
+    '''
+
+    def test_an_area_spell_is_one_cast_whichever_target_is_struck_first(self):
+        same, following, other = self.run_lua(self.SETUP + '''
+          local id = see(1, aimed); see(1, near)
+          local same = see(2, near) == id and see(2, aimed) == id and see(2, near) == id
+          local nextId = see(1, aimed)
+          local after = see(2, aimed) == nextId
+          return same, nextId == id + 1 and after, see(1, aimed, 61) == nextId + 1
+        ''')
+        self.assertEqual((same, following, other), (True, True, True))
+
+    def test_a_hit_without_a_cast_stage_is_still_a_new_cast(self):
+        self.assertEqual(self.run_lua(self.SETUP + '''
+          local a = see(2, aimed)
+          local b = see(2, aimed)
+          memory.u8[0x70012] = nil
+          return b - a, see(nil, aimed) - b
+        '''), (1, 1))
+
+
 if __name__ == '__main__':
     unittest.main()

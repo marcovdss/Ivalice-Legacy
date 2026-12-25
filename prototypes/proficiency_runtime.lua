@@ -918,8 +918,17 @@ function R.clockStep()
 end
 
 -- An area spell reaches targets about a second apart, so casts are keyed by Forge's onCastPre (222) for the spell's
--- initial target. Only Magicks (menu category 1): 222 also runs in onHitPre. P.CAST_WINDOW is the fallback.
-local castSeq = {}
+-- initial target. Only Magicks (menu category 1). P.CAST_WINDOW is the fallback.
+local castSeq, castOpen = {}, {}
+-- Forge's stage byte: 1 while onCastPre runs, 2 while onHitPre runs. nil when it cannot be read.
+local forgeStage
+function R.forgeStage()
+  if forgeStage == nil then
+    local ok, at = pcall(function() return memory.getSymbol('tif_fpa') end)
+    forgeStage = ok and type(at) == 'number' and at ~= 0 and at + 0x12 or false
+  end
+  return forgeStage and memory.u8[forgeStage] or nil
+end
 local function isMagick(action)
   if type(action) ~= 'number' or type(bpack) ~= 'table' then return false end
   local ok, record = pcall(function() return bpack.section14[action] end)
@@ -928,6 +937,11 @@ end
 function R.startCast(formula, caster, target)
   if caster.type ~= 0 or caster.address == 0 or target.address == 0 or formula.causeType == 2 then return end
   if formula.initialTarget.address ~= target.address or not isMagick(formula.action) then return end
+  -- 222 also runs in onHitPre: the aimed target's hit belongs to the cast already counted, and other targets may be
+  -- struck before it.
+  local open = castOpen[caster.address]
+  castOpen[caster.address] = R.forgeStage() == 1 and formula.action or nil
+  if open == formula.action and R.forgeStage() == 2 then return end
   castSeq[caster.address] = (castSeq[caster.address] or 0) + 1
 end
 -- The cast id of this action, or nil when it is not a Magick (weapon hits, items, Technicks are never one cast).
