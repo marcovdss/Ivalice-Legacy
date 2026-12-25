@@ -33,14 +33,14 @@ class DescriptionFixesTests(unittest.TestCase):
           end
           assert(count == 48)
           assert(base.database.equipment[4480].notes == '')
-          assert(base.database.equipment[4442].notes == '')
-          assert(base.database.equipment[4448].notes == 'Returns 5% of damage taken to the attacker.')
-          assert(base.database.equipment[4453].notes == 'Blocks instant-death effects.')
+          assert(base.database.equipment[4442].notes == "Reveals foes' HP, weaknesses and traps.")
+          assert(base.database.equipment[4448].notes == 'Returns 20% of the damage you take to the attacker.')
+          assert(base.database.equipment[4453].notes == 'Survive instant death.')
           assert(base.database.equipment[4471].name == 'Battle Harness')
-          assert(base.database.equipment[4471].notes == 'Chance to counterattack after a parry or block.')
-          assert(base.database.equipment[4483].notes == 'Reduces maximum MP to 0.')
+          assert(base.database.equipment[4471].notes == 'While your gauge fills, you may counter melee hits. More Speed, more counters.')
+          assert(base.database.equipment[4483].notes == 'Max MP becomes 0.')
           assert(base.database.equipment[4458].name == 'Zephyr Collar')
-          assert(base.database.equipment[4458].notes == 'Physical attacks deal 20% more damage.')
+          assert(base.database.equipment[4458].notes == 'You dodge far more often.')
           for _, row in pairs(base.database.equipment) do
             assert(not row.notes:find('Libra information', 1, true))
           end

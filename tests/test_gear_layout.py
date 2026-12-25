@@ -205,7 +205,7 @@ class DynamicDescriptionRenderTests(unittest.TestCase):
           local rows = {}
           for i = 0, 485 do rows[i] = nil end
           -- 4209 dagger + Sap; 4226 staff + Amplify Wind; 4260 Joyeuse (note); 4373 helm (note);
-          -- 4315 shield + Equip x3; 4481 Ribbon (16 immunities + note)
+          -- 4315 shield + Equip x3; 4481 Ribbon (16 immunities)
           rows[113] = {category = 12, icon = 12, attackPower = 28, chargeTime = 15, comboOrCriticalChance = 17,
                        evadeWeapon = 7, onHitRate = 10, range = 10, statusEffects = flags({'sap'}), elements = {}, flags = {}}
           rows[130] = {category = 14, icon = 14, attackPower = 18, chargeTime = 34, evadeWeapon = 8, knockbackChance = 10,
@@ -257,9 +257,8 @@ class DynamicDescriptionRenderTests(unittest.TestCase):
         self.assertEqual(len(lines[4315]), 2)
         self.assertIn('Equip:', lines[4315][1])
         ribbon = lines[4481]
-        self.assertEqual(len(ribbon), 5, ribbon)
+        self.assertEqual(len(ribbon), 4, ribbon)
         self.assertIn('Immune:', ribbon[2])
-        self.assertIn('instant-death', ribbon[4])
 
 
 if __name__ == '__main__':
