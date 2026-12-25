@@ -85,6 +85,12 @@ end
 function M.create(opts)
   local C = opts.codec
   local F = C.enums.growth_flag
+  local E = C.enums.error
+  -- Errors that judge the record itself. Any other error may pass, so the call is tried again.
+  local REJECTS = {[E.UNKNOWN_OP] = true, [E.NOT_IMPLEMENTED] = true, [E.BAD_ARGS] = true, [E.BAD_HEADER] = true,
+                   [E.ABI_MISMATCH] = true, [E.TOO_LARGE] = true, [E.BAD_LENGTH] = true, [E.BAD_TYPE] = true,
+                   [E.BAD_FIELD] = true, [E.CONFLICT] = true}
+  local held = {}   -- loaded entries by name; a save writes them back until the module reports that member itself
   local G = {saves = 0, loads = 0, resets = 0, refused = 0, sent = 0}
   local pending, tries, armed = nil, 0, false
 
@@ -105,11 +111,11 @@ function M.create(opts)
         G.sent = G.sent + 1
         return
       end
-      if ok and code and code ~= C.enums.error.BUSY then
+      if ok and code ~= nil and REJECTS[code] then
         G.refused = G.refused + 1
         if pending.flags == F.LOAD and next(pending.members) then
           note('the saved history was refused (' .. tostring(err) .. '); members grow from their level on')
-          pending.members = {}
+          pending.members, held = {}, {}
         else
           note('the history was refused (' .. tostring(err) .. ')')
           pending = nil
@@ -142,7 +148,11 @@ function M.create(opts)
     if not r and err == 'BUSY' then r = bridge.get_growth() end
     if not r or (r.flags & F.ATTACHED) == 0 then return nil end   -- not hooked: keep the sidecar on disk
     local out = {schema = M.SCHEMA, members = {}}
-    for i, name in ipairs(M.NAMES) do out.members[name] = M.to_json(r.members[i]) end
+    for i, name in ipairs(M.NAMES) do
+      local own = M.to_json(r.members[i])
+      if own then held[name] = nil end
+      out.members[name] = own or held[name]
+    end
     G.saves = G.saves + 1
     return out
   end
@@ -150,11 +160,13 @@ function M.create(opts)
   -- Load handler: data is the table the save handler wrote, or nil when the save has none.
   function G.on_load(_, data)
     local members = {}
+    held = {}
     if type(data) == 'table' and data.schema == M.SCHEMA and type(data.members) == 'table' then
       for i, name in ipairs(M.NAMES) do
         local m, why = M.from_json(data.members[name])
         if m then
           members[i] = m
+          held[name] = data.members[name]
         elseif data.members[name] ~= nil then
           note(name .. "'s saved history is not readable (" .. tostring(why) .. '); grows from the current level on')
         end
@@ -166,6 +178,7 @@ function M.create(opts)
 
   function G.reset()
     G.resets = G.resets + 1
+    held = {}
     request(F.RESET, nil)
   end
 

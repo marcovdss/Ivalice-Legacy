@@ -1424,6 +1424,96 @@ class LuaGrowthTest(unittest.TestCase):
         self.assertIsNone(saved.members.Vaan)
         self.assertEqual(len(logs), 0)
 
+    GROWTH_ENV = '''
+      local env = {sent = {}, timers = {}, logs = {}, fail = {}, valid = 0}
+      local function entry()
+        return {fp = {level = 4, hp = 9, mp = 8, stat = {1, 2, 3, 4}}, tracked_from = 3, max = 4,
+                carry = {hp = 0, mp = 0}, runs = {{4, 4, 255, 1}}}
+      end
+      env.entry = entry
+      env.bridge = {
+        is_ready = function() return true end,
+        set_growth = function(rec)
+          local f = table.remove(env.fail, 1)
+          if f then return nil, tostring(f), f end
+          env.sent[#env.sent + 1] = {flags = rec.flags, n = rec.members[6] and 1 or 0}
+          return {}
+        end,
+        get_growth = function()
+          local m = {valid = env.valid, tracked_from = 4, max_level = 5, fp_level = 5, carry_hp = 0, carry_mp = 0,
+                     fp_hp = 9, fp_mp = 8, fp_stat = {1, 2, 3, 4}, jobs = string.rep('\\255', 10) .. '\\4\\255' ..
+                     string.rep('\\255', 188)}
+          return {flags = 12, members = {{valid = 0}, {valid = 0}, {valid = 0}, {valid = 0}, {valid = 0}, m}}
+        end}
+      env.g = G.create({bridge = env.bridge, codec = C, after = function(ms, fn) env.timers[#env.timers + 1] = fn end,
+                        log = function(t) env.logs[#env.logs + 1] = t end})
+      env.load = function() env.g.on_load('x/LEGCY_000', {schema = 1, members = {Penelo = entry()}}) end
+      env.run = function() local fn = table.remove(env.timers, 1); if fn then fn() end end
+      return env
+    '''
+
+    def test_an_error_that_may_pass_keeps_the_history_and_tries_again(self):
+        E = self.C.enums.error
+        for code in ('refused', 'write failed', 'bad reply length', 'read failed', E.FAULT, E.NOT_READY, E.BUSY,
+                     E.NOT_AVAILABLE):
+            with self.subTest(code=code):
+                env = self.lua.execute(self.GROWTH_ENV)
+                env.fail[1] = code
+                env.load()
+                self.assertEqual(len(env.sent), 0)
+                self.assertTrue(env.g.pending())
+                env.run()
+                self.assertEqual([(env.sent[1].flags, env.sent[1].n)], [(LOAD, 1)], 'the retry carries the history')
+                self.assertEqual((env.g.refused, len(env.logs)), (0, 0))
+
+    def test_an_error_that_judges_the_record_drops_the_history(self):
+        E = self.C.enums.error
+        for code in (E.BAD_FIELD, E.BAD_LENGTH, E.BAD_TYPE, E.BAD_HEADER, E.ABI_MISMATCH, E.CONFLICT):
+            with self.subTest(code=code):
+                env = self.lua.execute(self.GROWTH_ENV)
+                env.fail[1] = code
+                env.load()
+                env.run()
+                self.assertEqual([(env.sent[1].flags, env.sent[1].n)], [(LOAD, 0)])
+                self.assertEqual((env.g.refused, len(env.logs)), (1, 1))
+                self.assertIsNone(env.g.on_save().members.Penelo, 'a refused history is not written back')
+
+    def test_a_save_before_the_module_answers_writes_the_loaded_history_back(self):
+        env = self.lua.execute(self.GROWTH_ENV)
+        env.fail[1] = self.C.enums.error.BUSY
+        env.load()
+        self.assertTrue(env.g.pending())
+        early = env.g.on_save()
+        self.assertEqual(early.members.Penelo.max, 4, 'the loaded entry, not an empty history')
+        self.assertIsNone(early.members.Vaan)
+        env.run()
+        self.assertFalse(env.g.pending())
+        self.assertEqual(env.g.on_save().members.Penelo.max, 4, 'sent but not yet adopted: still the loaded entry')
+        env.valid = 1
+        self.assertEqual(env.g.on_save().members.Penelo.max, 5, "the module's own record wins once it has one")
+        env.valid = 0
+        self.assertIsNone(env.g.on_save().members.Penelo, 'the loaded entry is not brought back afterwards')
+
+    def test_a_reset_or_another_load_forgets_the_loaded_history(self):
+        env = self.lua.execute(self.GROWTH_ENV)
+        env.load()
+        env.g.reset()
+        self.assertIsNone(env.g.on_save().members.Penelo)
+        env.load()
+        env.g.on_load('x/LEGCY_001', None)
+        self.assertIsNone(env.g.on_save().members.Penelo)
+
+    def test_the_retries_run_out_without_losing_the_loaded_history(self):
+        env = self.lua.execute(self.GROWTH_ENV)
+        for k in range(1, self.mod.RETRIES + 1):
+            env.fail[k] = 'refused'
+        env.load()
+        for _ in range(self.mod.RETRIES):
+            env.run()
+        self.assertFalse(env.g.pending())
+        self.assertEqual(len(env.sent), 0)
+        self.assertEqual(env.g.on_save().members.Penelo.max, 4)
+
 
 class EnvironmentTest(unittest.TestCase):
     @needs(REQUIRE, 'the pre-kit gate (ILC_REQUIRE_GAME_TESTS=1) is off')
