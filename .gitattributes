@@ -7,3 +7,5 @@ package/x64/scripts/init/*.lua text eol=lf
 # Foe layer modules: tests read the working-tree bytes.
 package/x64/scripts/IvaliceLegacy/foe_layer.lua text eol=lf
 package/x64/scripts/IvaliceLegacy/foe_crown.lua text eol=lf
+package/x64/scripts/IvaliceLegacy/k3_spoils.lua text eol=lf
+package/x64/scripts/IvaliceLegacy/k3_table.lua text eol=lf

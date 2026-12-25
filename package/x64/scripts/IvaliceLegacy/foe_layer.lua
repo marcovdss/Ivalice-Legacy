@@ -599,6 +599,22 @@ function L.loadCrownTable()
   end
 end
 
+-- King spoils and boss first-defeat rewards: their own spawn listener, after this layer's.
+function L.startSpoils(foes)
+  local ok, module = pcall(L.moduleLoader, 'k3_spoils')
+  if not ok or type(module) ~= 'table' then
+    log('King spoils unavailable (' .. tostring(module) .. ')')
+    return false
+  end
+  local fine, failure = pcall(module.begin, foes, L)
+  if not fine then
+    log('King spoils not started (' .. tostring(failure) .. ')')
+    return false
+  end
+  L.spoils = module
+  return true
+end
+
 function L.begin(foes)
   L.foes = foes
   L.crown = L.moduleLoader('foe_crown')
@@ -613,6 +629,7 @@ function L.begin(foes)
   L.claimAt = (type(at) == 'number' and at >= 0) and at or nil
   if not L.claimAt then log('no user data block: foes are claimed by life id only') end
   foes.onSpawn(L.onSpawn)
+  L.startSpoils(foes)
   if event.registerEventAsync then
     event.registerEventAsync('onMapJump', function(location)
       L.refreshDynamic()

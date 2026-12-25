@@ -167,7 +167,7 @@ def lua(sources=None, **globals_):
     g.ELEMENTS = rt.table_from(ELEMENTS)
     g.STATUSES = rt.table_from(STATUSES)
     files = {}
-    for name in ('foe_layer', 'foe_crown', 'story_bosses', 'foe_tint', 'crown_table'):
+    for name in ('foe_layer', 'foe_crown', 'story_bosses', 'foe_tint', 'crown_table', 'k3_spoils', 'k3_table'):
         files[name] = (MODULES / f'{name}.lua').read_text(encoding='utf-8')
     files['Foes'] = 'return {[16447] = "common", [16448] = "mark", [16449] = "boss", [16450] = "rare", [16451] = "ally", ' \
                     '[16402] = "boss", [16445] = "boss"}'

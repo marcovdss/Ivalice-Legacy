@@ -95,7 +95,7 @@ class Layer(unittest.TestCase):
         rt.execute(entry)
         text = '\n'.join(g.printed.values())
         self.assertIn('Legacy foes: ready', text)
-        self.assertEqual(len(g.listeners), 1)
+        self.assertEqual(len(g.listeners), 2, 'this layer and the King spoils')
         self.assertEqual(len(g.menus), 1)
 
     def test_shipped_settings_file(self):
