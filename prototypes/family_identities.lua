@@ -783,21 +783,24 @@ local chargePolling = false
 local function chargeTick()
   local now, any = M.playClock(), false
   for address, p in pairs(pendingCharge) do
-    local okW, w = pcall(function() return p.classes.getBattleUnitWork(p.helpers.getBattleUnitWork(address)) end)
-    if not okW or w.address == 0 or now > p.expires then pendingCharge[address] = nil
-    else
-      local cur, req = w.currentChargeTime, w.requiredChargeTime
-      if cur > 0 and cur < req and (p.above or cur < p.last) then
-        w.currentChargeTime = math.min(req - 1, cur + math.floor(req * p.fraction))
-        if registered and registered.report then
-          pcall(registered.report, 'cadence-charge', math.floor(p.fraction * 100 + 0.5), cur, req)
-        end
-        pendingCharge[address] = nil
-      else
-        p.last = cur
-        any = true
-      end
+    local waiting = now <= p.expires
+    if waiting then
+      -- a raise here would end the timer for the session: the entry waits for the next tick instead
+      local ok, err = pcall(function()
+        local w = p.classes.getBattleUnitWork(p.helpers.getBattleUnitWork(address))
+        if w.address == 0 then waiting = false return end
+        local cur, req = w.currentChargeTime, w.requiredChargeTime
+        if cur > 0 and cur < req and (p.above or cur < p.last) then
+          w.currentChargeTime = math.min(req - 1, cur + math.floor(req * p.fraction))
+          waiting = false
+          if registered and registered.report then
+            pcall(registered.report, 'cadence-charge', math.floor(p.fraction * 100 + 0.5), cur, req)
+          end
+        else p.last = cur end
+      end)
+      if not ok then M.fail(registered, 'charge', err) end
     end
+    if waiting then any = true else pendingCharge[address] = nil end
   end
   chargePolling = any
   if any then event.executeAfterMs(CHARGE_POLL_MS, chargeTick) end

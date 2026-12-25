@@ -679,26 +679,32 @@ local function probeTick()
     or (EQUIPMENT_CALLERS[caller] and 'Equipment: line allowed' or 'other menu: plain text')))
 end
 
+-- Timer callbacks have no guard of their own, and one that raises before it arms the next tick never runs again.
+function R.tick(name, ms, step)
+  local again = true   -- a step that raised is tried again
+  R.run(name, function() again = step() ~= false end)
+  if again then event.executeAfterMs(ms, function() R.tick(name, ms, step) end) end
+  return again
+end
+
 local function gearTick()
   if gear.installed then pcall(probeTick) end
-  if campaign and legacyMode() and installGear() then
-    local rank = effective()
-    for member = 0, MEMBERS - 1 do
-      local ok, keep = pcall(memory.execute, MEMBER_KEEP, memory.arg.pointer, memory.arg.s32, member)
-      local job = ok and type(keep) == 'number' and keep > 0 and memory.u8[keep + KEEP_JOB1] or nil
-      local job2 = job and memory.u8[keep + KEEP_JOB2] or nil
-      if type(job) == 'number' and type(job2) == 'number' and job2 ~= P.NO_JOB then job = R.lineOf(job, job2) end
-      if type(job) ~= 'number' or not P.GEAR[job] then job = nil end
-      local key = job and (job .. ':' .. rank) or 'none'
-      if gear.keys[member] ~= key then
-        gear.keys[member] = key
-        for stage = 1, 3 do
-          setSuffix(member, stage, job and R.gearSuffix(job, rank, stage) or nil)
-        end
+  if not (campaign and legacyMode() and installGear()) then return end
+  local rank = effective()
+  for member = 0, MEMBERS - 1 do
+    local ok, keep = pcall(memory.execute, MEMBER_KEEP, memory.arg.pointer, memory.arg.s32, member)
+    local job = ok and type(keep) == 'number' and keep > 0 and memory.u8[keep + KEEP_JOB1] or nil
+    local job2 = job and memory.u8[keep + KEEP_JOB2] or nil
+    if type(job) == 'number' and type(job2) == 'number' and job2 ~= P.NO_JOB then job = R.lineOf(job, job2) end
+    if type(job) ~= 'number' or not P.GEAR[job] then job = nil end
+    local key = job and (job .. ':' .. rank) or 'none'
+    if gear.keys[member] ~= key then
+      for stage = 1, 3 do
+        setSuffix(member, stage, job and R.gearSuffix(job, rank, stage) or nil)
       end
+      gear.keys[member] = key
     end
   end
-  event.executeAfterMs(GEAR_POLL_MS, gearTick)
 end
 
 -- Solo scenes: the solo-Vaan palace sneak-in (rrp_a02) restarts forever while companions stand in its trigger, so
@@ -863,7 +869,7 @@ function R.register()
     watchTopic()
     if campaign and legacyMode() then effective(); refreshWrits(); syncTip() end
   end) == true and ok
-  if type(event.executeAfterMs) == 'function' then event.executeAfterMs(GEAR_POLL_MS, gearTick) end
+  if type(event.executeAfterMs) == 'function' then event.executeAfterMs(GEAR_POLL_MS, function() R.tick('gearText', GEAR_POLL_MS, gearTick) end) end
   if R.Resist then
     local attached, failure = pcall(R.Resist.attach, R.KINDS, R.KING_FIRST, R.KING_LAST)
     if not attached then
@@ -871,7 +877,9 @@ function R.register()
       R.Resist = nil
     end
   end
-  if R.Resist and type(event.executeAfterMs) == 'function' then event.executeAfterMs(R.CLOCK_POLL_MS, R.clockTick) end
+  if R.Resist and type(event.executeAfterMs) == 'function' then
+    event.executeAfterMs(R.CLOCK_POLL_MS, function() R.tick('clock', R.CLOCK_POLL_MS, R.clockStep) end)
+  end
   return ok
 end
 
@@ -905,9 +913,8 @@ end
 local function clock() return R.playClock(true) end
 -- One step of the battle clock counts at most a second, and its own poll rests while status resistance is off.
 R.CLOCK_POLL_MS = 250
-function R.clockTick()
-  pcall(function() if R.Resist and R.Resist.mode() == 'off' then R.playClock() end end)
-  event.executeAfterMs(R.CLOCK_POLL_MS, R.clockTick)
+function R.clockStep()
+  if R.Resist and R.Resist.mode() == 'off' then R.playClock() end
 end
 
 -- An area spell reaches targets about a second apart, so casts are keyed by Forge's onCastPre (222) for the spell's
@@ -1123,22 +1130,23 @@ local chargePolling = false
 local function chargeTick()
   local now, any = R.playClock(), false
   for address, p in pairs(pendingCharge) do
-    local w = p.classes.getBattleUnitWork(p.helpers.getBattleUnitWork(address))
-    if w.address == 0 or now > p.expires then pendingCharge[address] = nil
-    else
-      local cur, req = w.currentChargeTime, w.requiredChargeTime
-      if cur > 0 and cur < req and (p.above or cur < p.last) then
-        w.currentChargeTime = math.min(req - 1, cur + math.floor(req * p.fraction))
-        log(string.format('next action charge +%d%% (%d of %d)', math.floor(p.fraction * 100 + 0.5), cur, req))
-        pendingCharge[address] = nil
-      else
-        p.last = cur
-        any = true
-      end
+    local waiting = now <= p.expires
+    if waiting then
+      R.run('chargeRead', function()
+        local w = p.classes.getBattleUnitWork(p.helpers.getBattleUnitWork(address))
+        if w.address == 0 then waiting = false return end
+        local cur, req = w.currentChargeTime, w.requiredChargeTime
+        if cur > 0 and cur < req and (p.above or cur < p.last) then
+          w.currentChargeTime = math.min(req - 1, cur + math.floor(req * p.fraction))
+          waiting = false
+          log(string.format('next action charge +%d%% (%d of %d)', math.floor(p.fraction * 100 + 0.5), cur, req))
+        else p.last = cur end
+      end)
     end
+    if waiting then any = true else pendingCharge[address] = nil end
   end
   chargePolling = any
-  if any then event.executeAfterMs(CHARGE_POLL_MS, chargeTick) end
+  return any
 end
 function R.armCharge(address, fraction, classes, helpers)
   local w = classes.getBattleUnitWork(helpers.getBattleUnitWork(address))
@@ -1150,7 +1158,7 @@ function R.armCharge(address, fraction, classes, helpers)
                             above = w.currentChargeTime >= w.requiredChargeTime, last = w.currentChargeTime}
   if not chargePolling and type(event.executeAfterMs) == 'function' then
     chargePolling = true
-    event.executeAfterMs(CHARGE_POLL_MS, chargeTick)
+    event.executeAfterMs(CHARGE_POLL_MS, function() R.tick('charge', CHARGE_POLL_MS, chargeTick) end)
   end
 end
 

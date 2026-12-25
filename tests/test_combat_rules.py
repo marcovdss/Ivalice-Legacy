@@ -480,5 +480,45 @@ class PlayClockTest(CombatRules):
         self.assertEqual(before, 8)
 
 
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class TimerTest(CombatRules):
+    """One read that raises inside a timer must not end the feature for the session."""
+    # runTicks as the game runs it: a callback that raised is gone
+    CHARGE = '''
+      party(0, {charge=100, required=1000})
+      party(1, {charge=100, required=1000})
+      local a, b = works[1008], works[1008 + 0x1C8]
+      local broken = true
+      local real = classes.getBattleUnitWork
+      classes.getBattleUnitWork = function(x) if broken and x == 1008 then error('unreadable') end return real(x) end
+      broken = false; module.armCharge(1008, 0.2, classes, helpers); module.armCharge(1008 + 0x1C8, 0.2, classes, helpers)
+      broken = true
+      a.currentChargeTime, b.currentChargeTime = 50, 50
+      runTicks()
+      local other = b.currentChargeTime
+      broken = false; runTicks()
+      local same = a.currentChargeTime
+      module.armCharge(1008, 0.2, classes, helpers)
+      a.currentChargeTime = 40; runTicks()
+      return other, same, a.currentChargeTime
+    '''
+
+    def test_the_next_action_charge_survives_a_failed_read(self):
+        for module in ('R', 'Family'):
+            with self.subTest(module=module):
+                self.assertEqual(self.run_lua(f'local module = {module}' + self.CHARGE), (250, 250, 240))
+
+    def test_the_gear_text_timer_survives_a_failed_read(self):
+        self.assertEqual(self.run_lua('''
+          local reads, real = 0, memory.readArray
+          memory.readArray = function() reads = reads + 1; error('unreadable') end
+          runTicks()
+          local failed = reads
+          memory.readArray = function(...) reads = reads + 1; return real(...) end
+          runTicks()
+          return failed, reads > failed
+        '''), (1, True))
+
+
 if __name__ == '__main__':
     unittest.main()
