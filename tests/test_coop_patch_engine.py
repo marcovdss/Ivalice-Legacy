@@ -19,7 +19,7 @@ COOP = ROOT / 'native' / 'coop'
 sys.path.insert(0, str(COOP))
 
 import build as coop_build  # noqa: E402
-from coop_native_support import scratch_dir  # noqa: E402
+from coop_native_support import scratch_dir, shared_build  # noqa: E402
 
 try:
     import unicorn
@@ -371,9 +371,10 @@ def built() -> dict:
         raise AssertionError(f'native toolchain unavailable: {COMPILER} (ILC_REQUIRE_NATIVE=1)')
     if not _built:
         temp = scratch_dir('ilc-patch-test-')
-        _built['manifest'] = coop_build.build(COMPILER.resolve(), temp)
+        _built['manifest'] = shared_build('shipped', temp)
         _built['dll'] = temp / coop_build.DLL_NAME
-        _built['test'] = coop_build.build_test_dll(COMPILER.resolve(), temp / 'test')
+        shared_build('test', temp / 'test')
+        _built['test'] = temp / 'test' / coop_build.TEST_DLL_NAME
     return _built
 
 

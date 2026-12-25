@@ -4,7 +4,10 @@ import atexit
 import contextlib
 import ctypes
 import faulthandler
+import hashlib
 import itertools
+import json
+import msvcrt
 import os
 import shutil
 import struct
@@ -32,6 +35,8 @@ PAGE = 4096
 _built: dict = {}
 _copies = itertools.count()
 SCRATCH_MAX_AGE = 3600
+BUILD_CACHE = COOP / 'build' / 'test-cache'
+BUILD_CACHE_KEEP = 3
 
 
 def scratch_dir(prefix: str) -> Path:
@@ -48,6 +53,59 @@ def scratch_dir(prefix: str) -> Path:
     return temp
 
 
+def _build_key() -> str:
+    h = hashlib.sha256()
+    for path in sorted(COOP.rglob('*')):
+        rel = path.relative_to(COOP)
+        if path.is_file() and rel.parts[0] != 'build' and '__pycache__' not in rel.parts:
+            h.update(f'{rel.as_posix()}\0{path.stat().st_size}\0'.encode())
+            h.update(path.read_bytes())
+    for tool in (COMPILER, COMPILER.parent / 'ld.exe', COMPILER.parent / 'as.exe'):
+        h.update(tool.read_bytes() if tool.is_file() else b'-')
+    for library in (coop_build.SDL2_DIR / coop_build.build_sdl2.LIB_NAME,
+                    coop_build.MINHOOK_DIR / coop_build.build_minhook.LIB_NAME):
+        h.update(library.read_bytes() if library.is_file() else b'-')
+    return h.hexdigest()[:32]
+
+
+@contextlib.contextmanager
+def _locked(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, 'a+b') as f:
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                time.sleep(0.2)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def shared_build(kind: str, out: Path) -> dict:
+    """One compile per source state, shared by every test process. kind: 'shipped' or 'test'."""
+    key = f'{kind}-{_build_key()}'
+    entry = BUILD_CACHE / key
+    with _locked(BUILD_CACHE / f'{kind}.lock'):
+        if not (entry / 'done').is_file():
+            shutil.rmtree(entry, ignore_errors=True)
+            if kind == 'shipped':
+                coop_build.build(COMPILER.resolve(), entry)
+            else:
+                coop_build.build_test_dll(COMPILER.resolve(), entry)
+            (entry / 'done').write_text('', encoding='utf-8')
+        old = sorted((p for p in BUILD_CACHE.glob(kind + '-*') if p != entry), key=lambda p: p.stat().st_mtime)
+        for p in old[:max(0, len(old) - BUILD_CACHE_KEEP + 1)]:
+            shutil.rmtree(p, ignore_errors=True)
+        shutil.copytree(entry, out, dirs_exist_ok=True)
+    manifest_file = out / 'manifest.json'
+    return json.loads(manifest_file.read_text(encoding='utf-8')) if kind == 'shipped' else {}
+
+
 def native_test(cls):
     if CAN_BUILD or REQUIRE_NATIVE:
         return cls
@@ -60,7 +118,7 @@ def built_dll() -> Path:
         raise AssertionError(f'native toolchain unavailable: {COMPILER} (ILC_REQUIRE_NATIVE=1)')
     if 'dll' not in _built:
         temp = scratch_dir('ilc-bridge-test-')
-        _built['manifest'] = coop_build.build(COMPILER.resolve(), temp)
+        _built['manifest'] = shared_build('shipped', temp)
         _built['dll'] = temp / coop_build.DLL_NAME
     return _built['dll']
 
