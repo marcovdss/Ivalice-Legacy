@@ -1341,20 +1341,29 @@ local function pushCharge(classes, helpers, unit, fraction, by)
   R.pushFoe(w, unit, fraction, by, okKeep and keep or nil)
 end
 
--- modifyHp/modifyMp change the pool silently; numbers go through Forge 324's showNumberText.
--- Number types: 0 MP loss, 1 HP damage, 2 HP heal, 3 MP gain.
--- Forge's modifyHp leaves out the KO status the native routine sets, so a lethal change adds it as Forge 324 does.
+-- Statuses under which the native routine refuses HP loss: KO, Stone, X-Zone.
+local GONE = {0, 1, 31}
+-- Forge's modifyHp leaves out what the native routine does itself: refusing a unit that is already gone, and setting KO
+-- on a lethal change, which is added here as Forge 324 does.
 function R.changeHp(classes, helpers, by, unit, amount)
   local keep = classes.getBattleUnitKeep(unit)
   local okWork, low = pcall(function() return classes.getBattleUnitWork(helpers.getBattleUnitWork(unit)).hpLowLimit end)
   low = okWork and type(low) == 'number' and low or 0
   local alive = keep and keep.currentHp > low
+  if amount < 0 and keep then
+    if not alive then return end
+    for _, id in ipairs(GONE) do
+      if keep.temporaryStatusEffects[id] == 1 or keep.permanentStatusEffects[id] == 1 then return end
+    end
+  end
   helpers.modifyHp(by, unit, amount, 0, 0, 0)
   if alive and keep.currentHp <= low then
     helpers.addStatusEffect(by, unit, 0, helpers.getStatusEffectDuration(by, 0), helpers.getStatusEffectTickDuration(0))
   end
 end
 
+-- modifyHp/modifyMp change the pool silently; numbers go through Forge 324's showNumberText.
+-- Number types: 0 MP loss, 1 HP damage, 2 HP heal, 3 MP gain.
 function R.changeShown(classes, helpers, unit, field, amount, change)
   local okBefore, before = pcall(function() return classes.getBattleUnitKeep(unit)[field] end)
   change()

@@ -626,6 +626,26 @@ class SplashTest(CombatRules):
           return alive, dead, splash(100), foe.currentHp
         '''), (0, 1, 1, 0))
 
+    def test_a_foe_already_gone_takes_no_more_splash(self):
+        self.assertEqual(self.run_lua('''
+          local m = party(0, {})
+          local calls, real = 0, helpers.modifyHp
+          helpers.modifyHp = function(...) calls = calls + 1; return real(...) end
+          local function splash(foe, times)
+            calls = 0
+            local list = {}
+            for i = 1, times do list[i] = {op='hp', unit=foe.address, amount=-100} end
+            R.apply({others=list}, F(), m, classes, helpers, foe)
+            return calls
+          end
+          local out = {splash(unit({type=1, address=901, hp=50, maxHp=9000}), 2),
+                       splash(unit({type=1, address=902, hp=250, maxHp=9000}), 2)}
+          for _, id in ipairs({0, 1, 31}) do
+            out[#out + 1] = splash(unit({type=1, address=903, hp=500, maxHp=9000, status={[id]=true}}), 1)
+          end
+          return table.unpack(out)
+        '''), (1, 2, 0, 0, 0))
+
     def test_a_heal_adds_nothing(self):
         self.assertEqual(self.run_lua('''
           local m, ally = party(0, {}), party(1, {hp=100})
