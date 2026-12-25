@@ -400,7 +400,7 @@ function M.create(deps)
            function() return F.killed and 0 or 1 end, nil,
            'On: everything of co-op works. Off: switches co-op off for everyone at once, with no restart: guests become ' ..
            'ordinary allies and the shared camera is released. The on/off key (F8 by default; see Controls) does the same during play.',
-           function(v) return F.set_killed(v == 0) end)
+           function(v) return F.set_killed(v == 0, S.STOPPED_ADVICE) end)
 
     cancelRow(players, 'opCancelPlayers')
     for i = 1, ACTIVE do
@@ -801,6 +801,7 @@ function M.create(deps)
 
   function P.renderOffReason()
     local n = P.native
+    if n and S.input_stopped(n, C) then return 'Co-op stopped after an error', S.STOPPED_ADVICE end
     if n and n.coopSwitch ~= nil and n.coopSwitch ~= 0 then
       return 'Co-op is switched off', 'The co-op switch is Off, which stops the co-op HUD. Turn Co-op On (main page) or press the on/off key.'
     end
@@ -1027,6 +1028,7 @@ function M.create(deps)
           F.killed = switch ~= 0
           P.lastSwitch = switch
         end
+        if S.input_stopped(P.native, C) then F.killed = true end   -- an "on" sent just before the fault is lost
         F.on_events(r.events)
       end
     else

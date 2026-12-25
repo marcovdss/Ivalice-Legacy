@@ -302,6 +302,9 @@ int32_t op_command(const void* in, uint32_t in_len, uint32_t out_cap)
         r.code = ILC_E_FAULT;
     } else if (validate_header(c.header, in_len, ILC_REC_COMMAND, &r) && validate_command(c, &r)) {
         if (c.command == ILC_CMD_KILL_SWITCH) {
+            if (c.arg0 == 0 && input::faulted()) {
+                return ILC_E_NOT_READY;  // the input service does not start again in this process
+            }
             control::post_kill(c.arg0 == 1);  // the co-op thread runs the ordered disarm (or the revive) next beat
             return 0;
         }
@@ -423,7 +426,7 @@ int32_t op_get_status(void* out, uint32_t out_cap)
     st.state = boot_status.state;
     st.reason = boot_status.reason;
     st.reason_detail = boot_status.detail;
-    st.boot_flags = boot_status.flags;
+    st.boot_flags = boot_status.flags | (input::faulted() ? static_cast<uint32_t>(ILC_BOOTF_INPUT_STOPPED) : 0u);
     st.coop_switch = static_cast<uint8_t>(control::current_state());  // ON / RELEASING / OFF
     st.hud_report = hud::battle_hud::report();  // 0 before attach
     st.build_flags = 0;

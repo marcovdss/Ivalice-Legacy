@@ -800,10 +800,14 @@ function M.create(deps)
     return F.set_character(seat, name)
   end
 
-  function F.set_killed(flag)
+  -- stopped: what to say when "on" is refused because the input service ended (the only NOT_READY it answers).
+  function F.set_killed(flag, stopped)
     if not bridge.is_ready() then D.notify('The co-op module is not running.') return false end
     local rid, err = send('KILL_SWITCH', 0, flag and 1 or 0)
-    if not rid then D.notify(errText(err)) return false end
+    if not rid then
+      D.notify(not flag and err == 'NOT_READY' and stopped or errText(err))
+      return false
+    end
     F.killed = flag
     return true
   end

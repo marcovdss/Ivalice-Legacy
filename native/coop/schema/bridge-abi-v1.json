@@ -527,6 +527,11 @@
           "name": "INTERACTIONS_FAILED",
           "value": 1024,
           "doc": "guest interactions could not attach: guests cannot use doors, chests, NPCs or loot (the rest runs)"
+        },
+        {
+          "name": "INPUT_STOPPED",
+          "value": 2048,
+          "doc": "a fault ended the input service: co-op is off and stays off until the game restarts"
         }
       ]
     },

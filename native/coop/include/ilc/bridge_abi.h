@@ -142,7 +142,8 @@
     X(ILC_BOOTF_, CLEANUP_DONE, 0x0080, "FF12Hcleanup ran")                                                 \
     X(ILC_BOOTF_, SETTINGS_DEFAULTED, 0x0100, "the settings file or its switch was missing: the native default decided")\
     X(ILC_BOOTF_, TOGETHER_RESIDUE, 0x0200, "files left by Ivalice Together that cannot patch anything (settings folder, Lua menu)")\
-    X(ILC_BOOTF_, INTERACTIONS_FAILED, 0x0400, "guest interactions could not attach: guests cannot use doors, chests, NPCs or loot (the rest runs)")
+    X(ILC_BOOTF_, INTERACTIONS_FAILED, 0x0400, "guest interactions could not attach: guests cannot use doors, chests, NPCs or loot (the rest runs)")\
+    X(ILC_BOOTF_, INPUT_STOPPED, 0x0800, "a fault ended the input service: co-op is off and stays off until the game restarts")
 
 #define ILC_BUILD_FLAGS(X) X(ILC_BUILD_, INERT, 1, "reserved: an inert build (no hooks, threads or game memory access)")
 

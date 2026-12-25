@@ -600,6 +600,84 @@ class RowBehaviourTest(unittest.TestCase):
         self.assertNotIn('Co-op module switch', S.ADVICE.disabled)
 
 
+@unittest.skipIf(LuaRuntime is None, 'requires lupa')
+class InputStoppedTest(unittest.TestCase):
+    """The input service ended on a fault: co-op stays off until the game restarts."""
+
+    def setUp(self):
+        self.env = env = PageEnv()
+        self.P, self.F, self.S = env.P, env.flows, env.S
+        self.stopped = env.C.enums.boot_flag.INPUT_STOPPED
+        env.go_ready()
+        self.native = env.lua.table_from({'state': 6, 'stateName': 'READY', 'reason': 17, 'reasonDetail': 0,
+                                          'bootFlags': 0, 'coopSwitch': 0, 'appliedSubsystems': 0xFF, 'hudReport': 0,
+                                          'acceptedGeneration': 1, 'appliedGeneration': 1})
+        env.views.status = env.lua.eval('function(n) return function() return n end end')(self.native)
+        env.bridge.poll = env.lua.eval('function() return {status = {}, events = {}} end')
+        self.answer = env.lua.eval("""function(bridge)
+            local box = {sent = {}}
+            bridge.command = function(name, rid, seat, a0)
+              box.sent[#box.sent + 1] = name .. ' ' .. a0
+              if box.err then return nil, box.err end
+              return {}
+            end
+            return box end""")(env.bridge)
+        env.store.pushed = True
+        self.P.tick()
+
+    def toggle(self):
+        return self.env.menu.getValue(self.env.page_mod.MOD_ID, 'coop')
+
+    def fault(self, switch=2):
+        self.native.bootFlags, self.native.coopSwitch = self.stopped, switch
+        self.answer.err = 'NOT_READY'
+        self.P.tick()
+
+    def test_the_status_says_it_stopped_and_how_it_comes_back(self):
+        self.assertTrue(self.P.statusText().startswith('Ready'))
+        self.fault()
+        self.assertEqual((self.P.view.kind, self.P.statusText()), ('switched_off', self.S.STOPPED_TEXT))
+        for text in (self.S.STOPPED_TEXT, self.S.STOPPED_ADVICE):
+            self.assertLessEqual(len(text), 84)
+            for word in ('topped after an error', 'estart the game', 'hook.log'):
+                self.assertIn(word, text)
+        self.P.explain()
+        note = self.env.last_note()
+        self.assertIn(self.S.STOPPED_ADVICE, note)
+        self.assertNotIn('turn Co-op back On', note)
+        self.assertEqual(self.P.renderOffReason()[1], self.S.STOPPED_ADVICE)
+
+    def test_the_switch_still_reads_as_off_after_a_plain_kill(self):
+        self.native.coopSwitch = 2
+        self.P.tick()
+        self.assertEqual(self.P.statusText(), self.S.SWITCH_TEXT.OFF)
+        self.assertEqual(self.toggle(), 0)
+
+    def test_on_is_refused_and_the_toggle_stays_off(self):
+        self.fault()
+        self.assertEqual(self.toggle(), 0)
+        self.env.menu.setValue(self.env.page_mod.MOD_ID, 'coop', 1)
+        self.P.onChange(self.env.page_mod.MOD_ID, 'coop', 1)
+        self.assertEqual(list(self.answer.sent.values()), ['KILL_SWITCH 0'])
+        self.assertEqual(self.env.last_note(), self.S.STOPPED_ADVICE)
+        self.P.tick()
+        self.assertEqual((self.F.killed, self.toggle()), (True, 0))
+
+    def test_an_on_sent_just_before_the_fault_does_not_leave_the_toggle_on(self):
+        self.native.coopSwitch = 2
+        self.P.tick()
+        self.P.onChange(self.env.page_mod.MOD_ID, 'coop', 1)
+        self.P.tick()
+        self.assertEqual(self.toggle(), 1, 'instrument: the module took it')
+        self.fault()
+        self.assertEqual(self.toggle(), 0)
+
+    def test_the_other_refusals_keep_their_text(self):
+        self.answer.err = 'BUSY'
+        self.P.onChange(self.env.page_mod.MOD_ID, 'coop', 1)
+        self.assertIn('busy', self.env.last_note())
+
+
 class GuestIssueTest(unittest.TestCase):
 
     def setUp(self):

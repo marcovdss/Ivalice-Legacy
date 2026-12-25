@@ -252,6 +252,26 @@ class KillSwitchTest(ControlCase):
             self.ctl_only()
         self.assertEqual((self.d.ILCT_CtlState(), self.stats()['revives']), (OFF, 0), 'an on request is not taken')
 
+    def test_the_bridge_refuses_on_and_reports_it_once_the_input_service_has_faulted(self):
+        from coop_native_support import Bridge
+        bridge = Bridge(self.d)
+        stopped = SC.e('boot_flag', 'INPUT_STOPPED')
+
+        def switch(off):
+            return bridge.call(SC.enums['op']['COMMAND'], bytes(SC.encode(
+                'ilc_command', {'header': SC.header('COMMAND', SC.size('ilc_command'), 9),
+                                'command': SC.e('command', 'KILL_SWITCH'), 'seat': 0, 'arg0': off, 'arg1': 0})))[0]
+
+        def flags():
+            n, raw = bridge.call(SC.enums['op']['GET_STATUS'])[:2]
+            self.assertEqual(n, SC.size('ilc_status'))
+            return SC.decode('ilc_status', raw)['boot_flags']
+        self.assertEqual((switch(1), switch(0), flags() & stopped), (0, 0, 0))
+        self.addCleanup(self.d.ILCT_ForgetFault)
+        self.d.ILCT_Abandon(0)
+        self.assertEqual((switch(0), flags() & stopped), (SC.e('error', 'NOT_READY'), stopped))
+        self.assertEqual(switch(1), 0, 'off is always taken')
+
     def test_an_on_request_during_the_release_is_kept_until_off(self):
         self.ctl_only()
         self.d.ILCT_CtlKill(1)

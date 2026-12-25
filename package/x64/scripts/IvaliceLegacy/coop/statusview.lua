@@ -50,6 +50,10 @@ M.REASON_ADVICE = {
 M.SWITCH_TEXT = {RELEASING = 'Co-op switching off', OFF = 'Co-op off (kill switch)'}
 M.SWITCH_ADVICE = 'Co-op is off for everyone: the game plays as normal. Press the on/off key (F8 by default) or turn Co-op back On on this page to resume.'
 
+-- The input service ended on a fault: the module refuses "on" until the game restarts.
+M.STOPPED_TEXT = 'Stopped after an error (restart the game, see hook.log)'
+M.STOPPED_ADVICE = 'Co-op stopped after an error. Restart the game to bring it back. See hook.log.'
+
 -- SETTINGS_INVALID with reason_detail 3: a newer version's file, left alone (read-only).
 M.NEWER_SCHEMA_TEXT = 'Off (settings file is from a newer version)'
 M.NEWER_SCHEMA_ADVICE = 'coop.json was written by a newer version of Legacy, so co-op stays off and the file is left untouched. Update Legacy, or delete coop.json to start from fresh settings.'
@@ -68,6 +72,11 @@ end
 
 local function words(name)
   return (tostring(name):lower():gsub('_', ' '):gsub('^%l', string.upper))
+end
+
+function M.input_stopped(native, C)
+  local bit = C.enums.boot_flag and C.enums.boot_flag.INPUT_STOPPED
+  return bit ~= nil and (native.bootFlags or 0) & bit ~= 0
 end
 
 -- bridgeStatus: bridge.status {state, reason, detail}. native: views.status(...) or nil. C: the codec (for enum names).
@@ -127,11 +136,15 @@ function M.classify(bridgeStatus, native, C)
   if kind == 'ok' and M.SWITCH_TEXT[switch] then
     kind, text, advice = 'switched_off', M.SWITCH_TEXT[switch], M.SWITCH_ADVICE
   end
+  local inputStopped = M.input_stopped(native, C)
+  if inputStopped and (kind == 'ok' or kind == 'switched_off') then
+    kind, text, advice = 'switched_off', M.STOPPED_TEXT, M.STOPPED_ADVICE
+  end
   local residue = E.boot_flag and (native.bootFlags or 0) & E.boot_flag.TOGETHER_RESIDUE ~= 0 or false
   local interactionsFailed = E.boot_flag and E.boot_flag.INTERACTIONS_FAILED and
                              (native.bootFlags or 0) & E.boot_flag.INTERACTIONS_FAILED ~= 0 or false
   return {kind = kind, text = text, detail = detail, advice = advice, reason = reasonName, state = state, residue = residue,
-          switch = switch, interactionsFailed = interactionsFailed}
+          switch = switch, interactionsFailed = interactionsFailed, inputStopped = inputStopped}
 end
 
 function M.blocks_settings(kind)
