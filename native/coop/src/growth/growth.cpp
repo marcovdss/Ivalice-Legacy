@@ -102,6 +102,7 @@ volatile uint32_t g_busy = 0;
 history g_hist[MEMBERS];
 snapshot g_snap;
 uint8_t g_await = ALL;            // bit m: validate member m at the next eligible world
+uint8_t g_early = 0;              // bit m: g_loaded matched member m in the world it arrived in; checked again at the next
 bool g_pending = false;           // a LOAD record waits in g_loaded
 ilc_growth g_loaded;
 uint8_t g_loaded_had_world = 0;
@@ -302,6 +303,7 @@ void take_set()
     }
     g_snap.valid = 0;
     g_await = ALL;
+    g_early = 0;
     g_pending = (copy.flags & ILC_GROWTH_LOAD) != 0;
     if (g_pending) {
         __builtin_memcpy(&g_loaded, &copy, sizeof(g_loaded));
@@ -838,11 +840,20 @@ void tick(uint32_t epoch)
                 continue;
             }
             const uint8_t bit = static_cast<uint8_t>(1u << m);
+            const ilc_growth_member* rec = g_pending ? &g_loaded.members[m] : nullptr;
             if ((g_await & bit) != 0) {
                 if (!eligible) {
+                    // The world the record belongs to, or the one being left: only an exact match counts yet.
+                    history trial;
+                    if (rec->valid != 0 && adopt(trial, rec, level, now)) {
+                        h = trial;
+                        g_await = static_cast<uint8_t>(g_await & ~bit);
+                        g_early = static_cast<uint8_t>(g_early | bit);
+                        bump(g_counters.adopted);
+                        push(m, EV_ADOPTED, h, 0);
+                    }
                     continue;
                 }
-                const ilc_growth_member* rec = g_pending ? &g_loaded.members[m] : nullptr;
                 if (adopt(h, rec, level, now)) {
                     bump(g_counters.adopted);
                     push(m, EV_ADOPTED, h, 0);
@@ -861,6 +872,21 @@ void tick(uint32_t epoch)
                 continue;
             }
             settle_logged(m, h, level);
+            if ((g_early & bit) != 0) {
+                if (eligible) {
+                    g_early = static_cast<uint8_t>(g_early & ~bit);
+                    history trial;
+                    if (adopt(trial, rec, level, now)) {
+                        h = trial;
+                        continue;
+                    }
+                } else if (level != h.max || !same_accs(now, h.fp)) {   // the save's image is going in
+                    clear(h);
+                    g_early = static_cast<uint8_t>(g_early & ~bit);
+                    g_await = static_cast<uint8_t>(g_await | bit);
+                    continue;
+                }
+            }
             if (new_world && (level != h.max || !same_accs(now, h.fp))) {
                 adopt(h, nullptr, level, now);
                 bump(g_counters.fallbacks);
@@ -875,7 +901,7 @@ void tick(uint32_t epoch)
             settle(h);
             h.fp = now;
         }
-        if (g_await == 0) {
+        if (g_await == 0 && g_early == 0) {
             g_pending = false;
         }
         g_world = s.world_epoch;
@@ -1020,6 +1046,7 @@ void test_reset()
     }
     __builtin_memset(&g_snap, 0, sizeof(g_snap));
     g_await = ALL;
+    g_early = 0;
     g_pending = false;
     __builtin_memset(&g_loaded, 0, sizeof(g_loaded));
     g_loaded_had_world = 0;

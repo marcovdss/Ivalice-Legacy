@@ -886,6 +886,96 @@ class TickTest(Base):
         self.d.ILCT_GaTick(1)
         self.assertEqual(self.status().awaiting, 0)
 
+    def penelo_load(self, level=30, jobs=(KNIGHT, WHITE_MAGE)):
+        """A save with Penelo at `level`: native to 10, then `jobs`."""
+        h = fresh_history(10, level)
+        for t in range(11, level + 1):
+            h.jobs[t][0], h.jobs[t][1] = jobs
+        h.fp = native_accs(5, level)
+        return growth_record(LOAD, {5: member_of(h)})
+
+    def late_load(self, w, load, world):
+        w.publish('FIELD', world=world)
+        self.d.ILCT_GaTick(1)
+        self.assertEqual(self.d.ILCT_GaSet(ctypes.byref(load)), 0)
+        self.d.ILCT_GaTick(1)
+
+    def test_a_load_that_arrives_late_is_adopted_in_its_own_world(self):
+        w = self.world(levels=[20, 21, 22, 23, 24, 30])
+        self.late_load(w, self.penelo_load(), 4)
+        h = self.history(5)
+        self.assertEqual((h.known, h.tracked_from, h.max, jobs_of(h, 20)), (1, 10, 30, (KNIGHT, WHITE_MAGE)))
+        self.assertEqual((self.status().known, self.status().awaiting), (0x20, 0x1F), 'the others wait as before')
+        saved = Growth()
+        self.assertEqual(self.d.ILCT_GaGet(ctypes.byref(saved)), 0)
+        self.assertEqual((saved.members[5].valid, saved.members[5].tracked_from), (1, 10), 'a save now writes it back')
+        tpl = ctypes.create_string_buffer(template_bytes(5), TEMPLATE_STRIDE)
+        self._keep.append(tpl)
+        self.replay_step(w, 5, tpl, live=True)
+        self.d.ILCT_GaTick(1)
+        for world in (5, 6):
+            w.publish('FIELD', world=world)
+            self.d.ILCT_GaTick(1)
+            h = self.history(5)
+            self.assertEqual((h.tracked_from, h.max, jobs_of(h, 20), jobs_of(h, 31)),
+                             (10, 31, (KNIGHT, WHITE_MAGE), (NO_JOB, NO_JOB)), 'a level gained since then is kept')
+        self.assertEqual((self.status().awaiting, self.stats().mismatches), (0, 0))
+
+    def test_a_load_from_a_world_with_another_party_waits_for_its_own(self):
+        w = self.world(levels=[20, 21, 22, 23, 24, 25])
+        self.late_load(w, self.penelo_load(), 4)
+        self.assertEqual((self.status().known, self.status().awaiting, self.stats().adopted), (0, 0x3F, 0))
+        w.set_member(5, 30, native_accs(5, 30))
+        w.publish('FIELD', world=5)
+        self.d.ILCT_GaTick(1)
+        h = self.history(5)
+        self.assertEqual((h.tracked_from, h.max, jobs_of(h, 20)), (10, 30, (KNIGHT, WHITE_MAGE)))
+        self.assertEqual(self.stats().adopted, 1)
+
+    def test_a_match_in_the_world_being_left_never_reaches_another_party(self):
+        # The old party equals the loaded record; the save's own party does not. `early`: its image is in before the
+        # world changes; `level`: with a level the history covers.
+        for early in (False, True):
+            for level in (30, 25, 33):
+                with self.subTest(early=early, level=level):
+                    self.d.ILCT_GaReset()
+                    w = self.world(levels=[20, 21, 22, 23, 24, 30])
+                    self.late_load(w, self.penelo_load(), 4)
+                    self.assertEqual(self.history(5).max, 30)
+                    other = native_accs(5, level)
+                    other.hp += 7
+                    w.set_member(5, level, other)
+                    if early:
+                        for _ in range(3):
+                            self.d.ILCT_GaTick(1)
+                        self.assertEqual((self.status().known, self.status().awaiting), (0, 0x3F))
+                    w.publish('FIELD', world=5)
+                    self.d.ILCT_GaTick(1)
+                    h = self.history(5)
+                    self.assertEqual((h.tracked_from, h.max), (level, level), 'native: no recorded job is taken over')
+                    self.assertEqual({jobs_of(h, t) for t in range(LEVELS)}, {(NO_JOB, NO_JOB)})
+
+    def test_a_reload_of_the_party_in_play_ends_with_the_saves_history(self):
+        w = self.world(levels=[20, 21, 22, 23, 24, 30])
+        self.late_load(w, self.penelo_load(), 4)
+        tpl = ctypes.create_string_buffer(template_bytes(5), TEMPLATE_STRIDE)
+        self._keep.append(tpl)
+        self.replay_step(w, 5, tpl, live=True)   # a level gained after the load was posted, then the image goes in
+        w.set_member(5, 30, native_accs(5, 30))
+        w.publish('FIELD', world=5)
+        self.d.ILCT_GaTick(1)
+        h = self.history(5)
+        self.assertEqual((h.tracked_from, h.max, jobs_of(h, 30)), (10, 30, (KNIGHT, WHITE_MAGE)))
+        self.assertEqual(self.status().awaiting, 0)
+
+    def test_a_reset_forgets_an_early_match(self):
+        w = self.world(levels=[20, 21, 22, 23, 24, 30])
+        self.late_load(w, self.penelo_load(), 4)
+        self.d.ILCT_GaSet(ctypes.byref(growth_record(RESET)))
+        self.d.ILCT_GaTick(1)
+        h = self.history(5)
+        self.assertEqual((h.tracked_from, h.max), (30, 30))
+
     def test_a_load_whose_session_read_tears_is_busy_and_changes_nothing(self):
         d = self.d
         w = self.world()
