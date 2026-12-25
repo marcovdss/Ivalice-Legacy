@@ -955,6 +955,71 @@ class TickTest(Base):
                     self.assertEqual((h.tracked_from, h.max), (level, level), 'native: no recorded job is taken over')
                     self.assertEqual({jobs_of(h, t) for t in range(LEVELS)}, {(NO_JOB, NO_JOB)})
 
+    def missed_level(self, w, m, levels=1, counted=True, hp=30):
+        """Native level-ups with GA-01 and GA-02 left stock by the dispatcher."""
+        a, t = w.accs(m), TEMPLATES[m]
+        level = ctypes.string_at(w.at(m), KEEP_STRIDE)[0x1C2]
+        st = list(a.stat)
+        for _ in range(levels):
+            st = [stat_step_ref(st[s], t['mod'][s]) for s in range(4)]
+            if counted:
+                self.d.ILCT_GaStockStep()
+        w.set_member(m, level + levels, accs(a.hp + hp * levels, a.mp + 4 * levels, st))
+
+    def test_a_level_missed_after_a_late_load_keeps_the_history(self):
+        for levels in (1, 3):
+            with self.subTest(levels=levels):
+                self.d.ILCT_GaReset()
+                w = self.world(levels=[20, 21, 22, 23, 24, 30])
+                self.late_load(w, self.penelo_load(), 4)
+                self.missed_level(w, 5, levels)
+                for world in (4, 4, 5, 6):
+                    w.publish('FIELD', world=world)
+                    self.d.ILCT_GaTick(1)
+                    h = self.history(5)
+                    self.assertEqual((h.known, h.tracked_from, h.max, jobs_of(h, 20), jobs_of(h, 31)),
+                                     (1, 10, 30 + levels, (KNIGHT, WHITE_MAGE), (NO_JOB, NO_JOB)), world)
+                self.assertEqual((self.status().awaiting, self.stats().mismatches), (0, 0))
+
+    def test_a_higher_level_is_another_party_unless_the_missed_steps_explain_it(self):
+        cases = {'no step was missed': dict(counted=False), 'fewer HP': dict(hp=-1)}
+        for name, how in cases.items():
+            with self.subTest(name):
+                self.d.ILCT_GaReset()
+                w = self.world(levels=[20, 21, 22, 23, 24, 30])
+                self.late_load(w, self.penelo_load(), 4)
+                self.missed_level(w, 5, 3, **how)
+                self.d.ILCT_GaTick(1)
+                self.assertEqual((self.status().known, self.status().awaiting), (0, 0x3F))
+        for name, steps, image in (('fewer missed steps than levels', 2, native_accs(5, 33)),
+                                   ('other stats', 3, native_accs(4, 33))):
+            with self.subTest(name):
+                self.d.ILCT_GaReset()
+                w = self.world(levels=[20, 21, 22, 23, 24, 30])
+                self.late_load(w, self.penelo_load(), 4)
+                for _ in range(steps):
+                    self.d.ILCT_GaStockStep()
+                image.hp += 1000
+                w.set_member(5, 33, image)
+                self.d.ILCT_GaTick(1)
+                self.assertEqual((self.status().known, self.status().awaiting), (0, 0x3F))
+                w.publish('FIELD', world=5)
+                self.d.ILCT_GaTick(1)
+                self.assertEqual((self.history(5).tracked_from, self.history(5).max), (33, 33))
+
+    def test_the_saves_image_after_a_missed_level_ends_with_the_saves_history(self):
+        w = self.world(levels=[20, 21, 22, 23, 24, 30])
+        self.late_load(w, self.penelo_load(), 4)
+        self.missed_level(w, 5)
+        self.d.ILCT_GaTick(1)
+        self.assertEqual(self.history(5).max, 31)
+        w.set_member(5, 30, native_accs(5, 30))
+        self.d.ILCT_GaTick(1)
+        w.publish('FIELD', world=5)
+        self.d.ILCT_GaTick(1)
+        h = self.history(5)
+        self.assertEqual((h.tracked_from, h.max, jobs_of(h, 30)), (10, 30, (KNIGHT, WHITE_MAGE)))
+
     def test_a_reload_of_the_party_in_play_ends_with_the_saves_history(self):
         w = self.world(levels=[20, 21, 22, 23, 24, 30])
         self.late_load(w, self.penelo_load(), 4)

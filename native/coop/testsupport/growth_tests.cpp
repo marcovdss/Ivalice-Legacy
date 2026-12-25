@@ -10,6 +10,8 @@
 using namespace ilc;
 namespace gr = ilc::growth;
 
+extern "C" uint64_t ilc_patch_dispatch(ilc::patch::ctx* c);
+
 extern "C" {
 
 uint32_t ILCT_GaSizes(uint32_t* out, uint32_t cap)
@@ -102,6 +104,18 @@ int32_t ILCT_GaHandler(uint32_t which, const uint64_t* regs)
     c.rbp = regs[1];
     c.r13 = regs[2];
     return which == 1 ? gr::ga01(&c, 1) : gr::ga02(&c, 1);
+}
+
+// GA-02 reached while the layer is not live: the dispatcher leaves the step stock.
+void ILCT_GaStockStep(void)
+{
+    int32_t pre = 0;
+    int32_t post = 0;
+    ILCT_GaHookRows(&pre, &post);
+    patch::ctx c;
+    memset(&c, 0, sizeof(c));
+    c.index = static_cast<uint32_t>(post);
+    ilc_patch_dispatch(&c);
 }
 
 // 0xFFFF: the defaults unchanged.

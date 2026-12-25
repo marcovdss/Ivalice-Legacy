@@ -103,6 +103,7 @@ history g_hist[MEMBERS];
 snapshot g_snap;
 uint8_t g_await = ALL;            // bit m: validate member m at the next eligible world
 uint8_t g_early = 0;              // bit m: g_loaded matched member m in the world it arrived in; checked again at the next
+uint64_t g_early_missed[MEMBERS]; // missed_steps() up to the level an early match stands at
 bool g_pending = false;           // a LOAD record waits in g_loaded
 ilc_growth g_loaded;
 uint8_t g_loaded_had_world = 0;
@@ -321,6 +322,33 @@ uintptr_t keep_of(uint32_t member)
         return 0;
     }
     return static_cast<uintptr_t>(keeps) + facts::KEEP_FIRST + member * facts::KEEP_STRIDE;
+}
+
+// Level-up steps that ran without our handlers: GA-02 left stock, or its GA-01 was.
+uint64_t missed_steps()
+{
+    const patch::site_stats* s = patch::stats(static_cast<uint32_t>(GA02));
+    return (s != nullptr ? load(s->stock) : 0) + load(g_counters.no_snapshot);
+}
+
+// Tells a level this member gained in a missed step from another save's record going in at a higher level: the steps
+// were counted, and the accumulators are the ones native steps lead to (HP and MP roll, the stats do not).
+bool gained_natively(uint32_t member, const history& h, uint32_t level, const accs& now)
+{
+    if (level <= h.max || missed_steps() - g_early_missed[member] < level - h.max || now.hp < h.fp.hp ||
+        now.mp < h.fp.mp) {
+        return false;
+    }
+    for (uint32_t s = 0; s < STATS; ++s) {
+        float want = h.fp.stat[s];
+        for (uint32_t k = h.max; k < level; ++k) {
+            want = stat_step(want, table::CHARACTERS[member].mod[s]);
+        }
+        if (float_bits(want) != float_bits(now.stat[s])) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // A party member's keep record as the tick needs it: id, kind 0, level 1..99, accumulators.
@@ -849,6 +877,7 @@ void tick(uint32_t epoch)
                         h = trial;
                         g_await = static_cast<uint8_t>(g_await & ~bit);
                         g_early = static_cast<uint8_t>(g_early | bit);
+                        g_early_missed[m] = missed_steps();
                         bump(g_counters.adopted);
                         push(m, EV_ADOPTED, h, 0);
                     }
@@ -880,6 +909,8 @@ void tick(uint32_t epoch)
                         h = trial;
                         continue;
                     }
+                } else if (gained_natively(m, h, level, now)) {
+                    g_early_missed[m] = missed_steps();   // kept: extended below like any level outside our steps
                 } else if (level != h.max || !same_accs(now, h.fp)) {   // the save's image is going in
                     clear(h);
                     g_early = static_cast<uint8_t>(g_early & ~bit);
