@@ -8,7 +8,7 @@ except ImportError:  # pragma: no cover
     LuaRuntime = None
 
 ROOT = Path(__file__).resolve().parents[1]
-# The deployable runtime is built outside the repo (the release workspace); point this at it to run the composed checks.
+# Point this at an installed proficiency_runtime.lua to run the same checks on what ships.
 COMPOSED = Path(os.environ['IVALICE_LEGACY_COMPOSED']) if os.environ.get('IVALICE_LEGACY_COMPOSED') else None
 
 
@@ -163,7 +163,7 @@ class RuntimeTest(unittest.TestCase):
 
     def setUp(self):
         if self.RUNTIME is None or not self.RUNTIME.exists():
-            self.skipTest('composed runtime: IVALICE_LEGACY_COMPOSED is unset or missing')
+            self.skipTest('shipped runtime: IVALICE_LEGACY_COMPOSED is unset or missing')
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         sources = {f'scripts/IvaliceLegacy/{n}.lua': source(n) for n in ('proficiency', 'hybrid_proficiency', 'family_identities')}
         sources['scripts/IvaliceLegacy/proficiency_runtime.lua'] = self.RUNTIME.read_text(encoding='utf-8')
@@ -358,12 +358,10 @@ class RuntimeTest(unittest.TestCase):
 class ComposedRuntimeTest(RuntimeTest):
     RUNTIME = COMPOSED
 
-    def test_composition_keeps_the_claim_and_drops_the_topic(self):
-        text = self.RUNTIME.read_bytes()
-        self.assertIn(b'then claim() end', text)
-        self.assertNotIn(b'TOPIC_FLAG', text)
-        self.assertNotIn(b'watchTopic', text)
-        self.assertNotIn(b'\r\n', text)
+    def test_shipped_runtime_is_the_repo_source(self):
+        shipped = self.RUNTIME.read_bytes().replace(b'\r\n', b'\n')
+        repo = (ROOT / 'prototypes' / 'proficiency_runtime.lua').read_bytes().replace(b'\r\n', b'\n')
+        self.assertEqual(shipped, repo)
 
 
 if __name__ == '__main__':
