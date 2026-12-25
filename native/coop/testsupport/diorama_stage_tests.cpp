@@ -3,6 +3,7 @@
 
 #include "overlay/backdrop.h"
 #include "overlay/diorama_stage.h"
+#include "overlay/gpu.h"
 #include "overlay/menu_aa.h"
 #include "patch/patch_engine.h"
 #include "runtime/guard.h"
@@ -490,6 +491,12 @@ uint32_t ILCT_StgGate(const ds::gate_in* in) { return ds::gate(*in); }
 int32_t ILCT_StgPlace(const float* m, const float* eye, float sx, float sy, float w, float h, float px, float* out)
 {
     return ds::place_on_ray(m, eye, sx, sy, w, h, px, out) ? 1 : 0;
+}
+// The back buffer the stage places its copies for; 0 x 0: none seen yet.
+void ILCT_StgWindow(uint32_t w, uint32_t h) { gpu::test_set_frame_size(w, h); }
+void ILCT_StgFeetTarget(uint32_t k, uint32_t w, uint32_t h, float* out)
+{
+    ds::feet_target(k, margins_of(make_space(w, h)), out);
 }
 float ILCT_StgYaw(const float* eye, const float* p) { return ds::face_yaw(eye, p); }
 int32_t ILCT_StgFeetOval(const float* m, const float* pos, float* out) { return ds::feet_oval(m, pos, out) ? 1 : 0; }

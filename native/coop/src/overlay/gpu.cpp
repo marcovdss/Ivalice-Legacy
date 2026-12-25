@@ -67,6 +67,7 @@ resources g_res = {};
 uint64_t g_pair_device = 0;   // the renderer's device and swap chain last proven to belong together
 uint64_t g_pair_swap = 0;
 uint64_t g_pair_context = 0;
+volatile uint64_t g_frame_size = 0;
 status_view g_status = {};
 
 void release_all()
@@ -585,6 +586,7 @@ int32_t frame(uint64_t renderer, const batch& b, frame_info* info)
     g_status.last_w = td.Width;
     g_status.last_h = td.Height;
     g_status.last_format = td.Format;
+    __atomic_store_n(&g_frame_size, static_cast<uint64_t>(td.Width) << 32 | td.Height, __ATOMIC_RELAXED);
     if (info != nullptr) {
         info->w = td.Width;
         info->h = td.Height;
@@ -708,6 +710,11 @@ status_view status()
     return g_status;
 }
 
+uint64_t frame_size()
+{
+    return __atomic_load_n(&g_frame_size, __ATOMIC_RELAXED);
+}
+
 const char* object_name(uint32_t id)
 {
     switch (id) {
@@ -774,6 +781,11 @@ uint32_t test_bound_states(const char** out, uint32_t cap)
 bool test_format_ok(uint32_t dxgi_format)
 {
     return format_ok(dxgi_format);
+}
+
+void test_set_frame_size(uint32_t w, uint32_t h)
+{
+    __atomic_store_n(&g_frame_size, static_cast<uint64_t>(w) << 32 | h, __ATOMIC_RELAXED);
 }
 
 void test_set_fault(uint32_t where)

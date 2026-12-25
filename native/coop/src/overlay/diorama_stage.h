@@ -11,6 +11,7 @@
 
 #include <stdint.h>
 
+#include "overlay/batch.h"
 #include "patch/detour.h"
 
 namespace ilc::overlay::diorama_stage {
@@ -229,6 +230,9 @@ enum why_bit : uint32_t {
 // 0 when the stage may run; else the bit of the first failing condition, in why_bit order.
 uint32_t gate(const gate_in& in);
 
+// Slot k's feet (out[0], out[1]) and figure height (out[2]) in GS units: the frame covers the window, not the 16:9 canvas
+// centred in it.
+void feet_target(uint32_t k, const margins& edge, float out[3]);
 // Feet of a copy for a canvas pixel: on the eye's ray through (sx, sy), where FIGURE_UNITS stand height_px tall.
 // M is the frozen view-projection (world -> GS units); all inputs in GS units. False when M is singular or the ray
 // points behind the eye.

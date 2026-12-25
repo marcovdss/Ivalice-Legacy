@@ -112,12 +112,22 @@ void left_band(batch& b, float y, float h, float x1)
     }
 }
 
-// The world darkened toward the left and the bottom, where the text sits.
-void shade(batch& b)
+// The world darkened toward the left and the bottom, where the text sits, out to the window's edges.
+void shade(batch& b, const margins& edge)
 {
-    left_band(b, 0.0f, AUTHOR_H, 768.0f);
-    gradient_v(b, 0.0f, 626.0f, AUTHOR_W, 216.0f, set_alpha(SHADE, 0), set_alpha(SHADE, 115));
-    gradient_v(b, 0.0f, 842.0f, AUTHOR_W, AUTHOR_H - 842.0f, set_alpha(SHADE, 115), set_alpha(SHADE, 209));
+    const float top = 0.0f - edge.y;
+    const float tall = AUTHOR_H + 2.0f * edge.y;
+    const float left = 0.0f - edge.x;
+    const float wide = AUTHOR_W + 2.0f * edge.x;
+    if (edge.x > 0.0f) {
+        gradient_h(b, left, top, edge.x, tall, set_alpha(SHADE, 184), set_alpha(SHADE, 184));
+    }
+    left_band(b, top, tall, 768.0f);
+    gradient_v(b, left, 626.0f, wide, 216.0f, set_alpha(SHADE, 0), set_alpha(SHADE, 115));
+    gradient_v(b, left, 842.0f, wide, AUTHOR_H - 842.0f, set_alpha(SHADE, 115), set_alpha(SHADE, 209));
+    if (edge.y > 0.0f) {
+        gradient_v(b, left, AUTHOR_H, wide, edge.y, set_alpha(SHADE, 209), set_alpha(SHADE, 209));
+    }
 }
 
 void command_list(batch& b, const input& in, output* out)
@@ -790,7 +800,7 @@ bool compose(batch& b, const input& in, output* out)
     const uint32_t refused = b.refused();
     const float a0 = b.alpha;
     b.alpha = a0 * fade(in.state->opened_ms, in.now);
-    shade(b);
+    shade(b, in.edge);
     command_list(b, in, &o);
     const uint32_t actives = in.party->active_count < dm::ACTIVE_MAX ? in.party->active_count : dm::ACTIVE_MAX;
     for (uint32_t k = 0; k < actives; ++k) {

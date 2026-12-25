@@ -8,6 +8,7 @@
 #include "control/control.h"
 #include "overlay/backdrop.h"
 #include "overlay/diorama.h"
+#include "overlay/gpu.h"
 #include "overlay/menu_aa.h"
 #include "overlay/never_draw.h"
 #include "patch/call_island.h"
@@ -904,9 +905,10 @@ bool placement(uint32_t k, float pos[3], float* yaw)
         return false;
     }
     note_camera(m, eye);
-    const float sx = FEET_X[k] * GS_W / 1920.0f;
-    const float sy = FEET_Y * GS_H / 1080.0f;
-    if (!place_on_ray(m, eye, sx, sy, GS_W, GS_H, FIGURE_PX * GS_H / 1080.0f, pos)) {
+    const uint64_t size = gpu::frame_size();
+    float at[3];
+    feet_target(k, margins_of(make_space(static_cast<uint32_t>(size >> 32), static_cast<uint32_t>(size))), at);
+    if (!place_on_ray(m, eye, at[0], at[1], GS_W, GS_H, at[2], pos)) {
         return false;
     }
     *yaw = face_yaw(eye, pos);
@@ -3219,6 +3221,13 @@ bool place_on_ray(const float m[16], const float eye[3], float sx, float sy, flo
     out[1] = static_cast<float>(e[1] + d[1] * s);
     out[2] = static_cast<float>(e[2] + d[2] * s);
     return isfinite(out[0]) && isfinite(out[1]) && isfinite(out[2]);
+}
+
+void feet_target(uint32_t k, const margins& edge, float out[3])
+{
+    out[0] = (FEET_X[k] + edge.x) * GS_W / (AUTHOR_W + 2.0f * edge.x);
+    out[1] = (FEET_Y + edge.y) * GS_H / (AUTHOR_H + 2.0f * edge.y);
+    out[2] = FIGURE_PX * GS_H / (AUTHOR_H + 2.0f * edge.y);
 }
 
 bool feet_oval(const float m[16], const float pos[3], float out[3])

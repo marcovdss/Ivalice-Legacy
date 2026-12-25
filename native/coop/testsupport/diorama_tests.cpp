@@ -84,6 +84,7 @@ int32_t ILCT_DioBegin(uint64_t now, diorama::menu_state* state, diorama::labels_
     return diorama::begin(now, state, labels, party) ? 1 : 0;
 }
 void ILCT_DioNoteDrawn(uint64_t now) { diorama::note_drawn(now); }
+int32_t ILCT_DioDrawingNow(uint64_t now, uint64_t limit) { return diorama::drawing_now(now, limit) ? 1 : 0; }
 void ILCT_DioWatch(uint64_t now)
 {
     guard::attach();
@@ -147,6 +148,9 @@ void ILCT_NdStats(never_draw::counters* out)
 uint32_t ILCT_DioComposeFooter(const diorama::menu_state* state, const diorama::labels_record* labels,
                                const diorama::party_record* party, const diorama::footer_record* footer, uint64_t now,
                                quad* out, uint32_t cap, diorama_scene::output* o);
+uint32_t ILCT_DioComposeWindow(const diorama::menu_state* state, const diorama::labels_record* labels,
+                               const diorama::party_record* party, const diorama::footer_record* footer, uint64_t now,
+                               uint32_t w, uint32_t h, quad* out, uint32_t cap, diorama_scene::output* o);
 uint32_t ILCT_DioCompose(const diorama::menu_state* state, const diorama::labels_record* labels,
                          const diorama::party_record* party, uint64_t now, quad* out, uint32_t cap,
                          diorama_scene::output* o)
@@ -157,6 +161,12 @@ uint32_t ILCT_DioComposeFooter(const diorama::menu_state* state, const diorama::
                                const diorama::party_record* party, const diorama::footer_record* footer, uint64_t now,
                                quad* out, uint32_t cap, diorama_scene::output* o)
 {
+    return ILCT_DioComposeWindow(state, labels, party, footer, now, 0, 0, out, cap, o);
+}
+uint32_t ILCT_DioComposeWindow(const diorama::menu_state* state, const diorama::labels_record* labels,
+                               const diorama::party_record* party, const diorama::footer_record* footer, uint64_t now,
+                               uint32_t w, uint32_t h, quad* out, uint32_t cap, diorama_scene::output* o)
+{
     g_dio_batch.clear();
     diorama_scene::input in = {};
     in.state = state;
@@ -165,6 +175,7 @@ uint32_t ILCT_DioComposeFooter(const diorama::menu_state* state, const diorama::
     in.footer = footer;
     in.now = now;
     in.theme_icons = 1;
+    in.edge = margins_of(make_space(w, h));
     diorama_scene::output res = {};
     diorama_scene::compose(g_dio_batch, in, &res);
     if (o != nullptr) {

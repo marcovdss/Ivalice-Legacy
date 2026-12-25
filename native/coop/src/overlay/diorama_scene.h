@@ -55,6 +55,7 @@ struct input {
     const icons::set* icon_set;    // the status icon set (its texture bound), or null: the theme's icons or tokens
     uint8_t theme_icons;
     uint8_t reserved[7];
+    margins edge;                  // what the window shows past the canvas: the darkening covers it too
 };
 
 enum part_bit : uint8_t {

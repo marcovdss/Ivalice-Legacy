@@ -330,16 +330,15 @@ void run_dio_job(void* arg)
 {
     dio_job& j = *static_cast<dio_job*>(arg);
     theme::take_pending();
-    {
-        const gpu::status_view gs = gpu::status();
-        const space sp = make_space(gs.last_w, gs.last_h);
-        font::set_pixel_scale(sp.scale > 0.0f ? sp.scale : 1.0f);
-    }
+    const gpu::status_view gs = gpu::status();
+    const space sp = make_space(gs.last_w, gs.last_h);
+    font::set_pixel_scale(sp.scale > 0.0f ? sp.scale : 1.0f);
     const uint32_t icon_id = icons::active();
     gpu::want_icons(icon_id);
     g_batch.clear();
     g_batch.alpha = 1.0f;
     diorama_scene::input in = {};
+    in.edge = margins_of(sp);
     in.state = &g_dio_state;
     in.labels = &g_dio_labels;
     in.party = &g_dio_party;

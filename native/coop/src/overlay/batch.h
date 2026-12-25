@@ -134,6 +134,13 @@ struct space {
 };
 space make_space(uint32_t w, uint32_t h);
 
+// Authoring units the window shows past each side (x) and past the top and bottom (y) of the 1920x1080 canvas. 0 below
+// one pixel (1366x768) and for an unknown size.
+struct margins {
+    float x, y;
+};
+margins margins_of(const space& s);
+
 struct vertex {
     float x, y;             // clip space
     float u, v;             // SDF: atlas; GLASS: pixels from the window's centre

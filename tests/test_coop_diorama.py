@@ -80,6 +80,8 @@ SIG = {
     'ILCT_DioTargetedMask': ([P(i16), P(u32)], u64), 'ILCT_DioSampleFooter': ([u64, P(Footer)], i32),
     'ILCT_DioPublishFooter': ([VP], None), 'ILCT_DioReadFooter': ([u64, P(Footer)], i32),
     'ILCT_DioComposeFooter': ([P(State), P(Labels), P(Party), VP, u64, P(Quad), u32, P(Output)], u32),
+    'ILCT_DioComposeWindow': ([P(State), P(Labels), P(Party), VP, u64, u32, u32, P(Quad), u32, P(Output)], u32),
+    'ILCT_DioDrawingNow': ([u64, u64], i32),
     'ILCT_DioHints': ([u32, u32, i32, P(u8)], u32), 'ILCT_DioPlayTime': ([u32, u32, u32, ctypes.c_char_p, u32], u32),
     'ILCT_DioCommandHelp': ([u32], ctypes.c_char_p), 'ILCT_DioPartyHelp': ([], ctypes.c_char_p),
     'ILCT_DioSwapPrompt': ([VP, i32, ctypes.c_char_p, u32], u32),
@@ -92,6 +94,15 @@ SIG = {
 }
 
 FOCUS_NONE, FOCUS_LIST, FOCUS_PARTY = 0, 1, 2
+# Back buffers: 16:9 (within a pixel), 16:10, 21:9, 43:18 and 32:9.
+WINDOWS_16_9 = ((1366, 768), (1920, 1080), (2560, 1440), (3840, 2160))
+WINDOWS_OTHER = ((1920, 1200), (2560, 1080), (3440, 1440), (5120, 1440))
+
+
+def window_px(w, h, x, y):
+    """A canvas point in the window: the 1920x1080 canvas centred, as batch.cpp make_space."""
+    s = min(w / 1920, h / 1080)
+    return (w - 1920 * s) / 2 + x * s, (h - 1080 * s) / 2 + y * s
 PART_SEAT, PART_NAME, PART_LEVEL, PART_HP, PART_MP, PART_LP, PART_SELECTED = 1, 2, 4, 8, 0x10, 0x20, 0x40
 MF_PRESENT, MF_LEADER, MF_GAMBITS, MF_LP, MF_MP, MF_TARGETED = 1, 2, 4, 8, 0x10, 0x20
 PART_TARGETED = 0x80
@@ -434,6 +445,35 @@ class SceneTest(DioramaCase):
         self.assertLess(self.d.ILCT_DioCardTop(RESERVE_MAX - 1) + 100, self.cluster_top,
                         'the reserve cards end above the clusters')
         self.assertGreater(self.d.ILCT_DioClusterX(0), 1840 / 4, 'the first cluster starts right of the command band')
+
+    def shades(self, w, h):
+        out, o = (Quad * QCAP)(), Output()
+        n = self.d.ILCT_DioComposeWindow(ctypes.byref(self.state()), ctypes.byref(labels()), ctypes.byref(party()), None,
+                                         NOW, w, h, out, QCAP, ctypes.byref(o))
+        self.assertEqual(o.refused, 0)
+        return bytes(out)[:n * ctypes.sizeof(Quad)], [q for q in out[:n] if q.c[0] & 0xFFFFFF == SHADE_RGB]
+
+    def test_the_darkening_reaches_the_windows_edges(self):
+        for w, h in WINDOWS_16_9 + WINDOWS_OTHER:
+            with self.subTest(window=f'{w}x{h}'):
+                boxes = [(*window_px(w, h, q.x0, q.y0), *window_px(w, h, q.x1, q.y1), q) for q in self.shades(w, h)[1]]
+
+                def under(x, y):
+                    return [q for x0, y0, x1, y1, q in boxes if x0 <= x < x1 and y0 <= y < y1]
+                for k in range(101):
+                    y = 0.5 + (h - 1.0) * k / 100
+                    left = [q for q in under(0.5, y) if q.c[0] >> 24 == 184 and q.c[2] >> 24 == 184]
+                    self.assertEqual(len(left), 1, f'the left edge at y {y:.0f} has the full side darkening once')
+                    x = 0.5 + (w - 1.0) * k / 100
+                    self.assertTrue(any(q.c[2] >> 24 == 209 or q.c[3] >> 24 == 209 for q in under(x, h - 0.5)),
+                                    f'the bottom edge at x {x:.0f}')
+                self.assertEqual(len(under(0.5, h - 0.5)), 2, 'the corner: side and bottom, as on the canvas')
+
+    def test_the_darkening_is_the_same_picture_at_16_9(self):
+        want = self.shades(0, 0)[0]
+        for w, h in WINDOWS_16_9:
+            self.assertEqual(self.shades(w, h)[0], want, f'{w}x{h}')
+        self.assertNotEqual(self.shades(1920, 1200)[0], want)
 
     def test_the_footer_help_line_rule_meta_row_and_hints(self):
         st = self.state()
@@ -1246,6 +1286,7 @@ StgSlot = S('StgSlot', [('state', u8), ('guest', u8), ('member', u16), ('id', u3
 HANDLER = [P(u64), P(u64)]
 STG_SIG = {
     'ILCT_StgSizes': ([P(u32), u32], u32), 'ILCT_StgGate': ([P(GateIn)], u32),
+    'ILCT_StgWindow': ([u32, u32], None), 'ILCT_StgFeetTarget': ([u32, u32, u32, P(f32)], None),
     'ILCT_StgPlace': ([P(f32), P(f32), f32, f32, f32, f32, f32, P(f32)], i32), 'ILCT_StgYaw': ([P(f32), P(f32)], f32),
     'ILCT_StgFeetOval': ([P(f32), P(f32), P(f32)], i32), 'ILCT_BdOvalRead': ([P(f32), u32, P(u32)], u32),
     'ILCT_BdOvals': ([P(f32), u32], None),
@@ -1531,6 +1572,34 @@ class StageRuleTest(StageCase):
         self.assertEqual(d.ILCT_StgPlace(m, (f32 * 3)(0.0, float('inf'), 10.0), 960.0, 540.0, 1920.0, 1080.0, 480.0,
                                          (f32 * 3)()), 0, 'an infinite eye')
 
+    def test_the_feet_stand_on_the_same_canvas_point_in_every_window(self):
+        out = (f32 * 3)()
+        for w, h in WINDOWS_16_9 + WINDOWS_OTHER:
+            scale = min(w / 1920, h / 1080)
+            for pitch in (0.0, 12.0):
+                m, eye = pitched_camera(pitch, aspect=w / h)
+                for k, sx in enumerate((600.0, 920.0, 1240.0, 1560.0)):
+                    with self.subTest(window=f'{w}x{h}', pitch=pitch, slot=k):
+                        self.d.ILCT_StgFeetTarget(k, w, h, out)
+                        pos = (f32 * 3)()
+                        self.assertEqual(self.d.ILCT_StgPlace(m, (f32 * 3)(*eye), out[0], out[1], 512.0, 448.0, out[2],
+                                                              pos), 1)
+                        fx, fy = (v * full / gs for v, full, gs in zip(project(m, pos, 512.0, 448.0), (w, h), (512, 448)))
+                        top = project(m, (pos[0], pos[1] + 1.8, pos[2]), 512.0, 448.0)[1] * h / 448
+                        cx, cy = window_px(w, h, sx, 810.0)
+                        self.assertAlmostEqual(fx, cx, delta=1.0, msg='window pixels, across')
+                        self.assertAlmostEqual(fy, cy, delta=1.0, msg='window pixels, down')
+                        self.assertAlmostEqual(fy - top, 480.0 * scale, delta=2.0, msg='as tall as the canvas is scaled')
+
+    def test_the_feet_are_the_same_numbers_at_16_9(self):
+        f = lambda v: struct.unpack('<f', struct.pack('<f', v))[0]
+        out = (f32 * 3)()
+        for w, h in ((0, 0),) + WINDOWS_16_9:
+            for k, sx in enumerate((600.0, 920.0, 1240.0, 1560.0)):
+                self.d.ILCT_StgFeetTarget(k, w, h, out)
+                self.assertEqual(tuple(out), (f(sx * 512.0 / 1920.0), f(810.0 * 448.0 / 1080.0),
+                                              f(480.0 * 448.0 / 1080.0)), f'{w}x{h}')
+
     def test_the_figure_height_is_exact_under_any_pitch(self):
         try:
             import numpy  # noqa: F401
@@ -1635,6 +1704,24 @@ class StageCopyTest(StageCase):
         self.assertAlmostEqual(fx, 600.0 * 512 / 1920, delta=0.5)
         self.assertAlmostEqual(fy, 810.0 * 448 / 1080, delta=0.5)
         self.assertAlmostEqual(fy - ty, 480.0 * 448 / 1080, delta=0.05, msg='199.11 GS units, the target height')
+
+    def test_a_copy_stands_over_its_card_in_every_window(self):
+        for w, h in WINDOWS_16_9 + WINDOWS_OTHER:
+            with self.subTest(window=f'{w}x{h}'):
+                self.tearDown()
+                self.setUp()
+                m, eye = pitched_camera(5.0, aspect=w / h)
+                self.poke(VIEW_PROJ, bytes(m))
+                self.poke(CAMERA_EYE, struct.pack('<3f', *eye))
+                self.poke(FOV_OFFSET, struct.pack('<f', 0.35))
+                self.d.ILCT_StgWindow(w, h)
+                self.addCleanup(self.d.ILCT_StgWindow, 0, 0)
+                self.open_stage()
+                gx, gy = project(m, self.slot(0).pos, 512.0, 448.0)
+                x, y = gx * w / 512, gy * h / 448
+                cx, cy = window_px(w, h, 600.0, 810.0)
+                self.assertAlmostEqual(x, cx, delta=1.0)
+                self.assertAlmostEqual(y, cy, delta=1.0)
 
     def test_the_handle_is_taken_after_the_ovals_are_published(self):
         src = (COOP_SRC / 'overlay' / 'diorama_stage.cpp').read_text(encoding='utf-8')

@@ -75,6 +75,8 @@ struct status_view {
     uint32_t last_w, last_h, last_format;
 };
 status_view status();
+// Any thread: the back buffer of the last frame, width << 32 | height; 0 before the first.
+uint64_t frame_size();
 
 // Names for the log.
 const char* object_name(uint32_t id);
@@ -88,5 +90,6 @@ uint32_t test_bound_states(const char** out, uint32_t cap);
 bool test_format_ok(uint32_t dxgi_format);
 // 1: the next frame() faults (load from address 8) after binding its pipeline state, before the draw. 0: off.
 void test_set_fault(uint32_t where);
+void test_set_frame_size(uint32_t w, uint32_t h);
 
 }  // namespace ilc::overlay::gpu

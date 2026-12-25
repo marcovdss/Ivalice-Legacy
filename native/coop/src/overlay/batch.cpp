@@ -458,6 +458,16 @@ space make_space(uint32_t w, uint32_t h)
     return s;
 }
 
+margins margins_of(const space& s)
+{
+    margins m = {0.0f, 0.0f};
+    if (s.scale > 0.0f) {
+        m.x = s.ox >= 1.0f ? s.ox / s.scale : 0.0f;
+        m.y = s.oy >= 1.0f ? s.oy / s.scale : 0.0f;
+    }
+    return m;
+}
+
 bool sprite(batch& b, float x, float y, float w, float h, const float uv[4], uint32_t tint)
 {
     quad q = blank(x, y, w, h, QM_SPRITE);
