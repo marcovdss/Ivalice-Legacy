@@ -585,6 +585,13 @@ end, status = function(s, a)
   end
 end}
 
+-- Whether the blow leaves its foe dead once `scale` (this module's factor) and s.laterScale (the factor of a stage that
+-- runs after this one) are applied, floored in that order as the runtime writes them.
+function M.lethal(s, scale)
+  if type(s.damage) ~= 'number' or s.damage <= 0 or type(s.targetHp) ~= 'number' then return false end
+  return math.floor(math.floor(s.damage * (scale or 1)) * (s.laterScale or 1)) >= s.targetHp
+end
+
 -- Returns an action table or nil. Legendary mastery: the owning job, or a hybrid with that job as a parent.
 function M.masters(job, owner)
   if owner == nil then return false end
@@ -703,14 +710,13 @@ function M.decide(event, s, claimedRank)
     return a
   end
   local saved
-  if event == 'hit' and s.actorId ~= nil then
+  if (event == 'hit' or event == 'magick') and s.actorId ~= nil then
     saved = {}
     for k, v in pairs(slot(s.actorId)) do saved[k] = v end
   end
   local a = pass()
-  -- A hit only a bonus makes lethal is still a kill: decide again knowing that, from the same chain state.
-  if saved and a.damage and not s.kill and int(s.damage, 1, 9999999) and int(s.targetHp, 1, 9999999)
-      and math.floor(s.damage * a.damage) >= s.targetHp then
+  -- A blow only a bonus makes lethal is still a kill: decide again knowing that, from the same chain state.
+  if saved and not s.kill and M.lethal(s, a.damage) then
     mem[s.actorId], s.kill, rolled = saved, true, 0
     a = pass()
   end

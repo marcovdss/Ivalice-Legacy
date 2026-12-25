@@ -159,5 +159,122 @@ class CriticalTest(CombatRules):
         self.assertEqual((lethal, alive), (False, True))
 
 
+FISTS = r'''
+for i, name in ipairs(Family.CATEGORY_NAMES) do if name == 'unarmed' then bpack.section13[9] = {category=i - 1, chargeTime=30} end end
+assert(Family.register() == true)
+local wrapped = Family.wrap165(R.wrap(165, function() end))
+function punch(caster, foe, damage)
+  NOW = NOW + 1000000
+  local f = F({action=150, initial=foe.address, target={removedHp=damage, identifier=9, work=works[foe.address]}})
+  wrapped(f, caster, foe, nil, classes, helpers)
+  return f
+end
+'''
+
+
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class KillTest(CombatRules):
+    def test_a_blow_only_the_fist_streak_makes_lethal_is_a_kill(self):
+        plain, streak, dealt = self.run_lua(FISTS + '''
+          PARTY_IDS = {0}
+          local a, b = lineJobs('Crusade')
+          local monk = party(0, {job1=a, job2=b, weapon=0x1009, mp=20, maxMp=200})
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          punch(monk, foe, 100); punch(monk, foe, 100)
+          local before = mpGain()
+          foe.currentHp = 110
+          local f = punch(monk, foe, 100)
+          return before, mpGain(), f.target.removedHp
+        ''')
+        self.assertEqual(plain, 0)
+        self.assertGreaterEqual(dealt, 110)
+        self.assertEqual(streak, 10, 'the kill stage pays its 5% of max MP, and once')
+
+    def test_reading_the_streak_does_not_move_it(self):
+        self.assertEqual(self.run_lua(FISTS + '''
+          PARTY_IDS = {0}
+          local monk = party(0, {job1=4, weapon=0x1009})
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          local out = {}
+          for i = 1, 4 do
+            NOW = NOW + 1000000
+            local f = F({action=150, target={removedHp=1000}})
+            local read = Family.cadenceScale(f, monk, foe)
+            assert(read == Family.cadenceScale(f, monk, foe))
+            local steps = Family.cadenceStep(monk, foe, {clock=function() return NOW end}).steps
+            out[i] = math.floor(1000 * read) == math.floor(1000 * (1 + steps * Family.CADENCE_STEP))
+          end
+          return table.unpack(out)
+        '''), (True, True, True, True))
+
+    MAGE = '''
+      PARTY_IDS = {0, 1}
+      local a, b = lineJobs('Ignite')
+      local mage = party(0, {job1=a, job2=b, mp=20, maxMp=200})
+      local foe = unit({type=1, address=900, id=9, hp=1100, maxHp=9000})
+      unit({type=1, address=901, id=10, hp=9000, maxHp=9000})
+    '''
+
+    def test_a_spell_only_the_nishijin_belt_makes_lethal_is_a_kill(self):
+        bare, belt, dealt = self.run_lua(self.MAGE + '''
+          local ally = party(1, {job1=4, weapon=0x1007})
+          hit(ally, foe)                       -- the ally's Fire
+          reset(); spell(mage, foe, 60, 1000)
+          local bare = mpGain()
+          reset(); NOW = NOW + 1000000
+          hit(ally, foe); reset()
+          wear(mage, R.Accessory.ID.nishijin)
+          local f = spell(mage, foe, 60, 1000)
+          return bare, mpGain(), f.target.removedHp
+        ''')
+        self.assertEqual((bare, belt, dealt), (0, 5, 1200))
+
+    def test_the_armed_spellcatcher_boost_counts_and_is_spent_once(self):
+        paid, dealt, after = self.run_lua(self.MAGE + '''
+          party(1, {job1=4})
+          wear(mage, R.Accessory.ID.rubicante)
+          local s = R.accessoryBase(mage, flags(), classes, helpers)
+          s.now = NOW
+          R.Accessory.reflected(s)
+          local f = spell(mage, foe, 60, 1000)
+          local paid = mpGain()
+          NOW = NOW + 1000000
+          local g = spell(mage, foe, 60, 1000)
+          return paid, f.target.removedHp, g.target.removedHp
+        ''')
+        self.assertEqual((paid, dealt, after), (5, 1250, 1000))
+
+    def test_a_black_mage_payoff_that_kills_decides_the_cast_once(self):
+        """The payoff's own 15% turns the third spell into a kill; its refund and chain step still happen once."""
+        refunds, chain, dealt = self.run_lua('''
+          PARTY_IDS = {0}
+          local mage = party(0, {job1=P.JOB.blackMage, mp=20, maxMp=200})
+          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
+          spell(mage, foe, 60, 100); NOW = NOW + 1000000
+          spell(mage, foe, 60, 100); NOW = NOW + 1000000
+          foe.currentHp = 1100
+          local out, dealt = {}, nil
+          for i = 3, 6 do
+            reset()
+            local f = spell(mage, foe, 60, 1000)
+            NOW = NOW + 1000000
+            if i == 3 then dealt = f.target.removedHp; foe.currentHp = 9000 end
+            out[#out + 1] = #LOG.mp
+          end
+          return out[1], table.concat(out, ',', 2), dealt
+        ''')
+        self.assertEqual((refunds, chain, dealt), (1, '0,0,1', 1150))
+
+    def test_a_blow_lethal_by_itself_pays_the_kill_once(self):
+        self.assertEqual(self.run_lua(FISTS + '''
+          PARTY_IDS = {0}
+          local a, b = lineJobs('Crusade')
+          local monk = party(0, {job1=a, job2=b, weapon=0x1009, mp=20, maxMp=200})
+          local foe = unit({type=1, address=900, id=9, hp=100, maxHp=9000})
+          punch(monk, foe, 500)
+          return mpGain()
+        '''), 10)
+
+
 if __name__ == '__main__':
     unittest.main()

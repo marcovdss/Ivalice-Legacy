@@ -352,20 +352,40 @@ function M.wrap171(original, deps)
 end
 
 -- Mace and fists, post-damage 165: Spellbreak stacks on any queued MP loss, capped by the foe's pool.
--- Cadence returns {steps, fresh}; combo follow-ups are not fresh. Foes are keyed by address with a maxHp fingerprint.
-function M.cadenceStep(caster, target, deps)
+-- Foes are keyed by address with a maxHp fingerprint. cadenceNext: the live streak, whether this hit is a fresh Attack
+-- (combo follow-ups are not), the streak's hits with it, and the clock.
+local function cadenceNext(caster, target, deps)
   local now = deps.clock and deps.clock() or 0
   if type(now) ~= 'number' then now = 0 end
   local m = cadence[caster.address]
   local same = m and m.target == target.address and m.hp == target.maxHp
     and (now == 0 or now - m.at <= M.CADENCE_WINDOW)
-  if not same then
-    m = {target = target.address, hp = target.maxHp, hits = 0, at = now}
+  local hits = same and m.hits or 0
+  local fresh = hits == 0 or now == 0 or now - m.at >= M.COMBO_WINDOW
+  return same and m or nil, fresh, hits + (fresh and 1 or 0), now
+end
+
+local function plainHit(formula, caster, target, deps)
+  local damage = formula.target.removedHp
+  return M.isWielder(caster) and deps.active() == true and formula.action == M.ATTACK and target.type == 1
+    and type(damage) == 'number' and damage > 0
+end
+
+-- The damage factor wrap165 gives this hit after the Proficiency hook, read without moving the streak.
+function M.cadenceScale(formula, caster, target, deps)
+  deps = deps or registered
+  if not deps or not plainHit(formula, caster, target, deps) or deps.category(caster) ~= 'unarmed' then return 1 end
+  local _, _, hits = cadenceNext(caster, target, deps)
+  return 1 + math.min(hits - 1, M.CADENCE_CAP) * M.CADENCE_STEP
+end
+
+function M.cadenceStep(caster, target, deps)
+  local m, fresh, hits, now = cadenceNext(caster, target, deps)
+  if not m then
+    m = {target = target.address, hp = target.maxHp}
     cadence[caster.address] = m
   end
-  local fresh = m.hits == 0 or now == 0 or now - m.at >= M.COMBO_WINDOW
-  if fresh then m.hits = m.hits + 1 end
-  m.at = now
+  m.hits, m.at = hits, now
   -- completed: the Attack that fills the streak (step CADENCE_CAP), once per streak
   local completed = fresh and m.hits - 1 >= M.CADENCE_CAP and not m.completed
   if completed then m.completed = true end
@@ -378,12 +398,8 @@ function M.wrap165(original, deps)
     local deps = deps or registered
     local result = table.pack(original(formula, caster, target, functions, classes, helpers))
     local ok, kind, value = pcall(function()
-      if not M.isWielder(caster) or deps.active() ~= true or formula.action ~= M.ATTACK then
-        return nil
-      end
-      if target.type ~= 1 then return nil end
+      if not plainHit(formula, caster, target, deps) then return nil end
       local damage = formula.target.removedHp
-      if type(damage) ~= 'number' or damage <= 0 then return nil end
       local category = deps.category(caster)
       if category == 'mace' then
         local maxMp = target.maxMp

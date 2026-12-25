@@ -208,6 +208,27 @@ function A.wears(s, id)
   return false
 end
 
+-- Spellcatcher's percent for this spell: the armed boost, or the one an earlier target of the same cast spent.
+local function boostPct(s, w)
+  if not A.wears(s, A.ID.rubicante) then return nil end
+  local b = w.boost
+  if b then return type(s.now) == 'number' and s.now <= b.untilAt and b.pct or nil end
+  return s.castId ~= nil and w.boostCast == s.castId and w.boostCastPct or nil
+end
+
+-- The damage factor decide('magick', s) will return, read without spending anything.
+function A.spellScale(s)
+  local scale = 1 + (boostPct(s, wearerMem(s.self)) or 0) / 100
+  for _, id in ipairs(s.ids or {}) do
+    for _, stage in ipairs(A.STAGES[id] or {}) do
+      if stage[1] == 'magick' and not stage.dropped and holds(stage, s, 'magick') then
+        for _, fx in ipairs(stage[3]) do if fx[1] == 'dmg' then scale = math.max(scale, 1 + fx[2] / 100) end end
+      end
+    end
+  end
+  return scale
+end
+
 -- Returns the action table R.apply takes, or nil.
 function A.decide(ev, s)
   local a = {}
@@ -232,15 +253,12 @@ function A.decide(ev, s)
   -- Spellcatcher's payoff: the next damage spell within its window, one cast (every target of that cast).
   if ev == 'magick' and A.wears(s, A.ID.rubicante) then
     local w = wearerMem(s.self)
-    local b = w.boost
-    if b and type(s.now) == 'number' and s.now <= b.untilAt then
-      a.accessoryDamage = math.max(a.accessoryDamage or 1, 1 + b.pct / 100)
-      w.boostCast, w.boostCastPct = s.castId, b.pct
+    local b, pct = w.boost, boostPct(s, w)
+    if pct then a.accessoryDamage = math.max(a.accessoryDamage or 1, 1 + pct / 100) end
+    if b and pct then
+      w.boostCast, w.boostCastPct = s.castId, pct
       w.boost = nil
       fired[#fired + 1] = A.ID.rubicante
-    elseif not b and s.castId ~= nil and w.boostCast == s.castId and w.boostCastPct then
-      -- a later target of the cast that spent the boost
-      a.accessoryDamage = math.max(a.accessoryDamage or 1, 1 + w.boostCastPct / 100)
     elseif b and type(s.now) == 'number' and s.now > b.untilAt then
       w.boost = nil
     end

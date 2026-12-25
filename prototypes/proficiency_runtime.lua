@@ -1533,6 +1533,14 @@ function R.alliedHold(caster, target, now, work)
          okS and staggered == true and staggeredBy ~= nil and staggeredBy ~= caster.address
 end
 
+-- The fists' bonus is applied outside this hook, so the kill test has to ask for it.
+function R.cadenceScale(formula, caster, target)
+  local family = rawget(_G, 'IvaliceLegacyFamily')
+  if type(family) ~= 'table' or type(family.cadenceScale) ~= 'function' then return 1 end
+  local ok, scale = pcall(family.cadenceScale, formula, caster, target)
+  return ok and type(scale) == 'number' and scale or 1
+end
+
 function R.bindFamily()
   local family = rawget(_G, 'IvaliceLegacyFamily')
   if type(family) == 'table' and family.onFullCadence == nil then
@@ -1570,7 +1578,8 @@ function R.hook165(formula, caster, target, classes, helpers)
     end
     s.critical = formula.criticalState == 1
     lastHit[caster.address] = {at = now, target = target.address}
-    s.kill, s.targetHp = damage >= target.currentHp, target.currentHp
+    s.targetHp, s.laterScale = target.currentHp, R.cadenceScale(formula, caster, target)
+    s.kill = P.lethal(s)
     s.targetHpPct = R.hpPct(target)
     s.now = now   -- the "right after" memory stamps and reads the clock on every event
     s.distance = R.distance(formula)
@@ -1587,9 +1596,7 @@ function R.hook165(formula, caster, target, classes, helpers)
     s.foes = R.foes(classes, target.address)
     local a = P.decide('hit', s, effective())
     if a then R.apply(a, formula, caster, classes, helpers, target); R.report('hit', s, a) end
-    if s.kill or (a and a.damage and type(s.damage) == 'number' and s.damage * a.damage >= target.currentHp) then
-      windows[target.address] = nil
-    end
+    if s.kill then windows[target.address] = nil end
   elseif caster.type == 1 and target.type == 0 and formula.target.removedHp ~= -1 and target.maxHp > 0 then
     local quarter = R.maxHp(target) // 4
     local left = target.currentHp - formula.target.removedHp
@@ -1715,7 +1722,9 @@ function R.hook170(formula, caster, target, classes, helpers)
       s.staggered = R.isStaggered(target.address, work, target)
     end
   end
-  s.kill = s.damage ~= -1 and s.damage >= target.currentHp
+  s.targetHp = target.currentHp
+  s.laterScale = R.accessoryScale(formula, caster, target, classes, helpers, s.element)
+  s.kill = P.lethal(s)
   s.targetHpPct = R.hpPct(target)
   s.now = clock()
   s.targetStatus = foeStatusSet(formula.target.statusEffects, target, s.now)
@@ -1936,6 +1945,24 @@ function R.accessory222(formula, caster, target, classes, helpers)
   fightStart(classes, helpers)
 end
 
+local function accessorySpell(formula, caster, target, classes, helpers, mask, now)
+  local s = R.accessoryBase(caster, formula.caster.statusEffects, classes, helpers)
+  if not s then return nil end
+  s.foe, s.target, s.targetId, s.element, s.now = true, target.address, formula.target.identifier, mask, now
+  s.castId, s.action, s.damage = R.castId(caster, formula.action), formula.action, formula.target.removedHp
+  s.targetStatus = statusSet(formula.target.statusEffects)
+  return s
+end
+-- The factor accessory170 gives this spell after the Proficiency hook.
+function R.accessoryScale(formula, caster, target, classes, helpers, mask)
+  if not Accessory or formula.target.removedHp == -1 then return 1 end
+  local ok, scale = pcall(function()
+    local s = accessorySpell(formula, caster, target, classes, helpers, mask, clock())
+    return s and Accessory.spellScale(s) or 1
+  end)
+  return ok and scale or 1
+end
+
 function R.accessory170(formula, caster, target, classes, helpers)
   if not Accessory or caster.type ~= 0 or target.type ~= 1 or not R.inCampaign() then return end
   local damage = formula.target.removedHp
@@ -1945,13 +1972,8 @@ function R.accessory170(formula, caster, target, classes, helpers)
   fightStart(classes, helpers)
   local okE, mask = pcall(R.element, formula.action)
   mask = okE and type(mask) == 'number' and mask or 0
-  local s = R.accessoryBase(caster, formula.caster.statusEffects, classes, helpers)
-  if s then
-    s.foe, s.target, s.targetId, s.element, s.now = true, target.address, formula.target.identifier, mask, now
-    s.castId, s.action, s.damage = R.castId(caster, formula.action), formula.action, damage
-    s.targetStatus = statusSet(formula.target.statusEffects)
-    decideAccessory('magick', s, formula, caster, classes, helpers, target)
-  end
+  local s = accessorySpell(formula, caster, target, classes, helpers, mask, now)
+  if s then decideAccessory('magick', s, formula, caster, classes, helpers, target) end
   if type(damage) == 'number' and damage > 0 then Accessory.noteElement(target.address, caster.address, mask, now) end
 end
 
