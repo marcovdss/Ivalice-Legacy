@@ -342,6 +342,33 @@ class Layer(unittest.TestCase):
         C.buildCount = C.MAX_BUILDS
         self.assertIsNone(C.scriptWithSpell(a, bytes_, 19))
 
+    def test_the_same_script_at_a_new_address_reuses_its_copy(self):
+        rt = runtime()
+        raw, address = self.native(rt)
+        C = rt.eval("L.moduleLoader('foe_crown')")
+        a, bytes_ = C.nativeScript(common(rt), 1)
+        first = C.scriptWithSpell(a, bytes_, 18)
+        for i in range(1, 50):                                     # the bank moves with each map load
+            self.assertEqual(C.scriptWithSpell(a + 0x1000 * i, bytes_, 18), first)
+        self.assertEqual(C.buildCount, 1)
+        other = rt.table_from(list(raw))
+        other[len(raw)] = (other[len(raw)] + 1) % 256
+        self.assertNotEqual(C.scriptWithSpell(a, other, 18), first)
+        self.assertNotEqual(C.scriptWithSpell(a, bytes_, 19), first)
+        self.assertEqual(C.buildCount, 3)
+
+    def test_at_the_cap_a_slot_keeps_the_script_it_has(self):
+        rt = runtime()
+        self.native(rt)
+        C = rt.eval("L.moduleLoader('foe_crown')")
+        own = 0x60000000
+        foe = common(rt, links=[0, 0, 0, 0], slots=[own, 0, 0, 0])
+        C.buildCount = C.MAX_BUILDS
+        self.assertEqual(C.pointSlots(foe, 18, True), 0)
+        self.assertEqual([foe.battleLogicSlots.slots[i] for i in (1, 2)], [own, 0])
+        C.buildCount = 0
+        self.assertEqual(C.pointSlots(foe, 18, True), 4)
+
     # ------------------------------------------------------------------ story bosses
     def story_foe(self, rt, **kw):
         kw.setdefault('name', 16402)

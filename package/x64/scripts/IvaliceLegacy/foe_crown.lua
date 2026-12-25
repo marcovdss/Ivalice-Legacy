@@ -142,11 +142,6 @@ function C.insertSpell(bytes, spell, chance, maxInserts)
   return out, added
 end
 
-local function hash(bytes)
-  local h = #bytes
-  for i = 1, #bytes do h = (h * 131 + bytes[i]) % 4294967291 end
-  return h
-end
 
 -- The pointer of a foe's native script for slot 1..4, and its bytes. nil and a reason when anything does not hold.
 function C.nativeScript(foe, slot)
@@ -181,10 +176,10 @@ C.builds, C.buildCount, C.refused = {}, 0, false
 
 -- Native script plus spell, built once per script and shared: a script holds no per-foe state.
 function C.scriptWithSpell(address, bytes, spell)
-  local key = address .. ':' .. spell
-  local sum = hash(bytes)
+  -- Bank addresses change with every map load, so a copy is known by its content.
+  local key = spell .. ':' .. table.concat(bytes, ',')
   local known = C.builds[key]
-  if known and known.sum == sum then return known.address, known.added end
+  if known then return known.address, known.added end
   if C.buildCount >= C.MAX_BUILDS then
     if not C.refused then C.refused = true; log('AI spell copies are capped at ' .. C.MAX_BUILDS .. '; no more are built') end
     return nil
@@ -195,7 +190,7 @@ function C.scriptWithSpell(address, bytes, spell)
   if not block or block == 0 then return nil end
   if not memory.writeArray(block, built) then return nil end
   C.buildCount = C.buildCount + 1
-  C.builds[key] = {address = block, sum = sum, added = added}
+  C.builds[key] = {address = block, added = added}
   return block, added
 end
 
@@ -214,8 +209,9 @@ function C.pointSlots(foe, spell, replaceOwn)
       if address then
         local target = 0
         if spell then
-          local copy = C.scriptWithSpell(address, bytes, spell)
-          if copy then target = copy end
+          local copy, added = C.scriptWithSpell(address, bytes, spell)
+          -- no copy and no count: none could be built, so the script in the slot stays
+          target = copy or (added == nil and current) or 0
         end
         if target ~= current then
           local running = foe.buw and memory.u64[foe.buw + C.ACTIVE_SCRIPT]
