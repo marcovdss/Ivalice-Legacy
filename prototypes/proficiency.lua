@@ -298,6 +298,36 @@ rules[M.JOB.timeMage] = {hit = function(s, a)
   end
 end}
 
+-- Battle identifiers are reused inside a map, so every member's marks on a foe go when it falls. m.count stays: a kill
+-- may carry it to the next target.
+function M.forgetFoe(targetId)
+  if targetId == nil then return end
+  for actor, m in pairs(mem) do
+    if type(actor) == 'number' and type(m) == 'table' then
+      if m.first then m.first[targetId] = nil end
+      if m.target == targetId then m.target = nil end
+      if m.prey == targetId then m.prey = nil end
+      if m.spellTarget == targetId then m.spellTarget = nil end
+    end
+  end
+  if mem.stopHits then mem.stopHits[targetId] = nil end
+  if mem.foes then mem.foes[targetId] = nil end
+end
+-- The foe behind an identifier: another address or max HP means the identifier passed to a new one.
+function M.seeFoe(targetId, address, maxHp)
+  if targetId == nil or address == nil then return end
+  mem.foes = mem.foes or {}
+  local rec = mem.foes[targetId]
+  if rec and rec.address == address and rec.hp == maxHp then return end
+  if rec then M.forgetFoe(targetId) end
+  mem.foes[targetId] = {address = address, hp = maxHp}
+end
+function M.foeFell(address)
+  local gone = {}
+  for id, rec in pairs(mem.foes or {}) do if rec.address == address then gone[#gone + 1] = id end end
+  for _, id in ipairs(gone) do M.forgetFoe(id) end
+end
+
 -- Also runs for spells, so an expired Stop's four-hit budget is cleared before a new Stop lands.
 function M.observeStop(targetId, stopped)
   if targetId ~= nil and not stopped and mem.stopHits then mem.stopHits[targetId] = nil end

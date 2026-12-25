@@ -982,7 +982,7 @@ function R.foes(classes, except)
       local k = classes.getBattleUnitKeep(addr)
       if k.type == 1 and k.currentHp > 0 then
         out[#out + 1] = {address = addr, seen = seen, status = statusSet(k.temporaryStatusEffects)}
-      end
+      elseif k.type == 1 then P.foeFell(addr) end
     end
   end
   for _, addr in ipairs(stale) do foes[addr] = nil end
@@ -1435,6 +1435,8 @@ function R.apply(a, formula, member, classes, helpers, target)
         function() helpers.modifyMp(o.unit, o.amount) end) end
     elseif o.op == 'hp' then R.changeShown(classes, helpers, o.unit, 'currentHp', o.amount,
         function() helpers.modifyHp(member.address, o.unit, o.amount, 0, 0, 0) end)
+      local k = classes.getBattleUnitKeep(o.unit)
+      if k and k.type == 1 and k.currentHp <= 0 then P.foeFell(o.unit) end
     elseif o.op == 'push' then pushCharge(classes, helpers, o.unit, o.fraction, member.address)
     elseif o.op == 'quick' then R.armCharge(o.unit, o.fraction, classes, helpers) end
   end
@@ -2088,6 +2090,15 @@ function R.weather94(formula, caster, target, classes, helpers)
 end
 
 -- The original always runs first; the hook can never stop Forge.
+local SEES_FOE = {[165] = true, [170] = true, [222] = true}
+-- Whoever deals it, a blow that leaves the foe dead ends every member's marks on it.
+local function fallen(n, formula, caster, target)
+  local damage = formula.target.removedHp
+  if n == 222 or type(damage) ~= 'number' or damage <= 0 then return end
+  local scale = n == 165 and R.cadenceScale(formula, caster, target) or 1
+  if P.lethal({damage = damage, targetHp = target.currentHp}, scale) then P.foeFell(target.address) end
+end
+
 function R.wrap(n, original)
   local hook = R['hook' .. n]
   return function(formula, caster, target, functions, classes, helpers)
@@ -2109,10 +2120,13 @@ function R.wrap(n, original)
     if n == 181 then
       R.run('reversedCure181', function() R.reversedCure181(formula, caster, target, classes, helpers, before) end)
     end
+    local foe = SEES_FOE[n] and target.type == 1
+    if foe then R.run('foe' .. n, function() P.seeFoe(formula.target.identifier, target.address, target.maxHp) end) end
     R.run('hook' .. n, function() hook(formula, caster, target, classes, helpers, before) end)
     -- the wearer's accessories, after the Proficiency hook of the same call
     local worn = R['accessory' .. n]
     if worn then R.run('accessory' .. n, function() worn(formula, caster, target, classes, helpers, before) end) end
+    if foe then R.run('fallen' .. n, function() fallen(n, formula, caster, target) end) end
   end
 end
 

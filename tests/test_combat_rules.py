@@ -276,5 +276,81 @@ class KillTest(CombatRules):
         '''), 10)
 
 
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class FoeMarkTest(CombatRules):
+    SETUP = '''
+      PARTY_IDS = {0, 1}
+      local a, b
+      for i, line in ipairs(H.LINES) do
+        local st = line[1]
+        if st[1] == 'hit' and st[2] and #st[2] == 1 and st[2][1] == 'firstHit' then
+          for x = 0, 11 do for y = x + 1, 11 do if R.lineOf(x, y) == H.FIRST_ID + i - 1 then a, b = x, y end end end
+          break
+        end
+      end
+      local first = party(0, {job1=a, job2=b, weapon=0x1008})
+      local other = party(1, {job1=4, weapon=0x1008})
+      local function spawn(address, maxHp) return unit({type=1, address=address or 900, id=9, hp=maxHp or 9000, maxHp=maxHp or 9000}) end
+      local function marks(foe)          -- does this hit count as the member's first on the foe?
+        NOW = NOW + 1000000
+        local was = P.decide
+        local seen
+        P.decide = function(ev, s, l) local r = was(ev, s, l) if ev == 'hit' and s.self == first.address then seen = r ~= nil end return r end
+        hit(first, foe)
+        P.decide = was
+        return seen
+      end
+    '''
+
+    def test_another_members_kill_ends_your_first_hit_mark(self):
+        self.assertEqual(self.run_lua(self.SETUP + '''
+          local foe = spawn()
+          local one, two = marks(foe), marks(foe)
+          hit(other, foe, {damage=9000})
+          return one, two, marks(spawn())
+        '''), (True, False, True))
+
+    def test_a_foe_that_died_out_of_sight_loses_its_marks_when_its_identifier_returns(self):
+        body, address, size = self.run_lua(self.SETUP + '''
+          local foe = spawn(); marks(foe)
+          foe.currentHp = 0
+          hit(other, unit({type=1, address=950, id=12, hp=9000, maxHp=9000}))   -- the corpse is seen while others fight
+          local body = marks(spawn())
+          local address = marks(spawn(901))
+          return body, address, marks(spawn(901, 5000))
+        ''')
+        self.assertEqual((body, address, size), (True, True, True))
+
+    def test_a_living_foe_keeps_its_mark(self):
+        self.assertEqual(self.run_lua(self.SETUP + '''
+          local foe = spawn(); marks(foe)
+          hit(other, foe, {damage=8000}); foe.currentHp = 1000
+          return marks(foe)
+        '''), False)
+
+    def test_a_gunner_kill_still_carries_its_count(self):
+        """Suppression III at its top level: the next target takes over the count, whatever identifier it has."""
+        reused, other = self.run_lua('''
+          PARTY_IDS = {0}
+          local gun = party(0, {job1=P.JOB.gunner, weapon=0x1008})
+          local was = P.rules[P.JOB.gunner].hit
+          local slot
+          P.rules[P.JOB.gunner].hit = function(s, a, help) was(s, a, help); slot = help.slot(s.actorId) end
+          local function go(id)
+            P.reset()
+            local function shoot(foe, id, damage)
+              NOW = NOW + 1000000
+              hook(165, F({initial=foe.address, target={removedHp=damage, identifier=id, work=works[foe.address]}}), gun, foe)
+            end
+            local foe = unit({type=1, address=900, hp=9000, maxHp=9000})
+            shoot(foe, 9, 100); shoot(foe, 9, 9000)
+            shoot(unit({type=1, address=900, hp=9000, maxHp=9000}), id, 100)
+            return slot.count
+          end
+          return go(9), go(10)
+        ''')
+        self.assertEqual((reused, other), (2, 2))
+
+
 if __name__ == '__main__':
     unittest.main()
