@@ -69,7 +69,7 @@ enum event_kind : uint8_t {
     EV_MISMATCH = 3,   // started at the current level: the loaded record did not match the keep record
     EV_CHANGED = 4,    // started at the current level: the keep record changed outside a level-up (another save)
     EV_REPLAY = 5,     // an init replay ended
-    EV_BROKEN = 6,     // an init replay missed a step: the levels it rebuilt count as native
+    EV_BROKEN = 6,     // an init replay missed a step
 };
 
 struct event {
@@ -252,13 +252,23 @@ bool pop(event* e)
     return true;
 }
 
-void settle_logged(uint32_t member, history& h)
+// `level`: the member's level now, which tells a shorter rebuild from one whose last steps were missed.
+void settle_logged(uint32_t member, history& h, uint32_t level)
 {
-    const bool ended = h.replay != 0;
+    const uint8_t was = h.replay;
     const uint8_t before = h.replay_max;
+    const bool cut_short = was == REPLAY_RUNNING && level > h.max && h.max < before;
+    if (cut_short) {
+        h.max = static_cast<uint8_t>(level < before ? level : before);
+    } else if (was == REPLAY_BROKEN && level == h.replay_last) {
+        for (uint32_t k = h.max + 1u; k <= level; ++k) {
+            set_jobs(h, k, NO_JOB, NO_JOB);
+        }
+        h.max = static_cast<uint8_t>(level);
+    }
     settle(h);
-    if (ended) {
-        push(member, EV_REPLAY, h, before);
+    if (was == REPLAY_RUNNING) {
+        push(member, cut_short ? EV_BROKEN : EV_REPLAY, h, before);
     }
 }
 
@@ -338,7 +348,7 @@ const char* event_text(uint8_t kind)
     case EV_CHANGED:
         return "the party record changed outside a level-up (another save?); levels from now on are recorded";
     case EV_BROKEN:
-        return "a level rebuild missed a step; the levels below count as native";
+        return "a level rebuild missed a step; those levels grew natively, the recorded jobs are kept";
     default:
         return "?";
     }
@@ -518,23 +528,28 @@ int32_t decide(history& h, bool live, uint32_t t, uint8_t job1, uint8_t job2, bo
     if (t == 1) {
         h.c = {0, 0};
         if (h.known != 0) {
+            if (h.replay == REPLAY_RUNNING && h.max < h.replay_max) {
+                h.max = h.replay_max;
+            }
             settle(h);
-            h.replay = 1;
+            h.replay = REPLAY_RUNNING;
             h.replay_max = h.max;
             h.replay_last = 0;
         }
     }
-    if (h.known == 0 || h.replay == 0 || t != h.replay_last + 1u) {
-        h.replay = 0;
+    if (h.known == 0 || h.replay != REPLAY_RUNNING || t != h.replay_last + 1u) {
         *kind = STEP_UNTRACKED;
-        if (h.known != 0) {   // a broken replay: every level it reaches counts as native
-            if (h.tracked_from != t - 1u || h.max != t - 1u) {
+        if (h.known != 0) {
+            if (h.replay != REPLAY_BROKEN || t <= h.replay_last) {
                 *kind = STEP_BROKEN;
             }
-            h.tracked_from = static_cast<uint8_t>(t);
-            h.max = static_cast<uint8_t>(t);
+            if (h.replay == REPLAY_RUNNING && h.max < h.replay_max) {
+                h.max = h.replay_max;
+            }
+            h.replay = REPLAY_BROKEN;
+            h.replay_max = h.max;
+            h.replay_last = static_cast<uint8_t>(t);
             h.c = {0, 0};
-            settle(h);
         }
         return -1;
     }
@@ -557,7 +572,7 @@ int32_t decide(history& h, bool live, uint32_t t, uint8_t job1, uint8_t job2, bo
 
 void settle(history& h)
 {
-    h.replay = 0;
+    h.replay = REPLAY_NONE;
     if (h.known == 0) {
         return;
     }
@@ -713,7 +728,7 @@ int32_t ga02(ctx* c, uint32_t epoch)
     const uint32_t t = lj[0] + 1u;
     history& h = g_hist[member];
     if (live) {
-        settle_logged(member, h);
+        settle_logged(member, h, t - 1u);
     }
     uint8_t kind = STEP_UNTRACKED;
     const int32_t row = decide(h, live, t, lj[1], lj[2], load(g_setting) != 0, &kind);
@@ -845,7 +860,7 @@ void tick(uint32_t epoch)
             if (h.known == 0) {
                 continue;
             }
-            settle_logged(m, h);
+            settle_logged(m, h, level);
             if (new_world && (level != h.max || !same_accs(now, h.fp))) {
                 adopt(h, nullptr, level, now);
                 bump(g_counters.fallbacks);

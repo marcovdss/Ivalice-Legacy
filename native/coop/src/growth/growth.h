@@ -81,12 +81,18 @@ struct history {
     uint8_t known;          // 1: tracked_from, max and jobs are this save's
     uint8_t tracked_from;   // steps to levels up to this one grew natively (before the history began)
     uint8_t max;            // the level the history ends at
-    uint8_t replay;         // 1 while an init replay runs
+    uint8_t replay;         // replay_state
     uint8_t replay_max;     // max when the replay began
     uint8_t replay_last;    // the last level the replay reached
     carry c;
     uint8_t jobs[LEVELS][2];   // jobs[t]: the step that reached level t; NO_JOB NO_JOB = native
     accs fp;                // the accumulators at level max
+};
+
+enum replay_state : uint8_t {
+    REPLAY_NONE = 0,
+    REPLAY_RUNNING = 1,   // every step so far was seen: max follows it
+    REPLAY_BROKEN = 2,    // a step was missed: the rest of it is native, max and the recorded jobs are the old ones
 };
 
 enum step_kind : uint8_t {
@@ -95,7 +101,7 @@ enum step_kind : uint8_t {
     STEP_RECORDED = 2,   // a replay of a recorded step
     STEP_UNTRACKED = 3,  // native, not recorded (unknown history or a broken replay)
     STEP_LOOSE = 4,      // the jobs held now, not recorded (unknown history)
-    STEP_BROKEN = 5,     // native: the first step after a replay missed one; the history restarts here
+    STEP_BROKEN = 5,     // native: the first step after a replay missed one
 };
 
 // The step to level t: which row it grows with (-1 native) and how the history changes. Updates h.

@@ -558,16 +558,31 @@ class DecideTest(Base):
         self.assertEqual((h.tracked_from, h.max), (5, 5), 'below the history: tracked_from follows down')
         self.assertEqual(decide(d, h, True, 6, BLACK_MAGE, NO_JOB), (BLACK_MAGE, STEP_CURRENT))
 
-    def test_a_broken_replay_restarts_the_history_as_native(self):
+    def test_a_broken_replay_keeps_the_recorded_jobs(self):
         d, h = self.d, self.penelo()
         h.c.hp = 500
-        decide(d, h, False, 1, BLACK_MAGE, NO_JOB)
-        self.assertEqual(decide(d, h, False, 3, BLACK_MAGE, NO_JOB), (-1, STEP_BROKEN), 'a step was skipped')
-        self.assertEqual((h.tracked_from, h.max, h.replay, jobs_of(h, 15)), (3, 3, 0, (NO_JOB, NO_JOB)))
-        self.assertEqual(decide(d, h, False, 4, BLACK_MAGE, NO_JOB), (-1, STEP_UNTRACKED), 'reported once')
-        self.assertEqual(decide(d, h, False, 5, BLACK_MAGE, NO_JOB, on=True)[1], STEP_UNTRACKED)
-        self.assertEqual((h.known, h.tracked_from, h.max, h.c.hp), (1, 5, 5, 0))
-        self.assertEqual(decide(d, h, True, 6, BLACK_MAGE, NO_JOB), (BLACK_MAGE, STEP_CURRENT), 'live steps record again')
+        for t in range(1, 15):
+            decide(d, h, False, t, BLACK_MAGE, NO_JOB)
+        self.assertEqual(decide(d, h, False, 16, BLACK_MAGE, NO_JOB), (-1, STEP_BROKEN), 'a step was skipped')
+        self.assertEqual([decide(d, h, False, t, BLACK_MAGE, NO_JOB) for t in range(17, 31)], [(-1, STEP_UNTRACKED)] * 14,
+                         'reported once, native to the end')
+        d.ILCT_GaSettle(ctypes.byref(h))
+        old = self.penelo()
+        self.assertEqual((h.known, h.tracked_from, h.max, h.replay, h.c.hp), (1, 10, 30, 0, 0))
+        self.assertEqual([jobs_of(h, t) for t in range(LEVELS)], [jobs_of(old, t) for t in range(LEVELS)])
+        got = [decide(d, h, False, t, BLACK_MAGE, NO_JOB) for t in range(1, 31)]
+        self.assertEqual(got[10:20], [(KNIGHT, STEP_RECORDED)] * 10, 'the next rebuild grows them as recorded')
+        self.assertEqual(decide(d, h, True, 31, BLACK_MAGE, NO_JOB), (BLACK_MAGE, STEP_CURRENT))
+
+    def test_a_replay_whose_first_step_was_missed_keeps_the_recorded_jobs(self):
+        d, h = self.d, self.penelo()
+        self.assertEqual(decide(d, h, False, 2, BLACK_MAGE, NO_JOB), (-1, STEP_BROKEN))
+        self.assertEqual(decide(d, h, False, 3, BLACK_MAGE, NO_JOB), (-1, STEP_UNTRACKED))
+        self.assertEqual(decide(d, h, False, 2, BLACK_MAGE, NO_JOB), (-1, STEP_BROKEN), 'another rebuild')
+        self.assertEqual((h.tracked_from, h.max, jobs_of(h, 15), jobs_of(h, 30)),
+                         (10, 30, (KNIGHT, NO_JOB), (KNIGHT, WHITE_MAGE)))
+        self.assertEqual(decide(d, h, False, 1, BLACK_MAGE, NO_JOB), (-1, STEP_NATIVE), 'a full rebuild follows again')
+        self.assertEqual(h.replay_max, 30)
 
     def test_a_replay_resets_the_carry(self):
         d, h = self.d, self.penelo()
@@ -949,7 +964,50 @@ class TickTest(Base):
         raw[0x1C2] += 1
         ctypes.memmove(at, bytes(raw), KEEP_STRIDE)
 
-    def test_a_broken_replay_counts_as_native_and_is_not_another_save(self):
+    def broken_replay(self, seen):
+        """Penelo rebuilt from level 1 to 30; steps outside `seen` run without the hooks."""
+        w = self.world(levels=[20, 21, 22, 23, 24, 30])
+        w.publish('FIELD', world=1)
+        self.d.ILCT_GaTick(1)
+        h = DecideTest.penelo()
+        h.fp = native_accs(5, 30)
+        self.d.ILCT_GaSetHistory(5, h)
+        t = TEMPLATES[5]
+        w.set_member(5, 0, accs(t['hp'], t['mp'], [f32(float(b)) for b in t['base']]))
+        tpl = ctypes.create_string_buffer(template_bytes(5), TEMPLATE_STRIDE)
+        self._keep.append(tpl)
+        for lv in range(1, 31):
+            if lv in seen:
+                self.replay_step(w, 5, tpl)
+            else:
+                a = w.accs(5)
+                w.set_member(5, lv, accs(a.hp + 30, a.mp + 4,
+                                         [stat_step_ref(a.stat[s], t['mod'][s]) for s in range(4)]))
+        self.d.ILCT_GaTick(1)
+        return w
+
+    def test_a_rebuild_with_a_missed_step_saves_and_loads_the_recorded_jobs(self):
+        old = DecideTest.penelo()
+        want = [jobs_of(old, t) for t in range(LEVELS)]
+        for name, seen in (('middle', set(range(1, 31)) - {15}), ('first', set(range(2, 31))),
+                           ('last', set(range(1, 28)))):
+            with self.subTest(name):
+                self.d.ILCT_GaReset()
+                w = self.broken_replay(seen)
+                got = self.history(5)
+                self.assertEqual((got.tracked_from, got.max), (10, 30))
+                self.assertEqual([jobs_of(got, t) for t in range(LEVELS)], want)
+                self.assertEqual(accs_tuple(got.fp), accs_tuple(w.accs(5)))
+                text = [x for x in self.events() if 'missed a step' in x]
+                self.assertEqual(len(text), 1, text)
+                saved = Growth()
+                self.assertEqual(self.d.ILCT_GaGet(ctypes.byref(saved)), 0)
+                self.d.ILCT_GaSet(ctypes.byref(growth_record(LOAD, {5: saved.members[5]})))
+                w.publish('FIELD', world=2)
+                self.d.ILCT_GaTick(1)
+                self.assertEqual([jobs_of(self.history(5), t) for t in range(LEVELS)], want)
+
+    def test_a_broken_replay_to_a_lower_level_is_not_another_save(self):
         w = self.world()
         w.publish('FIELD', world=1)
         self.d.ILCT_GaTick(1)
@@ -964,11 +1022,11 @@ class TickTest(Base):
         self.replay_step(w, 5, tpl, skip=1)
         self.replay_step(w, 5, tpl)
         got = self.history(5)
-        self.assertEqual((got.tracked_from, got.max), (4, 4))
+        self.assertEqual((got.tracked_from, got.max, jobs_of(got, 15)), (10, 30, (KNIGHT, NO_JOB)))
         self.assertEqual(accs_tuple(got.fp), accs_tuple(w.accs(5)))
         text = self.events()
-        self.assertTrue(any('Penelo level 3: a level rebuild missed a step; the levels below count as native' in x
-                            for x in text), text)
+        self.assertTrue(any('Penelo level 30: a level rebuild missed a step; those levels grew natively, the recorded '
+                            'jobs are kept' in x for x in text), text)
         w.publish('FIELD', world=2)
         self.d.ILCT_GaTick(1)
         self.assertEqual(self.stats().mismatches, 0, 'not taken for another save at the next map')
