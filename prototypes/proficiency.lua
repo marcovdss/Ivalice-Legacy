@@ -616,10 +616,12 @@ end, status = function(s, a)
 end}
 
 -- Whether the blow leaves its foe dead once `scale` (this module's factor) and s.laterScale (the factor of a stage that
--- runs after this one) are applied, floored in that order as the runtime writes them.
+-- runs after this one) are applied, floored in that order as the runtime writes them, then Forge's own later steps (s.settle).
 function M.lethal(s, scale)
   if type(s.damage) ~= 'number' or s.damage <= 0 or type(s.targetHp) ~= 'number' then return false end
-  return math.floor(math.floor(s.damage * (scale or 1)) * (s.laterScale or 1)) >= s.targetHp
+  local damage = math.floor(math.floor(s.damage * (scale or 1)) * (s.laterScale or 1))
+  if s.settle then damage = s.settle(damage) end
+  return damage >= s.targetHp
 end
 
 -- Returns an action table or nil. Legendary mastery: the owning job, or a hybrid with that job as a parent.

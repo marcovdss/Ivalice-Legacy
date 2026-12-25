@@ -1587,6 +1587,20 @@ function R.alliedHold(caster, target, now, work)
          okS and staggered == true and staggeredBy ~= nil and staggeredBy ~= caster.address
 end
 
+-- What Forge still does to the target's damage after 165 and 170: 166 scales formulas 64 and 103, and 302 takes 30% off
+-- a Stoneskin holder. Same arithmetic, so the rounding agrees.
+local SCALED_BY_166 = {[64] = true, [103] = true}
+function R.settled(formula, damage)
+  if type(damage) ~= 'number' or damage == -1 then return damage end
+  if SCALED_BY_166[formula.identifier] then
+    local ok, more = pcall(function() return damage * bpack.section14[formula.action].amountMultiplier / 100 end)
+    if ok then damage = more + damage end
+  end
+  local augments = formula.target.augments
+  if augments and (augments.stoneskin or 0) ~= 0 and formula.action ~= 179 then damage = 7 * damage // 10 end
+  return damage
+end
+
 -- The fists' bonus is applied outside this hook, so the kill test has to ask for it.
 function R.cadenceScale(formula, caster, target)
   local family = rawget(_G, 'IvaliceLegacyFamily')
@@ -1633,6 +1647,7 @@ function R.hook165(formula, caster, target, classes, helpers)
     s.critical = formula.criticalState == 1
     lastHit[caster.address] = {at = struck, target = target.address}
     s.targetHp, s.laterScale = target.currentHp, R.cadenceScale(formula, caster, target)
+    s.settle = function(d) return R.settled(formula, d) end
     s.kill = P.lethal(s)
     s.targetHpPct = R.hpPct(target)
     s.now = now   -- the "right after" memory stamps and reads the clock on every event
@@ -1653,7 +1668,7 @@ function R.hook165(formula, caster, target, classes, helpers)
     if s.kill then windows[target.address] = nil end
   elseif caster.type == 1 and target.type == 0 and formula.target.removedHp ~= -1 and target.maxHp > 0 then
     local quarter = R.maxHp(target) // 4
-    local left = target.currentHp - formula.target.removedHp
+    local left = target.currentHp - R.settled(formula, formula.target.removedHp)
     local dropped = target.currentHp > quarter and left <= quarter and left > 0
     -- The struck member's own line (hybrids): reactions to being hit.
     local mine = formula.target.removedHp > 0 and R.listens(R.lineOf(target.job1, target.job2), 'struck')
@@ -1778,6 +1793,7 @@ function R.hook170(formula, caster, target, classes, helpers)
   end
   s.targetHp = target.currentHp
   s.laterScale = R.accessoryScale(formula, caster, target, classes, helpers, s.element)
+  s.settle = function(d) return R.settled(formula, d) end
   s.kill = P.lethal(s)
   s.targetHpPct = R.hpPct(target)
   s.now = clock()
@@ -1972,7 +1988,8 @@ function R.accessory165(formula, caster, target, classes, helpers)
     Accessory.touch(now)
     fightStart(classes, helpers)
     local quarter = R.maxHp(target) // 4
-    if not (target.currentHp > quarter and target.currentHp - removed <= quarter and target.currentHp - removed > 0) then return end
+    local left = target.currentHp - R.settled(formula, removed)
+    if not (target.currentHp > quarter and left <= quarter and left > 0) then return end
     local attackerStatus = statusSet(caster.temporaryStatusEffects)
     local mine = R.accessoryBase(target, formula.target.statusEffects, classes, helpers)
     if mine then
@@ -2141,16 +2158,17 @@ function R.weather94(formula, caster, target, classes, helpers)
   if factor > 1 then formula.power = formula.power * factor end
 end
 
--- The original always runs first; the hook can never stop Forge.
 local SEES_FOE = {[165] = true, [170] = true, [222] = true}
 -- Whoever deals it, a blow that leaves the foe dead ends every member's marks on it.
 local function fallen(n, formula, caster, target)
   local damage = formula.target.removedHp
   if n == 222 or type(damage) ~= 'number' or damage <= 0 then return end
   local scale = n == 165 and R.cadenceScale(formula, caster, target) or 1
-  if P.lethal({damage = damage, targetHp = target.currentHp}, scale) then P.foeFell(target.address) end
+  local blow = {damage = damage, targetHp = target.currentHp, settle = function(d) return R.settled(formula, d) end}
+  if P.lethal(blow, scale) then P.foeFell(target.address) end
 end
 
+-- The original always runs first; the hook can never stop Forge.
 function R.wrap(n, original)
   local hook = R['hook' .. n]
   return function(formula, caster, target, functions, classes, helpers)

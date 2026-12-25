@@ -521,6 +521,97 @@ class TimerTest(CombatRules):
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class LateDamageTest(CombatRules):
+    """Forge 302 (30% off under Stoneskin) and 166 run after every kill and critical test."""
+
+    def test_the_knight_reacts_when_the_cut_keeps_the_ally_alive(self):
+        cut, bare, unhurt = self.run_lua('''
+          PARTY_IDS = {0, 1}
+          party(0, {job1=4})
+          local ally = party(1, {job1=9, maxHp=1000, hp=400})
+          local foe = unit({type=1, address=900, id=9})
+          local function struck(amount, stoneskin)
+            reset()
+            local f = F({initial=ally.address, target={removedHp=amount}})
+            f.target.augments = {stoneskin=stoneskin}
+            hook(165, f, foe, ally)
+            return names(LOG.added)
+          end
+          return struck(500, 1), struck(500, 0), struck(200, 1)     -- 350, 500 and 140 HP lost
+        ''')
+        self.assertEqual((cut, bare, unhurt), ('bravery,lure,protect', '', ''))
+
+    def test_the_accessory_critical_reaction_follows_the_cut(self):
+        self.assertEqual(self.run_lua('''
+          PARTY_IDS = {0}
+          local m = wear(party(0, {job1=9, maxHp=1000, hp=400}), R.Accessory.ID.shinobi)
+          local f = F({initial=m.address, target={removedHp=500}})
+          f.target.augments = {stoneskin=1}
+          hook(165, f, unit({type=1, address=900, id=9}), m)
+          return names(LOG.added)
+        '''), 'invisible')
+
+    KILL = '''
+      PARTY_IDS = {0}
+      local a, b = lineJobs('Crusade')
+      local m = party(0, {job1=a, job2=b, weapon=0x1008, mp=20, maxMp=200})
+      local function blow(hp, damage, stoneskin, t)
+        reset(); m.currentMp = 20; NOW = NOW + 1000000
+        t = t or {}
+        local foe = unit({type=1, address=900, id=9, hp=hp, maxHp=9000})
+        local f = F({action=t.action, initial=foe.address, target={removedHp=damage, identifier=9, work=works[900]}})
+        f.identifier, f.target.augments = t.formula, {stoneskin=stoneskin}
+        hook(165, f, m, foe)
+        return mpGain()
+      end
+    '''
+
+    def test_a_foe_the_cut_keeps_alive_pays_no_kill(self):
+        self.assertEqual(self.run_lua(self.KILL + '''
+          return blow(1000, 1200, 1), blow(1000, 1200, 0), blow(840, 1200, 1), blow(841, 1200, 1),
+                 blow(63, 90, 1), blow(1000, 1200, 1, {action=179})
+        '''), (0, 10, 10, 0, 10, 10))
+
+    def test_a_spell_the_cut_makes_survivable_pays_no_kill(self):
+        self.assertEqual(self.run_lua('''
+          PARTY_IDS = {0}
+          local a, b = lineJobs('Ignite')
+          local mage = party(0, {job1=a, job2=b, mp=20, maxMp=200})
+          local foe = unit({type=1, address=900, id=9, hp=1000, maxHp=9000})
+          local function cast(stoneskin)
+            reset(); NOW = NOW + 1000000
+            local f = F({action=60, initial=900, target={removedHp=1200, identifier=9, work=works[900]}})
+            f.target.augments = {stoneskin=stoneskin}
+            R.hook222(f, mage, foe); hook(170, f, mage, foe)
+            return mpGain()
+          end
+          return cast(1), cast(0)
+        '''), (0, 5))
+
+    def test_forge_166_is_counted_for_its_two_formulas_only(self):
+        self.assertEqual(self.run_lua(self.KILL + '''
+          bpack.section14[70] = {category=2, amountMultiplier=50}
+          return blow(1500, 1000, 0, {action=70, formula=103}), blow(1501, 1000, 0, {action=70, formula=103}),
+                 blow(1500, 1000, 0, {action=70, formula=22}), blow(1050, 1000, 1, {action=70, formula=64})
+        '''), (10, 0, 0, 10))
+
+    def test_a_foe_the_cut_keeps_alive_keeps_its_first_hit_marks(self):
+        survived, died = self.run_lua(FoeMarkTest.SETUP + '''
+          local function strike(foe, stoneskin)
+            local f = F({initial=900, target={removedHp=2500, identifier=9, work=works[900]}})
+            f.target.augments = {stoneskin=stoneskin}
+            hook(165, f, other, foe)
+          end
+          local foe = spawn(); marks(foe); foe.currentHp = 2000
+          strike(foe, 1); foe.currentHp = 250
+          local survived = marks(foe)
+          foe.currentHp = 2000; strike(foe, 0)
+          return survived, marks(spawn())
+        ''')
+        self.assertEqual((survived, died), (False, True))
+
+
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
 class SplashTest(CombatRules):
     def test_a_foe_killed_by_splash_gets_the_ko_status_once(self):
         self.assertEqual(self.run_lua('''
