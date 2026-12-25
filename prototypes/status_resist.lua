@@ -1,7 +1,7 @@
 -- Status resistance on bosses, hunts and Kings. Each party landing of a control ailment lasts shorter than the last,
 -- and once it leaves the foe that ailment is refused for a while. State lives here only: no immunity bit or foe record
 -- is written, so any failure leaves statuses native.
-local S = {version = '0.1.0'}
+local S = {version = '0.1.1'}
 
 S.STEPS = {1, 0.75, 0.5, 0.25}
 S.IMMUNE_US = 30000000
@@ -11,12 +11,16 @@ S.RECENT_US = 1000000
 S.CLOCK_LOG_US = 10000000
 S.STEP_CAP_US = 1000000  -- most game time one clock step may add, so a missed pause leaks at most this much
 S.SPAWN_TRIES = 8
+S.CAP_US = 60000000
+S.LIFT_TRIES = 3
 
 -- Timed controls: shorter per landing and refused after they leave.
 S.SHORTEN = {[3] = 'stop', [4] = 'sleep', [5] = 'confuse', [13] = 'disable', [14] = 'immobilize', [15] = 'slow',
              [27] = 'berserk'}
 -- No native timer (section 15 duration 0xFF): refused after they leave, never shortened.
 S.IMMUNE_ONLY = {[7] = 'blind', [9] = 'silence', [16] = 'disease'}
+-- Lifted after CAP_US of battle time: a Silenced foe cannot cast the Esuna that would clear it.
+S.CAP = {[9] = true}
 S.SCOPE = {}
 for id, name in pairs(S.SHORTEN) do S.SCOPE[id] = name end
 for id, name in pairs(S.IMMUNE_ONLY) do S.SCOPE[id] = name end
@@ -273,6 +277,7 @@ local function settle(f, id, keep, wasOn, party, actor, allowance, budget, now, 
       s = stateOf(f, id)
       s.n = math.min(count(s, now) + 1, #S.STEPS - 1)   -- past the floor nothing is counted
       s.on, s.leftAt, s.immuneUntil = true, nil, nil
+      s.capAt, s.tries = S.CAP[id] and now + S.CAP_US or nil, 0
       s.landed = keep.statusEffectDurations[id]
       s.allowance = allowance or s.landed
       counts.landed = counts.landed + 1
@@ -337,6 +342,28 @@ function S.gate(n, formula, caster, target, classes, helpers, before)
   end)
 end
 
+-- A lift rides Forge 324's own removal, which runs while the battle thread waits on the formula; the poll thread
+-- never writes. After LIFT_TRIES commits that leave the ailment on, it stays.
+local function capped(f, keep, plus, was, now)
+  local lift = {}
+  for id in pairs(S.CAP) do
+    local s = f.st[id]
+    if was[id] and s and s.on and s.capAt and now >= s.capAt and keep.permanentStatusEffects[id] ~= 1
+        and plus.removedStatusEffects[id] ~= 1 then
+      if s.tries >= S.LIFT_TRIES then
+        s.capAt = nil
+        note(string.format('%s on foe %s did not lift: it stays until cured', S.SCOPE[id], tostring(f.name)))
+      else
+        s.tries = s.tries + 1
+        plus.addedStatusEffects[id] = 0
+        plus.removedStatusEffects[id] = 1
+        lift[id] = true
+      end
+    end
+  end
+  return lift
+end
+
 -- Forge 324, before the original commits. Returns what afterCommit needs, or nil.
 function S.beforeCommit(formula, caster, target, classes, helpers)
   local mode = S.mode()
@@ -351,6 +378,7 @@ function S.beforeCommit(formula, caster, target, classes, helpers)
       sync(f, id, keep, now)
       was[id] = keep.temporaryStatusEffects[id] == 1
     end
+    local lift = mode == 'live' and capped(f, keep, plus, was, now) or {}
     local party = caster.type == 0
     if party and mode == 'live' then
       for id in pairs(S.SCOPE) do
@@ -371,18 +399,23 @@ function S.beforeCommit(formula, caster, target, classes, helpers)
         end
       end
     end
-    return {f = f, was = was, granted = granted, budgets = budgets, party = party, actor = caster.identifier}
+    return {f = f, was = was, granted = granted, budgets = budgets, party = party, actor = caster.identifier,
+            lift = lift}
   end)
 end
 
 -- After the commit: a party ailment that came on is a landing; one that went off starts its window.
 function S.afterCommit(pre, formula, caster, target, classes, helpers)
-  if not pre or S.mode() == 'off' then return end
+  if not pre then return end
+  -- functions after 324 (the 331 combat log) must not read a lift as this caster's cure
+  for id in pairs(pre.lift) do pcall(function() formula.target.removedStatusEffects[id] = 0 end) end
+  if S.mode() == 'off' then return end
   guard('324 after', function()
     local now = S.now(true)
     local how = caster.type == 1 and 'cleansed' or 'removed'
     for id in pairs(S.SCOPE) do
-      settle(pre.f, id, target, pre.was[id], pre.party, pre.actor, pre.granted[id], pre.budgets[id], now, how)
+      settle(pre.f, id, target, pre.was[id], pre.party, pre.actor, pre.granted[id], pre.budgets[id], now,
+        pre.lift[id] and 'lifted after 60 s' or how)
     end
   end)
 end
@@ -500,7 +533,8 @@ function S.view(address)
   local now, out = S.now(), {}
   for id, s in pairs(f.st) do
     out[id] = {landings = count(s, now), on = s.on, refused = immune(s, now),
-               refusedFor = immune(s, now) and (s.immuneUntil - now) or 0}
+               refusedFor = immune(s, now) and (s.immuneUntil - now) or 0,
+               liftsIn = s.on and s.capAt and math.max(0, s.capAt - now) or nil}
   end
   return out
 end

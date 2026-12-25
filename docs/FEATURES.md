@@ -541,7 +541,8 @@ model already performs.
 Sleep, Confuse, Disable, Immobilize, Slow or Berserk lands on one, the next lasts shorter: full, then three quarters,
 half and a quarter, which is the floor. When any of these, or Blind, Silence or Disease, leaves the foe (it wears off,
 is cured, or the foe cleanses itself), the foe is immune to that ailment for 30 seconds of battle time, and a status
-spell shows Immune. Each full minute without that ailment gives one step back. The first one always works. Every party
+spell shows Immune. Silence on one of them lifts after 60 seconds of battle time, so a silenced boss gets its magick
+back and the party has to land it again after the immunity. Each full minute without that ailment gives one step back. The first one always works. Every party
 source counts the same: spells, weapon riders and bombs, and Proficiency (Detonate's Stop and its Slow on other foes,
 Contagion's spread, reactions). Recasting an ailment that is still on never runs it past the end its
 landing was allowed. Poison, Oil, Sap, Reverse and Doom are unchanged, and so are ordinary foes. The switch is Mod

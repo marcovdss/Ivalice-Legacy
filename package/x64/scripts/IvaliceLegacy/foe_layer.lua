@@ -572,7 +572,7 @@ function L.page()
       {id = L.RESIST_ROW, label = 'Status resistance', type = 'toggle', options = {'Off', 'On'},
        default = L.resistEnabled(), callback = function(_, _, value) L.setResist(value) end,
        help = 'On: on bosses, hunts and Kings each control ailment lasts shorter than the last, and one that leaves '
-         .. 'gives 30 seconds of immunity to it. Takes effect at once. If it turns itself Off, it stopped after an error ' ..
+         .. 'gives 30 seconds of immunity to it. Silence on them lifts after 60 seconds. Takes effect at once. If it turns itself Off, it stopped after an error ' ..
          'and stays off until the game restarts; hook.log has the details.'},
     },
   }
