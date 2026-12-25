@@ -669,10 +669,11 @@ function M.create(opts)
   local function isMap(t) return type(t) == 'table' and next(t) ~= nil and #t == 0 end
   local function overlay(base, st, where)
     local out = {}
-    if isMap(base) then for k, v in pairs(base) do out[k] = copy(v) end end
+    if where ~= 'seats' and isMap(base) then for k, v in pairs(base) do out[k] = copy(v) end end
     if where == 'seats' then                                   -- an array: merge element by element
-      if type(base) == 'table' and #base > 0 then for i, v in ipairs(base) do out[i] = copy(v) end end
-      for i, v in ipairs(st) do out[i] = overlay(base and base[i], v, 'seats.#') end
+      base = type(base) == 'table' and base or {}              -- a hand edit can leave anything here
+      if #base > 0 then for i, v in ipairs(base) do out[i] = copy(v) end end
+      for i, v in ipairs(st) do out[i] = overlay(base[i], v, 'seats.#') end
       return out
     end
     for k, v in pairs(st) do
