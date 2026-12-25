@@ -830,6 +830,7 @@ const char* why_text(uint32_t why)
     } WHY[] = {
         {WHY_OPTION, "the option is Vanilla"},           {WHY_COOP, "co-op or RENDER is off"},
         {WHY_PINS, "an HH-V row differs or DN-01 is not armed"},              {WHY_FRAMED, "the list's cursor window was not found"},
+        {WHY_GPU, "the GPU took no frame"},
         {WHY_LABELS, "the command labels could not be read"}, {WHY_PARTY, "the party could not be read"},
         {WHY_FOCUS, "another screen has the input"},       {WHY_GATE, "the main menu is not up"},
     };
@@ -1107,7 +1108,8 @@ bool begin(uint64_t now_ms, menu_state* state, labels_record* labels, party_reco
         g_draw_since_ms = now_ms != 0 ? now_ms : 1;
     }
     in.opened_ms = g_draw_since_ms;
-    if (wanted(in) != 0) {
+    const bool ours = wanted(in) != 0;
+    if (ours) {
         footer_record f;
         apply_set(read_footer(now_ms, &f));
     } else if (__atomic_load_n(&g_held_mask, __ATOMIC_ACQUIRE) != 0) {
@@ -1128,9 +1130,9 @@ bool begin(uint64_t now_ms, menu_state* state, labels_record* labels, party_reco
         why |= !party_ok ? WHY_PARTY : 0u;
         why |= m.other_focus != 0 || !fresh(g_focus_ms, now_ms, FOCUS_HOLD_MS) ? WHY_FOCUS : 0u;
     }
-    __atomic_store_n(&g_why, draw ? 0u : why, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_why, ours ? 0u : (draw ? WHY_GPU : why), __ATOMIC_RELEASE);
     __atomic_store_n(&g_open, m.gate != 0 ? 1u : 0u, __ATOMIC_RELEASE);
-    __atomic_store_n(&g_drawing, draw ? 1u : 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_drawing, ours ? 1u : 0u, __ATOMIC_RELEASE);   // the pad and the native pieces change together
     __atomic_store_n(&g_focus, static_cast<uint32_t>(m.focus), __ATOMIC_RELEASE);
     if (!draw) {
         if (m.gate == 0) {

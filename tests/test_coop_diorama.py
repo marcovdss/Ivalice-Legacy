@@ -114,7 +114,7 @@ PIECES_ALL = 0b111
 FOCUS, OPENING, DYING = 0x10, 0x200, 0x400
 ND_NONE, ND_OWN, ND_SUBTREE = 0, 1, 2
 ND_OWNER_DIORAMA, ND_OWNER_HUD, ND_SLOTS_PER_OWNER = 0, 1, 8
-WHY_GATE, WHY_LABELS, WHY_FOCUS = 0x08, 0x10, 0x40
+WHY_GATE, WHY_LABELS, WHY_FOCUS, WHY_GPU = 0x08, 0x10, 0x40, 0x100
 SHADE_RGB = 4 | 6 << 8 | 12 << 16
 # The footer facts (overlay/diorama.h).
 MENU_MANAGER, MGR_TIME_BOX, TIME_HANDLER, GIL_BOX_PTR, GIL_HANDLER = 0x209AC30, 0x278, 0x2CF940, 0x209C4C8, 0x2A1FB0
@@ -804,6 +804,9 @@ class TwinTest(unittest.TestCase):
             self.d.ILCT_DioNoteDrawn(now)
         return drew, st
 
+    def drawing(self, now):
+        return self.d.ILCT_DioDrawingNow(now, 250)
+
     def open_menu(self, now=NOW):
         self.publish(now)
         drew, st = self.begin(now)
@@ -929,21 +932,30 @@ class TwinTest(unittest.TestCase):
         drew, _ = self.begin(NOW + 267, gpu=False)
         self.assertEqual(drew, 1, 'still tried every frame')
         self.assert_empty('no frame reached the GPU for 251 ms')
+        self.assertEqual((self.drawing(NOW + 267), self.status().drawing, self.status().why), (0, 0, WHY_GPU),
+                         'the native menu is back on screen: it has the pad too')
         self.begin(NOW + 300)
         self.assert_empty('a frame taken again: in the set only after it')
+        self.assertEqual(self.drawing(NOW + 300), 0)
         self.begin(NOW + 316)
         self.assert_set()
+        self.assertEqual((self.drawing(NOW + 316), self.status().why), (1, 0))
 
     def test_a_gpu_that_never_takes_a_frame_draws_the_native_menu_after_250_ms(self):
         self.publish()
         self.begin(NOW, gpu=False)
         self.assert_set()
+        self.assertEqual(self.drawing(NOW), 1, 'nothing native on screen: no input for it either')
         self.publish(NOW + 200)
         self.begin(NOW + 250, gpu=False)
         self.assert_set()
         drew, _ = self.begin(NOW + 251, gpu=False)
         self.assertEqual(drew, 1)
         self.assert_empty()
+        for t in range(251, 600, 16):
+            self.publish(NOW + t)
+            self.begin(NOW + t, gpu=False)
+            self.assertEqual(self.drawing(NOW + t), 0)
 
     def test_the_pin_rows_and_dn01_hold_even_with_the_vanilla_hud_forced_off(self):
         d = self.d

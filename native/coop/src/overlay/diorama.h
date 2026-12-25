@@ -257,7 +257,8 @@ void stop();                                           // co-op thread: withdraw
 bool begin(uint64_t now_ms, menu_state* state, labels_record* labels, party_record* party);
 // Render thread: the diorama frame begin() asked for was taken by the GPU (drawn or ready).
 void note_drawn(uint64_t now_ms);
-// Any thread: the last begin() drew the diorama and ran within limit_ms.
+// Any thread: the last begin() ran within limit_ms and held the native pieces (wanted()). False while the GPU takes no
+// frame, so the native menu has its input back.
 bool drawing_now(uint64_t now_ms, uint64_t limit_ms);
 // Any thread: the party record the co-op thread published (false: none).
 bool read_party(party_record* out);
@@ -282,13 +283,13 @@ const counters* stats();
 
 enum why_bit : uint32_t {
     WHY_OPTION = 0x01, WHY_COOP = 0x02, WHY_PINS = 0x04, WHY_GATE = 0x08, WHY_LABELS = 0x10, WHY_PARTY = 0x20,
-    WHY_FOCUS = 0x40, WHY_FRAMED = 0x80,
+    WHY_FOCUS = 0x40, WHY_FRAMED = 0x80, WHY_GPU = 0x100,
 };
 struct status_view {
     uint32_t held;                    // bit per piece in the never-draw set now (footer pieces from PIECE_COUNT)
     uint32_t why;                     // why_bit: what kept the last frame vanilla (0: drawn)
     uint8_t open;                     // the main menu gate held at the last frame
-    uint8_t drawing;                  // the last frame drew the diorama
+    uint8_t drawing;                  // the menu on screen is the diorama
     uint8_t focus;
     uint8_t reserved;
     uint8_t entries;                  // never-draw entries published now
