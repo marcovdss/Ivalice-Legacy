@@ -988,7 +988,8 @@ int32_t set_record(const ilc_growth& in)
     }
     session::session_record s;
     const patch::read_result got = session::slot().try_read(s);
-    if (got == patch::READ_TORN) {   // "no world" would let the next tick judge the record against the old party
+    // For a LOAD "no world" would let the next tick judge the record against the old party. A RESET uses no world.
+    if (got == patch::READ_TORN && (in.flags & ILC_GROWTH_LOAD) != 0) {
         __atomic_store_n(&g_set_lock, 0u, __ATOMIC_RELEASE);
         return ILC_E_BUSY;
     }

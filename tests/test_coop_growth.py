@@ -1064,6 +1064,20 @@ class TickTest(Base):
         d.ILCT_GaTick(1)
         self.assertEqual((self.history(5).tracked_from, self.history(5).max), (10, 30))
 
+    def test_a_reset_is_taken_although_its_session_read_tears(self):
+        d = self.d
+        w = self.world(levels=[20, 21, 22, 23, 24, 30])
+        self.late_load(w, self.penelo_load(), 4)
+        d.ILCT_SlotHold(SLOT_SESSION, 1)
+        try:
+            self.assertEqual(d.ILCT_GaSet(ctypes.byref(growth_record(RESET))), 0)
+            d.ILCT_GaTick(1)
+        finally:
+            d.ILCT_SlotHold(SLOT_SESSION, 0)
+        self.assertEqual((self.status().known, self.status().awaiting), (0, 0x3F), 'dropped at the next tick')
+        d.ILCT_GaTick(1)
+        self.assertEqual((self.history(5).tracked_from, self.history(5).max), (30, 30))
+
     def test_reset_drops_every_history(self):
         w = self.world()
         w.publish('FIELD')
