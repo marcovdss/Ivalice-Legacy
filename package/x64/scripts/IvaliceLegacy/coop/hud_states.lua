@@ -1,6 +1,5 @@
--- Pushes the Legacy script states players coordinate on (Broken, Sunder, Guard/Cadence/Flow, procs) to the co-op HUD.
--- The Family module runs in the Forge script's Lua state, so it publishes a block at global symbol ilc_hud_share that
--- this state copies (sequence word and checksum reject torn reads). Fail closed; three refused pushes pause it.
+-- Pushes the script states players coordinate on (Broken, Sunder, Guard/Cadence/Flow, procs) to the co-op HUD.
+-- They come from the Forge script's Lua state through the symbol ilc_hud_share. Three refused pushes pause it.
 local M = {}
 
 M.PERIOD_MS = 250

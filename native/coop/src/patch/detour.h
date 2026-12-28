@@ -1,10 +1,5 @@
-// Fail-open detour template. record_slot<T>: one co-op-thread writer, a seqlock whose sequence only grows; readers
-// copy, wait out a publish in progress and discard torn copies. fail_open re-checks subsystem_live and the record's
-// epoch, else RUN_ORIGINAL. An epoch match is not a valid world: Bodies touching world objects must check GATE_WORLD.
-// Isolation, TW-01 and the camera rows are documented exceptions. Mid-function Bodies never call game functions;
-// call-row Bodies may.
-// The stub does not save YMM upper halves, so mid-function Bodies must not call UCRT string functions (AVX), and records
-// read there must stay small enough that the fixed-size memcpy is inlined.
+// Fail-open detours. An epoch match is not a valid world: Bodies touching world objects must check GATE_WORLD.
+// The stub does not save YMM upper halves: mid-function Bodies call no game or UCRT string functions, and keep records small.
 #pragma once
 
 #include <stddef.h>

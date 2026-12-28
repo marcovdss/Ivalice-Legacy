@@ -1,6 +1,5 @@
--- King spoils and boss first-defeat rewards in the spawned foe's own Instanced Foes unit copy. A King's slots are forced
--- until its spoil has ever been owned or sold; later spawns keep the spoil unforced at the slot's native chance. A boss
--- row's slot is forced until the party's count of the reward rises after a spawn that carried it.
+-- King spoils and first-defeat rewards, in the spawned foe's own Instanced Foes unit copy.
+-- A King's slots are forced until its spoil was ever owned or sold, a boss row's until the party's count of it rises.
 local K = {version = '0.1.1'}
 
 local function log(text) print('Legacy spoils: ' .. text) end

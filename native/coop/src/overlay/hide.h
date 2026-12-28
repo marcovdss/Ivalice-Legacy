@@ -1,10 +1,5 @@
-// Vanilla HUD pieces the overlay replaces, put in the never-draw set (never_draw.h) so the game cannot draw them again:
-// the party list, the help line slots, Target Info, the second log window and the chain counter whole (SUBTREE), the
-// first log window only its own box (OWN: its child, the log manager, runs HD-01). An entry is the exact window and
-// its handler; no flag is ever written. In the set only while overlay::live holds (or held within LIVE_HOLD_MS), the
-// HH-V rows hold their pinned bytes and DN-01 is armed; FORCED_OFF ignores the pins and the heartbeat but still needs
-// co-op on and the overlay presenting. While the HUD is up, an element the overlay has not served for UNSERVED_MS and
-// UNSERVED_TICKS gives its own pieces back until it is served again.
+// Keeps the vanilla HUD pieces the overlay replaces in the never-draw set (never_draw.h); no flag is ever written.
+// While the HUD is up, an element the overlay stops serving gets its own pieces back until it is served again.
 #pragma once
 
 #include <stdint.h>

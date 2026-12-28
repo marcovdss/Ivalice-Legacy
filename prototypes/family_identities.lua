@@ -362,8 +362,7 @@ function M.wrap171(original, deps)
 end
 
 -- Mace and fists, post-damage 165: Spellbreak stacks on any queued MP loss, capped by the foe's pool.
--- Foes are keyed by address with a maxHp fingerprint. cadenceNext: the live streak, whether this hit is a fresh Attack
--- (combo follow-ups are not), the streak's hits with it, and the clock.
+-- Foes are keyed by address with a maxHp fingerprint. Combo follow-ups are not a fresh Attack.
 local function cadenceNext(caster, target, deps)
   local now = deps.clock and deps.clock() or 0
   if type(now) ~= 'number' then now = 0 end
