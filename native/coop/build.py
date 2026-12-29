@@ -14,6 +14,7 @@ against pe-allowlist.json, and tools/bridge_schema.cpp's output must equal schem
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -21,6 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -319,6 +321,46 @@ def test_def_file(out: Path) -> Path:
     return path
 
 
+def free_memory_gb() -> float:
+    class Status(ctypes.Structure):
+        _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32), ('total', ctypes.c_uint64),
+                    ('free', ctypes.c_uint64), ('rest', ctypes.c_uint64 * 5)]
+    status = Status(length=ctypes.sizeof(Status))
+    return status.free / 2**30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else 0.0
+
+
+def compile_objects(compiler: Path, sources: list[str], flags: list[str], cache: Path) -> list[str]:
+    """One object per source, compiled side by side; an object is reused while its source, headers and flags match."""
+    cache.mkdir(parents=True, exist_ok=True)
+    digests: dict[str, str] = {}
+
+    def digest(path: str) -> str:
+        if path not in digests:
+            file = HERE / path
+            digests[path] = hashlib.sha256(file.read_bytes()).hexdigest() if file.is_file() else ''
+        return digests[path]
+
+    def one(source: str) -> str:
+        stem = cache / source.replace('/', '-').removesuffix('.cpp')
+        obj, deps, state = (stem.with_name(stem.name + ext) for ext in ('.o', '.d', '.json'))
+        if obj.is_file() and state.is_file():
+            known = json.loads(state.read_text(encoding='utf-8'))
+            if known['flags'] == flags and all(digest(p) == d for p, d in known['inputs'].items()):
+                return str(obj)
+        state.unlink(missing_ok=True)
+        subprocess.run([str(compiler), *flags, '-MMD', '-MF', str(deps), '-MT', 'x', '-c', source, '-o', str(obj)],
+                       check=True, cwd=HERE, env=tool_environment(compiler))
+        names = re.split(r'(?<!\\)\s+', deps.read_text(encoding='utf-8').replace('\\\n', ' ').partition(':')[2].strip())
+        inputs = {n.replace('\\ ', ' '): digest(n.replace('\\ ', ' ')) for n in names if n}
+        state.write_text(json.dumps({'flags': flags, 'inputs': inputs}), encoding='utf-8')
+        return str(obj)
+
+    # About 0.5 GB per compiler; 3 GB stay free for other programs.
+    workers = max(1, min((os.cpu_count() or 2) - 2, int((free_memory_gb() - 3) / 0.5)))
+    with ThreadPoolExecutor(workers) as pool:
+        return list(pool.map(one, sources))
+
+
 def build_test_dll(compiler: Path, out: Path, sdl2_tarball: Path | None = None,
                    minhook_tarball: Path | None = None) -> Path:
     """Shipped sources + testsupport/, exports from coop.def plus ILCT_*. Never audited or packaged."""
@@ -329,10 +371,15 @@ def build_test_dll(compiler: Path, out: Path, sdl2_tarball: Path | None = None,
     out.mkdir(parents=True, exist_ok=True)
     def_file = test_def_file(out)
     flags = [f for f in LDFLAGS if not f.startswith('-Wl,-Map')]
-    command = [str(compiler), *CXXFLAGS, *TEST_DEFINES, *sdl_include, '-Itestsupport', *SOURCES, *TEST_SOURCES,
-               str(def_file),
-               *flags, '-o', str(out / TEST_DLL_NAME), *sdl_link]
-    subprocess.run(command, check=True, cwd=HERE, env=tool_environment(compiler))
+    version = tool_version(compiler, '--version')
+    objects = compile_objects(compiler, [*SOURCES, *TEST_SOURCES],
+                              [*CXXFLAGS, *TEST_DEFINES, f'-DILC_TEST_COMPILER="{version}"', *sdl_include, '-Itestsupport'],
+                              HERE / 'build' / 'test-objects')
+    # The object list goes through a file: the command line would pass Windows' length limit.
+    listing = out / 'objects.rsp'
+    listing.write_text('\n'.join('"' + o.replace('\\', '/') + '"' for o in objects), encoding='utf-8')
+    subprocess.run([str(compiler), f'@{listing}', str(def_file), *flags, '-o', str(out / TEST_DLL_NAME), *sdl_link],
+                   check=True, cwd=HERE, env=tool_environment(compiler))
     return out / TEST_DLL_NAME
 
 
