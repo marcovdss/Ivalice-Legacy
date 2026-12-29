@@ -11,6 +11,7 @@
 #include "menu/model.h"
 #include "patch/patch_engine.h"
 #include "patch/site_table.h"
+#include "session/game_facts.h"
 #include "session/reader.h"
 #include "session/session.h"
 #include "targets/live.h"
@@ -26,7 +27,9 @@ constexpr uint32_t NK_ACTION = 1;   // menus_draw::live_name kinds (menus_draw_v
 constexpr uint32_t NK_MEMBER = 2;
 
 // The party-HUD record filler's reads (rows PH-V1..PH-V4).
-constexpr uint32_t REC_MP_MAX = 0x28;          // s16 battle record +0x28 (PH-V1)
+constexpr uint32_t REC_MP_MAX = 0x28;          // s16 battle record +0x28 (PH-V1); also the points of one Mist charge
+constexpr uint32_t REC_MIST = 0x06;            // s16 Mist points; the native row draws them from here (0x329430)
+constexpr uint32_t REC_MIST_BARS = 0x37;       // u8: the bars the licences give (0x32944C)
 constexpr uint32_t ACTOR_ACTION_LIVE = 0x708;  // u64: non-zero while an action is set (the filler's test)
 constexpr uint32_t ACTOR_ACTION_ID = 0x714;    // u16 (PH-V3/PH-V4)
 constexpr uint32_t ACTOR_ACTION_STATE = 0x6B4; // u8 (PH-V3/PH-V4)
@@ -173,6 +176,16 @@ bool build(const hud::hud_snapshot& snap, uint64_t now, record* out)
         if (pins && record != 0 && r.u16(record + REC_MP_MAX, reinterpret_cast<uint16_t*>(&mp_max)) && mp_max > 0) {
             o.mp_max = mp_max;
         }
+        int16_t mist = 0;
+        uint8_t bars = 0;
+        uint8_t charges = 0;
+        // An Esper's row has no Mist gauge (0x2978A5).
+        if (o.mp_max > 0 && !session::facts::is_esper(u.member) && r.u8(record + REC_MIST_BARS, &bars) && bars != 0 &&
+            bars <= MIST_BARS && r.u16(record + REC_MIST, reinterpret_cast<uint16_t*>(&mist)) &&
+            r.u8(record + menu::facts::REC_CHARGES, &charges)) {
+            o.mist_bars = bars;
+            o.mist = mist_fill(mist, mp_max, charges, bars);
+        }
         // As the native row fills it: states 1-2 empty, 3-8 charge / need, 9+ full.
         if (pins && (u.flags & hud::UNIT_ACTOR) != 0) {
             const uintptr_t actor = targets::live_actor(r, u.handle, false);
@@ -236,6 +249,20 @@ uint8_t gauge_percent(bool action_set, uint16_t action, uint8_t state, int32_t c
         return 0;
     }
     return static_cast<uint8_t>((static_cast<int64_t>(charge) * 100) / total);
+}
+
+uint16_t mist_fill(int16_t points, int16_t bar, uint8_t charges, uint8_t bars)
+{
+    if (bars == 0 || bars > MIST_BARS) {
+        return 0;
+    }
+    const int32_t whole = charges < bars ? charges : bars;
+    if (whole == bars || bar <= 0) {
+        return static_cast<uint16_t>(whole * 100);
+    }
+    const int32_t rest = points - whole * bar;
+    const int32_t percent = rest <= 0 ? 0 : (rest >= bar ? 99 : rest * 100 / bar);
+    return static_cast<uint16_t>(whole * 100 + percent);
 }
 
 void start(uintptr_t image_base)

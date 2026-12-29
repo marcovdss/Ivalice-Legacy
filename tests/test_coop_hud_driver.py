@@ -754,6 +754,44 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(s.members[3].member, 0xFFFF)
         self.assertEqual(s.flags & (SNAP_LIBRA_KNOWN | SNAP_LIBRA), SNAP_LIBRA_KNOWN, 'nobody has Libra')
 
+    def test_the_mist_bars_reach_the_party_rows(self):
+        import test_coop_overlay_hud as toh
+        d = self.d
+        d.ILCT_FeedStart.argtypes, d.ILCT_FeedStart.restype = [u64], None
+        d.ILCT_FeedForcePins.argtypes, d.ILCT_FeedForcePins.restype = [i32], None
+        d.ILCT_FeedBuild.argtypes = [P(Snapshot), u64, ctypes.c_void_p]
+        d.ILCT_FeedBuild.restype = i32
+        for member, points, charges, bars in ((0, 130, 1, 3), (1, 90, 0, 0), (2, 240, 2, 2)):
+            rec = self.record(member)
+            for offset, value in ((0x06, points), (0x28, 100), (0x4C, 77)):
+                self.img.put(rec + offset, struct.pack('<h', value))
+            self.img.p8(rec + 0x4E, charges)
+            self.img.p8(rec + 0x37, bars)
+        try:
+            d.ILCT_FeedStart(self.img.base)
+            d.ILCT_FeedForcePins(1)
+            f = toh.FeedRecord()
+            s = self.sample()
+            self.assertEqual(d.ILCT_FeedBuild(ctypes.byref(s), NOW, ctypes.byref(f)), 1)
+            self.assertEqual([(r.member, r.mist_bars, r.mist) for r in f.rows],
+                             [(2, 2, 200), (0, 3, 130), (1, 0, 0), (0xFFFF, 0, 0)], 'in the row order')
+            self.img.p8(self.record(0) + 0x37, 7)
+            d.ILCT_FeedBuild(ctypes.byref(s), NOW, ctypes.byref(f))
+            self.assertEqual((f.rows[1].mist_bars, f.rows[1].mist), (0, 0), 'no such bar count: not shown')
+            s.members[1].member = 27
+            for offset, value in ((0x06, 50), (0x28, 100)):
+                self.img.put(self.record(27) + offset, struct.pack('<h', value))
+            self.img.p8(self.record(27) + 0x37, 1)
+            d.ILCT_FeedBuild(ctypes.byref(s), NOW, ctypes.byref(f))
+            self.assertEqual(f.rows[1].mist_bars, 0, 'an Esper row has no Mist gauge')
+            d.ILCT_FeedForcePins(0)
+            s.members[1].member = 2
+            d.ILCT_FeedBuild(ctypes.byref(s), NOW, ctypes.byref(f))
+            self.assertEqual(f.rows[1].mist_bars, 0, 'maximum MP not the known field: no gauge')
+        finally:
+            d.ILCT_FeedReset()
+            d.ILCT_FeedStart(0x120000)
+
     def test_libra(self):
         self.set_record(1, lasting=LIBRA)
         self.assertEqual(self.sample().flags & (SNAP_LIBRA_KNOWN | SNAP_LIBRA), SNAP_LIBRA_KNOWN | SNAP_LIBRA)
