@@ -66,6 +66,11 @@ class ClassSkillTextTest(unittest.TestCase):
         if not (folder/T.BATTLE_HELP).is_file():
             self.skipTest('Ivalice Legacy is not installed')
         battle, menu = (folder/T.BATTLE_HELP).read_bytes(), (folder/T.MENU_HELP).read_bytes()
+        if struct.unpack_from('<I', battle, 4)[0] > PATCH['firstBattle']:
+            for i, s in enumerate(PATCH['skills']):
+                self.assertEqual(lookup(battle, PATCH['firstBattle'] + i), T.text(s['battle']))
+                self.assertEqual(lookup(menu, PATCH['firstMenu'] + i), T.encode(s['menu']))
+            return
         files = list(T.build_files(battle, menu, PATCH).values())
         for old, new, first in ((battle, files[0], PATCH['firstBattle']), (menu, files[1], PATCH['firstMenu'])):
             self.assertEqual([lookup(new, i) for i in range(first)], [lookup(old, i) for i in range(first)])
