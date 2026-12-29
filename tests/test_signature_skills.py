@@ -90,6 +90,7 @@ memory.execute = function(fn, ret, ...)
   if fn == 0x320A40 then return 0x700000 + a[2] * 0x1000 end
   if fn == 0x309B60 then return SPELLS[a[2]] and 1 or 0 end
   if fn == 0x323EC0 then return 1 end
+  if fn == 0x300B80 then ADDED = ADDED or {}; ADDED[#ADDED + 1] = a[2]; SPELLS[a[2]] = true return 1 end
   if fn == 0x31B860 then return works[a[2]] and 0x500000 + (a[2] - 1008) // 0x1C8 * 0x2000 or 0 end
   return execute(fn, ret, ...)
 end
@@ -282,6 +283,38 @@ class RowTest(SkillWorld):
           FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
           FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
           return S.live()
+        '''))
+
+    OWNED = '''
+      BYTES = {}
+      local plain = memory.u8
+      memory.u8 = setmetatable({}, {__index=function(_, at) return BYTES[at] or plain[at] end})
+      function licences(id, a, b, c) local at = 1008 + id * 0x1C8 + 0x194; BYTES[at], BYTES[at + 1], BYTES[at + 2] = a, b, c end
+    '''
+
+    def test_a_licence_bought_with_the_skills_on_still_grants_its_quickening(self):
+        got = self.run_lua(self.OWNED + '''
+          hero(0, 4); hero(1, 2); sit(); local none = ADDED and #ADDED or 0
+          SPELLS[0xC000] = true; licences(0, 0x01, 0, 0); sit(); local first = ADDED and #ADDED or 0
+          licences(0, 0x01, 0, 0x02); sit(); local second = ADDED[1]
+          licences(0, 0x01, 0x80, 0x02); licences(1, 0, 0, 0xFC); sit()
+          return none, first, second, ADDED[2], #ADDED
+        ''')
+        self.assertEqual(got, (0, 0, 0xC001, 0xC002, 2))
+
+    def test_the_grant_comes_before_the_rows_return(self):
+        got = self.run_lua(self.OWNED + '''
+          hero(1, 2); sit(); SPELLS[0xC00C] = true
+          FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
+          licences(1, 0x03, 0, 0); FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          return S.live(), ADDED and ADDED[1]
+        ''')
+        self.assertEqual(got, (False, 0xC00D))
+
+    def test_the_original_rows_grant_for_themselves(self):
+        self.assertIsNone(self.run_lua(self.OWNED + '''
+          FLAGS['IvaliceLegacy.skills.site'] = 0; hero(0, 4); licences(0, 0x07, 0, 0); sit()
+          return ADDED
         '''))
 
     def test_a_reloaded_battle_pack_is_filled_again(self):

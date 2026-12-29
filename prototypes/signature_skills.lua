@@ -178,6 +178,35 @@ function S.fill(on)
   end
 end
 function S.skillOf(action) return rowSkill[action] end
+
+local CONTENT_COUNT, ADD_CONTENT, QUICKENINGS = 0x309B60, 0x300B80, 0xC000
+local LICENCES = 0x194
+local paid = {}  -- member -> its Quickening licences when last looked at
+-- Licences 0 to 17 of a member, the Quickenings, as bits.
+local function licences(at)
+  return memory.u8[at + LICENCES] | memory.u8[at + LICENCES + 1] << 8 | (memory.u8[at + LICENCES + 2] & 3) << 16
+end
+
+-- A bought licence grants the ability its row names, and every filled row names the first. Grants the member's own ones.
+function S.grantOwn()
+  local root = memory.u64[ROOT]
+  if type(root) ~= 'number' or root <= 0 then return end
+  for member, first in pairs(S.ROWS) do
+    local bits = licences(root + 8 + member * RECORD)
+    if bits ~= paid[member] then
+      paid[member] = bits
+      local n = 0
+      while bits ~= 0 do n, bits = n + (bits & 1), bits >> 1 end
+      for slot = 0, math.min(n, 3) - 1 do
+        local content = QUICKENINGS + first - S.FIRST + slot
+        if memory.execute(CONTENT_COUNT, memory.arg.s32, memory.arg.u32, content) == 0 then
+          memory.execute(ADD_CONTENT, memory.arg.s32, memory.arg.u32, content, memory.arg.s32, 1, memory.arg.s32, 0)
+          log(string.format('member %d: Quickening %d granted', member, slot + 1))
+        end
+      end
+    end
+  end
+end
 function S.live() return next(filled) ~= nil end
 
 -- ---------------------------------------------------------------- damage
@@ -191,7 +220,7 @@ local function takes(helpers, action, unit)
   return not (matches(helpers, elements, held.immune) or matches(helpers, elements, held.absorb))
 end
 
-local MAY_USE, CONTENT_COUNT = 0x323EC0, 0x309B60
+local MAY_USE = 0x323EC0
 -- The power of the strongest attack spell a member may cast (Forge formulas 7 and 63); Fire's when it knows none.
 function S.spellPower(caster)
   local best = 0
@@ -457,14 +486,12 @@ end
 
 -- ---------------------------------------------------------------- screen and allies
 S.handles = {}
-local BARS, HP, STATUS_WORD, LICENCES = 0x4E, 0x48, 0x64, 0x194
+local BARS, HP, STATUS_WORD = 0x4E, 0x48, 0x64
 -- KO, Stone, Petrify, Stop, Sleep, Confuse, Disable, Berserk, X-Zone: the member cannot choose an action.
 local UNABLE = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 5 | 1 << 13 | 1 << 27 | 1 << 31
 
--- Licences 0 to 17 are the Quickenings. A charge can also come from an Esper, and the game then refuses the row.
-local function licensed(at)
-  return memory.u8[at + LICENCES] | memory.u8[at + LICENCES + 1] | memory.u8[at + LICENCES + 2] & 3 ~= 0
-end
+-- A charge can also come from an Esper, and the game then refuses the row.
+local function licensed(at) return licences(at) ~= 0 end
 
 -- A member's class skills when it can use one now, else nil.
 function S.ready(member)
@@ -627,13 +654,14 @@ end
 
 function S.step()
   followSwitches()
+  if S.live() and R.inCampaign() then S.grantOwn() end
   S.fill(S.mode() == 'on' and R.inCampaign())
   if S.live() or (share and memory.u32[share + S.SHARE.COUNT] ~= 0) then S.publish(R.playClock()) end
 end
 
 function S.reset()
   Chain.reset()
-  carry, lastHit, credited, S.handles, logged = {}, {}, {}, {}, 0
+  carry, lastHit, credited, paid, S.handles, logged = {}, {}, {}, {}, {}, 0
 end
 
 function S.attach(runtime, family)
