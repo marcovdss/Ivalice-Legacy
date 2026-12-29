@@ -1,0 +1,120 @@
+-- Class skills' side of the co-op module: says whether a skill may run, and sends the answers allies give to a chain.
+local M = {}
+
+M.PERIOD_MS = 250
+M.STATUS_TICKS = 4             -- the module's status is read once a second, and again before each order
+M.WAIT_MS = 2500               -- an ally leaves the chain to the players this long
+M.WAIT_PLAYER_MS = 5000        -- and this long while a player could answer it too
+M.RETRY_US = 4000000           -- an order that led to nothing passes to the next ally after this long
+M.SITE = 'IvaliceLegacy.skills.site'
+M.SHARE_SYMBOL = 'ilc_skill_share'
+-- The layout signature_skills.lua writes.
+M.SHARE = {MAGIC = 0x31414C49, SEQ = 4, COUNT = 8, LIST = 16, ENTRY = 16, MAX = 4, ASKED = 80, ASKED_AT = 88}
+
+-- opts: bridge, codec, memory, event, after(ms, fn), clock() (microseconds), log(text).
+function M.create(opts)
+  local mem, L = opts.memory, M.SHARE
+  local READY = opts.codec.enums.ready_bit.SKILLS or 0   -- a module without class skills has no such bit
+  local P = {orders = 0, refused = 0}
+  local base, site, humans, ticks, armed, told = nil, nil, 0, 0, false, false
+  local chain   -- the link being answered: {key, asked = {[member] = true}, at}
+
+  local function setSite(value)
+    if site == value then return end
+    local first = site == nil
+    site = value
+    if first then pcall(opts.event.createFlag, M.SITE, value) end
+    pcall(opts.event.setFlag, M.SITE, value)
+  end
+
+  local function readStatus()
+    local status = opts.bridge.is_ready() and opts.bridge.get_status() or nil
+    setSite(status and status.ready_mask & READY ~= 0 and 1 or 0)
+    humans = status and status.human_members or 0
+    return site == 1
+  end
+
+  -- The answers on offer: {member, step, action, handle, age_ms}, or nil while there is nothing to read.
+  function P.offers()
+    if not base then
+      local ok, at = pcall(mem.getSymbol, M.SHARE_SYMBOL)
+      if not ok or type(at) ~= 'number' or at == 0 or mem.u32[at] ~= L.MAGIC then return nil end
+      base = at
+    end
+    local seq = mem.u32[base + L.SEQ]
+    local count = mem.u32[base + L.COUNT]
+    if seq % 2 ~= 0 or count < 1 or count > L.MAX then return nil end
+    local out = {}
+    for i = 1, count do
+      local at = base + L.LIST + (i - 1) * L.ENTRY
+      local head = mem.u32[at]
+      out[i] = {member = head & 0xFF, step = head >> 8 & 0xFF, action = head >> 16, handle = mem.u32[at + 4],
+                age_ms = mem.u32[at + 8]}
+    end
+    return mem.u32[base + L.SEQ] == seq and out or nil
+  end
+
+  local function played(member) return humans >> member & 1 == 1 end
+
+  -- The ally to send now, if any. One order is out at a time.
+  function P.pick(list, now)
+    local first = list[1]
+    local key = first.handle .. ':' .. first.step
+    if not chain or chain.key ~= key or first.age_ms < chain.age then chain = {key = key, asked = {}} end
+    chain.age = first.age_ms
+    if chain.at and now - chain.at < M.RETRY_US then return nil end
+    local wait = M.WAIT_MS
+    for _, o in ipairs(list) do if played(o.member) then wait = M.WAIT_PLAYER_MS end end
+    if first.age_ms < wait then return nil end
+    for _, o in ipairs(list) do
+      if not played(o.member) and not chain.asked[o.member] and o.handle ~= 0 then return o end
+    end
+  end
+
+  function P.send(o, now)
+    chain.asked[o.member], chain.at = true, now
+    mem.u32[base + L.ASKED] = o.member | o.action << 16
+    mem.u64[base + L.ASKED_AT] = now
+    local done, why = opts.bridge.use_skill(o.member, o.action, o.handle)
+    if done then P.orders = P.orders + 1 return end
+    P.refused = P.refused + 1
+    chain.at = nil
+    mem.u64[base + L.ASKED_AT] = 0
+    if not told then
+      told = true
+      opts.log('Legacy class skills: an ally was refused (' .. tostring(why) .. ')')
+    end
+  end
+
+  local function work()
+    if ticks % M.STATUS_TICKS == 0 then readStatus() end
+    ticks = ticks + 1
+    if site ~= 1 then return end
+    local list = P.offers()
+    if not list then return end
+    local now = opts.clock()
+    if not P.pick(list, now) or not readStatus() or humans == 0 then return end
+    local o = P.pick(list, now)   -- again: who plays whom may have changed since the last status
+    if o then P.send(o, now) end
+  end
+
+  function P.tick()
+    armed = false
+    local ok, why = pcall(work)
+    if not ok and not told then
+      told = true
+      opts.log('Legacy class skills: ally answers failed (' .. tostring(why) .. ')')
+    end
+    P.start()
+  end
+
+  function P.start()
+    if armed then return end
+    armed = true
+    opts.after(M.PERIOD_MS, P.tick)
+  end
+
+  return P
+end
+
+return M

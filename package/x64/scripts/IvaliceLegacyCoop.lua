@@ -55,6 +55,9 @@ local ok, why = pcall(function()
     bridge = bridge, codec = codec, after = event.executeAfterMs, log = print, clock = clock,
     view = hudModule.share_reader({memory = memory, clock = clock, codec = codec}),
   })
+  local skills = load('class_skills').create({
+    bridge = bridge, codec = codec, memory = memory, event = event, after = event.executeAfterMs, clock = clock, log = print,
+  })
   -- Job growth's per-save history: the loader's save and load handlers carry it to and from the module.
   local grown, growth = pcall(function()
     local g = load('growth').create({bridge = bridge, codec = codec, after = event.executeAfterMs, log = print})
@@ -69,6 +72,7 @@ local ok, why = pcall(function()
     bridge.start()
     if bridge.is_ready() then store.sync(bridge) end
     hudStates.start()
+    skills.start()
   end)
   event.registerEventAsync('exit', function()
     flows.cancel()
@@ -77,6 +81,6 @@ local ok, why = pcall(function()
   -- The page timer alone is not documented to keep a script alive; event definitions do (loader docs, event.defineEvent).
   if event.defineEvent then pcall(event.defineEvent, 'IvaliceLegacyCoop.alive', 'async') end
   rawset(_G, 'IvaliceLegacyCoop', {bridge = bridge, store = store, page = page, flows = flows, hud_states = hudStates,
-                                   growth = growth})
+                                   growth = growth, skills = skills})
 end)
 if not ok then print('Legacy co-op page: not started (' .. tostring(why) .. ')') end
