@@ -2834,6 +2834,32 @@
       "rip_relative_in_displaced": false,
       "signature": {"pattern": "46 3b c1 7e 03 88 43 20 41 b8 02 00 00 00 41 8b d7 48 8b cb e8 ?? ?? ?? ?? 41 8d 4f ff e8", "site_offset": 8, "hits_in_text": 1},
       "purpose": "Gate for GA-01: init 0x30c470's call 0x30c650(keep, level, 2), the flags = 2 that makes an init replay r13d = 0. If it is not stock, GA-01 is skipped."
+    },
+    {
+      "id": "SK-01",
+      "group": "skills",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x304f00",
+      "rva": "0x1e4f00",
+      "length": 16,
+      "expected": "b8 d0 00 00 00 66 44 2b e8 66 41 83 fd 21 76 2d",
+      "rip_relative_in_displaced": false,
+      "signature": {"pattern": "b8 d0 00 00 00 66 44 2b e8 66 41 83 fd 21 76 2d 4c 8d 86", "site_offset": 0, "hits_in_text": 1},
+      "purpose": "Class skills on the Quickening rows, in the action step 0x304850: 0xd0..0xf1 skip the target and hit pass 0x303830 (rdi = actor, r15 = action row, r13w = action id, rsi = action state). The handler resumes at 0x304f10 for such a row whose flags1 (+0x0c) bit 30, the cinematic, is clear; every other row runs the original. Optional: if another mod rewrote these bytes, no row is converted."
+    },
+    {
+      "id": "SK-V1",
+      "group": "skills",
+      "kind": "verify-only",
+      "legacy": "verify-only",
+      "va": "0x304f10",
+      "rva": "0x1e4f10",
+      "length": 18,
+      "expected": "4c 8d 86 c8 00 00 00 49 8b d7 48 8b cf e8 0e e9 ff ff",
+      "rip_relative_in_displaced": false,
+      "signature": {"pattern": "4c 8d 86 c8 00 00 00 49 8b d7 48 8b cf e8 ?? ?? ?? ?? 41 f7 47 0c 00 00 00 40 74 28", "site_offset": 0, "hits_in_text": 1},
+      "purpose": "Gate for SK-01: the call 0x303830(actor, row, state + 0xc8) a converted row resumes at. If it is not stock, SK-01 is skipped."
     }
   ]
 }

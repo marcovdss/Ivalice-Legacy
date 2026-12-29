@@ -63,6 +63,8 @@ GROUP_SUBSYSTEM = {
     'focus': 'CORE',
     # Job growth is a gameplay rule, not co-op: it acts with co-op off, dry-armed and after the kill switch.
     'growth': 'CORE',
+    # Class skills on the Quickening rows are a battle rule: solo players use them too.
+    'skills': 'CORE',
     'hud': 'RENDER',
     'overlay': 'RENDER',
     'retired': 'NONE',
@@ -128,7 +130,9 @@ GATES = {'IN-06a': 'IN-06',           # a mismatch skips the gated site
          # every circle function the tick calls and the draw block at the hook
          **{f'MC-V{k}': 'MC-08' for k in range(1, 18)},
          # the level-up loop around both growth windows, the stat step GA-02 repeats and init's replay flag
-         **{f'GA-V{k}': 'GA-01' for k in range(1, 7)}}
+         **{f'GA-V{k}': 'GA-01' for k in range(1, 7)},
+         # the call a converted Quickening row resumes at
+         'SK-V1': 'SK-01'}
 # A mismatch is information. CH-V1/CH-V2: the battle log reads the chain globals only while they are stock.
 # TI-V1..TI-V9: the native Target Info is given back only while all are stock. HH-V1..HH-V8 gate DN-01 and PH-V1..PH-V4
 # its party-HUD reads (MP max, action gauge); each module compares them itself.
@@ -202,6 +206,8 @@ OPTIONAL_BY_DECISION = {
              'natively) and nothing else is refused',
     'GA-02': 'if another mod rewrote the level-up step at this point, job growth is off (every member grows '
              'natively) and nothing else is refused',
+    'SK-01': 'if another mod rewrote the action step at this point, the Quickening rows stay cinematic (STATUS does not '
+             'report SKILLS) and nothing else is refused',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
              'single target circle stays and nothing else is refused',
 }

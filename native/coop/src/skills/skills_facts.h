@@ -1,0 +1,19 @@
+// FFXII_TZA.exe 1.0.4.0: VAs at image base 0x120000.
+#pragma once
+
+#include <stdint.h>
+
+namespace ilc::skills::facts {
+
+constexpr uintptr_t IMAGE_VA = 0x120000;            // VA: the fixed image base
+
+// The action step 0x304850: at both points r13w = action id, r15 = its action row, rdi = actor, rsi = action state.
+constexpr uintptr_t STEP_TEST = 0x304F00;           // VA: SK-01, mov eax, 0xD0; sub r13w, ax; cmp r13w, 0x21; jbe
+constexpr uintptr_t STEP_HITS = 0x304F10;           // VA: the call 0x303830(actor, row, state + 0xC8)
+
+constexpr uint16_t SKIP_FIRST = 0xD0;
+constexpr uint16_t SKIP_SPAN = 0x21;                // 0xD0..0xF1 skip the call
+constexpr uint32_t ROW_FLAGS = 0x0C;                // u32
+constexpr uint32_t ROW_CINEMATIC = 1u << 30;
+
+}

@@ -137,6 +137,10 @@ bool set_handler(uint32_t row, handler_fn handler);
 bool set_after(uint32_t row, after_fn after);      // false unless a call row
 // CORE call rows only: runs when every check passes but the sample is stale. Its return value is ignored.
 bool set_stale_handler(uint32_t row, handler_fn stale);
+// CORE MinHook rows only: the handler runs without a world epoch or heartbeat. It must use nothing but its ctx.
+bool set_beatless(uint32_t row, bool on);
+// Gate open, handler set, not faulted; the heartbeat is not looked at. Lock-free.
+bool row_open(uint32_t row);
 bool is_call_row(uint32_t row);
 void set_armed(bool armed);
 void heartbeat(uint32_t epoch);                    // co-op tick, single writer

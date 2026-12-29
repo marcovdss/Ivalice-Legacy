@@ -59,6 +59,7 @@
 #include "towns/towns.h"
 #include "party/party.h"
 #include "session/session.h"
+#include "skills/skills.h"
 #include "submit/submit.h"
 #include "wait/wait.h"
 
@@ -782,6 +783,8 @@ bool run_steps()
     wait::attach(g_host.image_base);
     // Not hooked (bytes or a GA-V pin differ): members grow natively; nothing else is refused.
     growth::attach(g_host.image_base);
+    // Not hooked (bytes or SK-V1 differ): STATUS does not report SKILLS and Lua converts no row.
+    skills::attach(g_host.image_base);
     gtq::seal();
     // FIRST_EPOCH until a world exists, a new one at every boundary.
     static ilc_settings applied_now;
