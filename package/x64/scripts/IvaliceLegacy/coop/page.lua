@@ -130,6 +130,33 @@ function M.resistSet(key, v)
   return true
 end
 
+-- Class skills run in the Forge script: the same request and state flags, and its own settings file before it answers.
+M.SKILLS_REQUEST = {enabled = 'IvaliceLegacy.skills.enabled', allies = 'IvaliceLegacy.skills.allies'}
+M.SKILLS_STATE = {enabled = 'IvaliceLegacy.skills.state.enabled', allies = 'IvaliceLegacy.skills.state.allies'}
+M.SKILLS_MODE = 'IvaliceLegacy.skills.state.mode'
+M.SKILLS_FILE = 'scripts/config/IvaliceLegacy/class_skills.json'
+
+function M.skillsValue(key)
+  local live = readFlag(M.SKILLS_STATE[key])
+  if live == 0 or live == 1 then return math.tointeger(live) end
+  local ok, data = pcall(function() return config.loadJson(M.SKILLS_FILE) end)
+  return ok and type(data) == 'table' and data[key] == 0 and 0 or 1
+end
+
+function M.skillsCreate()
+  if not (event and event.createFlag) then return end
+  for key, name in pairs(M.SKILLS_REQUEST) do pcall(event.createFlag, name, M.skillsValue(key)) end
+end
+
+function M.skillsSet(key, v)
+  if readFlag(M.SKILLS_STATE[key]) == nil then return false, 'Class skills are not running.' end
+  if v == 1 and readFlag(M.SKILLS_MODE) == 'refused' then
+    return false, 'Another mod changed the Quickenings, so class skills stay off.'
+  end
+  if not pcall(event.setFlag, M.SKILLS_REQUEST[key], v) then return false, 'Class skills did not take the request.' end
+  return true
+end
+
 local function luaLines(text, each)
   local inBlock = false
   return (text:gsub('([^\n]*)(\n?)', function(line, nl)
@@ -482,6 +509,18 @@ function M.create(deps)
            'is kept: changing jobs later changes only the levels still to come. Off: future level-ups grow ' ..
            'natively; earlier gains stay. Works with co-op off, but needs Start co-op with the game on. Guests and ' ..
            'Espers always grow natively.')
+    M.skillsCreate()
+    local function skillRow(id, label, key, help)
+      add(play, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.skillsValue(key), help = help,
+                 callback = P.onChange}, function() return M.skillsValue(key) end, nil, function(v) return M.skillsSet(key, v) end)
+    end
+    skillRow('classSkills', 'Class skills', 'enabled',
+             "On: a character's Quickenings become the skill of each job they hold. A skill costs one Mist Charge, the " ..
+             "battle holds still while it is used, and the skills of different characters can be chained on one foe. " ..
+             'Off: the original Quickenings. Works with co-op off, but needs Start co-op with the game on.')
+    skillRow('allyAnswers', 'Allies answer chains', 'allies',
+             "On: when a player starts a chain, an ally that nobody plays may use its class skill to complete it. It " ..
+             'waits a moment so that a player can go first, and it never starts a chain. Off: allies leave their Mist Charges alone.')
 
     statusRow(hud, 'hudStatus', 'HUD status', function() return P.hudStatusText() end, function() P.explainHud() end,
               'Whether the co-op HUD is drawing, and if not, why. Press for what to do.')
@@ -941,7 +980,7 @@ function M.create(deps)
   -- Value rows usable whatever the module does.
   local ALWAYS_ACTIVE = {moduleOn = true, devMode = true, resistObserve = true, resistClockLog = true}
   -- Value rows that need the module but not a writable settings file.
-  local NEEDS_MODULE_ONLY = {coop = true}
+  local NEEDS_MODULE_ONLY = {coop = true, classSkills = true, allyAnswers = true}
 
   function P.refresh()
     local ready = bridge.is_ready()
