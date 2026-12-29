@@ -6,6 +6,7 @@ requirements and installation.
 - [Jobs](#jobs)
 - [Hybrid jobs](#hybrid-jobs)
 - [Clan Proficiency](#clan-proficiency)
+- [Class skills and chains](#class-skills-and-chains)
 - [Weapons](#weapons)
 - [Armour and accessories](#armour-and-accessories)
 - [Magicks, MP and Technicks](#magicks-mp-and-technicks)
@@ -348,6 +349,56 @@ new item.
   Omniscience III ("a damage spell right after a counter") and Runeguard III ("your first damage spell after a parry
   or block") pay as written. The first stage that uses the reaction consumes it, and any other hit breaks the chain.
   These "after" memories expire after 10 seconds.
+
+## Class skills and chains
+
+A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They keep
+the old Quickening names and sit in the same menu. A skill costs one Mist Charge, always lands and has no cinematic. The
+rest of the battle holds still while the character acts, and so do the timers of statuses and chains.
+
+| Job | Skill | Element | Strike | What else it does |
+|---|---|---|---|---|
+| Knight | Nordswain's Glow | Holy | 1.75 | Foes turn on the Knight for 20 seconds, and the Knight's guard is fresh again |
+| Lancer | Maelstrom's Bolt | Lightning | 2 | Disables for up to 10 seconds; an immune foe is Staggered |
+| Warrior | Shatterheart | Earth | 2 | Breaks the foe for 20 seconds |
+| Samurai | White Whorl | Ice | 2 | The foe cannot dodge, parry or block for 10 seconds |
+| Hunter | Feral Strike | Wind | 1.5 | 0.25 more for each ailment, Broken and Staggered on the foe, up to three |
+| Gunner | Flame Purge | Fire | 1.75 | Ignores Defense; 2.25 on a Staggered foe |
+| Chemist | Evanescence | Water | 1.5 | Spreads the foe's ailments to two foes within 10 metres, for half the time left |
+| Green Mage | Fulminating Darkness | Dark | 1.5 | Burns 20% of the foe's full MP; 10% on bosses, marks and rare game |
+| Time Mage | Tides of Fate | Water | 1.5 | The party's next actions charge 25% faster; 40% if the foe is Slowed, Stopped or Staggered |
+| Mystic | Whip Kick | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
+| White Mage | Intercession | Holy | 1 | Heals the party for 20% of their full HP |
+| Black Mage | Pyroclasm | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres take half |
+
+Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
+element or absorbs it takes the plain strike, and no chain starts.
+
+**Chains.** A skill leaves its element on the foe for 8 seconds of battle. When another character follows with a partner
+element, the chain makes a finisher. One character cannot chain alone.
+
+| Step | Elements | Finisher | Effect |
+|---|---|---|---|
+| 2 | Fire and Holy | Inferno | Removes one buff from the foe |
+| 2 | Wind and Lightning | Windburst | Staggers the foe |
+| 2 | Earth and Dark | Cataclysm | Breaks the foe for 10 seconds |
+| 2 | Ice and Water | Torrent | Slows the foe for half the usual time |
+| 3 | Inferno with Wind or Lightning, or Windburst with Fire or Holy | Luminescence | Heals the party for 10% of their full HP |
+| 3 | Cataclysm with Ice or Water, or Torrent with Earth or Dark | Black Hole | Burns 10% of the foe's full MP; 5% on bosses, marks and rare game |
+| 4 | Any fourth character after a step 3 finisher | Ark Blast | The largest bonus |
+
+A finisher adds 50%, 75% or 100% of the chain's average strike by step, and never more than 5% of the full HP of a boss,
+mark or rare game. A follow-up that does not match adds 15%. During the 8 seconds after a finisher, each character's
+first attack spell of one of its elements deals 25% more damage. After a chain with a finisher, the foe needs 30 seconds of
+battle before the next one.
+
+**Gauge.** Mist Charges are shared with Espers, as before. Restoring MP fills the gauge as in the original game. Every
+Attack and spell that lands now fills it as well, and slow weapons and long casts fill more at a time.
+
+**In solo play** an ally with a Mist Charge can complete a chain that you started. It waits a moment, longer when another
+player could go first, and never starts a chain. The switches "Class skills" and "Allies answer chains" are under Mod Config
+> Ivalice Legacy > Co-op > Play. Class skills need the co-op module to start with the game, but not co-op itself.
+
 
 
 ## Weapons
