@@ -28,14 +28,15 @@ struct foe {
     uint8_t tired;               // guard fatigue steps (0..4)
     uint8_t spotter_seat;        // 1..4: the seat whose member marked it (ILC_HUD_FOE_SPOTTED), 0 unknown
     uint8_t crown_element;       // 0..7 (element bit order) for ILC_HUD_FOE_CROWNED, 0xFF none
-    uint8_t reserved[2];
+    uint8_t chain;               // ilc_hud_chain: the last link of the open chain, 0 none
+    uint8_t chain_s;             // seconds left to follow it
 };
 static_assert(sizeof(foe) == 12, "foe layout");
 
 struct word {
     uint16_t member;             // party id; 0xFFFF past word_count (on the wire an unused entry is all zero)
     uint8_t kind;                // ilc_hud_word
-    uint8_t value;               // Guard: worn steps 0..4; Cadence: steps; Flow: the bonus (+N)
+    uint8_t value;               // Guard: worn steps 0..4; Cadence: steps; Flow: the bonus (+N); Chain: ilc_hud_chain
 };
 static_assert(sizeof(word) == 4, "word layout");
 
@@ -64,9 +65,11 @@ static_assert(sizeof(record) <= 512, "a record_slot copy");
 // ---- pure ------------------------------------------------------------------------------------------------------------
 // The tag's word as the log and Target Info show it ("SUNDER"), "" for an unknown tag.
 const char* tag_name(uint32_t tag);
+// An element's or a finisher's name for an ilc_hud_chain code, "" for none / unknown.
+const char* chain_name(uint32_t chain);
 // The weapon word's label ("Guard", "Cadence", "Flow"), "" for none / unknown.
 const char* word_label(uint32_t kind);
-// Whether a word is shown: Guard from 2 worn steps, Cadence from 1, Flow from 10.
+// Whether a word is shown: Guard from 2 worn steps, Cadence from 1, Flow from 10, Chain for a finisher.
 bool word_live(const word& w);
 // The foe entry for a handle, or nullptr.
 const foe* foe_for(const record& r, uint32_t handle);

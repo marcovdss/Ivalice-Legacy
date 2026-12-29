@@ -34,7 +34,7 @@ FeedRecord = S('FeedRecord', [('epoch', u32), ('flags', u32), ('generation', u64
                               ('reserved_w', u8 * 2), ('chain_level', u8), ('chain', u16),
                               ('chain_known', u8), ('reserved', u8), ('rows', FeedRow * 4)])
 Foe = S('Foe', [('handle', u32), ('flags', u8), ('broken_s', u8), ('dent_pct', u8), ('tired', u8), ('spotter_seat', u8),
-                ('crown_element', u8), ('reserved', u8 * 2)])
+                ('crown_element', u8), ('chain', u8), ('chain_s', u8)])
 Word = S('Word', [('member', u16), ('kind', u8), ('value', u8)])
 Proc = S('Proc', [('handle', u32), ('tag', u8), ('reserved', u8 * 3), ('at_ms', u64)])
 StatesRecord = S('StatesRecord', [('epoch', u32), ('flags', u32), ('generation', u64), ('built_ms', u64),
@@ -42,7 +42,7 @@ StatesRecord = S('StatesRecord', [('epoch', u32), ('flags', u32), ('generation',
                                   ('reserved', u8 * 5), ('foes', Foe * 8), ('words', Word * 4), ('procs', Proc * 8)])
 Header = S('Header', [('magic', u32), ('abi_version', u16), ('record_type', u16), ('size', u32), ('generation', u32)])
 HudFoe = S('HudFoe', [('record', u64), ('flags', u8), ('broken_s', u8), ('dent_pct', u8), ('tired', u8),
-                      ('spotter_seat', u8), ('crown_element', u8), ('reserved', u8 * 2)])
+                      ('spotter_seat', u8), ('crown_element', u8), ('chain', u8), ('chain_s', u8)])
 HudWord = S('HudWord', [('member', u16), ('kind', u8), ('value', u8)])
 HudProc = S('HudProc', [('record', u64), ('tag', u8), ('reserved', u8 * 3), ('age_ms', u32)])
 HudStates = S('HudStates', [('header', Header), ('foe_count', u8), ('word_count', u8), ('proc_count', u8),
@@ -87,7 +87,7 @@ SIG = {
     'ILCT_HideSetSignals': ([i32, u64, u64], None), 'ILCT_OvLastFrameMs': ([], u64),
     'ILCT_HideStats': ([P(HideCounters)], None),
     'ILCT_FeedGauge': ([i32, u32, u32, i32, i32], u32),
-    'ILCT_StTagName': ([u32], ctypes.c_char_p), 'ILCT_StWordLabel': ([u32], ctypes.c_char_p),
+    'ILCT_StTagName': ([u32], ctypes.c_char_p), 'ILCT_StChainName': ([u32], ctypes.c_char_p), 'ILCT_StWordLabel': ([u32], ctypes.c_char_p),
     'ILCT_StWordLive': ([u32, u32], i32), 'ILCT_StProcFor': ([VP, u32, u64, u64], u32),
     'ILCT_StMap': ([P(u64), P(u32), u32], None), 'ILCT_StResolve': ([P(HudStates), u64, P(StatesRecord)], i32),
     'ILCT_StReset': ([], None), 'ILCT_StPushes': ([], u64),
@@ -106,7 +106,8 @@ OP_PUSH_HUD_STATES, REC_HUD_STATES = 10, 12
 ABI_MAGIC = 0x42434C49
 E_BAD_LENGTH, E_BAD_TYPE, E_BAD_FIELD, E_CONFLICT = -8, -9, -10, -11
 FOE_BROKEN, FOE_STAGGERED, FOE_SPOTTED, FOE_KING, FOE_CROWNED = 0x01, 0x02, 0x04, 0x20, 0x40
-WORD_GUARD, WORD_CADENCE, WORD_FLOW = 1, 2, 3
+WORD_GUARD, WORD_CADENCE, WORD_FLOW, WORD_CHAIN = 1, 2, 3, 4
+CHAIN_FIRE, CHAIN_DARK, CHAIN_INFERNO, CHAIN_LUMINESCENCE, CHAIN_ARK_BLAST = 1, 8, 9, 13, 15
 TAG_SUNDER, TAG_BREAK = 1, 2
 EL_PARTY, EL_TARGET, EL_LOG, EL_ALL = 0, 1, 2, 4
 RF_MP, RF_GAMBITS_KNOWN, RF_GAMBITS_ON, RF_ACTING, RF_CHOOSING = 0x01, 0x02, 0x04, 0x08, 0x10
@@ -325,6 +326,18 @@ class PartyListTest(HudCase):
         qs, _ = self.element(EL_PARTY, snap=snapshot(), rows=rows_record(), feed=feed_record(), states=live)
         self.assertGreater(len(qs), len(base) + 20)
 
+    def test_the_finisher_a_member_could_make(self):
+        base, _ = self.element(EL_PARTY, snap=snapshot(), rows=rows_record(), feed=feed_record())
+        element = states_record(words=[Word(0, WORD_CHAIN, CHAIN_FIRE)])
+        qs, _ = self.element(EL_PARTY, snap=snapshot(), rows=rows_record(), feed=feed_record(), states=element)
+        self.assertEqual(len(qs), len(base), 'an element alone is no finisher')
+        for code in range(CHAIN_INFERNO, CHAIN_ARK_BLAST + 1):
+            st = states_record(words=[Word(k, WORD_CHAIN, code) for k in range(4)])
+            qs, o = self.element(EL_PARTY, snap=snapshot(), rows=rows_record(), feed=feed_record(), states=st)
+            letters = 4 * len(self.d.ILCT_StChainName(code).replace(b' ', b''))
+            self.assertGreaterEqual(len(qs), len(base) + letters, code)
+            self.assertLessEqual(bounds(qs)[2], 1920, 'on the screen')
+
     def test_rolled_back_whole_when_it_does_not_fit(self):
         qs, o = self.element(EL_PARTY, budget=20, snap=snapshot(), rows=rows_record(), feed=feed_record())
         self.assertEqual((len(qs), o.drawn), (0, 0), 'over its budget: nothing, never half a list')
@@ -412,6 +425,14 @@ class TargetInfoTest(HudCase):
         other = states_record(foes=[Foe(0x200099, FOE_BROKEN, 7, 0, 0, 0, 0xFF)])
         qs, _ = self.element(EL_TARGET, ti=ti_view(), states=other)
         self.assertEqual(len(qs), len(base), 'another foe\'s states are not this one\'s')
+
+    def test_an_open_chain_on_the_states_line(self):
+        base, _ = self.element(EL_TARGET, ti=ti_view())
+        for code in range(CHAIN_FIRE, CHAIN_ARK_BLAST + 1):
+            st = states_record(foes=[Foe(0x200001, 0, 0, 0, 0, 0, 0xFF, code, 8)])
+            qs, _ = self.element(EL_TARGET, ti=ti_view(), states=st)
+            letters = len(b'Chain8' + self.d.ILCT_StChainName(code).replace(b' ', b''))
+            self.assertGreaterEqual(len(qs), len(base) + letters, code)
 
     def test_nothing_without_a_shown_view(self):
         qs, o = self.element(EL_TARGET, ti=ti_view(flags=0))
@@ -1211,6 +1232,12 @@ class StatesTest(HudCase):
         self.assertEqual(d.ILCT_StTagName(TAG_SUNDER), b'SUNDER')
         self.assertEqual(d.ILCT_StTagName(99), b'')
         self.assertEqual([d.ILCT_StWordLabel(k) for k in (1, 2, 3)], [b'Guard', b'Cadence', b'Flow'])
+        names = [d.ILCT_StChainName(k) for k in range(17)]
+        self.assertEqual((names[0], names[16]), (b'', b''))
+        self.assertEqual(len(set(names)), 16, 'a name of its own for every code')
+        self.assertEqual([d.ILCT_StTagName(k + 3) for k in range(CHAIN_INFERNO, CHAIN_ARK_BLAST + 1)],
+                         [n.upper() for n in names[CHAIN_INFERNO:16]])
+        self.assertEqual([d.ILCT_StWordLive(WORD_CHAIN, v) for v in (0, 8, 9, 15, 16)], [0, 0, 1, 1, 0])
         self.assertEqual([d.ILCT_StWordLive(WORD_GUARD, v) for v in (1, 2)], [0, 1])
         self.assertEqual([d.ILCT_StWordLive(WORD_CADENCE, v) for v in (0, 1)], [0, 1])
         self.assertEqual([d.ILCT_StWordLive(WORD_FLOW, v) for v in (9, 10)], [0, 1])
@@ -1222,7 +1249,7 @@ class StatesTest(HudCase):
         d.ILCT_StMap(recs, hands, 3)
         p = HudStates()
         p.foe_count, p.word_count, p.proc_count = 2, 1, 2
-        p.foes[0] = HudFoe(0xAAA0, FOE_BROKEN, 7, 25, 2, 0, 255)
+        p.foes[0] = HudFoe(0xAAA0, FOE_BROKEN, 7, 25, 2, 0, 255, CHAIN_INFERNO, 6)
         p.foes[1] = HudFoe(0xDEAD, FOE_BROKEN, 3, 0, 0, 0, 255)
         p.words[0] = HudWord(0, WORD_GUARD, 3)
         p.procs[0] = HudProc(0xCCC0, TAG_SUNDER, (0, 0, 0), 300)
@@ -1231,6 +1258,7 @@ class StatesTest(HudCase):
         self.assertEqual(d.ILCT_StResolve(ctypes.byref(p), NOW, ctypes.byref(out)), 1)
         self.assertEqual((out.foe_count, out.foes[0].handle, out.foes[0].broken_s), (1, 0x200001, 7),
                          'an unknown record is left out')
+        self.assertEqual((out.foes[0].chain, out.foes[0].chain_s), (CHAIN_INFERNO, 6))
         self.assertEqual((out.word_count, out.words[0].member, out.words[0].value), (1, 0, 3))
         self.assertEqual((out.proc_count, out.procs[0].handle, out.procs[0].at_ms), (1, 0x100001, NOW - 300))
         self.assertEqual(d.ILCT_StProcFor(addr(out), 0x100001, NOW - 400, NOW), TAG_SUNDER)
@@ -1265,6 +1293,10 @@ class StatesTest(HudCase):
             'broken over 60 s': (variant(lambda p: setattr(p.foes[0], 'broken_s', 61)), E_BAD_FIELD),
             'dent over 50%': (variant(lambda p: setattr(p.foes[0], 'dent_pct', 51)), E_BAD_FIELD),
             'tired over 4': (variant(lambda p: setattr(p.foes[0], 'tired', 5)), E_BAD_FIELD),
+            'an unknown chain code': (variant(lambda p: setattr(p.foes[0], 'chain', 16)), E_BAD_FIELD),
+            'chain seconds without a chain': (variant(lambda p: setattr(p.foes[0], 'chain_s', 3)), E_CONFLICT),
+            'a chain word for an element': (variant(lambda p: p.words.__setitem__(0, HudWord(4, WORD_CHAIN, CHAIN_DARK))),
+                                            E_BAD_FIELD),
             'a foe without a record': (variant(lambda p: setattr(p.foes[0], 'record', 0)), E_BAD_FIELD),
             'an unused foe not zero': (variant(lambda p: setattr(p.foes[3], 'flags', 1)), E_BAD_FIELD),
             'foe_count over 8': (variant(lambda p: setattr(p, 'foe_count', 9)), E_BAD_FIELD),

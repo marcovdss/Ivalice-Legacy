@@ -193,6 +193,19 @@ class SignatureChainTest(unittest.TestCase):
         self.land(1, FIRE, 2 * SECOND, human=False)
         self.assertEqual(self.answer(2, 2 * SECOND, (0, WIND, True)), 0)
 
+    def test_open_chains_for_the_screen(self):
+        self.assertEqual(len(self.m.open(SECOND)), 0)
+        self.land(0, WIND, SECOND)
+        self.land(0, HOLY, 2 * SECOND, foe=FOE + 0x1C8)
+        self.land(1, FIRE, 3 * SECOND, foe=FOE + 0x1C8)
+        rows = {r.foe: (r.code, r.left) for r in self.m.open(3 * SECOND).values()}
+        self.assertEqual(rows, {FOE: (6, self.window - 2 * SECOND), FOE + 0x1C8: (9, self.window)})
+        self.assertEqual(len(self.m.open(SECOND + self.window + 1)), 1, 'a chain past its window is not open')
+
+    def test_screen_codes_are_distinct(self):
+        codes = [self.m.code(e) for e in ELEMENTS] + [f.code for f in self.m.FINISHERS.values()]
+        self.assertEqual(sorted(codes), list(range(1, 16)))
+
     def test_every_finisher_has_a_name(self):
         for name in ('inferno', 'windburst', 'cataclysm', 'torrent', 'luminescence', 'blackHole', 'arkBlast'):
             entry = self.m.FINISHERS[name]

@@ -369,11 +369,13 @@ void party_row(batch& b, const input& in, const hud::hud_unit& u, float top, boo
         const states::word* w = states::word_for(*in.states, u.member);
         if (w != nullptr && states::word_live(*w)) {
             float wx = x0 + ROW_WORD_X;
-            const text_style word = hud(T.word);
-            wx += text(b, FACE_BODY, wx, ly, T.act_em, states::word_label(w->kind), 16, word) + 6.0f;
+            const text_style word = hud(w->kind == ILC_HUD_WORD_CHAIN ? T.state_hot : T.word);
+            const char* const name = w->kind == ILC_HUD_WORD_CHAIN ? states::chain_name(w->value)
+                                                                   : states::word_label(w->kind);
+            wx += text(b, FACE_BODY, wx, ly, T.act_em, name, 16, word) + 6.0f;
             if (w->kind == ILC_HUD_WORD_GUARD) {
                 steps(b, wx, ly, T.act_em, w->value > 4 ? 4u : w->value, 4, word);
-            } else {
+            } else if (w->kind != ILC_HUD_WORD_CHAIN) {
                 line v;
                 if (w->kind == ILC_HUD_WORD_FLOW) {
                     v.t("+");
@@ -401,6 +403,17 @@ void ti_states_line(batch& b, const input& in, const ti::view& v, float x, float
         }
         first = false;
     };
+    if (f->chain != ILC_HUD_CHAIN_NONE) {
+        sep();
+        line t;
+        t.t("Chain ").u(f->chain_s).t(" ");
+        x += text(b, FACE_BODY, x, y, TEXT_EM, t.s, sizeof(t.s), hud(T.state_hot));
+        if (f->chain <= ILC_HUD_CHAIN_DARK) {
+            x += draw_element(b, x, y, f->chain - 1u, TEXT_EM);
+        } else {
+            x += text(b, FACE_BODY, x, y, TEXT_EM, states::chain_name(f->chain), 16, hud(T.state_hot));
+        }
+    }
     if ((f->flags & ILC_HUD_FOE_BROKEN) != 0) {
         sep();
         line t;
@@ -439,7 +452,7 @@ bool ti_has_states(const input& in, const ti::view& v)
     const states::foe* f = in.states != nullptr ? states::foe_for(*in.states, v.handle) : nullptr;
     return f != nullptr && ((f->flags & (ILC_HUD_FOE_BROKEN | ILC_HUD_FOE_STAGGERED | ILC_HUD_FOE_SPOTTED |
                                          ILC_HUD_FOE_OIL | ILC_HUD_FOE_KINDLED)) != 0 ||
-                            f->dent_pct != 0 || f->tired != 0);
+                            f->dent_pct != 0 || f->tired != 0 || f->chain != ILC_HUD_CHAIN_NONE);
 }
 
 // ---- the battle log ----------------------------------------------------------------------------------------------------------

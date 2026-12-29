@@ -56,6 +56,44 @@ class HudStatesLuaTest(unittest.TestCase):
         self.assertEqual(v.foes[1].flags & 1, 0, 'Broken ends after 10 s; the dent stays for the fight')
         self.assertEqual(len(v.procs), 0, 'procs older than 5 s are dropped')
 
+    def test_an_open_chain_and_who_can_answer_it(self):
+        root = 0x10000
+        L = self.lua
+        L.execute(f"""
+          rawset(_G, 'IvaliceLegacySignature', {{hud = function(now)
+            return {{foes = {{{{foe = 0x900000, code = 9, left = 4200000}}}}, members = {{[2] = 13}}}} end}})""")
+        L.globals().fam = self.family
+        L.execute(f'fam.noteProc("INFERNO", {root} + 8, {3 * S})')
+        v = self.family.hudStates(4 * S, root)
+        self.assertEqual((v.foes[1].record, v.foes[1].chain, v.foes[1].chain_s), (0x900000, 9, 5))
+        self.assertEqual((v.words[1].member, v.words[1].kind, v.words[1].value), (2, 4, 13))
+        P = self.mod.create(L.table_from({'codec': self.C}))
+        rec = P.record(v)
+        self.assertEqual((rec.foes[1].chain, rec.foes[1].chain_s, rec.procs[1].tag), (9, 5, 12))
+        errs = L.eval("function(C, rec) return #C.range_errors('ilc_hud_states', rec, 'rec', {}) end")(self.C, rec)
+        self.assertEqual(errs, 0)
+
+    def test_a_chain_answer_goes_before_the_weapon_word(self):
+        L = self.lua
+        L.globals().fam = self.family
+        L.execute("""
+          rawset(_G, 'IvaliceLegacySignature', {hud = function(now) return {foes = {}, members = {[0] = 9}} end})""")
+        L.execute(f"""
+          for i = 1, 3 do
+            fam.cadenceStep({{address = 0x10008}}, {{address = 0x900000, maxHp = 9}}, {{clock = function() return i * {S} end}})
+          end""")
+        words = lambda: [(w.kind, w.value) for w in self.family.hudStates(4 * S, 0x10000).words.values()]
+        self.assertEqual(words(), [(4, 9)])
+        L.execute("rawset(_G, 'IvaliceLegacySignature', nil)")
+        self.assertEqual(words(), [(2, 2)])
+
+    def test_a_broken_chain_view_leaves_the_other_states(self):
+        L = self.lua
+        L.globals().fam = self.family
+        L.execute("rawset(_G, 'IvaliceLegacySignature', {hud = function() error('x') end})")
+        L.execute(f'fam.noteBroken({{address = 0x900000, maxHp = 9, level = 2}}, {S}, 1, false)')
+        self.assertEqual(self.family.hudStates(2 * S, 0x10000).foes[1].flags & 1, 1)
+
     def test_the_record_packs_into_the_wire_format(self):
         L = self.lua
         P = self.mod.create(L.table_from({'codec': self.C}))

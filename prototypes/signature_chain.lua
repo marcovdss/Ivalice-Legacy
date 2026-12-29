@@ -6,17 +6,19 @@ M.version = '0.1.0'
 M.WINDOW = 6000000  -- microseconds of play to follow the last link
 
 local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
-local SINGLE = {}
-for i = 0, 7 do SINGLE[1 << i] = true end
+local SINGLE = {}  -- element bit -> its screen code, 1-8
+for i = 0, 7 do SINGLE[1 << i] = i + 1 end
+function M.code(element) return SINGLE[element] end
 
+-- code: the finisher's number on the screen channel (ilc_hud_chain).
 M.FINISHERS = {
-  inferno = {name = 'Inferno', tier = 2, elements = FIRE | HOLY},
-  windburst = {name = 'Windburst', tier = 2, elements = WIND | LIGHTNING},
-  cataclysm = {name = 'Cataclysm', tier = 2, elements = EARTH | DARK},
-  torrent = {name = 'Torrent', tier = 2, elements = ICE | WATER},
-  luminescence = {name = 'Luminescence', tier = 3, elements = FIRE | HOLY | WIND | LIGHTNING},
-  blackHole = {name = 'Black Hole', tier = 3, elements = EARTH | DARK | ICE | WATER},
-  arkBlast = {name = 'Ark Blast', tier = 4},
+  inferno = {name = 'Inferno', code = 9, tier = 2, elements = FIRE | HOLY},
+  windburst = {name = 'Windburst', code = 10, tier = 2, elements = WIND | LIGHTNING},
+  cataclysm = {name = 'Cataclysm', code = 11, tier = 2, elements = EARTH | DARK},
+  torrent = {name = 'Torrent', code = 12, tier = 2, elements = ICE | WATER},
+  luminescence = {name = 'Luminescence', code = 13, tier = 3, elements = FIRE | HOLY | WIND | LIGHTNING},
+  blackHole = {name = 'Black Hole', code = 14, tier = 3, elements = EARTH | DARK | ICE | WATER},
+  arkBlast = {name = 'Ark Blast', code = 15, tier = 4},
 }
 local GREAT = {inferno = 'luminescence', windburst = 'luminescence', cataclysm = 'blackHole', torrent = 'blackHole'}
 
@@ -92,6 +94,18 @@ function M.state(foe, hp, level, now)
   local c = live(foe, hp, level, now)
   if not c then return nil end
   return {element = c.element, finisher = c.finisher, step = c.links, left = M.WINDOW - (now - c.at), human = c.human}
+end
+
+-- Every chain still open, for the screen.
+function M.open(now)
+  local out = {}
+  for foe, c in pairs(chains) do
+    if live(foe, c.hp, c.level, now) then
+      out[#out + 1] = {foe = foe, hp = c.hp, level = c.level, left = M.WINDOW - (now - c.at),
+                       code = c.finisher and M.FINISHERS[c.finisher].code or SINGLE[c.element]}
+    end
+  end
+  return out
 end
 
 -- Whether a spell of this element lands inside a finisher that holds the element.

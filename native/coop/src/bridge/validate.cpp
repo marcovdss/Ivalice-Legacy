@@ -674,6 +674,9 @@ bool validate_hud_states(const ilc_hud_states& s, reject* out)
         if ((f.flags & ILC_HUD_FOE_CROWNED) != 0 && f.crown_element > 7) {
             return fail(out, ILC_E_CONFLICT, FID(ilc_hud_foe, crown_element), k, 0);
         }
+        if (f.chain == ILC_HUD_CHAIN_NONE && f.chain_s != 0) {
+            return fail(out, ILC_E_CONFLICT, FID(ilc_hud_foe, chain_s), k, 0);
+        }
     }
     for (uint32_t k = 0; k < ILC_HUD_WORDS; ++k) {
         const ilc_hud_word& w = s.words[k];
@@ -692,6 +695,9 @@ bool validate_hud_states(const ilc_hud_states& s, reject* out)
         }
         if (w.kind == ILC_HUD_WORD_NONE) {
             return fail(out, ILC_E_BAD_FIELD, FID(ilc_hud_word, kind), k, 0);
+        }
+        if (w.kind == ILC_HUD_WORD_CHAIN && (w.value < ILC_HUD_CHAIN_INFERNO || w.value > ILC_HUD_CHAIN_ARK_BLAST)) {
+            return fail(out, ILC_E_BAD_FIELD, FID(ilc_hud_word, value), k, 0);
         }
     }
     for (uint32_t k = 0; k < ILC_HUD_PROCS; ++k) {

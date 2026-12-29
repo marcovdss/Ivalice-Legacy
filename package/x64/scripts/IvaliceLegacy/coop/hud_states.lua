@@ -62,9 +62,10 @@ function M.share_reader(env)
     if foeN > S.HUD_FOES or wordN > S.HUD_WORDS or procN > S.HUD_PROCS then return nil, 'counts' end
     local view = {foes = {}, words = {}, procs = {}}
     for i = 0, foeN - 1 do
-      local record, flags, broken_s, dent_pct, tired = string.unpack('<i8BBBB', raw, S.FOES + i * 16 + 1)
+      local record, flags, broken_s, dent_pct, tired, chain, chain_s =
+        string.unpack('<i8BBBBBB', raw, S.FOES + i * 16 + 1)
       view.foes[#view.foes + 1] = {record = record, flags = flags, broken_s = broken_s, dent_pct = dent_pct,
-                                   tired = tired}
+                                   tired = tired, chain = chain, chain_s = chain_s}
     end
     for i = 0, wordN - 1 do
       local member, kind, value = string.unpack('<BBB', raw, S.WORDS + i * 4 + 1)
@@ -99,7 +100,8 @@ function M.create(opts)
       if type(f.record) == 'number' and f.record > 0 then
         rec.foes[#rec.foes + 1] = {record = f.record, flags = whole(f.flags, 255), broken_s = whole(f.broken_s, 60),
                                    dent_pct = whole(f.dent_pct, 50), tired = whole(f.tired, 4),
-                                   spotter_seat = 0, crown_element = 255}
+                                   spotter_seat = 0, crown_element = 255, chain = whole(f.chain, 15),
+                                   chain_s = whole(f.chain_s, 60)}
       end
     end
     for _, w in ipairs(view.words or {}) do

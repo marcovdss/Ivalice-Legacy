@@ -1726,6 +1726,97 @@
           "name": "FLOW",
           "value": 3,
           "doc": "pole Counterflow: value = the bonus, +N"
+        },
+        {
+          "name": "CHAIN",
+          "value": 4,
+          "doc": "the finisher a skill would make now: value = ilc_hud_chain 9..15"
+        }
+      ]
+    },
+    "hud_chain": {
+      "type": "ilc_hud_chain",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "NONE",
+          "value": 0,
+          "doc": "no open chain"
+        },
+        {
+          "name": "FIRE",
+          "value": 1,
+          "doc": ""
+        },
+        {
+          "name": "LIGHTNING",
+          "value": 2,
+          "doc": ""
+        },
+        {
+          "name": "ICE",
+          "value": 3,
+          "doc": ""
+        },
+        {
+          "name": "EARTH",
+          "value": 4,
+          "doc": ""
+        },
+        {
+          "name": "WATER",
+          "value": 5,
+          "doc": ""
+        },
+        {
+          "name": "WIND",
+          "value": 6,
+          "doc": ""
+        },
+        {
+          "name": "HOLY",
+          "value": 7,
+          "doc": ""
+        },
+        {
+          "name": "DARK",
+          "value": 8,
+          "doc": ""
+        },
+        {
+          "name": "INFERNO",
+          "value": 9,
+          "doc": "Fire + Holy"
+        },
+        {
+          "name": "WINDBURST",
+          "value": 10,
+          "doc": "Wind + Lightning"
+        },
+        {
+          "name": "CATACLYSM",
+          "value": 11,
+          "doc": "Earth + Dark"
+        },
+        {
+          "name": "TORRENT",
+          "value": 12,
+          "doc": "Ice + Water"
+        },
+        {
+          "name": "LUMINESCENCE",
+          "value": 13,
+          "doc": "Inferno + Windburst"
+        },
+        {
+          "name": "BLACK_HOLE",
+          "value": 14,
+          "doc": "Cataclysm + Torrent"
+        },
+        {
+          "name": "ARK_BLAST",
+          "value": 15,
+          "doc": "any skill after Luminescence or Black Hole"
         }
       ]
     },
@@ -1792,6 +1883,41 @@
           "name": "KINDLE",
           "value": 11,
           "doc": "Oil kindled: Slow"
+        },
+        {
+          "name": "INFERNO",
+          "value": 12,
+          "doc": "a chain finisher"
+        },
+        {
+          "name": "WINDBURST",
+          "value": 13,
+          "doc": "a chain finisher"
+        },
+        {
+          "name": "CATACLYSM",
+          "value": 14,
+          "doc": "a chain finisher"
+        },
+        {
+          "name": "TORRENT",
+          "value": 15,
+          "doc": "a chain finisher"
+        },
+        {
+          "name": "LUMINESCENCE",
+          "value": 16,
+          "doc": "a chain finisher"
+        },
+        {
+          "name": "BLACK_HOLE",
+          "value": 17,
+          "doc": "a chain finisher"
+        },
+        {
+          "name": "ARK_BLAST",
+          "value": 18,
+          "doc": "a chain finisher"
         }
       ]
     },
@@ -6423,17 +6549,30 @@
           "doc": "element 0..7 of a crowned boss, 255 none"
         },
         {
-          "name": "reserved",
-          "kind": "PAD",
+          "name": "chain",
+          "kind": "VAL",
           "type": "uint8_t",
-          "count": 2,
+          "count": 1,
           "offset": 14,
-          "size": 2,
+          "size": 1,
           "elemSize": 1,
           "min": 0,
-          "max": 0,
+          "max": 15,
           "fieldId": 5383,
-          "doc": ""
+          "doc": "ilc_hud_chain: the open chain's last link"
+        },
+        {
+          "name": "chain_s",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 15,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 60,
+          "fieldId": 5384,
+          "doc": "seconds left to follow it"
         }
       ]
     },
@@ -6465,7 +6604,7 @@
           "size": 1,
           "elemSize": 1,
           "min": 0,
-          "max": 3,
+          "max": 4,
           "fieldId": 5633,
           "doc": "ilc_hud_word_kind"
         },
@@ -6512,7 +6651,7 @@
           "size": 1,
           "elemSize": 1,
           "min": 0,
-          "max": 11,
+          "max": 18,
           "fieldId": 5889,
           "doc": "ilc_hud_tag"
         },

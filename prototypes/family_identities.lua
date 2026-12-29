@@ -917,7 +917,7 @@ function M.hudStates(now, root, wall)
   local function foe(address)
     local f = foes[address]
     if not f then
-      f = {record = address, flags = 0, broken_s = 0, dent_pct = 0, tired = 0}
+      f = {record = address, flags = 0, broken_s = 0, dent_pct = 0, tired = 0, chain = 0, chain_s = 0}
       foes[address] = f
       order[#order + 1] = address
     end
@@ -947,6 +947,15 @@ function M.hudStates(now, root, wall)
     end
   end
   local words = {}
+  local signature = rawget(_G, 'IvaliceLegacySignature')
+  local okChain, chain = pcall(function() return signature.hud(now) end)
+  if okChain and type(chain) == 'table' then
+    for _, c in ipairs(chain.foes) do
+      local f = foe(c.foe)
+      f.chain, f.chain_s = c.code, math.min(60, ceilSeconds(c.left))
+    end
+    for id, code in pairs(chain.members) do words[#words + 1] = {member = id, kind = 4, value = code} end
+  end
   for address, e in pairs(fatigue) do
     if now - e.at <= M.FATIGUE_WINDOW and e.stacks > 0 then
       local steps = math.min(e.stacks, M.FATIGUE_MAX)
@@ -975,7 +984,7 @@ function M.hudStates(now, root, wall)
     if #out.foes >= M.HUD_FOES then break end
     out.foes[#out.foes + 1] = foes[address]
   end
-  -- One word per member: the first found (guard first, then Cadence, then Flow).
+  -- One word per member: the first found (a chain answer, guard, Cadence, Flow).
   local seen = {}
   for _, w in ipairs(words) do
     if not seen[w.member] and #out.words < 4 then
@@ -992,16 +1001,8 @@ function M.hudStates(now, root, wall)
   return out
 end
 
--- Each scripts/*.lua has its own Lua state, so a timer here packs hudStates into a block registered as symbol
--- ilc_hud_share, which coop/hud_states.lua copies. Layout (little endian; tests/test_coop_hud_states_lua.py checks both):
---   +0  u32 magic 'ILS1'      +4  u32 sequence (even = stable; odd = being written; +2 per publish)
---   +8  u32 checksum of bytes 16..SIZE-1 (sum of byte * (offset % 251 + 1), mod 2^32)
---   +12 u32 SIZE              +16 i64 event clock of the publish (microseconds)
---   +24 u8 foe count, u8 word count, u8 proc count, u8 0
---   +28 foes x8, 16 bytes each: i64 record, u8 flags, u8 broken_s, u8 dent_pct, u8 tired, 4 zero bytes
---   +156 words x4, 4 bytes each: u8 member, u8 kind, u8 value, u8 0
---   +172 procs x8, 16 bytes each: i64 record, u8 tag code, 3 zero bytes, u32 age_ms
--- Unused entries are all zero.
+-- Each scripts/*.lua has its own Lua state, so a timer packs hudStates into a block behind this symbol for
+-- coop/hud_states.lua. The sequence is odd while it is written; unused entries are all zero.
 M.HUD_SHARE_SYMBOL = 'ilc_hud_share'
 M.HUD_SHARE_PERIOD_MS = 250
 M.HUD_SHARE_ROOT = 0x02EBF190   -- the battle state pointer: party record = [ROOT] + 8 + id * 0x1C8
@@ -1009,7 +1010,8 @@ M.HUD_SHARE = {MAGIC = 0x31534C49, SEQ = 4, SUM = 8, SIZE_AT = 12, CLOCK = 16, C
                PROCS = 172, SIZE = 300}
 -- The wire tag codes (ilc_hud_tag in the co-op schema).
 M.HUD_TAG_CODES = {SUNDER = 1, BREAK = 2, CADENCE = 3, COUNTERFLOW = 4, GUARD = 5, UNSEEN = 6, PIERCE = 7, MEND = 8,
-                   PROFICIENCY = 9, SPOTTED = 10, KINDLE = 11}
+                   PROFICIENCY = 9, SPOTTED = 10, KINDLE = 11, INFERNO = 12, WINDBURST = 13, CATACLYSM = 14,
+                   TORRENT = 15, LUMINESCENCE = 16, BLACK_HOLE = 17, ARK_BLAST = 18}
 
 function M.hudShareChecksum(bytes, first)
   local sum = 0
@@ -1050,8 +1052,8 @@ function M.hudSharePack(view, now)
   for i = 1, M.HUD_FOES do
     local f = foes[i]
     if f then
-      parts[#parts + 1] = string.pack('<i8BBBBI4', math.floor(f.record), clamp(f.flags, 255), clamp(f.broken_s, 60),
-                                      clamp(f.dent_pct, 50), clamp(f.tired, 4), 0)
+      parts[#parts + 1] = string.pack('<i8BBBBBBI2', math.floor(f.record), clamp(f.flags, 255), clamp(f.broken_s, 60),
+                                      clamp(f.dent_pct, 50), clamp(f.tired, 4), clamp(f.chain, 15), clamp(f.chain_s, 60), 0)
     else
       parts[#parts + 1] = string.rep('\0', 16)
     end

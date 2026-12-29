@@ -121,6 +121,8 @@ bool resolve(const ilc_hud_states& in, uint64_t pushed_ms, uint64_t now, resolve
         o.tired = f.tired;
         o.spotter_seat = f.spotter_seat;
         o.crown_element = f.crown_element;
+        o.chain = f.chain;
+        o.chain_s = f.chain_s;
     }
     const uint32_t words = in.word_count < WORDS ? in.word_count : WORDS;
     for (uint32_t k = 0; k < words; ++k) {
@@ -166,8 +168,24 @@ const char* tag_name(uint32_t tag)
     case ILC_HUD_TAG_PROFICIENCY: return "PROFICIENCY";
     case ILC_HUD_TAG_SPOTTED: return "SPOTTED";
     case ILC_HUD_TAG_KINDLE: return "KINDLE";
+    case ILC_HUD_TAG_INFERNO: return "INFERNO";
+    case ILC_HUD_TAG_WINDBURST: return "WINDBURST";
+    case ILC_HUD_TAG_CATACLYSM: return "CATACLYSM";
+    case ILC_HUD_TAG_TORRENT: return "TORRENT";
+    case ILC_HUD_TAG_LUMINESCENCE: return "LUMINESCENCE";
+    case ILC_HUD_TAG_BLACK_HOLE: return "BLACK HOLE";
+    case ILC_HUD_TAG_ARK_BLAST: return "ARK BLAST";
     default: return "";
     }
+}
+
+const char* chain_name(uint32_t chain)
+{
+    static constexpr const char* NAMES[] = {"", "Fire", "Thunder", "Ice", "Earth", "Water", "Wind", "Holy", "Dark",
+                                            "Inferno", "Windburst", "Cataclysm", "Torrent", "Luminescence",
+                                            "Black Hole", "Ark Blast"};
+    static_assert(sizeof(NAMES) / sizeof(NAMES[0]) == ILC_HUD_CHAIN_ARK_BLAST + 1, "one name per code");
+    return chain <= ILC_HUD_CHAIN_ARK_BLAST ? NAMES[chain] : "";
 }
 
 const char* word_label(uint32_t kind)
@@ -186,6 +204,7 @@ bool word_live(const word& w)
     case ILC_HUD_WORD_GUARD: return w.value >= 2;
     case ILC_HUD_WORD_CADENCE: return w.value >= 1;
     case ILC_HUD_WORD_FLOW: return w.value >= 10;
+    case ILC_HUD_WORD_CHAIN: return w.value >= ILC_HUD_CHAIN_INFERNO && w.value <= ILC_HUD_CHAIN_ARK_BLAST;
     default: return false;
     }
 }

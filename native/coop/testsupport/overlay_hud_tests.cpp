@@ -216,6 +216,7 @@ int32_t ILCT_FeedBuild(const hud::hud_snapshot* s, uint64_t now, feed::record* o
 }
 
 const char* ILCT_StTagName(uint32_t tag) { return states::tag_name(tag); }
+const char* ILCT_StChainName(uint32_t chain) { return states::chain_name(chain); }
 const char* ILCT_StWordLabel(uint32_t kind) { return states::word_label(kind); }
 int32_t ILCT_StWordLive(uint32_t kind, uint32_t value)
 {

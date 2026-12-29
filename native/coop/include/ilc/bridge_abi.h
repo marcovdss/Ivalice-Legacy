@@ -388,7 +388,27 @@
     X(ILC_HUD_WORD_, NONE, 0, "no word")                                                                 \
     X(ILC_HUD_WORD_, GUARD, 1, "guard fatigue: value = worn steps 0..4 (shown from 2)")                  \
     X(ILC_HUD_WORD_, CADENCE, 2, "fist Cadence: value = steps 1..5")                                     \
-    X(ILC_HUD_WORD_, FLOW, 3, "pole Counterflow: value = the bonus, +N")
+    X(ILC_HUD_WORD_, FLOW, 3, "pole Counterflow: value = the bonus, +N")                                 \
+    X(ILC_HUD_WORD_, CHAIN, 4, "the finisher a skill would make now: value = ilc_hud_chain 9..15")
+
+// Elements 1-8 (bit order), then the finishers.
+#define ILC_HUD_CHAINS(X)                                                                                \
+    X(ILC_HUD_CHAIN_, NONE, 0, "no open chain")                                                          \
+    X(ILC_HUD_CHAIN_, FIRE, 1, "")                                                                       \
+    X(ILC_HUD_CHAIN_, LIGHTNING, 2, "")                                                                  \
+    X(ILC_HUD_CHAIN_, ICE, 3, "")                                                                        \
+    X(ILC_HUD_CHAIN_, EARTH, 4, "")                                                                      \
+    X(ILC_HUD_CHAIN_, WATER, 5, "")                                                                      \
+    X(ILC_HUD_CHAIN_, WIND, 6, "")                                                                       \
+    X(ILC_HUD_CHAIN_, HOLY, 7, "")                                                                       \
+    X(ILC_HUD_CHAIN_, DARK, 8, "")                                                                       \
+    X(ILC_HUD_CHAIN_, INFERNO, 9, "Fire + Holy")                                                         \
+    X(ILC_HUD_CHAIN_, WINDBURST, 10, "Wind + Lightning")                                                 \
+    X(ILC_HUD_CHAIN_, CATACLYSM, 11, "Earth + Dark")                                                     \
+    X(ILC_HUD_CHAIN_, TORRENT, 12, "Ice + Water")                                                        \
+    X(ILC_HUD_CHAIN_, LUMINESCENCE, 13, "Inferno + Windburst")                                           \
+    X(ILC_HUD_CHAIN_, BLACK_HOLE, 14, "Cataclysm + Torrent")                                             \
+    X(ILC_HUD_CHAIN_, ARK_BLAST, 15, "any skill after Luminescence or Black Hole")
 
 #define ILC_HUD_TAGS(X)                                                                                  \
     X(ILC_HUD_TAG_, NONE, 0, "")                                                                         \
@@ -402,7 +422,14 @@
     X(ILC_HUD_TAG_, MEND, 8, "rod: an overflowing heal drew foes")                                       \
     X(ILC_HUD_TAG_, PROFICIENCY, 9, "a Proficiency proc")                                                \
     X(ILC_HUD_TAG_, SPOTTED, 10, "a Spotter mark")                                                       \
-    X(ILC_HUD_TAG_, KINDLE, 11, "Oil kindled: Slow")
+    X(ILC_HUD_TAG_, KINDLE, 11, "Oil kindled: Slow")                                                     \
+    X(ILC_HUD_TAG_, INFERNO, 12, "a chain finisher")                                                     \
+    X(ILC_HUD_TAG_, WINDBURST, 13, "a chain finisher")                                                   \
+    X(ILC_HUD_TAG_, CATACLYSM, 14, "a chain finisher")                                                   \
+    X(ILC_HUD_TAG_, TORRENT, 15, "a chain finisher")                                                     \
+    X(ILC_HUD_TAG_, LUMINESCENCE, 16, "a chain finisher")                                                \
+    X(ILC_HUD_TAG_, BLACK_HOLE, 17, "a chain finisher")                                                  \
+    X(ILC_HUD_TAG_, ARK_BLAST, 18, "a chain finisher")
 
 #define ILC_THEME_FLAGS(X)                                                                               \
     X(ILC_THEME_, BUILTIN, 0x01, "compiled into the module")                                            \
@@ -483,6 +510,7 @@
     E(capture_outcome, ilc_capture_outcome, uint8_t, ILC_CAPTURE_OUTCOMES)                               \
     E(hud_foe_flag, ilc_hud_foe_flag, uint8_t, ILC_HUD_FOE_FLAGS)                                        \
     E(hud_word_kind, ilc_hud_word_kind, uint8_t, ILC_HUD_WORD_KINDS)                                     \
+    E(hud_chain, ilc_hud_chain, uint8_t, ILC_HUD_CHAINS)                                                 \
     E(hud_tag, ilc_hud_tag, uint8_t, ILC_HUD_TAGS)                                                       \
     E(theme_flag, ilc_theme_flag, uint8_t, ILC_THEME_FLAGS)                                              \
     E(growth_flag, ilc_growth_flag, uint8_t, ILC_GROWTH_FLAGS)
@@ -714,7 +742,8 @@
     X(VAL, uint8_t, tired, 1, 0, 4, "guard fatigue steps")                                               \
     X(VAL, uint8_t, spotter_seat, 1, 0, ILC_SEATS, "the seat whose member set the Spotter mark, 0 unknown") \
     X(VAL, uint8_t, crown_element, 1, 0, 255, "element 0..7 of a crowned boss, 255 none")                \
-    X(PAD, uint8_t, reserved, 2, 0, 0, "")
+    X(VAL, uint8_t, chain, 1, 0, ILC_ENUM_MAX(ILC_HUD_CHAINS), "ilc_hud_chain: the open chain's last link") \
+    X(VAL, uint8_t, chain_s, 1, 0, 60, "seconds left to follow it")
 
 #define ILC_HUD_WORD_FIELDS(X)                                                                           \
     X(VAL, uint16_t, member, 1, 0, 0xFFFFu, "party id 0..39; the entry all zero = unused")                     \
@@ -1090,8 +1119,9 @@ static_assert(sizeof(ilc_hud_word) == 4, "ilc_hud_word");
 static_assert(sizeof(ilc_hud_proc) == 16, "ilc_hud_proc");
 static_assert(sizeof(ilc_hud_states) == 24 + 8 * 16 + 4 * 4 + 8 * 16, "ilc_hud_states");
 static_assert(ILC_ENUM_MIN(ILC_HUD_WORD_KINDS) == 0 && ILC_ENUM_MAX(ILC_HUD_WORD_KINDS) + 1 == ILC_ENUM_COUNT(ILC_HUD_WORD_KINDS) &&
-                  ILC_ENUM_MIN(ILC_HUD_TAGS) == 0 && ILC_ENUM_MAX(ILC_HUD_TAGS) + 1 == ILC_ENUM_COUNT(ILC_HUD_TAGS),
-              "HUD word kinds and tags are dense from 0");
+                  ILC_ENUM_MIN(ILC_HUD_TAGS) == 0 && ILC_ENUM_MAX(ILC_HUD_TAGS) + 1 == ILC_ENUM_COUNT(ILC_HUD_TAGS) &&
+                  ILC_ENUM_MIN(ILC_HUD_CHAINS) == 0 && ILC_ENUM_MAX(ILC_HUD_CHAINS) + 1 == ILC_ENUM_COUNT(ILC_HUD_CHAINS),
+              "HUD word kinds, tags and chains are dense from 0");
 static_assert(ILC_ENUM_OR(ILC_HUD_FOE_FLAGS) == 0xFF, "the foe flags fill one byte");
 static_assert(sizeof(ilc_theme_entry) == ILC_THEME_ID_MAX + ILC_THEME_NAME_MAX + 4, "ilc_theme_entry");
 static_assert(sizeof(ilc_themes_reply) == 32 + ILC_THEMES_MAX * sizeof(ilc_theme_entry), "ilc_themes_reply");
