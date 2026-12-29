@@ -52,6 +52,30 @@ class KitSourcesTest(unittest.TestCase):
                  'us/binaryfile/listhelp_eventitem.bin', 'us/binaryfile/menu00.bin')
         self.assertEqual(sorted(king_spoils.sha(self.kit.read(BINARY + n)) for n in names), sorted(patch['resultSha256'].values()))
 
+    def test_stat_trainings(self):
+        from ivalice_legacy.stat_training import CONFIG, render
+        patch = json.loads((ROOT/'patches/stat_training.json').read_text(encoding='utf-8'))
+        self.assertEqual(render(patch), self.kit.read(CONFIG))
+
+    def test_hybrid_boards(self):
+        from lupa.lua55 import LuaRuntime
+        from ivalice_legacy import hybrid_boards as H
+        folder = SCRIPTS + 'IvaliceLegacyHybrids/'
+        read = lambda name: json.loads((ROOT/name).read_text(encoding='utf-8'))
+        shipped = LuaRuntime(encoding=None).execute(self.kit.read(folder + 'bundle.lua'))
+        # The adapter image is a compiled output: it comes from the kit and the gate pins its hash.
+        image = bytes(shipped[b'image'][i] for i in range(1, len(shipped[b'image']) + 1))
+        manifest = {'imageSize': len(image), 'sha256': H.sha(image),
+                    'exports': {k.decode(): v for k, v in shipped[b'exports'].items()}}
+        sources = {j: self.kit.read(f'{BINARY}in/binaryfile/board_{j + 1}.bin') for j in range(12)}
+        licenses = self.kit.read(BINARY + 'us/binaryfile/battle_pack.bin.dir/section_012.bin')
+        bundle = H.prepare_bundle(read('patches/hybrid_boards.json'), read('patches/hybrid_names.json'), sources, licenses, image,
+                                  manifest, H.hook_templates(), read('native/hybrid_boards/hybrid-boards-gate.json'))
+        version = json.loads(self.kit.read(folder + 'manifest.json'))['version']
+        for name, data in H.package_files(bundle, version)[0].items():
+            with self.subTest(file=name):
+                self.assertEqual(data, self.kit.read(name))
+
 
 if __name__ == '__main__':
     unittest.main()
