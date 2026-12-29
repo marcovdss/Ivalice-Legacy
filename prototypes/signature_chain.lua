@@ -26,7 +26,7 @@ M.FINISHERS = {
 }
 local GREAT = {inferno = 'luminescence', windburst = 'luminescence', cataclysm = 'blackHole', torrent = 'blackHole'}
 
--- foe address -> {at, hp, level, links, members, human, strikes, finished, element | finisher, elements}
+-- foe address -> {at, hp, level, links, members, human, strikes, finished, element | finisher, elements, spells}
 local chains = {}
 function M.reset() chains = {} end
 function M.drop(foe) chains[foe] = nil end
@@ -98,7 +98,7 @@ function M.land(s)
   if id then
     -- Ark Blast keeps the elements of the finisher it closed.
     c.elements = M.FINISHERS[id].elements or c.elements
-    c.finisher, c.element = id, nil
+    c.finisher, c.element, c.spells = id, nil, {}
   else
     c.finisher, c.elements, c.element = nil, nil, s.element
   end
@@ -116,7 +116,12 @@ end
 function M.state(foe, hp, level, now)
   local c = live(foe, hp, level, now)
   if not c then return nil end
-  return {element = c.element, finisher = c.finisher, step = c.links, left = M.WINDOW - (now - c.at), human = c.human}
+  return {element = c.element, finisher = c.finisher, step = c.links, left = M.WINDOW - (now - c.at), human = c.human,
+          at = c.at}
+end
+function M.joined(foe, member)
+  local c = chains[foe]
+  return c ~= nil and c.members[member] == true
 end
 
 -- Every chain still open, for the screen.
@@ -135,6 +140,13 @@ end
 function M.spellFits(foe, hp, level, element, now)
   local c = live(foe, hp, level, now)
   return c ~= nil and c.finisher ~= nil and type(element) == 'number' and c.elements & element ~= 0
+end
+
+-- The same for a spell that lands: true once per member for each finisher.
+function M.spell(foe, hp, level, member, element, now)
+  if not M.spellFits(foe, hp, level, element, now) or chains[foe].spells[member] then return false end
+  chains[foe].spells[member] = true
+  return true
 end
 
 -- The slot an ally uses to answer a player's chain: the first ready skill that makes a finisher, else nil.
