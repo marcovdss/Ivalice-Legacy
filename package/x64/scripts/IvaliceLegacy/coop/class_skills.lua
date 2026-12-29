@@ -5,8 +5,8 @@ M.PERIOD_MS = 250
 M.STATUS_TICKS = 4             -- the module's status is read once a second, and again before each order
 M.WAIT_MS = 2500               -- an ally leaves the chain to the players this long
 M.WAIT_PLAYER_MS = 5000        -- and this long while a player could answer it too
-M.RETRY_US = 4000000           -- an order that led to nothing passes to the next ally after this long
-M.AGAIN_US = 500000            -- a busy ally is asked again after this long
+M.RETRY_MS = 4000              -- an order that led to nothing passes to the next ally after this long
+M.AGAIN_MS = 500               -- a busy ally is asked again after this long
 M.AGAIN = {ACTING = true, NO_FIELD = true, EXPIRED = true}
 M.LOG_LIMIT = 40
 M.SITE = 'IvaliceLegacy.skills.site'
@@ -20,7 +20,8 @@ function M.create(opts)
   local READY = opts.codec.enums.ready_bit.SKILLS or 0   -- a module without class skills has no such bit
   local P = {orders = 0, refused = 0}
   local base, site, humans, ticks, armed, told, lines = nil, nil, 0, 0, false, false, 0
-  local link    -- the link being answered: {key, age, free = {[member] = when it may be asked}, hold = nobody before this}
+  -- The link being answered, in its own age, which stops with the battle: {key, age, moving, free = {[member] = when}, hold}
+  local link
   local order   -- the order the module has not answered yet: {id, member, at, link}
 
   local function setSite(value)
@@ -60,18 +61,21 @@ function M.create(opts)
 
   local function played(member) return humans >> member & 1 == 1 end
 
-  -- The ally to send now, if any. One order is out at a time.
-  function P.pick(list, now)
-    local first = list[1]
+  local function follow(first)
     local key = first.handle .. ':' .. first.step
     if not link or link.key ~= key or first.age_ms < link.age then link = {key = key, free = {}, hold = 0} end
+    link.moving = first.age_ms > (link.age or first.age_ms)
     link.age = first.age_ms
-    if order and order.link == link or now < link.hold then return nil end
+  end
+
+  -- The ally to send now, if any. One order is out at a time, and none while the battle stands still.
+  function P.pick(list)
+    if not link.moving or order and order.link == link or link.age < link.hold then return nil end
     local wait = M.WAIT_MS
     for _, o in ipairs(list) do if played(o.member) then wait = M.WAIT_PLAYER_MS end end
-    if first.age_ms < wait then return nil end
+    if link.age < wait then return nil end
     for _, o in ipairs(list) do
-      if not played(o.member) and now >= (link.free[o.member] or 0) and o.handle ~= 0 then return o end
+      if not played(o.member) and link.age >= (link.free[o.member] or 0) and o.handle ~= 0 then return o end
     end
   end
 
@@ -83,19 +87,19 @@ function M.create(opts)
   -- Reads what became of the last order: a busy ally may be asked again, any other refusal passes on at once.
   local function settle(now)
     local result = opts.bridge.use_result(order.id)
-    if not result and now - order.at < M.RETRY_US then return end
+    if not result and now - order.at < M.RETRY_MS * 1000 then return end
     note(order.member, result or 'gave no answer')
     if result and result ~= 'SENT' and result ~= 'UNKNOWN' then
       mem.u64[base + L.ASKED_AT] = 0
       P.refused = P.refused + 1
       order.link.hold = 0
-      if M.AGAIN[result] then order.link.free[order.member] = now + M.AGAIN_US end
+      if M.AGAIN[result] then order.link.free[order.member] = order.link.age + M.AGAIN_MS end
     end
     order = nil
   end
 
   function P.send(o, now)
-    link.free[o.member], link.hold = math.huge, now + M.RETRY_US
+    link.free[o.member], link.hold = math.huge, link.age + M.RETRY_MS
     mem.u32[base + L.ASKED] = o.member | o.action << 16
     mem.u64[base + L.ASKED_AT] = now
     local id, why = opts.bridge.use_skill(o.member, o.action, o.handle)
@@ -118,8 +122,9 @@ function M.create(opts)
     if site ~= 1 then return end
     local list = P.offers()
     if not list then return end
-    if not P.pick(list, now) or not readStatus() or humans == 0 then return end
-    local o = P.pick(list, now)   -- again: who plays whom may have changed since the last status
+    follow(list[1])
+    if not P.pick(list) or not readStatus() or humans == 0 then return end
+    local o = P.pick(list)   -- again: who plays whom may have changed since the last status
     if o then P.send(o, now) end
   end
 

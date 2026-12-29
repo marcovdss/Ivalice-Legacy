@@ -12,6 +12,7 @@
 #include "submit/submit_detail.h"
 #include "submit/submit_facts.h"
 #include "targets/live.h"
+#include "wait/wait_facts.h"
 
 namespace ilc::skills {
 namespace {
@@ -44,7 +45,16 @@ bool field_of_job(const gtq::job& j, session_record* rec)
            (rec->phase == session::PHASE_FIELD || rec->phase == session::PHASE_MENU);
 }
 
-// Category 6 without the cinematic flag, read from the row the game uses.
+// The game stores an order during a pause and carries it out much later. P1's battle menu is no pause by itself.
+bool standing_still(game_reader& r, const session_record& rec)
+{
+    uint32_t held = 0;
+    return rec.reason == session::WR_MENU || rec.reason == session::WR_MODAL ||
+           !r.u32(r.global(wait::facts::REASONS_HELD), &held) || (held & (1u << wait::facts::REASON_WAIT)) != 0;
+}
+
+}
+
 bool class_skill(game_reader& r, uint16_t action)
 {
     namespace mf = menu::facts;
@@ -66,8 +76,6 @@ bool class_skill(game_reader& r, uint16_t action)
            (flags & facts::ROW_CINEMATIC) == 0;
 }
 
-}
-
 int32_t op_use(const gtq::job& j)
 {
     const uint32_t member = static_cast<uint16_t>(j.arg[0]);
@@ -81,6 +89,9 @@ int32_t op_use(const gtq::job& j)
         return refuse(ILC_USE_NO_FIELD);
     }
     game_reader r(submit::detail::base());
+    if (standing_still(r, rec)) {
+        return refuse(ILC_USE_NO_FIELD);
+    }
     uintptr_t block = 0;
     uint32_t leader = 0;
     if (!r.ptr(r.global(session::facts::BATTLE_STATE_PTR), &block) || block == 0 ||
@@ -113,13 +124,21 @@ int32_t op_use(const gtq::job& j)
     uint64_t flags = 0;
     uint16_t current = 0;
     uint8_t phase = 0;
-    if (!r.u64(me->actor + facts::ACTOR_FLAGS, &flags) || !r.u16(me->actor + session::facts::ACTOR_ACTION, &current) ||
+    uint64_t command = 0;
+    if (!r.u64(me->actor + facts::ACTOR_FLAGS, &flags) || !r.u64(me->actor + facts::ACTOR_COMMAND, &command) ||
+        !r.u16(me->actor + session::facts::ACTOR_ACTION, &current) ||
         !r.u8(me->actor + session::facts::ACTOR_ACTION_STATE, &phase) || (flags & facts::ACTOR_ORDER_WAITS) != 0 ||
-        (current <= facts::ACTION_LAST && phase >= facts::PHASE_EXECUTING)) {
+        (current <= facts::ACTION_LAST &&
+         (phase >= facts::PHASE_EXECUTING || command == me->actor + facts::ACTOR_OWN_ORDER))) {
         return refuse(ILC_USE_ACTING);
     }
     if (!class_skill(r, action)) {
         return refuse(ILC_USE_NOT_A_SKILL);
+    }
+    for (const session::party_actor& a : party.slot) {
+        if (a.actor != 0 && a.handle == target) {
+            return refuse(ILC_USE_TARGET);
+        }
     }
     if (targets::live_actor(r, target, true) == 0) {
         return refuse(ILC_USE_TARGET);

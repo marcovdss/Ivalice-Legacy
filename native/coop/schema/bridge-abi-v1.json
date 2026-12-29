@@ -1684,7 +1684,7 @@
         {
           "name": "NO_FIELD",
           "value": 3,
-          "doc": "no field, or the party changed since the order: ask again"
+          "doc": "no field, a menu or a pause, or the party changed since the order: ask again"
         },
         {
           "name": "EXPIRED",

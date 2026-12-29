@@ -467,7 +467,7 @@
 #define ILC_USE_RESULTS(X)                                                                                  \
     X(ILC_USE_, SENT, 1, "the game has the order; it starts when the member is free and may still be dropped") \
     X(ILC_USE_, NOT_LIVE, 2, "the skills site or the game-thread hook does not run")                        \
-    X(ILC_USE_, NO_FIELD, 3, "no field, or the party changed since the order: ask again")                   \
+    X(ILC_USE_, NO_FIELD, 3, "no field, a menu or a pause, or the party changed since the order: ask again") \
     X(ILC_USE_, EXPIRED, 4, "no game tick took it within 400 ms: ask again")                                \
     X(ILC_USE_, HUMAN, 5, "a person controls the member")                                                   \
     X(ILC_USE_, NOT_IN_PARTY, 6, "not in the active party")                                                 \

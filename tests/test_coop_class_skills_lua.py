@@ -44,7 +44,12 @@ function offer(age_ms, step, ...)
   end
 end
 function tick(n)
-  for _ = 1, n or 1 do local t = timers; timers = {}; NOW = NOW + 250000; for _, fn in ipairs(t) do fn() end end
+  for _ = 1, n or 1 do
+    local t = timers
+    timers, NOW = {}, NOW + 250000
+    if not still then for i = 1, WORDS[BASE + 8] or 0 do local at = BASE + 8 + i * 16; WORDS[at] = (WORDS[at] or 0) + 250 end end
+    for _, fn in ipairs(t) do fn() end
+  end
 end
 P.start()
 '''
@@ -78,8 +83,8 @@ class AllyAnswerTest(unittest.TestCase):
     def test_a_player_who_could_answer_gets_longer(self):
         got = self.run_lua('''
           HUMANS = 0x3
-          offer(4900, 1, 1, 2); tick(); local early = #SENT
-          offer(5100, 1, 1, 2); tick()
+          offer(4300, 1, 1, 2); tick(2); local early = #SENT
+          tick()
           return early, #SENT, SENT[1].member
         ''')
         self.assertEqual(got, (0, 1, 2))
@@ -92,7 +97,7 @@ class AllyAnswerTest(unittest.TestCase):
 
     def test_the_next_ally_goes_when_the_first_order_led_to_nothing(self):
         got = self.run_lua('''
-          offer(2600, 1, 2, 3); tick(); offer(5000, 1, 2, 3); tick(8); local one = #SENT
+          offer(2600, 1, 2, 3); tick(2); offer(5000, 1, 2, 3); tick(8); local one = #SENT
           offer(6900, 1, 2, 3); tick(9)
           return one, #SENT, SENT[2].member
         ''')
@@ -100,7 +105,7 @@ class AllyAnswerTest(unittest.TestCase):
 
     def test_a_new_link_starts_the_wait_again(self):
         got = self.run_lua('''
-          offer(2600, 1, 2); tick(); offer(300, 2, 3); tick(); local early = #SENT
+          offer(2600, 1, 2); tick(2); offer(300, 2, 3); tick(2); local early = #SENT
           offer(2600, 2, 3); tick()
           return early, #SENT, SENT[2].member
         ''')
@@ -109,7 +114,7 @@ class AllyAnswerTest(unittest.TestCase):
     def test_a_refusal_clears_the_mark_and_passes_on(self):
         got = self.run_lua('''
           REPLY = false
-          offer(2600, 1, 2, 3); tick(); local mark = WORDS[BASE + 88]; tick(6)
+          offer(2600, 1, 2, 3); tick(2); local mark = WORDS[BASE + 88]; tick(6)
           return mark, #SENT, #LOG
         ''')
         self.assertEqual(got, (0, 2, 2))
@@ -117,7 +122,7 @@ class AllyAnswerTest(unittest.TestCase):
     def test_an_ally_in_mid_swing_is_asked_again_shortly(self):
         got = self.run_lua('''
           OUTCOMES = {'ACTING', 'ACTING', 'SENT'}
-          offer(2600, 1, 2); tick(); local mark = WORDS[BASE + 88]
+          offer(2600, 1, 2); tick(2); local mark = WORDS[BASE + 88]
           tick(); local cleared = WORDS[BASE + 88]
           tick(8)
           return mark ~= 0, cleared, #SENT, SENT[3].member, WORDS[BASE + 88] ~= 0
@@ -127,7 +132,7 @@ class AllyAnswerTest(unittest.TestCase):
     def test_another_ally_goes_at_once_when_the_first_is_busy(self):
         got = self.run_lua('''
           OUTCOMES = {'ACTING', 'SENT'}
-          offer(2600, 1, 2, 3); tick(2)
+          offer(2600, 1, 2, 3); tick(3)
           return #SENT, SENT[2].member
         ''')
         self.assertEqual(got, (2, 3))
@@ -142,6 +147,18 @@ class AllyAnswerTest(unittest.TestCase):
           return one, #SENT
         ''')
         self.assertEqual(got, (1, 2))
+
+    def test_nobody_is_sent_while_the_battle_stands_still(self):
+        got = self.run_lua('''
+          OUTCOMES = {'SENT', 'SENT'}
+          still = true
+          offer(2600, 1, 2, 3); tick(8); local paused = #SENT
+          still = false; tick(); local first = #SENT
+          still = true; tick(40); local held = #SENT
+          still = false; tick(14); local before = #SENT; tick(3)
+          return paused, first, held, before, #SENT
+        ''')
+        self.assertEqual(got, (0, 1, 1, 1, 2))
 
     def test_a_half_written_block_is_left_alone(self):
         self.assertEqual(self.run_lua('offer(7000, 1, 2); WORDS[BASE + 4] = 3; tick(4); return #SENT'), 0)

@@ -18,6 +18,8 @@ constexpr uint32_t ROW_CINEMATIC = 1u << 30;
 
 constexpr uint32_t ACTOR_FLAGS = 0x00;              // u64
 constexpr uint64_t ACTOR_ORDER_WAITS = 1u << 14;    // a manual order waits at +0xBA0 (0x311CF0 sets it)
+constexpr uint32_t ACTOR_COMMAND = 0x708;           // u64, the command the current action came from (0x30F760)
+constexpr uint32_t ACTOR_OWN_ORDER = 0xBA0;         // the slot of an order given by hand
 constexpr uint16_t ACTION_LAST = 0x21E;             // above it the phase byte says nothing (0x2FFB60)
 constexpr uint8_t PHASE_EXECUTING = 9;              // an order no longer replaces the action (0x2FFB60)
 

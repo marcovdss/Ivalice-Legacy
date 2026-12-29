@@ -186,6 +186,7 @@ class ActionStepTest(unittest.TestCase):
 
 USE = S.enums['use_result']
 SKILL = 0xD0
+REASONS_HELD = 0x1FD46D4
 ACCEPTED, NOT_READY, BUSY = 0, S.e('error', 'NOT_READY'), S.e('error', 'BUSY')
 
 
@@ -208,6 +209,7 @@ class UseSkillTest(ts.HostCase):
         d.ILCT_GtqSetGeneration(ts.GEN)
         d.ILCT_SubSetImageBase(self.img.base)
         self.gw.leader(0)
+        self.img.put_global(REASONS_HELD, bytes(4))
         self.heap = tm.LowHeap(1 << 20)
         rows = [tm.action_row() for _ in range(0x21F)]
         rows[SKILL] = tm.action_row(cost=1, targeting=0x88, kind=6, rules=0x500, content=0xC000)
@@ -283,6 +285,11 @@ class UseSkillTest(ts.HostCase):
             ('no charges', {}, lambda: setattr(self.g, 'admission_code', 0x14), 'ADMISSION'),
             ('another epoch', {}, lambda: self.publish(epoch=ts.EPOCH + 1), 'NO_FIELD'),
             ('a cutscene', {}, self.cutscene, 'NO_FIELD'),
+            ('a native menu', {}, lambda: self.menu(7), 'NO_FIELD'),
+            ('a modal', {}, lambda: self.menu(8), 'NO_FIELD'),
+            ('a Wait pause', {}, lambda: self.img.put_global(REASONS_HELD, struct.pack('<I', 1)), 'NO_FIELD'),
+            ("the player's own order charges", {}, self.own_order, 'ACTING'),
+            ('a party member as the target', dict(target=self.handle(self.party[0])), None, 'TARGET'),
         ]
         for name, kw, change, want in cases:
             with self.subTest(name):
@@ -305,6 +312,25 @@ class UseSkillTest(ts.HostCase):
     def cutscene(self):
         self.rec.phase = 3
         self.d.ILCT_TownSessionPublish(ctypes.byref(self.rec))
+
+    def menu(self, reason):
+        self.rec.phase, self.rec.reason = 4, reason
+        self.d.ILCT_TownSessionPublish(ctypes.byref(self.rec))
+
+    def own_order(self, action=0x96):
+        self.acting(action, 5)
+        actor = self.party[2].actor
+        Image.put(actor + 0x708, struct.pack('<Q', actor + 0xBA0))
+
+    def test_an_order_that_ran_out_no_longer_protects_the_member(self):
+        self.own_order(0xFFFF)
+        self.assertEqual(self.outcome(), USE['SENT'])
+
+    def test_p1s_battle_menu_and_another_skill_stop_nobody(self):
+        self.menu(0)
+        self.assertEqual(self.outcome(), USE['SENT'])
+        self.img.put_global(REASONS_HELD, struct.pack('<I', 1 << 10))
+        self.assertEqual(self.outcome(), USE['SENT'])
 
     def test_a_charging_or_idle_member_is_taken(self):
         for action, phase in ((0x96, 8), (0xFFFF, 0), (0x4021, 9), (0x4124, 200)):
