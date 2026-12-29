@@ -28,8 +28,9 @@ PREVIEW = os.environ.get('ILC_OVERLAY_PREVIEW')
 QCAP = 6144
 
 FeedRow = S('FeedRow', [('member', u16), ('action', u16), ('mp', ctypes.c_int16), ('mp_max', ctypes.c_int16),
-                        ('flags', u8), ('gauge', u8), ('reserved', u8 * 2), ('ghost', u32),
-                        ('name', ctypes.c_char * 24), ('action_name', ctypes.c_char * 24)])
+                        ('flags', u8), ('gauge', u8), ('mist', u16), ('ghost', u32),
+                        ('name', ctypes.c_char * 24), ('action_name', ctypes.c_char * 24), ('mist_bars', u8),
+                        ('reserved', u8 * 3)])
 FeedRecord = S('FeedRecord', [('epoch', u32), ('flags', u32), ('generation', u64), ('built_ms', u64), ('row_count', u8),
                               ('reserved_w', u8 * 2), ('chain_level', u8), ('chain', u16),
                               ('chain_known', u8), ('reserved', u8), ('rows', FeedRow * 4)])
@@ -86,7 +87,7 @@ SIG = {
     'ILCT_HideWatch': ([u64], None), 'ILCT_HideSetTickMs': ([u64], None),
     'ILCT_HideSetSignals': ([i32, u64, u64], None), 'ILCT_OvLastFrameMs': ([], u64),
     'ILCT_HideStats': ([P(HideCounters)], None),
-    'ILCT_FeedGauge': ([i32, u32, u32, i32, i32], u32),
+    'ILCT_FeedGauge': ([i32, u32, u32, i32, i32], u32), 'ILCT_FeedMist': ([i32, i32, u32, u32], u32),
     'ILCT_StTagName': ([u32], ctypes.c_char_p), 'ILCT_StChainName': ([u32], ctypes.c_char_p), 'ILCT_StWordLabel': ([u32], ctypes.c_char_p),
     'ILCT_StWordLive': ([u32, u32], i32), 'ILCT_StProcFor': ([VP, u32, u64, u64], u32),
     'ILCT_StMap': ([P(u64), P(u32), u32], None), 'ILCT_StResolve': ([P(HudStates), u64, P(StatesRecord)], i32),
@@ -1223,6 +1224,37 @@ class FeedTest(HudCase):
         self.assertEqual(d.ILCT_FeedGauge(1, 0x96, 4, 50, 0), 50, 'need 0 counts as 100')
         self.assertEqual(d.ILCT_FeedGauge(1, 0x96, 8, 200, 100), 100)
         self.assertEqual(d.ILCT_FeedGauge(1, 0x96, 9, 0, 100), 100, 'executing')
+
+    def test_the_mist_gauge_as_the_native_row(self):
+        mist = self.d.ILCT_FeedMist   # points, one bar's size, whole charges, bars
+        self.assertEqual(mist(0, 120, 0, 3), 0)
+        self.assertEqual(mist(60, 120, 0, 3), 50)
+        self.assertEqual(mist(119, 120, 0, 3), 99, 'never whole before the game counts it')
+        self.assertEqual(mist(120, 120, 1, 3), 100)
+        self.assertEqual(mist(300, 120, 2, 3), 250)
+        self.assertEqual(mist(360, 120, 3, 3), 300)
+        self.assertEqual(mist(120, 120, 0, 0), 0, 'the game stores points before the first licence')
+        self.assertEqual(mist(999, 120, 9, 2), 200, 'no more than its bars')
+        self.assertEqual(mist(120, 120, 0, 1), 99, 'the charge count decides what is whole')
+        self.assertEqual(mist(10, 120, 1, 2), 100, 'the maximum moved: the charge is still payable')
+        for bar in (0, -5):
+            self.assertEqual(mist(50, bar, 0, 2), 0, 'no size, no division')
+        self.assertEqual(mist(-20, 120, 0, 2), 0)
+        self.assertEqual(mist(32767, 1, 0, 3), 99)
+        self.assertEqual(mist(100, 120, 0, 4), 0, 'the party panel has no fourth bar')
+
+    @unittest.skipUnless(GAME, 'requires IVALICE_LEGACY_GAME (the exe is read)')
+    def test_the_record_fields_are_the_party_panels(self):
+        read = tbl.read_exe
+        # The party-HUD filler: movsx eax, [r14+6]; mov [rdi+38h], eax and [r14+4Eh] -> +86h, [r14+37h] -> +87h.
+        self.assertEqual(read(0x329430, 5).hex(), '410fbf4606')
+        self.assertEqual(read(0x329441, 11).hex(), '410fb6464e888786000000')
+        self.assertEqual(read(0x32944C, 11).hex(), '410fb64637888787000000')
+        # The charge count: [rdi+6] / [rdi+28h] -> [rdi+4Eh].
+        self.assertEqual(read(0x30E089, 4).hex(), '0fb74f28')
+        self.assertEqual(read(0x30E0B5, 4).hex(), '0fbf4706')
+        self.assertEqual(read(0x30E0BD, 2).hex(), 'f7f9')
+        self.assertEqual(read(0x30E111, 3).hex(), '885f4e')
 
 
 # ---- the Legacy script states -----------------------------------------------------------------------------------------------

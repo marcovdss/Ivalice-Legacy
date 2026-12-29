@@ -15,6 +15,7 @@ constexpr uint32_t ROWS = hud::SNAP_MEMBERS;
 constexpr uint32_t NAME = 24;                 // bytes incl. NUL
 constexpr int16_t MP_UNKNOWN = -32768;
 constexpr uint8_t GAUGE_UNKNOWN = 0xFF;
+constexpr uint8_t MIST_BARS = 3;              // the native row has groups for one, two and three bars
 constexpr uint64_t STALE_MS = 250;            // the overlay draws nothing from an older record
 
 enum row_flag : uint8_t {
@@ -32,12 +33,14 @@ struct row {
     int16_t mp_max;            // -1: no source
     uint8_t flags;             // row_flag
     uint8_t gauge;             // 0..100 or GAUGE_UNKNOWN
-    uint8_t reserved[2];
+    uint16_t mist;             // 100 per whole Mist charge, plus the percent of the next one
     uint32_t ghost;            // the damage ghost's HP (>= the snapshot's HP; equal = no ghost)
     char name[NAME];
     char action_name[NAME];    // empty for Attack (the overlay writes "Attack") and when none
+    uint8_t mist_bars;         // 0..MIST_BARS; 0: no Mist gauge
+    uint8_t reserved[3];
 };
-static_assert(sizeof(row) == 64, "row layout (host tests read it)");
+static_assert(sizeof(row) == 68, "row layout (host tests read it)");
 
 struct record {
     patch::record_head head;   // epoch = session epoch, generation = build counter
@@ -56,6 +59,8 @@ static_assert(sizeof(record) <= 512, "a record_slot copy");
 // ---- pure rules -----------------------------------------------------------------------------------------------------
 // The action gauge in percent as the native party row fills it (PH-V2..PH-V4), GAUGE_UNKNOWN without an action.
 uint8_t gauge_percent(bool action_set, uint16_t action, uint8_t state, int32_t charge, int32_t need);
+// row::mist. `bar` is one charge's points; the game's own count `charges` decides which bars are whole.
+uint16_t mist_fill(int16_t points, int16_t bar, uint8_t charges, uint8_t bars);
 
 // ---- module ---------------------------------------------------------------------------------------------------------
 void start(uintptr_t image_base);

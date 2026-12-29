@@ -206,6 +206,12 @@ uint32_t ILCT_FeedGauge(int32_t set, uint32_t action, uint32_t state, int32_t ch
 {
     return feed::gauge_percent(set != 0, static_cast<uint16_t>(action), static_cast<uint8_t>(state), charge, need);
 }
+uint32_t ILCT_FeedMist(int32_t points, int32_t bar, uint32_t charges, uint32_t bars)
+{
+    return feed::mist_fill(static_cast<int16_t>(points), static_cast<int16_t>(bar), static_cast<uint8_t>(charges),
+                           static_cast<uint8_t>(bars));
+}
+void ILCT_FeedStart(uint64_t base) { feed::start(static_cast<uintptr_t>(base)); }
 void ILCT_FeedReset(void) { feed::test_reset(); }
 void ILCT_FeedPublish(const feed::record* r) { feed::test_publish(*r); }
 int32_t ILCT_FeedRead(feed::record* out) { return feed::read(*out) ? 1 : 0; }
