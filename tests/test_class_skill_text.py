@@ -1,0 +1,77 @@
+import copy
+import os
+from pathlib import Path
+import re
+import struct
+import unittest
+
+from ivalice_legacy import class_skill_text as T
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = (ROOT/'prototypes/signature_skills.lua').read_text(encoding='utf-8')
+PATCH = T.recipe()
+
+
+def table(texts, first_id=40000):
+    n = len(texts)
+    strings, at = b'', []
+    for t in texts:
+        at.append(8 + 4 * n + len(strings))
+        strings += t + b'\0'
+    end = 8 + 4 * n + len(strings)
+    raw = b'st2e' + struct.pack('<7I', n, 4, 32, 0, 32 + 4 * n, 0, 0) + struct.pack(f'<{n}I', *range(first_id, first_id + n))
+    return raw + struct.pack('<3I', 1, 12, 12 + end) + struct.pack(f'<{n + 2}I', n, *at, end) + strings
+
+
+def lookup(raw, index):
+    """The game's own steps: position below the count at +4, then the offset table of the text block at +0x14."""
+    if index >= struct.unpack_from('<I', raw, 4)[0]:
+        return None
+    sub = struct.unpack_from('<I', raw, 20)[0] + 12
+    at = sub + struct.unpack_from('<I', raw, sub + 4 + 4 * index)[0]
+    return raw[at:raw.index(b'\0', at)]
+
+
+class ClassSkillTextTest(unittest.TestCase):
+    def test_new_lines_follow_the_old_ones(self):
+        old = [T.encode(f'line {i}') for i in range(5)]
+        raw = T.append(table(old), 5, [T.encode('new a'), T.encode('new b')])
+        self.assertEqual([lookup(raw, i) for i in range(8)], old + [T.encode('new a'), T.encode('new b'), None])
+        self.assertEqual(struct.unpack_from('<7I', raw, 32), tuple(range(40000, 40007)))
+
+    def test_a_table_of_another_size_is_refused(self):
+        with self.assertRaises(ValueError):
+            T.append(table([T.encode('x')] * 4), 5, [T.encode('new')])
+
+    def test_the_script_points_at_the_new_lines(self):
+        battle, menu = re.search(r'S\.HELP_BATTLE, S\.HELP_MENU = (\d+), (\d+)', SCRIPT).groups()
+        self.assertEqual((int(battle), int(menu)), (4000 + PATCH['firstBattle'], 10000 + PATCH['firstMenu']))
+
+    def test_the_texts_are_in_job_order_and_name_the_script_s_skills(self):
+        rows = re.findall(r"""\[(\d+)\] = \{title = (?:'([^']+)'|"([^"]+)"), name = \d+, element = (\w+)""", SCRIPT)
+        self.assertEqual([(int(j), a or b, e.lower()) for j, a, b, e in rows],
+                         [(i, s['name'], s['element']) for i, s in enumerate(PATCH['skills'])])
+
+    def test_lines_that_do_not_fit_are_refused(self):
+        for change in ({'battle': 'Deal {holy} ' + 'x' * 90}, {'battle': 'No icon.'}, {'menu': 'one line'},
+                       {'menu': 'x' * 65 + '\ny'}, {'battle': 'Deal {fire} fire damage.'}):
+            bad = copy.deepcopy(PATCH)
+            bad['skills'][0].update(change)
+            with self.assertRaises(ValueError):
+                T.check(bad)
+
+    @unittest.skipUnless(os.environ.get('IVALICE_LEGACY_GAME'), 'set IVALICE_LEGACY_GAME')
+    def test_the_installed_tables_keep_every_line(self):
+        folder = Path(os.environ['IVALICE_LEGACY_GAME'])/'mods/deploy/ff12data'
+        if not (folder/T.BATTLE_HELP).is_file():
+            self.skipTest('Ivalice Legacy is not installed')
+        battle, menu = (folder/T.BATTLE_HELP).read_bytes(), (folder/T.MENU_HELP).read_bytes()
+        files = list(T.build_files(battle, menu, PATCH).values())
+        for old, new, first in ((battle, files[0], PATCH['firstBattle']), (menu, files[1], PATCH['firstMenu'])):
+            self.assertEqual([lookup(new, i) for i in range(first)], [lookup(old, i) for i in range(first)])
+            self.assertTrue(all(lookup(new, first + i) for i in range(12)))
+            self.assertIsNone(lookup(new, first + 12))
+
+
+if __name__ == '__main__':
+    unittest.main()
