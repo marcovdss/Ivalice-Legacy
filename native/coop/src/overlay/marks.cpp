@@ -220,7 +220,7 @@ bool status_icon(batch& b, float x, float y, float size, uint32_t bit, float dim
 }
 
 void gauge(batch& b, float x, float y, float w, float h, uint32_t value, uint32_t ghost, uint32_t max,
-           const uint32_t fill[2], uint32_t trail)
+           const uint32_t fill[2], uint32_t trail, bool ticks)
 {
     const theme::tokens& t = theme::active();
     const auto frac = [max](uint32_t v) {
@@ -251,7 +251,7 @@ void gauge(batch& b, float x, float y, float w, float h, uint32_t value, uint32_
         gradient_v(b, x, y, fw, h, fill[0], fill[1]);
         // Integer-bounded: n = floor(1 / ticks) inner ticks at most, never more than GAUGE_TICKS_DRAWN,
         // whatever the tokens hold (the reader refuses 0 < ticks_every < 0.02; this holds without it).
-        if (t.gauge_ticks > 0.0f) {
+        if (ticks && t.gauge_ticks > 0.0f) {
             const float per = 1.0f / t.gauge_ticks;
             const uint32_t n = per >= static_cast<float>(theme::GAUGE_TICKS_DRAWN) ? theme::GAUGE_TICKS_DRAWN
                                                                                    : static_cast<uint32_t>(per);

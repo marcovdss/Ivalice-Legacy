@@ -88,6 +88,8 @@ SIG = {
     'ILCT_HideSetSignals': ([i32, u64, u64], None), 'ILCT_OvLastFrameMs': ([], u64),
     'ILCT_HideStats': ([P(HideCounters)], None),
     'ILCT_FeedGauge': ([i32, u32, u32, i32, i32], u32), 'ILCT_FeedMist': ([i32, i32, u32, u32], u32),
+    'ILCT_HsMist': ([P(f32)], None), 'ILCT_ThSelectBuiltin': ([u32, ctypes.c_char_p, u32], i32),
+    'ILCT_ThSelectDefault': ([], None),
     'ILCT_StTagName': ([u32], ctypes.c_char_p), 'ILCT_StChainName': ([u32], ctypes.c_char_p), 'ILCT_StWordLabel': ([u32], ctypes.c_char_p),
     'ILCT_StWordLive': ([u32, u32], i32), 'ILCT_StProcFor': ([VP, u32, u64, u64], u32),
     'ILCT_StMap': ([P(u64), P(u32), u32], None), 'ILCT_StResolve': ([P(HudStates), u64, P(StatesRecord)], i32),
@@ -162,7 +164,7 @@ def rows_record(colours=(COLOUR_SAPPHIRE, COLOUR_EMERALD, COLOUR_AMETHYST, COLOU
 
 
 def feed_record(rows=4, acting=(1, 0, 1, 0), action_names=(b'', b'Fira', b'Cure', b''), gauge=(70, 255, 35, 255),
-                chain=0):
+                chain=0, bars=(0, 0, 0, 0), mist=(0, 0, 0, 0)):
     f = FeedRecord()
     f.epoch, f.built_ms, f.row_count = EPOCH, NOW, rows
     f.chain, f.chain_level, f.chain_known = chain, 1, 1 if chain else 0
@@ -172,6 +174,7 @@ def feed_record(rows=4, acting=(1, 0, 1, 0), action_names=(b'', b'Fira', b'Cure'
         r.member, r.action, r.mp, r.mp_max, r.gauge = (k if k < rows else 0xFFFF), 0xFFFF, 100 + k, 200, gauge[k]
         r.flags = RF_MP | RF_GAMBITS_KNOWN | RF_GAMBITS_ON | (RF_ACTING if acting[k] else 0)
         r.name, r.action_name = names[k], action_names[k]
+        r.mist_bars, r.mist = bars[k], mist[k]
         if acting[k]:
             r.action = 0x96 if not action_names[k] else 0x10 + k
     return f
@@ -398,6 +401,212 @@ class PartyListTest(HudCase):
     def test_seat_colours_follow_the_rows_record(self):
         self.assertEqual(self.d.ILCT_HsSeatRgba(addr(rows_record()), 4) & 0xFFFFFF,
                          tov.rgba(206, 128, 50) & 0xFFFFFF, 'bronze as the party palette has it (0x80 scale, doubled)')
+
+
+class MistGaugeTest(HudCase):
+    """The segmented Mist gauge of a party row: one segment per bar, right of the HP gauge, under the MP number."""
+    THEMES = (0, 1, 2)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        c = (f32 * 6)()
+        cls.d.ILCT_HsMist(c)
+        cls.mist_x, cls.seg_w, cls.seg_gap, cls.seg_h, cls.hp_x1, cls.mp_x1 = list(c)
+
+    def tearDown(self):
+        self.d.ILCT_ThSelectDefault()
+
+    def theme(self, k):
+        self.assertEqual(self.d.ILCT_ThSelectBuiltin(k, None, 0), 1)
+
+    def party(self, f, s=None, st=None, now=NOW, menus=None):
+        return self.element(EL_PARTY, snap=s or snapshot(), rows=rows_record(), feed=f, states=st, now=now,
+                            menus=menus)
+
+    @staticmethod
+    def added(with_, without):
+        left = [bytes(q) for q in without]
+        out = []
+        for q in with_:
+            if bytes(q) in left:
+                left.remove(bytes(q))
+            else:
+                out.append(q)
+        assert not left, 'nothing else of the row changed'
+        return out
+
+    def gauge(self, bars, mist, now=NOW, rows=1, **kw):
+        base, _ = self.party(feed_record(rows=rows, **kw), snapshot(rows=rows), now=now)
+        qs, _ = self.party(feed_record(rows=rows, bars=(bars,) * 4, mist=(mist,) * 4, **kw), snapshot(rows=rows), now=now)
+        return self.added(qs, base)
+
+    def segments(self, qs):
+        """The quads per segment."""
+        out = {}
+        for q in qs:
+            out.setdefault(int(((q.x0 + q.x1) * 0.5 - self.mist_x) // (self.seg_w + self.seg_gap)), []).append(q)
+        return out
+
+    def test_no_bar_draws_nothing_and_moves_nothing(self):
+        for theme in self.THEMES:
+            self.theme(theme)
+            base, _ = self.party(feed_record())
+            qs, _ = self.party(feed_record(mist=(250, 100, 1, 0)))
+            self.assertEqual([bytes(q) for q in qs], [bytes(q) for q in base], 'points without a bar are not shown')
+
+    def test_one_segment_per_bar(self):
+        for theme in self.THEMES:
+            self.theme(theme)
+            for bars in (1, 2, 3):
+                with self.subTest(theme=theme, bars=bars):
+                    segs = self.segments(self.gauge(bars, 50))
+                    self.assertEqual(sorted(segs), list(range(bars)))
+
+    def test_more_bars_than_the_game_has_are_never_drawn(self):
+        self.assertEqual(self.gauge(4, 100), [])
+
+    def test_whole_bars_are_full_and_the_next_is_partly_filled(self):
+        self.theme(0)
+        for mist, widths in ((0, (0, 0, 0)), (40, (0.4, 0, 0)), (100, (1, 0, 0)), (150, (1, 0.5, 0)),
+                             (299, (1, 1, 0.99)), (300, (1, 1, 1))):
+            with self.subTest(mist=mist):
+                segs = self.segments(self.gauge(3, mist))
+                track = {k: max(q.x1 - q.x0 for q in v) for k, v in segs.items()}
+                for k in range(3):
+                    x = self.mist_x + k * (self.seg_w + self.seg_gap)
+                    fills = [q.x1 - q.x0 for q in segs[k] if abs(q.x0 - x) < 0.01]
+                    self.assertAlmostEqual(max(fills, default=0.0), widths[k] * self.seg_w, delta=0.02)
+                    self.assertGreater(track[k], self.seg_w, 'its trough is always whole')
+
+    def test_a_whole_bar_is_brighter_than_a_filling_one(self):
+        self.theme(0)
+        light = lambda c: sum(c >> (8 * k) & 0xFF for k in range(3))
+        for now in range(NOW, NOW + 2000, 250):
+            segs = self.segments(self.gauge(2, 199, now=now))
+            top = [max(light(q.c[0]) for q in segs[k] if q.x1 - q.x0 <= self.seg_w + 0.01 and
+                       q.c[0] >> 24 == 255) for k in range(2)]
+            self.assertGreater(top[0], top[1], now)
+
+    def test_the_hp_gauges_line_weight_and_place(self):
+        for theme in self.THEMES:
+            self.theme(theme)
+            with self.subTest(theme=theme):
+                x0, y0, x1, y1 = bounds(self.gauge(3, 150))
+                self.assertGreater(x0, self.hp_x1 + 8, 'apart from the HP gauge')
+                self.assertLessEqual(x1, self.mp_x1 + 8, 'ends under the MP number')
+                self.assertLessEqual(y1 - y0, self.seg_h + 2.01)
+
+    def rows_worst(self, rows, bars, code, word_kind):
+        """The widest texts a row can hold."""
+        s = snapshot(rows=rows, seats=(1, 0, 3, 0), hp=(99999, 9999, 1, 0), hp_max=(99999, 99999, 99999, 99999))
+        f = feed_record(rows=rows, acting=(1, 1, 1, 1), action_names=(b'Shades of Black', b'Darkra', b'Curaja', b'Attack'),
+                        gauge=(100, 50, 0, 100), bars=(bars,) * 4, mist=(150, 300, 0, 299))
+        for k in range(rows):
+            u = s.members[k]
+            u.status_timed = 1 << 2 | 1 << 8 | 1 << 15 | 1 << 18 | 1 << 28 | 1 << 24
+            for sid in (2, 8, 15, 18, 28, 24):
+                u.duration[sid] = 29999
+            u.flags |= 0x20
+            f.rows[k].mp, f.rows[k].mp_max = 999, 999
+            f.rows[k].name = b'Balthier'
+        s.members[3].status_timed |= 1   # KO keeps its row and its gauge
+        return s, f, states_record(words=[Word(k, word_kind, code) for k in range(rows)])
+
+    def test_one_place_in_every_row(self):
+        for theme in self.THEMES:
+            self.theme(theme)
+            for rows in (1, 2, 3, 4):
+                s, f, st = self.rows_worst(rows, 3, CHAIN_LUMINESCENCE, WORD_CHAIN)
+                qs, o = self.party(f, s, st)
+                for k in range(rows):
+                    f.rows[k].mist_bars = 0
+                base, _ = self.party(f, s, st)
+                mine = self.added(qs, base)
+                for k in range(rows):
+                    top = self.d.ILCT_HsRowTop(k, rows)
+                    part = [q for q in mine if top <= q.y0 < top + self.row_h]
+                    x0, y0, x1, y1 = bounds(part)
+                    self.assertEqual((round(y0 - top, 3), round(y1 - top, 3)), (29.0, 35.0), (theme, rows, k))
+                    self.assertGreater(x0, self.hp_x1 + 8)
+
+    def test_clear_of_target_info_the_log_and_the_seat_windows(self):
+        self.theme(0)
+        for rows in (1, 2, 3, 4):
+            f = feed_record(rows=rows, bars=(3,) * 4, mist=(300,) * 4)
+            base, _ = self.party(feed_record(rows=rows), snapshot(rows=rows))
+            qs, _ = self.party(f, snapshot(rows=rows))
+            x0, y0, x1, y1 = bounds(self.added(qs, base))
+            self.assertGreater(x0, SLOT_P4_RIGHT)
+            self.assertLess(x1, 1894)
+            self.assertLess(y1, 1080)
+            for boss in (0, 1):
+                for el, kw in ((EL_TARGET, {'ti': ti_view()}), (EL_LOG, {'log': log_view()})):
+                    other, _ = self.element(el, snap=snapshot(rows=rows), boss=boss, **kw)
+                    b = tov.visible_bounds(other)
+                    self.assertFalse(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1, (rows, boss, el))
+
+    def test_the_budget_holds_the_widest_rows(self):
+        for theme in self.THEMES:
+            self.theme(theme)
+            s, f, st = self.rows_worst(4, 3, CHAIN_LUMINESCENCE, WORD_CHAIN)
+            qs, o = self.party(f, s, st)
+            self.assertTrue(o.drawn & 1)
+            self.assertLess(len(qs), self.budgets[0] - 100, 'with headroom')
+
+
+@native_test
+class MistPixelTest(unittest.TestCase):
+    """The Mist bars drawn by the shipped shaders never cover a pixel of the row's texts, outlines included."""
+    WORDS = [(WORD_CHAIN, code) for code in range(CHAIN_INFERNO, CHAIN_ARK_BLAST + 1)] + \
+            [(WORD_GUARD, 4), (WORD_CADENCE, 9), (WORD_FLOW, 99)]
+    OUTLINE = 200   # above any drop shadow, below every outline
+
+    @classmethod
+    def setUpClass(cls):
+        MistGaugeTest.setUpClass()
+        cls.m = MistGaugeTest()
+        cls.d = MistGaugeTest.d
+
+    def tearDown(self):
+        self.d.ILCT_ThSelectDefault()
+        self.d.ILCT_OvWarpFree()
+
+    def alpha(self, w, h, s, f, st) -> bytes:
+        v, info, o = tov.view_with({}), tov.FrameInfo(), Output()
+        self.d.ILCT_OvWarpClear(0)
+        self.assertEqual(self.d.ILCT_OvWarpHud(addr(v), addr(s), addr(rows_record()), addr(f), None, None, addr(st), NOW,
+                                               0, 1, ctypes.byref(info), ctypes.byref(o)), tov.DRAWN)
+        buf = (u8 * (w * h * 4))()
+        self.assertEqual(self.d.ILCT_OvWarpRead(buf, len(buf)), len(buf))
+        return bytes(buf)
+
+    def test_no_text_pixel_under_the_bars(self):
+        m = self.m
+        for w, h in ((1366, 768), (1920, 1080), (2560, 1080), (3840, 2160)):
+            if self.d.ILCT_OvWarpInit(w, h, tov.R8G8B8A8_UNORM) == 0:
+                self.skipTest('no D3D11 WARP device on this machine')
+            k = min(w / 1920, h / 1080)
+            ox, oy = (w - 1920 * k) / 2, (h - 1080 * k) / 2
+            for theme in m.THEMES:
+                m.theme(theme)
+                for at in range(0, len(self.WORDS), 4):
+                    s, f, st = m.rows_worst(4, 0, 0, 0)
+                    s.members[0].flags &= ~0x04   # the leader's band lies under the bars on purpose
+                    for r in range(4):
+                        st.words[r] = Word(r, *self.WORDS[(at + r) % len(self.WORDS)])
+                    px = self.alpha(w, h, s, f, st)
+                    for r in range(4):
+                        top = self.d.ILCT_HsRowTop(r, 4)
+                        x0, x1 = int(ox + (m.mist_x - 1) * k) + 1, int(ox + (m.mp_x1 + 6) * k)
+                        for y in range(round(oy + (top + 30) * k), round(oy + (top + 34) * k)):
+                            line = px[(y * w + x0) * 4 + 3:(y * w + x1) * 4 + 3:4]
+                            self.assertLess(max(line), self.OUTLINE, (w, h, theme, at, r, y))
+                        for dy in (20, 38):   # control: the MP number above and the word below are there
+                            y0, y1 = int(oy + (top + dy) * k), int(oy + (top + dy + 6) * k)
+                            seen = max(max(px[(y * w + x0) * 4 + 3:(y * w + x1) * 4 + 3:4]) for y in range(y0, y1))
+                            self.assertGreaterEqual(seen, self.OUTLINE, (w, h, theme, at, r, dy))
+            self.d.ILCT_OvWarpFree()
 
 
 class TargetInfoTest(HudCase):
@@ -1679,7 +1888,8 @@ class WarpHudTest(unittest.TestCase):
         st = states_record(foes=[Foe(0x200001, FOE_BROKEN | FOE_KING, 7, 25, 2, 0, 0xFF)],
                            words=[Word(0, WORD_GUARD, 2), Word(3, WORD_CADENCE, 4)],
                            procs=[Proc(0x100001 + 1, TAG_SUNDER, (0, 0, 0), NOW - 40)])
-        px, o, info = self.render(name, v, snapshot(), feed_record(chain=12),
+        px, o, info = self.render(name, v, snapshot(),
+                                  feed_record(chain=12, bars=(3, 2, 1, 0), mist=(150, 200, 60, 0)),
                                   ti_view(), log_view(), st)
         self.assertEqual(o.drawn, 0b111)
         self.assertLess(info.quads, 6144)
@@ -1698,7 +1908,7 @@ class WarpHudTest(unittest.TestCase):
         self.exploration('warp-hud-exploration-1920x1080.png')
 
     def exploration(self, name):
-        f = feed_record(acting=(0, 0, 0, 0))
+        f = feed_record(acting=(0, 0, 0, 0), bars=(3, 2, 1, 0), mist=(150, 200, 60, 0))
         px, o, _ = self.render(name, tov.view_with({}), snapshot(), f, None, log_view(lines=2), None)
         self.assertEqual(o.drawn & 0b0011, 0b0001, 'the party list; no Target Info without a target')
         self.assertEqual(self.alpha_at(px, 40, 40, 650, 400), 0)

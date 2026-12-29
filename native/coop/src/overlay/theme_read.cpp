@@ -927,6 +927,8 @@ void base_tokens(tokens* t)
     t->critical_glow_px = 5.0f;
     t->status_style = STATUS_MEDALLION;
     motion_defaults(t);
+    t->g_mist[0] = rgba(255, 176, 124, 255);
+    t->g_mist[1] = rgba(254, 138, 75, 255);
     t->leader_band = rgba(60, 120, 235, 140);
     t->log_mp = rgba(124, 196, 255, 255);
     t->log_important = rgba(255, 228, 184, 255);

@@ -262,6 +262,22 @@ float grouped(batch& b, float x, float y, float em, uint32_t v, const text_style
     return total;
 }
 
+// Whole bars pulse and always stay brighter than the one that is filling.
+void mist_gauge(batch& b, const feed::row& r, float x, float y, float h, uint64_t now)
+{
+    const theme::tokens& T = theme::active();
+    const float t = static_cast<float>(now % MIST_PULSE_MS) / static_cast<float>(MIST_PULSE_MS);
+    const float dip = t < 0.5f ? 2.0f * t : 2.0f - 2.0f * t;
+    const uint32_t whole[2] = {light(T.g_mist[0], 0.5f - 0.4f * dip), light(T.g_mist[1], 0.3f - 0.3f * dip)};
+    const uint32_t filling[2] = {T.g_mist[1], mix(T.g_mist[1], rgba(0, 0, 0, 255), 0.2f)};
+    for (uint32_t k = 0; k < r.mist_bars && k < feed::MIST_BARS; ++k) {
+        const uint32_t from = 100u * k;
+        const uint32_t fill = r.mist <= from ? 0u : (r.mist - from >= 100u ? 100u : r.mist - from);
+        marks::gauge(b, x + static_cast<float>(k) * (ROW_MIST_W + ROW_MIST_GAP), y, ROW_MIST_W, h, fill, 0, 100,
+                     fill == 100 ? whole : filling, 0, false);
+    }
+}
+
 // ---- the party list ----------------------------------------------------------------------------------------------------
 void party_row(batch& b, const input& in, const hud::hud_unit& u, float top, bool banded)
 {
@@ -331,6 +347,9 @@ void party_row(batch& b, const input& in, const hud::hud_unit& u, float top, boo
     const float gh = T.gauge_h < ROW_GAUGE_H_MAX ? T.gauge_h : ROW_GAUGE_H_MAX;
     marks::gauge(b, x0 + ROW_GAUGE_X, top + ROW_GAUGE_Y + (ROW_GAUGE_H_MAX - gh) * 0.5f - 2.0f, ROW_GAUGE_W, gh, u.hp,
                  ghost, max, fill, T.g_trail);
+    if (fr != nullptr && fr->mist_bars != 0 && fr->mist_bars <= feed::MIST_BARS) {
+        mist_gauge(b, *fr, x0 + ROW_MIST_X, top + ROW_MIST_Y, gh < ROW_MIST_H_MAX ? gh : ROW_MIST_H_MAX, in.now);
+    }
     // The action line: Choosing... (the seat's menu is open, or Player 1's stock menu for this member), else the action.
     float x = x0 + ROW_NAME_X;
     const float ly = top + ROW_LINE_Y;

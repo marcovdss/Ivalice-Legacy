@@ -41,7 +41,8 @@ bool status_icon(batch& b, float x, float y, float size, uint32_t bit, float dim
 bool has_status_icon(uint32_t bit);
 
 // A gauge: the trough, the trail up to `ghost`, the fill up to `value` (fill = {top, bottom}); h = the gauge's height.
+// ticks off: a bar that is itself one segment of a gauge.
 void gauge(batch& b, float x, float y, float w, float h, uint32_t value, uint32_t ghost, uint32_t max,
-           const uint32_t fill[2], uint32_t trail);
+           const uint32_t fill[2], uint32_t trail, bool ticks = true);
 
 }  // namespace ilc::overlay::marks

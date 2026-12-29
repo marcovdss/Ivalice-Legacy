@@ -41,11 +41,18 @@ constexpr float ROW_GAUGE_Y = 32.0f;
 constexpr float ROW_GAUGE_W = 152.0f;
 constexpr float ROW_GAUGE_H = 4.0f;          // the stand-in's height (the theme's gauge.height is drawn, at most:)
 constexpr float ROW_GAUGE_H_MAX = 8.0f;
+constexpr float ROW_MIST_X = 434.0f;        // the first Mist bar; the third ends under the MP number
+constexpr float ROW_MIST_W = 44.0f;
+constexpr float ROW_MIST_GAP = 4.0f;
+constexpr float ROW_MIST_Y = 30.0f;         // between the MP number's outline and the word's on the action line
+constexpr float ROW_MIST_H_MAX = 4.0f;      // a unit of trough above and below; more would touch either outline
+constexpr uint64_t MIST_PULSE_MS = 2000;    // whole bars pulse, as in the native row
 constexpr float ROW_LINE_Y = 37.0f;         // the action line's top
 constexpr float ROW_WORD_X = 478.0f;
 constexpr float ACTION_BAR_W = 48.0f;
 constexpr float ACTION_BAR_H = 4.0f;
 constexpr uint32_t ROW_STATUSES = 3;        // status tokens on a row's action line
+static_assert(ROW_MIST_X + 3 * ROW_MIST_W + 2 * ROW_MIST_GAP == ROW_MP_RIGHT, "three Mist bars end at the MP number");
 
 constexpr float TI_X = 56.0f;               // Target Info's text column
 constexpr float TI_EDGE_X = 39.0f;

@@ -149,6 +149,14 @@ void ILCT_HsConstants(float* out)
     memcpy(out, v, sizeof(v));
 }
 
+void ILCT_HsMist(float* out)
+{
+    const float v[] = {hud_scene::PARTY_X + hud_scene::ROW_MIST_X, hud_scene::ROW_MIST_W, hud_scene::ROW_MIST_GAP,
+                       hud_scene::ROW_MIST_H_MAX, hud_scene::PARTY_X + hud_scene::ROW_GAUGE_X + hud_scene::ROW_GAUGE_W,
+                       hud_scene::PARTY_X + hud_scene::ROW_MP_RIGHT};
+    memcpy(out, v, sizeof(v));
+}
+
 uint32_t ILCT_HsSeatRgba(const hud::party_rows::rows_record* rows, uint32_t seat)
 {
     return hud_scene::seat_rgba(rows, static_cast<uint8_t>(seat));

@@ -158,6 +158,7 @@ struct tokens {
 
     // ---- engine constants (no theme field; kept here so every look is in one place) ----
     uint32_t log_dealt, log_foe, log_buff, log_ailment;   // battle log colours: damage dealt, foe names, statuses
+    uint32_t g_mist[2];            // a Mist bar, top and bottom: the native bar's orange
     uint32_t leader_band, log_mp, log_important, log_miss, log_holding, log_dot_system, status_token_rim, ti_fill_left,
         ti_fill_right, card_top, card_bottom, card_rim, card_shine;
     float glove_bob;               // the glove's bob (units)
