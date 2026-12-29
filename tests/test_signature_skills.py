@@ -349,6 +349,28 @@ class RowTest(SkillWorld):
 
 
 class DamageTest(SkillWorld):
+    def test_the_log_follows_the_number_over_the_foe_for_three_seconds(self):
+        lines = self.run_lua('''
+          local knight, foe = hero(0, 4), enemy(); sit()
+          local said, wide, old = {}, memory.u64, print
+          print = function(s) said[#said + 1] = s end
+          local actor = helpers.getBattleUnitWork(foe.address) + 0x10
+          memory.u64 = setmetatable({}, {__index = function(_, at)
+            if at == actor or at == 0x600000 + 3 * 0x50 then return 0xABC end
+            if at == S.NUMBERS then return 0x600000 end
+            return wide[at]
+          end})
+          memory.u16[0x600000 + 3 * 0x50 + 0x38] = 7
+          BLOCK[S.NUMBER_ALPHA] = 0x3F800000
+          use(knight, foe)
+          for _ = 1, 20 do sit() end
+          print = old
+          local n, line = 0, nil
+          for _, s in ipairs(said) do if s:find('number ages', 1, true) then n, line = n + 1, s end end
+          return n .. ' ' .. tostring(line)
+        ''')
+        self.assertEqual(lines, '12 Legacy class skills: number ages [7] alpha 3F800000')
+
     def test_the_blow_is_the_share_of_an_ordinary_hit(self):
         want = {1: 200, 3: 150, 4: 175, 6: 150, 7: 200, 8: 150, 10: 200, 11: 150, 0: 100}
         for job, damage in want.items():

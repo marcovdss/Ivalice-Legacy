@@ -422,6 +422,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   local burnt = math.min(a.targetMpLoss or 0, target.currentMp)
   a.targetMpLoss = burnt > 0 and burnt or nil
   R.apply(a, formula, caster, classes, helpers, target)
+  S.watchNumber(target.address, helpers)
   log(string.format('member %d %s: %d damage (%d before the element), %s%s step %d bonus %d', member, skill.title,
     formula.target.removedHp, math.floor(plain), link.kind, link.finisher and ' ' .. link.finisher or '', link.step, link.bonus))
   return true
@@ -600,6 +601,28 @@ function S.asked(member, action)
   return event.getClock() - at <= S.ASKED_WINDOW
 end
 
+-- ---------------------------------------------------------------- the number over the foe
+-- 64 entries of 0x50 bytes: actor 0x00, age in ticks 0x38 (it leaves at 37). NUMBER_ALPHA: how visible all of them are.
+S.NUMBERS, S.NUMBER_ALPHA, S.WATCH_TICKS = 0x02B457D0, 0x01EFE320, 12
+local watched
+
+function S.watchNumber(foe, helpers)
+  local ok, actor = pcall(function() return memory.u64[helpers.getBattleUnitWork(foe) + 0x10] end)
+  watched = ok and type(actor) == 'number' and actor > 0 and {actor = actor, left = S.WATCH_TICKS} or nil
+end
+
+function S.logNumber()
+  if not watched then return end
+  local list, ages = memory.u64[S.NUMBERS], {}
+  for i = 0, type(list) == 'number' and list > 0 and 63 or -1 do
+    local at = list + i * 0x50
+    if memory.u64[at] == watched.actor then ages[#ages + 1] = memory.u16[at + 0x38] end
+  end
+  log(string.format('number ages [%s] alpha %08X', table.concat(ages, ' '), memory.u32[S.NUMBER_ALPHA] or 0))
+  watched.left = watched.left - 1
+  if watched.left <= 0 then watched = nil end
+end
+
 -- ---------------------------------------------------------------- switches
 S.SETTINGS_FILE = 'scripts/config/IvaliceLegacy/class_skills.json'
 S.settings = {enabled = 1, allies = 1}
@@ -655,6 +678,7 @@ end
 
 function S.step()
   followSwitches()
+  S.logNumber()
   if S.live() and R.inCampaign() then S.grantOwn() end
   S.fill(S.mode() == 'on' and R.inCampaign())
   if S.live() or (share and memory.u32[share + S.SHARE.COUNT] ~= 0) then S.publish(R.playClock()) end
@@ -662,7 +686,7 @@ end
 
 function S.reset()
   Chain.reset()
-  carry, lastHit, credited, paid, S.handles, logged = {}, {}, {}, {}, {}, 0
+  carry, lastHit, credited, paid, S.handles, logged, watched = {}, {}, {}, {}, {}, 0, nil
 end
 
 function S.attach(runtime, family)
