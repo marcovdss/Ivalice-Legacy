@@ -605,7 +605,7 @@ end
 function S.step()
   followSwitches()
   S.fill(S.mode() == 'on' and R.inCampaign())
-  if S.live() then S.publish(R.playClock()) end
+  if S.live() or (share and memory.u32[share + S.SHARE.COUNT] ~= 0) then S.publish(R.playClock()) end
 end
 
 function S.reset()
