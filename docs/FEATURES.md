@@ -752,6 +752,8 @@ makes reachable get proper names and descriptions.
   together share one line, and an action that restores MP shows how much.
   Steal, poach and chest lines name every item, Potions included; a steal or poach shows on its action's own line. A party member's name turns red while any foe
   targets them. Each command-menu item, the motes included, shows the name and help of the item it uses.
+  The **party list** shows a character's Mist Charges as short orange bars under the MP number: a full bar is bright and
+  pulses, the one that is filling is darker.
 - **Main menu** (with co-op on): the Diorama replaces the game's own main menu. It draws the active party as live 3D models on a dark background, with a card for each member:
   seat colour, job or hybrid name, level, HP, MP, LP and statuses. Reserve members get small cards. The footer shows
   gil, steps and play time with the button hints. On the Party page, A picks a member and A on another swaps them,
