@@ -29,9 +29,10 @@ S.TOUGH = {boss = true, mark = true, rare = true}
 S.EXTRA_TOUGH = {[16399] = true, [16859] = true}  -- Vossler, King Bomb: absent from Dynamic Bosses' kind list
 S.KING_FIRST, S.KING_LAST = nil, nil             -- Bestiary id range of the Kings, given by attach
 
--- Exe 1.0.4.0. Reason bit 0 = Wait-mode battle menu; other reasons (events) are not read. Mode 2 = in play.
+-- Exe 1.0.4.0. Reason bit 0 = Wait-mode battle menu, bit 10 = everyone holds still for one action. Mode 2 = in play.
 S.REASONS_HELD = 0x01FD46D4
 S.WAIT_BIT = 0x1
+S.FREEZE_BIT = 0x400
 S.GAME_MODE = 0x02064AD3
 S.PAUSE_A, S.PAUSE_B = 0x0209AD28, 0x0209AD30
 
@@ -145,7 +146,7 @@ local function running()
       or math.type(b) ~= 'integer' or mode < 0 or mode > 15 or not pointer(a) or not pointer(b) then
     error('unreadable pause state')
   end
-  return mode == 2 and held & S.WAIT_BIT == 0 and a == 0 and b == 0, held, mode, a, b
+  return mode == 2 and held & (S.WAIT_BIT | S.FREEZE_BIT) == 0 and a == 0 and b == 0, held, mode, a, b
 end
 
 -- Game microseconds: wall time counted while the battle runs, or while a Forge formula resolves (`resolving`), which

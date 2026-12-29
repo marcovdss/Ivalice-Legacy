@@ -453,7 +453,7 @@ class StatusResistTest(unittest.TestCase):
         self.run_lua('''
           local boss = foe(900, 16500)
           land(boss, 15); clear(boss, 15); wait(0.3)
-          memory.u32[0x01FD46D4] = 0x400                   -- an event reason: battle time still runs
+          memory.u32[0x01FD46D4] = 0x800                   -- an event reason: battle time still runs
           wait(31); land(boss, 15); assert(lit(boss, 15), 'other reasons do not stop the clock')
           assert(not logged('pause state unreadable'))
           clear(boss, 15); wait(0.3)

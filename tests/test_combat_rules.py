@@ -389,6 +389,12 @@ class PlayClockTest(CombatRules):
           return elapsed(function() memory.u32[S.REASONS_HELD] = S.WAIT_BIT; wait(30) end)
         '''), 0.5)
 
+    def test_the_freeze_of_a_skill_stops_it(self):
+        self.assertLessEqual(self.run_lua(self.SETUP + '''
+          on(); wait(1)
+          return elapsed(function() memory.u32[S.REASONS_HELD] = S.FREEZE_BIT; wait(30) end)
+        '''), 0.5)
+
     def check(self, body):
         for mode in ('on', 'off'):
             with self.subTest(status_resistance=mode):
