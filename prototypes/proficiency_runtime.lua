@@ -1183,6 +1183,9 @@ local okKinds, KINDS = pcall(function() return assert(loadfile('scripts/DynamicF
 if not okKinds or type(KINDS) ~= 'table' then KINDS = {} end
 R.KINDS = KINDS
 local TOUGH = {boss = true, mark = true, rare = true}
+local function toughName(name)
+  return TOUGH[KINDS[name]] == true or R.Resist ~= nil and R.Resist.EXTRA_TOUGH[name] == true
+end
 local pushes = {}
 local windows, windowSerial = {}, 0
 -- A counterattack lands while the charge is still filling and ends neither record; anything else, unreadable work included, ends both.
@@ -1230,7 +1233,7 @@ function R.foeActs(caster, classes, helpers)
 end
 local function pushShare(w)
   local ok, name = pcall(function() return w.ardUnit.name end)
-  return (ok and TOUGH[KINDS[name]]) and R.PUSH_SHARE_TOUGH or R.PUSH_SHARE
+  return (ok and toughName(name)) and R.PUSH_SHARE_TOUGH or R.PUSH_SHARE
 end
 -- `by` (a party member's keep address) is remembered when its push uses up the budget: that member Staggered the foe.
 function R.pushAllowance(address, w, wanted, by, foe)
@@ -1341,7 +1344,7 @@ end
 function R.isTough(address, classes, helpers)
   local ok, tough = pcall(function()
     local w = classes.getBattleUnitWork(helpers.getBattleUnitWork(address))
-    return w.address ~= 0 and TOUGH[KINDS[w.ardUnit.name]] == true
+    return w.address ~= 0 and toughName(w.ardUnit.name)
   end)
   return ok and tough == true
 end
