@@ -1101,6 +1101,17 @@ class WarpTest(unittest.TestCase):
 
 
 @native_test
+class WarpFailedDeviceTest(unittest.TestCase):
+    def test_a_failed_device_is_held_so_a_new_one_never_takes_its_address(self):
+        d = declare(fresh_test_dll())
+        if d.ILCT_OvWarpInit(640, 360, R8G8B8A8_UNORM) == 0:
+            self.skipTest('no D3D11 WARP device on this machine')
+        d.ILCT_OvWarpFailCreate.restype = i32
+        self.assertEqual(d.ILCT_OvWarpFailCreate(), 1)
+        self.assertEqual(d.ILCT_OvWarpFailCreate(), 0, 'still failed, held once')
+
+
+@native_test
 class WarpBackBufferTest(unittest.TestCase):
     def test_small_or_odd_back_buffers_draw_nothing(self):
         d = declare(fresh_test_dll())

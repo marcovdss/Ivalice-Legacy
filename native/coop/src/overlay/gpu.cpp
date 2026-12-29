@@ -31,7 +31,7 @@ static_assert(offsetof(vertex, x) == 0 && offsetof(vertex, u) == 8 && offsetof(v
                   offsetof(vertex, c0) == 32 && offsetof(vertex, c1) == 36 && offsetof(vertex, mode) == 40,
               "the input layout below");
 
-volatile uint32_t g_fault = 0;   // host tests: the restore drill
+volatile uint32_t g_fault = 0;   // host tests: 1 the restore drill, 2 a device that cannot be set up
 
 template <typename T>
 void drop(T*& p)
@@ -84,6 +84,9 @@ void release_all()
     drop(g_res.layout);
     drop(g_res.ps);
     drop(g_res.vs);
+    if (g_res.failed != 0 && g_res.device != nullptr) {
+        g_res.device->Release();
+    }
     g_res.device = nullptr;
     g_res.ready = 0;
     g_res.failed = 0;
@@ -93,11 +96,12 @@ void release_all()
     g_res.icons_failed = 0;
 }
 
-// Final for that device: g_res.device keeps it so frame() does not retry every frame.
+// Final for that device: a reference is held, so a new device never gets its address and is not taken for it.
 bool fail(uint32_t object, HRESULT hr)
 {
     ID3D11Device* const d = g_res.device;
     release_all();
+    d->AddRef();
     g_res.device = d;
     g_res.failed = 1;
     g_status.failed_object = object;
@@ -218,6 +222,9 @@ bool create(ID3D11Device* d)
     release_all();
     g_res.device = d;
     g_status.device = reinterpret_cast<uint64_t>(d);
+    if (__atomic_load_n(&g_fault, __ATOMIC_RELAXED) == 2) {
+        return fail(OBJ_VS, E_FAIL);
+    }
     if (theme::atlas_bytes() == nullptr) {
         return fail(OBJ_ATLAS_DATA, E_FAIL);
     }
@@ -400,7 +407,6 @@ void restore()
     c->GSSetShader(s.gs, s.gs_n != 0 ? s.gs_i : nullptr, s.gs_n);
     c->HSSetShader(s.hs, s.hs_n != 0 ? s.hs_i : nullptr, s.hs_n);
     c->DSSetShader(s.ds, s.ds_n != 0 ? s.ds_i : nullptr, s.ds_n);
-    c->PSSetShaderResources(0, 2, s.ps_srv);
     c->PSSetSamplers(0, 1, &s.ps_sampler);
     c->RSSetState(s.raster);
     c->RSSetViewports(s.viewport_n, s.viewport_n != 0 ? s.viewports : nullptr);
@@ -416,6 +422,8 @@ void restore()
     }
     c->OMSetRenderTargetsAndUnorderedAccessViews(n, n != 0 ? s.rtv : nullptr, s.dsv, 0,
                                                  D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr, nullptr);
+    // After the targets: a view of the texture still bound as our target would be set to null.
+    c->PSSetShaderResources(0, 2, s.ps_srv);
     drop(s.layout);
     drop(s.vb);
     drop(s.vs);

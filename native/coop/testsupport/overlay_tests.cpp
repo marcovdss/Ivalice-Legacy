@@ -675,6 +675,20 @@ uint32_t ILCT_OvWarpFaultDrill(const scene::card_info* ci, int32_t* faulted)
     return check_probe_state() | (during == 0 ? 0x40000000u : 0u);   // bit 30: the fault left nothing to restore
 }
 
+// References a device that failed its set-up is held by; -1 when the frame did not fail.
+int32_t ILCT_OvWarpFailCreate(void)
+{
+    const auto count = [] {
+        g_warp.device->AddRef();
+        return static_cast<int32_t>(g_warp.device->Release());
+    };
+    const int32_t before = count();
+    gpu::test_set_fault(2);
+    return gpu::frame(reinterpret_cast<uint64_t>(g_warp.renderer), g_batch, nullptr) == gpu::CREATE_FAILED
+               ? count() - before
+               : -1;
+}
+
 // 1 = the swap chain answers another device.
 int32_t ILCT_OvWarpMismatch(int32_t other)
 {
