@@ -29,9 +29,10 @@ class SignatureChainTest(unittest.TestCase):
         self.m = self.lua.execute(MODULE.read_text(encoding='utf-8'))
         self.window = self.m.WINDOW
 
-    def land(self, member, element, at, foe=FOE, hp=9000, level=20, human=True):
+    def land(self, member, element, at, foe=FOE, hp=9000, level=20, human=True, strike=0, tough=False):
         return self.m.land(self.lua.table_from(
-            {'foe': foe, 'hp': hp, 'level': level, 'member': member, 'element': element, 'now': at, 'human': human}))
+            {'foe': foe, 'hp': hp, 'level': level, 'member': member, 'element': element, 'now': at, 'human': human,
+             'strike': strike, 'tough': tough}))
 
     def run_chain(self, *elements, start=SECOND, step=SECOND):
         out = [self.land(i, e, start + i * step) for i, e in enumerate(elements)]
@@ -81,11 +82,49 @@ class SignatureChainTest(unittest.TestCase):
     def test_two_members_cannot_alternate_forever(self):
         self.assertEqual(self.land(0, HOLY, SECOND).step, 1)
         self.assertEqual(self.land(1, FIRE, 2 * SECOND).finisher, 'inferno')
-        self.assertEqual(self.land(0, LIGHTNING, 3 * SECOND).kind, 'open')
+        self.assertEqual(self.land(0, LIGHTNING, 3 * SECOND).kind, 'hit')
+        self.assertEqual(self.land(2, LIGHTNING, 4 * SECOND).finisher, 'luminescence', 'the chain goes on for others')
 
     def test_nothing_follows_ark_blast(self):
         self.run_chain(HOLY, FIRE, LIGHTNING, HOLY)
-        self.assertEqual(self.land(4, FIRE, 5 * SECOND).kind, 'open')
+        self.assertEqual(self.land(4, FIRE, 5 * SECOND).kind, 'hit')
+
+    def test_a_foe_rests_after_a_finished_chain(self):
+        rest = self.m.REST
+        self.run_chain(HOLY, FIRE)   # ends when the window of the second link runs out
+        ended = 2 * SECOND + self.window
+        for at, kind in ((ended + 1, 'hit'), (ended + rest, 'hit'), (ended + rest + 1, 'open')):
+            self.assertEqual(self.m.preview(FOE, 9000, 20, 2, WIND, at).kind, kind, at)
+        self.assertEqual(self.m.preview(FOE, 9001, 20, 2, WIND, ended + 1).kind, 'open', 'another foe')
+        self.m.reset()
+        self.run_chain(HOLY, FIRE, LIGHTNING, HOLY)   # Ark Blast ends it at once
+        self.assertEqual(self.m.preview(FOE, 9000, 20, 0, WIND, 4 * SECOND + rest).kind, 'hit')
+        self.assertEqual(self.land(0, WIND, 4 * SECOND + rest + 1).kind, 'open')
+
+    def test_no_rest_without_a_finisher(self):
+        self.run_chain(HOLY, ICE)
+        self.assertEqual(self.land(2, FIRE, 3 * SECOND + self.window).kind, 'open')
+
+    def test_the_bonus_is_a_share_of_the_mean_strike(self):
+        got = [self.land(i, e, (i + 1) * SECOND, strike=s).bonus
+               for i, (e, s) in enumerate(((HOLY, 100), (FIRE, 200), (WIND, 600), (DARK, 1100)))]
+        self.assertEqual(got, [0, 75, 225, 500])
+        self.m.reset()
+        self.assertEqual([self.land(0, HOLY, SECOND, strike=100).bonus, self.land(1, ICE, 2 * SECOND, strike=300).bonus],
+                         [0, 30], 'no partner element: 15%')
+
+    def test_the_order_of_strong_and_weak_strikes_does_not_matter(self):
+        self.land(0, HOLY, SECOND, strike=3000)
+        first = self.land(1, FIRE, 2 * SECOND, strike=500).bonus
+        self.m.reset()
+        self.land(1, FIRE, SECOND, strike=500)
+        self.assertEqual(self.land(0, HOLY, 2 * SECOND, strike=3000).bonus, first)
+
+    def test_a_tough_foe_caps_the_bonus(self):
+        for tough, want in ((False, 1500), (True, 450)):
+            self.m.reset()
+            self.land(0, HOLY, SECOND, strike=3000, tough=tough)
+            self.assertEqual(self.land(1, FIRE, 2 * SECOND, strike=3000, tough=tough).bonus, want)
 
     def test_window_edges(self):
         self.land(0, HOLY, SECOND)
@@ -183,6 +222,10 @@ class SignatureChainTest(unittest.TestCase):
     def test_ally_in_the_chain_waits(self):
         self.land(0, HOLY, SECOND)
         self.assertIsNone(self.answer(0, SECOND, (0, FIRE, True)))
+
+    def test_ally_never_answers_a_resting_foe(self):
+        self.run_chain(HOLY, FIRE)
+        self.assertIsNone(self.answer(2, 3 * SECOND + self.window, (0, WIND, True)))
 
     def test_ally_closes_with_ark_blast(self):
         self.run_chain(HOLY, FIRE, WIND)

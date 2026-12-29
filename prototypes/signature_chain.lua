@@ -3,7 +3,11 @@
 local M = {}
 M.version = '0.1.0'
 
-M.WINDOW = 6000000  -- microseconds of play to follow the last link
+M.WINDOW = 8000000  -- microseconds of play to follow the last link
+M.REST = 30000000   -- after a chain with a finisher ends, its foe carries no new one this long
+M.BONUS = {[2] = 0.5, [3] = 0.75, [4] = 1.0}  -- finisher tier -> share of the chain's mean strike
+M.COMBO_BONUS = 0.15
+M.TOUGH_CAP = 0.05  -- of max HP, for one finisher on a boss, mark or rare game
 
 local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
 local SINGLE = {}  -- element bit -> its screen code, 1-8
@@ -22,7 +26,7 @@ M.FINISHERS = {
 }
 local GREAT = {inferno = 'luminescence', windburst = 'luminescence', cataclysm = 'blackHole', torrent = 'blackHole'}
 
--- foe address -> {at, hp, level, links, members, human, element | finisher, elements}
+-- foe address -> {at, hp, level, links, members, human, strikes, finished, element | finisher, elements}
 local chains = {}
 function M.reset() chains = {} end
 function M.drop(foe) chains[foe] = nil end
@@ -34,6 +38,14 @@ local function live(foe, hp, level, now)
   return c
 end
 
+-- Whether this foe still rests from its last chain.
+local function resting(foe, hp, level, now)
+  local c = chains[foe]
+  if not c or not c.finished or c.hp ~= hp or c.level ~= level or now < c.at then return false end
+  local ended = c.finisher == 'arkBlast' and c.at or c.at + M.WINDOW
+  return now - ended <= M.REST
+end
+
 local function pair(a, b)
   if a == b then return nil end
   for id, f in pairs(M.FINISHERS) do
@@ -41,9 +53,11 @@ local function pair(a, b)
   end
 end
 
--- What a skill of this element does to chain c: 'open' | 'combo' | 'finisher', and the finisher's id.
-local function outcome(c, member, element)
-  if not c or c.finisher == 'arkBlast' or c.members[member] then return 'open' end
+-- What a skill of this element does to chain c: 'hit' (no link) | 'open' | 'combo' | 'finisher', and the finisher's id.
+local function outcome(c, member, element, rests)
+  if not c then return rests and 'hit' or 'open' end
+  if c.finisher == 'arkBlast' then return 'hit' end
+  if c.members[member] then return c.finished and 'hit' or 'open' end
   local id
   if not c.finisher then
     id = pair(c.element, element)
@@ -62,16 +76,25 @@ local function valid(foe, member, element, now)
     and type(now) == 'number' and now > 0
 end
 
--- A skill that landed. s: foe, hp and level (the foe's fingerprint), member, element, now, human (a player chose it).
+-- A skill that landed. s: foe, hp and level (the foe's fingerprint), member, element, now, human (a player chose it),
+-- strike (its damage before weakness), tough. Returns kind, finisher, step and the bonus damage.
 function M.land(s)
   if not valid(s.foe, s.member, s.element, s.now) then return nil end
   local c = live(s.foe, s.hp, s.level, s.now)
-  local kind, id = outcome(c, s.member, s.element)
+  local kind, id = outcome(c, s.member, s.element, resting(s.foe, s.hp, s.level, s.now))
+  if kind == 'hit' then return {kind = kind, step = 0, bonus = 0} end
   if kind == 'open' then
-    c = {hp = s.hp, level = s.level, links = 0, members = {}, human = s.human == true}
+    c = {hp = s.hp, level = s.level, links = 0, members = {}, human = s.human == true, strikes = 0}
     chains[s.foe] = c
   end
   c.at, c.links, c.members[s.member] = s.now, c.links + 1, true
+  c.strikes = c.strikes + math.max(0, s.strike or 0)
+  c.finished = c.finished or id ~= nil
+  local bonus = 0
+  if kind ~= 'open' then
+    bonus = c.strikes / c.links * (id and M.BONUS[M.FINISHERS[id].tier] or M.COMBO_BONUS)
+    if s.tough then bonus = math.min(bonus, s.hp * M.TOUGH_CAP) end
+  end
   if id then
     -- Ark Blast keeps the elements of the finisher it closed.
     c.elements = M.FINISHERS[id].elements or c.elements
@@ -79,15 +102,15 @@ function M.land(s)
   else
     c.finisher, c.elements, c.element = nil, nil, s.element
   end
-  return {kind = kind, finisher = id, step = c.links}
+  return {kind = kind, finisher = id, step = c.links, bonus = math.floor(bonus)}
 end
 
 -- What the same skill would do now, without landing it.
 function M.preview(foe, hp, level, member, element, now)
   if not valid(foe, member, element, now) then return nil end
   local c = live(foe, hp, level, now)
-  local kind, id = outcome(c, member, element)
-  return {kind = kind, finisher = id, step = kind == 'open' and 1 or c.links + 1}
+  local kind, id = outcome(c, member, element, resting(foe, hp, level, now))
+  return {kind = kind, finisher = id, step = kind == 'hit' and 0 or kind == 'open' and 1 or c.links + 1}
 end
 
 function M.state(foe, hp, level, now)
