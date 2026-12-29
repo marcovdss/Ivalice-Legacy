@@ -41,7 +41,8 @@ struct engine_in {
     uint8_t in_play;       // game mode 2
     uint8_t frontend_on;
     int8_t frontend_reason;// -1 none
-    uint8_t reserved[3];
+    uint8_t skill;         // reason 10 is held
+    uint8_t reserved[2];
 };
 static_assert(sizeof(engine_in) == 12, "engine_in layout (host tests build it)");
 

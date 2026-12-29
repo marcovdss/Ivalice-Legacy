@@ -33,6 +33,7 @@ constexpr uint32_t WAIT_LOCK_BYTE = 0x3A;
 constexpr uint8_t WAIT_LOCK_BIT = 0x02;
 
 constexpr int32_t REASON_WAIT = 0;                  // held by stock Wait while P1's battle menu is open
+constexpr int32_t REASON_SKILL = 10;                // one actor acts, everyone else is held; reason 0 would stop it too
 
 // Same bytes as the site table's verify-only rows.
 constexpr uint32_t PROLOGUE_MAX = 21;

@@ -30,7 +30,7 @@ def S(name, fields):
 SeatView = S('SeatView', [('role', u8), ('open', u8)])
 EngineIn = S('EngineIn', [('owned', u8), ('readable', u8), ('held', u8), ('requested', u8), ('live', u8),
                           ('active_mode', u8), ('in_play', u8), ('frontend_on', u8), ('frontend_reason', i8),
-                          ('reserved', u8 * 3)])
+                          ('skill', u8), ('reserved', u8 * 2)])
 EngineOut = S('EngineOut', [('action', u8), ('owned', u8), ('wanted', u8), ('revalidated', u8), ('borrowed', u8),
                             ('reserved', u8 * 3)])
 RecordHead = S('RecordHead', [('epoch', u32), ('flags', u32), ('generation', u64)])
@@ -307,6 +307,11 @@ class DecisionTest(unittest.TestCase):
             ('Active mode never acquires', dict(requested=1, active_mode=1), ACT_NONE, 0),
             ('not in play (teardown): release', dict(requested=1, owned=1, held=1, in_play=0), ACT_RELEASE, 0),
             ('WAIT bit off (kill switch): release', dict(requested=1, owned=1, held=1, live=0), ACT_RELEASE, 0),
+            ('wanted, but a skill holds reason 10: never next to it', dict(requested=1, skill=1), ACT_NONE, 0),
+            ('ours when a skill starts: release', dict(requested=1, owned=1, held=1, skill=1), ACT_RELEASE, 0),
+            ('ours when a skill starts, a stock reason-0 frontend up: hand over',
+             dict(requested=1, owned=1, held=1, skill=1, frontend_on=1, frontend_reason=0), ACT_HANDOVER, 0),
+            ('stock holds reason 0 next to a skill: leave it', dict(requested=1, held=1, skill=1), ACT_NONE, 0),
             ('unreadable: nothing, ownership kept', dict(requested=1, owned=1, held=0, readable=0), ACT_NONE, 1),
         ]
         for label, kw, action, owned in rows:
@@ -317,11 +322,12 @@ class DecisionTest(unittest.TestCase):
         self.assertTrue(self.decide(requested=1, owned=1).revalidated)
 
     def test_invariants_over_every_input(self):
-        for bits in itertools.product((0, 1), repeat=8):
+        for bits in itertools.product((0, 1), repeat=9):
             for fr in (-1, 0, 2, 0xD):
-                owned, readable, held, requested, live, active, in_play, fe_on = bits
+                owned, readable, held, requested, live, active, in_play, fe_on, skill = bits
                 out = self.decide(owned=owned, readable=readable, held=held, requested=requested, live=live,
-                                  active_mode=active, in_play=in_play, frontend_on=fe_on, frontend_reason=fr)
+                                  active_mode=active, in_play=in_play, frontend_on=fe_on, frontend_reason=fr,
+                                  skill=skill)
                 label = f'{bits} {fr}'
                 if not readable:
                     self.assertEqual((out.action, out.owned), (ACT_NONE, owned), label)
@@ -341,6 +347,8 @@ class DecisionTest(unittest.TestCase):
                     self.assertTrue(out.wanted, f'{label}: owns what nobody wants')
                 if active:
                     self.assertFalse(out.owned, f'{label}: holds a pause in Active mode')
+                if skill:
+                    self.assertFalse(out.owned or out.wanted, f'{label}: holds reason 0 next to a skill')
 
 
 # ---- the engine with doubles ---------------------------------------------------------------------------------------------
@@ -436,6 +444,35 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.step(0), RELEASED, 'release, then the Wait lock clear, then the aggregate')
         self.assertFalse(self.owned())
         self.assertEqual(self.game.held() & 1, 0)
+
+    def test_a_skill_takes_the_pause_over_and_gives_it_back(self):
+        skill = 1 << 10
+        self.request()
+        self.assertEqual(self.step(0), ACQUIRED)
+        self.game.set_held(self.game.held() | skill)
+        self.request()
+        self.assertEqual(self.step(0), RELEASED, 'the acting character is exempt from reason 10, not from reason 0')
+        self.assertEqual((self.owned(), self.game.held()), (False, skill))
+        for _ in range(3):
+            self.request()
+            self.assertEqual(self.step(0), [], 'menus stay open, nothing is taken')
+        self.game.set_held(0)
+        self.request()
+        self.assertEqual(self.step(0), ACQUIRED, 'the skill ended and a seat still wants the pause')
+        self.request(False)
+        self.game.set_held(self.game.held() | skill)
+        self.assertEqual(self.step(0), RELEASED)
+        self.game.set_held(0)
+        self.request(False)
+        self.assertEqual(self.step(0), [], 'nobody wants it any more')
+
+    def test_the_other_reasons_do_not_stop_it(self):
+        for r in (*range(1, 10), *range(11, 32)):
+            self.game.set_held(1 << r)
+            self.request()
+            self.assertEqual(self.step(0), ACQUIRED, r)
+            self.request(False)
+            self.step(0)
 
     def test_a_stale_request_is_no_request(self):
         self.request()
