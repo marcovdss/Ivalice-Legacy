@@ -33,6 +33,14 @@ def lookup(raw, index):
     return raw[at:raw.index(b'\0', at)]
 
 
+def records(raw):
+    """{index: every byte of the record, up to where the next one starts}"""
+    n, sub = struct.unpack_from('<I', raw, 4)[0], struct.unpack_from('<I', raw, 20)[0] + 12
+    at = struct.unpack_from(f'<{n + 1}I', raw, sub + 4)
+    bounds = sorted(set(at))
+    return {i: raw[sub + a:sub + bounds[bounds.index(a) + 1]] for i, a in enumerate(at[:-1])}
+
+
 class ClassSkillTextTest(unittest.TestCase):
     def test_new_lines_follow_the_old_ones(self):
         old = [T.encode(f'line {i}') for i in range(5)]
@@ -79,6 +87,20 @@ class ClassSkillTextTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             T.reword_lines(raw, PATCH['words'])
 
+    def test_a_record_with_zero_bytes_inside_is_kept_whole(self):
+        wide = b'ex00' + 'TARGET INFO'.encode('utf-16-le') + b'\0'
+        raw = table([wide, T.encode('Quickenings'), b'ex00\0', wide])
+        out = T.reword_lines(raw, PATCH['words'])
+        before, after = records(raw), records(out)
+        self.assertEqual(before[0], wide + b'\0')
+        self.assertEqual([i for i in range(4) if before[i] != after[i]], [1])
+        self.assertEqual(after[1], T.encode('Class Skills') + b'\0')
+
+    def test_the_old_word_inside_a_wide_record_is_refused(self):
+        for record in (b'ex00' + 'Quickenings'.encode('utf-16-le') + b'\0', T.encode('Quickenings') + b'\0x'):
+            with self.assertRaises(ValueError):
+                T.reword_lines(table([T.encode('Quickening'), record]), PATCH['words'])
+
     def test_lines_that_do_not_fit_are_refused(self):
         for change in ({'battle': 'Deal {holy} ' + 'x' * 90}, {'battle': 'No icon.'}, {'menu': 'one line'},
                        {'menu': 'x' * 65 + '\ny'}, {'battle': 'Deal {fire} fire damage.'}, {'name': 'x' * 21}):
@@ -104,14 +126,16 @@ class ClassSkillTextTest(unittest.TestCase):
         for path in (T.LICENSE_HELP, T.MENU_TITLES, T.MENU_MESSAGES):
             n = struct.unpack_from('<I', files[path], 4)[0]
             self.assertEqual(struct.unpack_from('<I', out[path], 4)[0], n)
-            for i in range(n):
-                a, b = lookup(files[path], i), lookup(out[path], i)
-                if old not in a:
-                    self.assertEqual(a, b)
-                else:
-                    self.assertNotIn(old, b)
+            before, after = records(files[path]), records(out[path])
+            changed = [i for i in range(n) if before[i] != after[i]]
+            self.assertEqual(changed, [i for i in range(n) if old in before[i]], path)
+            self.assertTrue(changed)
+            for i in changed:
+                self.assertNotIn(old, after[i])
+                self.assertEqual(after[i], lookup(out[path], i) + b'\0')
         for path, first in ((T.BATTLE_HELP, 322), (T.MENU_HELP, 251)):
-            self.assertEqual([lookup(out[path], i) for i in range(first)], [lookup(files[path], i) for i in range(first)])
+            before, after = records(files[path]), records(out[path])
+            self.assertEqual([after[i] for i in range(first)], [before[i] for i in range(first)])
 
     @unittest.skipUnless(os.environ.get('IVALICE_LEGACY_GAME'), 'set IVALICE_LEGACY_GAME')
     def test_an_installed_kit_with_the_new_names_has_every_line(self):
