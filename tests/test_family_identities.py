@@ -742,6 +742,35 @@ class FamilyIdentityTests(unittest.TestCase):
 
     # ---------- Guard fatigue ----------
 
+    def test_a_peaked_counterflow_holds_its_cap_and_then_starts_over(self):
+        self.lua.execute(r"""
+          cat='pole'; seen={}; COUNTER=1; NOW=1000000
+          deps.clock=function() return NOW end
+          wrapped=module.wrap8(function(f,c,t) seen[#seen+1]=f.counterChance; f.counterState=COUNTER end,deps)
+          defender=wielder()
+          module.peakFlow(defender.address, NOW, 10000000)
+          for i=1,3 do run(wrapped,foe(),defender,{counterChance=0}) end
+          assert(seen[1]==75 and seen[2]==75 and seen[3]==75, seen[3])      -- countering does not spend it
+          NOW=NOW+11000000; run(wrapped,foe(),defender,{counterChance=0})
+          assert(seen[4]==20, seen[4])
+        """)
+
+    def test_a_tired_foe_keeps_no_guard_even_when_hits_land(self):
+        self.lua.execute(r"""
+          seen={}; NOW=1000000
+          deps.clock=function() return NOW end
+          wrapped=module.guardWrap(function(f) seen[#seen+1]=f.evadeShield; f.outcomeType=0; f.skipState=0 end,deps)
+          target=foe(); hero=wielder()
+          local function attack() local f=hit(hero,target); f.evadeShield=60; wrapped(f,hero,target,{},{},{}) end
+          attack(); assert(seen[1]==60)
+          module.tireFoe(target, NOW, 10000000)
+          for i=1,3 do NOW=NOW+3000000; attack() end
+          assert(seen[2]==0 and seen[3]==0 and seen[4]==0, seen[4])
+          NOW=NOW+3000000; attack(); assert(seen[5]==60, seen[5])
+          module.tireFoe(target, NOW, 10000000); module.freshGuard(target.address)
+          attack(); assert(seen[6]==60)
+        """)
+
     def test_guard_fatigue_wears_down_a_wall_and_a_landed_hit_resets_it(self):
         self.lua.execute(r"""
           seen={}; OUTCOME=3; SKIP=1                 -- a shield block

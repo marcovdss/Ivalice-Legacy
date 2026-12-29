@@ -79,12 +79,23 @@ function M.noteBroken(target, now, by, keepLive)
      and old.hp == target.maxHp and old.level == target.level
      and now >= old.at and now - old.at <= M.BROKEN_WINDOW
      and now >= old.byAt and now - old.byAt <= M.BROKEN_WINDOW then
-    broken[address] = {at = now, hp = target.maxHp, level = target.level, by = old.by, byAt = old.byAt, renew = who}
+    broken[address] = {at = now, hp = target.maxHp, level = target.level, by = old.by, byAt = old.byAt, renew = who,
+                       hold = old.hold}
     return true
   end
-  broken[address] = {at = now, hp = target.maxHp, level = target.level, by = who, byAt = now}
+  local last = broken[address]
+  broken[address] = {at = now, hp = target.maxHp, level = target.level, by = who, byAt = now,
+                     hold = last and last.hp == target.maxHp and last.level == target.level and last.hold or nil}
   return true
 end
+-- Broken for `length` microseconds; a shorter Break landing meanwhile does not cut it.
+function M.breakFor(target, now, by, length)
+  if not M.noteBroken(target, now, by) then return false end
+  local entry = broken[target.address]
+  entry.hold = math.max(entry.hold or 0, now + length)
+  return true
+end
+local function brokenLeft(entry, now) return math.max(entry.at + M.BROKEN_WINDOW, entry.hold or 0) - now end
 
 -- The live entry for this foe: at most BROKEN_WINDOW old and the same foe (maxHp and level match). Anything else is dropped.
 local function brokenEntry(target, now)
@@ -92,7 +103,7 @@ local function brokenEntry(target, now)
   local address = target.address
   local entry = broken[address]
   if not entry then return nil end
-  if entry.hp ~= target.maxHp or entry.level ~= target.level or now - entry.at > M.BROKEN_WINDOW then
+  if entry.hp ~= target.maxHp or entry.level ~= target.level or brokenLeft(entry, now) < 0 then
     broken[address] = nil
     return nil
   end
@@ -103,7 +114,9 @@ function M.isBroken(target, now) return brokenEntry(target, now) ~= nil end
 function M.brokenBy(target, now)
   local entry = brokenEntry(target, now)
   if not entry then return nil end
-  if type(entry.byAt) == 'number' and now - entry.byAt > M.BROKEN_WINDOW then return entry.renew end
+  if type(entry.byAt) == 'number' and now - entry.byAt > M.BROKEN_WINDOW then
+    return entry.renew or (entry.hold and now <= entry.hold and entry.by) or nil
+  end
   return entry.by
 end
 
@@ -606,7 +619,8 @@ function M.wrap8(original, deps)
         flows[defender.address] = f
       end
       f.at = now
-      return chance, math.min(cap, base + f.stacks * M.COUNTERFLOW_STEP), f
+      if f.peak and now > f.peak then f.peak, f.stacks = nil, 0 end
+      return chance, f.peak and cap or math.min(cap, base + f.stacks * M.COUNTERFLOW_STEP), f
     end)
     if not ok then M.fail(deps, 'counterflow', before) end
     if ok and before and after then formula.counterChance = after end
@@ -615,7 +629,7 @@ function M.wrap8(original, deps)
       local okState, state = pcall(function() return formula.counterState end)
       local countered = okState and state == 1
       local stacks = flow.stacks
-      flow.stacks = countered and 0 or math.min(flow.stacks + 1, 100)
+      if not flow.peak then flow.stacks = countered and 0 or math.min(flow.stacks + 1, 100) end
       if deps.report then
         local okStance, stance = pcall(function()
           return formula.target.battleUnitWork.battleFlags.isInBattleStance
@@ -631,6 +645,11 @@ function M.wrap8(original, deps)
   end
 end
 
+-- The member's counter chance sits at its cap for `length` microseconds, whatever it counters meanwhile.
+function M.peakFlow(address, now, length)
+  flows[address] = {stacks = M.COUNTERFLOW_CAP // M.COUNTERFLOW_STEP, at = now, peak = now + length}
+end
+
 function M.lentCounters() local n = 0 for _ in pairs(lent) do n = n + 1 end return n end
 
 -- Guard fatigue, evade rolls 41 (melee), 42 (formula 25) and 43 (formula 26); guns have only Forge 44's accuracy check.
@@ -643,9 +662,14 @@ function M.fatigueSteps(target, now)
   local e = fatigue[target.address]
   if not e then return 0 end
   if target.type == 1 and (e.hp ~= target.maxHp or e.level ~= target.level) then return 0 end
-  if type(now) == 'number' and now > 0 and now - e.at > M.FATIGUE_WINDOW then return 0 end
+  if type(now) == 'number' and now > 0 and (now - e.at > M.FATIGUE_WINDOW or (e.spent and now > e.spent)) then return 0 end
   return math.min(e.stacks, M.FATIGUE_MAX)
 end
+-- A foe worn out for `length` microseconds: no dodge, parry or block, and hits that land do not rest it.
+function M.tireFoe(target, now, length)
+  fatigue[target.address] = {stacks = M.FATIGUE_MAX, at = now, hp = target.maxHp, level = target.level, spent = now + length}
+end
+function M.freshGuard(address) fatigue[address] = nil end
 function M.guardWrap(original, deps)
   assert(type(original) == 'function', 'original function required')
   return function(formula, caster, target, functions, classes, helpers)
@@ -665,6 +689,7 @@ function M.guardWrap(original, deps)
         fatigue[target.address] = e
       end
       e.at = now
+      if e.spent and now > e.spent then e.spent, e.stacks = nil, 0 end
       local n = math.min(e.stacks, M.FATIGUE_MAX)
       local keep = math.max(0, 1 - n * M.FATIGUE_CUT)
       local parts = {}
@@ -706,7 +731,7 @@ function M.guardWrap(original, deps)
           else
             entry.stacks = math.min(entry.stacks + 1, M.FATIGUE_MAX)
           end
-        elseif outcome ~= 6 then
+        elseif outcome ~= 6 and not entry.spent then
           entry.stacks = 0
         end
       end
@@ -932,11 +957,11 @@ function M.hudStates(now, root, wall)
     return id
   end
   for address, e in pairs(broken) do
-    local age = now - e.at
-    if age >= 0 and age <= M.BROKEN_WINDOW then
+    local left = brokenLeft(e, now)
+    if now >= e.at and left >= 0 then
       local f = foe(address)
       f.flags = f.flags | 0x01
-      f.broken_s = math.min(60, ceilSeconds(M.BROKEN_WINDOW - age))
+      f.broken_s = math.min(60, ceilSeconds(left))
     end
   end
   for address, e in pairs(dents) do
@@ -957,7 +982,7 @@ function M.hudStates(now, root, wall)
     for id, code in pairs(chain.members) do words[#words + 1] = {member = id, kind = 4, value = code} end
   end
   for address, e in pairs(fatigue) do
-    if now - e.at <= M.FATIGUE_WINDOW and e.stacks > 0 then
+    if now - e.at <= M.FATIGUE_WINDOW and e.stacks > 0 and not (e.spent and now > e.spent) then
       local steps = math.min(e.stacks, M.FATIGUE_MAX)
       if e.hp then
         foe(address).tired = steps                         -- a foe's entry carries its fingerprint

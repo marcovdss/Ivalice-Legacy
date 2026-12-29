@@ -1247,6 +1247,18 @@ function R.pushAllowance(address, w, wanted, by, foe)
   return allowed
 end
 
+-- Staggers a foe outright: its charge gives up what is left of the turn's budget, and the budget counts as spent.
+function R.stagger(address, by, classes, helpers)
+  local w = classes.getBattleUnitWork(helpers.getBattleUnitWork(address))
+  if w.address == 0 then return false end
+  local foe = classes.getBattleUnitKeep(address)
+  local cur, req = w.currentChargeTime, w.requiredChargeTime
+  if cur > 1 and cur < req then w.currentChargeTime = cur - R.pushAllowance(address, w, cur - 1, by, foe) end
+  local hp, level = R.foePrint(foe)
+  pushes[address] = {spent = math.max(1, req), after = w.currentChargeTime, hp = hp, level = level, by = by}
+  return true
+end
+
 -- Staggered: a foe whose push budget for this turn is used up, until it acts. Returns the state and who Staggered it.
 function R.isStaggered(address, w, foe)
   local rec = pushes[address]
@@ -2181,6 +2193,7 @@ end
 function R.wrap(n, original)
   local hook = R['hook' .. n]
   return function(formula, caster, target, functions, classes, helpers)
+    local signature = rawget(_G, 'IvaliceLegacySignature')
     local before = nil
     if n == 182 or n == 181 then
       before = {}
@@ -2199,6 +2212,8 @@ function R.wrap(n, original)
     if n == 181 then
       R.run('reversedCure181', function() R.reversedCure181(formula, caster, target, classes, helpers, before) end)
     end
+    -- a class skill's finisher strengthens the spell before Proficiency reads its damage
+    if signature then R.run('signature' .. n, function() signature.landed(n, formula, caster, target, before, classes, helpers) end) end
     local foe = SEES_FOE[n] and target.type == 1
     if foe then R.run('foe' .. n, function() P.seeFoe(formula.target.identifier, target.address, target.maxHp) end) end
     R.run('hook' .. n, function() hook(formula, caster, target, classes, helpers, before) end)
