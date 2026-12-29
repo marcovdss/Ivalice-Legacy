@@ -79,6 +79,7 @@ SIGNATURES = {
     'ILCT_HelpAt': ([u64, u32], u64),
     'ILCT_HelpSeatLine': ([u32, u32, ctypes.c_char_p, u32], None),
     'ILCT_HelpViewLine': ([u64, u32, ctypes.c_char_p, u32], i32),
+    'ILCT_HmLiveSkill': ([u64, u32], i32),
     'ILCT_CachedName': ([u64, u32, u32, u64, ctypes.c_char_p, u32], i32),
 }
 
@@ -100,6 +101,9 @@ def economy(present=1, version=(0, 2, 0), divisor=3000, cap=300) -> Economy:
 
 def seat(augments=(), side=0, mp=999, charges=3, magick=0, gil_reserved=0) -> tm.Seat:
     return tm.seat(augments=augments, side=side, mp=mp, charges=charges, magick=magick, gil_reserved=gil_reserved)
+
+
+CINEMATIC = 1 << 30   # action row +0x0C
 
 
 class CostCase(unittest.TestCase):
@@ -676,6 +680,20 @@ class HelpTest(CostCase):
             hid = u32()
             self.assertEqual(self.d.ILCT_HelpId(img.base, 0x01, ctypes.byref(hid)), 1)
             self.assertEqual(hid.value, 4002)
+        finally:
+            img.close()
+            heap.close()
+
+    def test_a_row_without_its_scene_is_a_class_skill(self):
+        img, heap = self.live_world([b''], {})
+        try:
+            for action, kind, scene, want in ((0xD0, 6, 0, 1), (0xD1, 6, 1, 0), (0xD2, 5, 0, 0)):
+                at = self.rows + 60 * action
+                flags = ctypes.c_uint32.from_address(at + 0x0C)
+                flags.value = flags.value & ~CINEMATIC | CINEMATIC * scene
+                ctypes.c_uint8.from_address(at + 0x1E).value = kind
+                self.assertEqual(self.d.ILCT_HmLiveSkill(img.base, action), want, hex(action))
+            self.assertEqual(self.d.ILCT_HmLiveSkill(img.base, 0x300), 0, 'past the action table')
         finally:
             img.close()
             heap.close()

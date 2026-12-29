@@ -523,4 +523,9 @@ int32_t build_catalog(const catalog_tables& t, const shared_state& sh, const sea
     return BUILD_OK;
 }
 
+uint16_t first_quickening(uint32_t member)
+{
+    return member < sizeof(QUICKENING_BASE) / sizeof(QUICKENING_BASE[0]) ? QUICKENING_BASE[member] : 0;
+}
+
 }

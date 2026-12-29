@@ -775,6 +775,16 @@ class PageRenderingTest(unittest.TestCase):
                 self.op(tm.OP_CONFIRM)
                 self.assertEqual(self.view().title.decode(), 'P2 - ' + page)
 
+    def test_a_member_with_an_esper_and_no_license_reads_the_same_word(self):
+        for member, first in ((0, 0xD0), (1, 0xDC), (5, 0xDF)):
+            for skills, want in ((0, 'Quickenings and summons.'), (first, 'Class skills and summons.'), (first + 1, 'Quickenings and summons.')):
+                with self.subTest(member=member, skills=skills):
+                    self.d.ILCT_MenuSeatReset(self.SEAT)
+                    self.d.ILCT_HmTestRows(skills, 0)
+                    self.open(tm.shared(menu_flags=0x181, mist=(18,)), tm.seat(member=member, licences=(18,)))
+                    self.goto('Mist')
+                    self.assertEqual(self.view(member=member).help.decode(), want)
+
     def test_a_row_that_cannot_be_used_says_why_and_still_what_it_does(self):
         self.d.ILCT_HmTestRows(1, 1)
         for charges, want in ((1, 'What it does.'), (0, 'Not enough Mist charges. What it does.')):

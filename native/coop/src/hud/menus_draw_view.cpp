@@ -345,6 +345,8 @@ bool live_foe(void*, uint64_t text, char* out, uint32_t cap)
     return cached(NK_FOE, 0, text, out, cap, fetch_foe);
 }
 
+const names LIVE = {live_action, live_member, live_foe, nullptr, live_help, live_skill};
+
 void cache_check(uint32_t epoch)
 {
     game_reader r(image_base());
@@ -418,11 +420,11 @@ const char* refusal(const menu::entry& e)
     return (e.flags & menu::EF_ENABLED) == 0 ? HELP_SEALED : nullptr;
 }
 
-bool shows_skills(const menu::menu_model& m, const names& n)
+// A member without a licence has no Quickening page, yet the same word stands in the Mist row's help.
+bool shows_skills(uint32_t member, const names& n)
 {
-    const menu::entry* rows = menu::page_entries(m.pages, menu::PG_QUICKENINGS);
-    return n.skill != nullptr && rows != nullptr && menu::page_count(m.pages, menu::PG_QUICKENINGS) != 0 &&
-           n.skill(n.ctx, rows[0].display);
+    const uint16_t first = menu::first_quickening(member);
+    return n.skill != nullptr && first != 0 && n.skill(n.ctx, first);
 }
 
 void entry_help(const menu::entry& e, const names& n, bool skills, char* out, uint32_t cap)
@@ -578,7 +580,6 @@ bool build_view(uint64_t now_ms, menu_view* out)
     frontend::state_view st;
     frontend::read_state(&st);
     const bool hidden = st.susp.suspended != 0 || st.recovery != 0 || st.presenter_live == 0;
-    const names live = {live_action, live_member, live_foe, nullptr, live_help, live_skill};
     for (uint32_t s = 0; s < SEATS; ++s) {
         seat_view& sv = out->seats[s];
         sv.cursor = 0xFF;
@@ -592,7 +593,7 @@ bool build_view(uint64_t now_ms, menu_view* out)
                 const seat_source src = {&sm->model, &sm->gambits, frontend::candidates(s), frontend::selector_of(s),
                                          fv.member, static_cast<uint8_t>(s), t.has_first, t.first,
                                          t.page, t.kind};
-                build_seat(src, live, &sv);
+                build_seat(src, LIVE, &sv);
             }
         }
         if (sv.kind != WK_NONE) {
@@ -760,7 +761,7 @@ void build_seat(const seat_source& src, const names& n, seat_view* out)
         const uint32_t index = m.stack[m.depth - 1].index;
         const menu::entry* entries = menu::page_entries(m.pages, page);
         const uint32_t total = menu::page_count(m.pages, page);
-        const bool skills = shows_skills(m, n);
+        const bool skills = shows_skills(src.member, n);
         out->kind = WK_LIST;
         out->page = static_cast<uint8_t>(page);
         out->depth = m.depth;
@@ -949,6 +950,8 @@ bool test_live_name(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uin
     default: return false;
     }
 }
+
+const names& test_live_names() { return LIVE; }
 
 bool test_cached_name(uint32_t kind, uint32_t id, uint64_t now_ms, char* out, uint32_t cap)
 {

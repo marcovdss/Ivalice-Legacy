@@ -248,6 +248,7 @@ void test_force_reduced(int32_t reduced);
 void test_force_dropped(uint32_t mask);
 // Uncached; kind 4 is an action's help line.
 bool test_live_name(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uint32_t cap);
+const names& test_live_names();
 // Through the caches, at this time; kind 0 empties them.
 bool test_cached_name(uint32_t kind, uint32_t id, uint64_t now_ms, char* out, uint32_t cap);
 
