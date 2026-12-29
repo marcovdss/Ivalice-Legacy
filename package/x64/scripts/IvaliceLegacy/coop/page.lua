@@ -517,7 +517,8 @@ function M.create(deps)
     skillRow('classSkills', 'Class skills', 'enabled',
              "On: a character's Quickenings become the skill of each job they hold. A skill costs one Mist Charge, the " ..
              "battle holds still while it is used, and the skills of different characters can be chained on one foe. " ..
-             'Off: the original Quickenings. Works with co-op off, but needs Start co-op with the game on.')
+             'Off: the original Quickenings, but the license board still says Class Skill. Works with co-op off, but ' ..
+             'needs Start co-op with the game on.')
     skillRow('allyAnswers', 'Allies answer chains', 'allies',
              "On: when a player starts a chain, an ally that nobody plays may use its class skill to complete it. It " ..
              'waits a moment so that a player can go first, and it never starts a chain. Off: allies leave their Mist Charges alone.')
