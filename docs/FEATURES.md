@@ -356,6 +356,9 @@ A character's three Quickenings become the skill of each job they hold: one for 
 the old Quickening names and sit in the same menu. A skill costs one Mist Charge, always lands and has no cinematic. The
 rest of the battle holds still while the character acts, and so do the timers of statuses and chains.
 
+One Quickening licence opens the class skills: the first job's, and the second job's once the character has one. More
+Quickening licences add Mist Charges, as before.
+
 | Job | Skill | Element | Strike | What else it does |
 |---|---|---|---|---|
 | Knight | Nordswain's Glow | Holy | 1.75 | Foes turn on the Knight for 20 seconds, and the Knight's guard is fresh again |
