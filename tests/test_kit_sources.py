@@ -37,6 +37,12 @@ class KitSourcesTest(unittest.TestCase):
             with self.subTest(function=n):
                 self.assertEqual(code(sources[n].read_bytes()), code(self.kit.read(f'{FORGE}{n}.lua')))
 
+    def test_inventory_placeholders(self):
+        files = sorted((ROOT/'package'/INVENTORY).glob('*.lua'))
+        self.assertEqual([p.stem for p in files], ['ch', 'cn', 'de', 'es', 'fr', 'in', 'it', 'kr'])
+        for path in files:
+            self.assertEqual(code(path.read_bytes()), code(self.kit.read(INVENTORY + path.name)), path.name)
+
 
 if __name__ == '__main__':
     unittest.main()
