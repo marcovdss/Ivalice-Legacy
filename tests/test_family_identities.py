@@ -32,7 +32,7 @@ local function set(list) local s = {} for _, k in ipairs(list) do s[k] = true en
 
 KEEP = set{'address', 'identifier', 'type', 'maxHp', 'maxMp', 'strength', 'magickPower', 'vitality', 'speed',
            'attackPower', 'defense', 'magickResist', 'evadeParry', 'evadeWeapon', 'evadeShield', 'currentHp',
-           'currentMp', 'weapon', 'offhand', 'level', 'temporaryAugments', 'permanentAugments', 'additiveDefense',
+           'currentMp', 'weapon', 'offhand', 'helm', 'armor', 'accessory', 'level', 'temporaryAugments', 'permanentAugments', 'additiveDefense',
            'temporaryStatusEffects', 'permanentStatusEffects', 'permanentStatusEffectImmunities',
            'statusEffectDurations'}
 AUGS = set{'counter', 'counterBoost'}
@@ -769,6 +769,39 @@ class FamilyIdentityTests(unittest.TestCase):
           NOW=NOW+3000000; attack(); assert(seen[5]==60, seen[5])
           module.tireFoe(target, NOW, 10000000); module.freshGuard(target.address)
           attack(); assert(seen[6]==60)
+        """)
+
+    def test_a_loan_kept_by_a_save_is_still_a_loan_after_loading(self):
+        self.lua.execute(r"""
+          bpack=bpack or {}; bpack.section13={[0x177]={augment=6}, [0x100]={augment=3}}
+          cat='pole'; seen={}
+          wrapped=module.wrap8(function(f,c,t) seen[#seen+1]=f.counterChance end,deps)
+          local function loaded(id, gear)
+            local d=wielder(id, 11+id, gear); d.temporaryAugments.counter=1; return d
+          end
+          module.afterLoad()
+          kept=loaded(0, {accessory=0x1100, armor=0xFFFF})
+          run(wrapped,foe(),kept,{counterChance=20, counterAug=1})
+          assert(seen[1]==20, seen[1])                                       -- the pole's own chance, not doubled
+          harness=loaded(1, {accessory=0x1177})
+          run(wrapped,foe(),harness,{counterChance=20, counterAug=1})
+          assert(seen[2]==40, seen[2])                                       -- Battle Harness grants it
+          cat='sword'
+          run(wrapped,foe(),kept,{counterChance=20, counterAug=1})
+          run(wrapped,foe(),harness,{counterChance=20, counterAug=1})
+          assert(kept.temporaryAugments.counter==0 and harness.temporaryAugments.counter==1)
+        """)
+
+    def test_a_loan_of_the_last_game_does_not_reach_the_next_one(self):
+        self.lua.execute(r"""
+          bpack=bpack or {}; bpack.section13={[0x177]={augment=6}}
+          cat='pole'
+          wrapped=module.wrap8(function() end,deps)
+          run(wrapped,foe(),wielder(),{counterChance=0}); assert(module.lentCounters()==1)
+          module.afterLoad(); assert(module.lentCounters()==0)
+          harness=wielder(0, nil, {accessory=0x1177}); harness.temporaryAugments.counter=1
+          cat='sword'; run(wrapped,foe(),harness,{counterChance=20, counterAug=1})
+          assert(harness.temporaryAugments.counter==1)
         """)
 
     def test_guard_fatigue_wears_down_a_wall_and_a_landed_hit_resets_it(self):

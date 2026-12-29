@@ -575,6 +575,26 @@ function M.hasCounterBoost(keep, deps, formula)
   return held
 end
 
+-- A save keeps a loan. After loading, a temporary Counter that no worn gear grants (section 13 augment 6) is one.
+local COUNTER_AUGMENT = 6
+local unsorted = {}
+function M.afterLoad()
+  lent = {}
+  for id = 0, 5 do unsorted[id] = true end
+end
+local function sortLoan(keep)
+  if not unsorted[keep.identifier] then return end
+  unsorted[keep.identifier] = nil
+  if keep.temporaryAugments.counter ~= 1 or keep.permanentAugments.counter == 1 then return end
+  local R = rawget(_G, 'IvaliceLegacyProficiency')
+  local second = type(R) == 'table' and R.secondAccessory and R.secondAccessory(keep) or 0
+  for _, item in ipairs({keep.helm or 0, keep.armor or 0, keep.accessory or 0, second}) do
+    local row = item >= 0x1000 and item < 0x2000 and bpack.section13[item - 0x1000]
+    if row and row.augment == COUNTER_AUGMENT then return end
+  end
+  lent[keep.address] = true
+end
+
 local function takeBack(keep, formula)
   if not lent[keep.address] then return end
   if keep.permanentAugments.counter == 1 then lent[keep.address] = nil return end
@@ -591,6 +611,7 @@ function M.wrap8(original, deps)
     local ok, before, after, flow = pcall(function()
       local defender = target
       if not M.isWielder(defender) then return nil end
+      sortLoan(defender)
       local pole = deps.active() == true and deps.category(defender) == 'pole'
       if not pole then takeBack(defender, formula) return nil end
       local chance = formula.counterChance
@@ -879,8 +900,8 @@ end
 function M.register()
   if registered then return true end
   if type(event) ~= 'table' or type(event.registerEventSync) ~= 'function' then return false end
-  local saveLoad = event.registerEventSync('onSaveLoad', function() M.reset() clearLog() return true end)
-  local newGame = event.registerEventSync('onNewGameStart', function() M.reset() clearLog() return true end)
+  local saveLoad = event.registerEventSync('onSaveLoad', function() M.reset() M.afterLoad() clearLog() return true end)
+  local newGame = event.registerEventSync('onNewGameStart', function() M.reset() M.afterLoad() clearLog() return true end)
   local jump = type(event.registerEventAsync) == 'function'
     and event.registerEventAsync('onMapJump', function() M.reset() return true end) or false
   if saveLoad ~= true or newGame ~= true or jump ~= true then
