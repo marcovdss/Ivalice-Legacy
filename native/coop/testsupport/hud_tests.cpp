@@ -64,6 +64,14 @@ void guard_nested(void* arg)
     *static_cast<int32_t*>(arg) = guard::call(guard_returns, nullptr);
 }
 
+// Runs between the guard's handler and its recovery code: what a second caller gets from the slot there.
+int32_t g_guard_between = -1;
+LONG CALLBACK guard_continue(EXCEPTION_POINTERS*)
+{
+    g_guard_between = guard::call(guard_returns, nullptr);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
 // Frame-hook bench: the world lives in one large committed region (VirtualQuery walks the whole region), so the cost
 // per frame is the module's own work plus trivial stand-in draws.
 float g_bench_matrix[16];        // the last stand-in text draw's context matrix
@@ -437,7 +445,7 @@ void ILCT_HudGuardFault(guard::fault_view* out) { *out = guard::last_fault(); }
 uint64_t ILCT_HudGuardTrace(void) { return g_guard_trace; }
 
 // 0 returns, 1 reads address 8, 2 writes address 16, 3 clobbers non-volatile registers then faults, 4 nests a second
-// guarded call (must be refused BUSY; result in *nested).
+// guarded call (must be refused BUSY; result in *nested), 5 faults and nests one before the recovery code has run.
 int32_t ILCT_HudGuardCall(uint32_t mode, uint64_t arg, int32_t* nested)
 {
     switch (mode) {
@@ -446,6 +454,13 @@ int32_t ILCT_HudGuardCall(uint32_t mode, uint64_t arg, int32_t* nested)
     case 2: return guard::call(guard_writes_null, reinterpret_cast<void*>(arg));
     case 3: return guard::call(guard_clobbers_then_faults, nullptr);
     case 4: return guard::call(guard_nested, nested);
+    case 5: {
+        void* const h = AddVectoredContinueHandler(1, guard_continue);
+        const int32_t r = guard::call(guard_reads_null, nullptr);
+        RemoveVectoredContinueHandler(h);
+        *nested = g_guard_between;
+        return r;
+    }
     default: return -1;
     }
 }

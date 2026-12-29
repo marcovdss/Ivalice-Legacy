@@ -204,7 +204,8 @@ LONG CALLBACK guard_handler(EXCEPTION_POINTERS* info)
     g_last_code = info->ExceptionRecord->ExceptionCode;
     g_last_rip = c->Rip;
     __atomic_add_fetch(&g_faults, 1, __ATOMIC_RELAXED);
-    __atomic_store_n(&s->active, 0u, __ATOMIC_RELEASE);  // one shot: a fault in the recovery path is not ours
+    // One shot: a fault in the recovery path is not ours. The slot stays taken until call_in() has cleared it.
+    __atomic_store_n(&s->owner, 0ull, __ATOMIC_RELEASE);
     c->Rsp = frame;
     c->Rip = reinterpret_cast<DWORD64>(ilc_guard_recover);
     c->EFlags &= ~static_cast<DWORD>(0x400);  // DF clear, as the ABI requires at a function boundary

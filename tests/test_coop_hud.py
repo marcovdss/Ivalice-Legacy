@@ -508,6 +508,11 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.d.ILCT_HudGuardCall(4, 0, ctypes.byref(nested)), FAULT_RETURNED)
         self.assertEqual(nested.value, FAULT_BUSY)
 
+    def test_the_slot_stays_taken_until_the_recovery_has_run(self):
+        nested = i32(-7)
+        self.assertEqual(self.d.ILCT_HudGuardCall(5, 0, ctypes.byref(nested)), FAULT_FAULTED)
+        self.assertEqual(nested.value, FAULT_BUSY)
+
 
 # ---- the hook, called directly ---------------------------------------------------------------------------------------
 class HookCtx(ctypes.Structure):
