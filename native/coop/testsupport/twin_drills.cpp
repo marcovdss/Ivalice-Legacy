@@ -19,7 +19,7 @@ extern "C" uint64_t ilc_patch_dispatch(ilc::patch::ctx* c);  // patch_engine.cpp
 
 namespace {
 
-constexpr uint32_t PARK_MAX = 128;
+constexpr uint32_t PARK_MAX = 256;
 
 struct parked {
     HANDLE thread;
@@ -314,7 +314,7 @@ struct plan_step {
     uint64_t rip;
     uint32_t used;
 };
-constexpr uint32_t PLAN_MAX = 256;
+constexpr uint32_t PLAN_MAX = 2 * PARK_MAX;
 plan_step g_plan[PLAN_MAX];
 uint32_t g_plan_count = 0;
 volatile uint32_t g_hook_calls[3];

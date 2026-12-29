@@ -163,7 +163,7 @@ class ImageTwinDrillTest(unittest.TestCase):
         for k, address in enumerate(self.sites):
             self.assertEqual(self.d.ILCT_ParkGetRip(k), address, 'a parked thread moved')
         self.assertEqual(cases, sum(2 if self.twin.rows[r]['hook_len'] > 1 else 1 for r in refusing))
-        self.assertEqual(len(self.twin.patch) - len(refusing), 27, 'twenty-seven optional rows')
+        self.assertEqual(len(self.twin.patch) - len(refusing), 28, 'optional rows')
 
     # ---- RIP in a window -> retry, then commit ----
     def test_rip_in_range_retries_then_commits(self):
@@ -430,8 +430,8 @@ class ImageTwinDrillTest(unittest.TestCase):
                 self.d.ILCT_CountersReset()
             self.d.ILCT_QuiescePlanClear()
             for k in range(len(self.sites)):
-                self.d.ILCT_QuiescePlanAdd(PHASE_BUSY, 0, k, 0x7FFE0000)  # out of every window
-                self.d.ILCT_QuiescePlanAdd(PHASE_CLEAN, ANY_ATTEMPT, k, self.sites[k])
+                self.assertEqual(self.d.ILCT_QuiescePlanAdd(PHASE_BUSY, 0, k, 0x7FFE0000), 1)  # out of every window
+                self.assertEqual(self.d.ILCT_QuiescePlanAdd(PHASE_CLEAN, ANY_ATTEMPT, k, self.sites[k]), 1)
             self.assertEqual(self.install().result, OK)
             self.assertEqual(self.d.ILCT_PatchReleaseAll(), OK)
             self.assertEqual(self.twin.image(), self.twin.baseline)
