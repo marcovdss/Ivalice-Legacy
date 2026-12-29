@@ -1,0 +1,13 @@
+LIBRARY "ivalice-legacy-net.dll"
+EXPORTS
+    iln_abi      @1
+    iln_host     @2
+    iln_connect  @3
+    iln_close    @4
+    iln_poll     @5
+    iln_answer   @6
+    iln_rights   @7
+    iln_kick     @8
+    iln_send     @9
+    iln_status   @10
+    iln_token    @11

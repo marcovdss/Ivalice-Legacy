@@ -1,0 +1,1239 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "channel.h"
+#include "crypto.h"
+#include "iln.h"
+#include "link.h"
+#include "wire.h"
+
+namespace iln {
+namespace {
+
+constexpr int64_t MS = 1000;
+constexpr int64_t SECOND = 1000 * MS;
+constexpr int64_t SILENCE = 10 * SECOND;        // a line is lost after this long without a packet
+constexpr int64_t KEEP_PLACE = 60 * SECOND;
+constexpr int64_t ANSWER_TIME = 60 * SECOND;
+constexpr int64_t TRY_TIME = 60 * SECOND;
+constexpr uint32_t TRIES = 3;
+constexpr int64_t PENDING_TIME = 10 * SECOND;
+constexpr int64_t PING_TIME = 1 * SECOND;
+constexpr int64_t END_TIME = 2 * SECOND;
+constexpr int64_t END_AGAIN = 150 * MS;
+constexpr int64_t FIND_LAN = 15 * SECOND;
+constexpr int64_t FIND_STEAM = 45 * SECOND;
+constexpr int64_t STALL = 500 * MS;
+constexpr int64_t SEND_TIME = 60;               // per poll, once every peer had one packet
+constexpr uint32_t SEND_PACKETS = 8;            // per peer and poll
+constexpr uint32_t RECEIVE_PACKETS = 128;       // per poll
+constexpr uint32_t CONFIRM_EVERY = 64;
+constexpr uint32_t INBOX_MAX = 4u << 20;
+constexpr uint32_t CONNS = 8;
+constexpr uint32_t PENDINGS = 8;
+constexpr uint32_t LIMITS = 16;
+
+constexpr char SALT_TAG[] = "Ivalice Legacy online, tag 1";
+constexpr char SALT_KEY[] = "Ivalice Legacy online, key 1";
+
+enum class Use : uint8_t { FREE, PROVING, ASKING, INSIDE, ENDING };
+
+struct Conn {
+    Use use;
+    bool greeted;          // the welcome is confirmed, or was received
+    uint8_t reason;
+    uint32_t session;
+    uint32_t peer;
+    Address at;
+    uint8_t nonce[NONCE];  // the friend's
+    crypto::Sealer out;
+    crypto::Sealer in;
+    int64_t since;
+    int64_t heard;
+    int64_t spoke;
+    char name[ILN_NAME_MAX];
+    Channel channel;
+};
+
+struct Place {
+    bool used;
+    Conn* conn;            // null while the line is lost
+    int64_t until;
+    uint64_t user;
+    uint32_t peer;
+    uint32_t rights;
+    uint8_t token[ILN_TOKEN_SIZE];
+    char name[ILN_NAME_MAX];
+};
+
+struct Pending {
+    int64_t since;         // 0 = free
+    Address at;
+    uint8_t friend_nonce[NONCE];
+    uint8_t host_nonce[NONCE];
+};
+
+struct Limit {
+    uint64_t host;         // 0 = free
+    int64_t since;
+    uint32_t tries;
+    uint8_t seen[TRIES][NONCE * 2];
+};
+
+struct Net {
+    uint32_t state;
+    uint32_t route;
+    bool hosting;
+    uint8_t tag[16];
+    uint8_t key[crypto::KEY];
+    char name[ILN_NAME_MAX];
+    char build[ILN_NAME_MAX];
+    int64_t real;
+    int64_t skipped;
+    int64_t now;
+    uint64_t packets_in;
+    uint64_t packets_bad;
+    uint32_t next_peer;
+    uint32_t turn;
+    Node* head;
+    Node* tail;
+    Node* given;           // handed to the caller, freed by the next call
+    int64_t find_since;
+    int64_t find_next;
+    bool direct;
+    uint8_t nonce[NONCE];
+    uint8_t proof[PROOF_SIZE];
+    uint32_t rights;
+    Pending pending[PENDINGS];
+    Limit limits[LIMITS];
+    Place places[ILN_FRIENDS];
+    Conn conns[CONNS];
+};
+
+static_assert(sizeof(iln_event) == 264 && sizeof(iln_peer_status) == 88 && sizeof(iln_status_info) == 392);
+
+Net* g = nullptr;
+uint32_t g_error = ILN_NONE;
+uint8_t g_token[ILN_TOKEN_SIZE];
+bool g_have_token = false;
+
+const char* sentence(uint32_t reason)
+{
+    switch (reason) {
+    case ILN_LEFT: return "The other side left.";
+    case ILN_LOST: return "The connection was lost.";
+    case ILN_KICKED: return "The host removed you.";
+    case ILN_REFUSED: return "The host said no.";
+    case ILN_NO_ANSWER: return "The host did not answer.";
+    case ILN_WRONG_PASSWORD: return "Wrong password.";
+    case ILN_VERSION: return "The two games have different versions.";
+    case ILN_FULL: return "The party is full.";
+    case ILN_NOT_FOUND: return "No game answered. After three wrong passwords, wait a minute.";
+    case ILN_BAD_DATA: return "The other side sent data that makes no sense.";
+    case ILN_NO_STEAM: return "Steam is not running.";
+    case ILN_STEAM_FAILED: return "Steam could not connect.";
+    case ILN_PORT_TAKEN: return "Another program uses the network port.";
+    case ILN_SOCKET: return "Windows refused the network connection.";
+    case ILN_MEMORY: return "Out of memory.";
+    case ILN_CRYPTO: return "Windows could not start its encryption.";
+    default: return "";
+    }
+}
+
+int64_t real_time()
+{
+    LARGE_INTEGER count, rate;
+    QueryPerformanceCounter(&count);
+    QueryPerformanceFrequency(&rate);
+    return count.QuadPart / rate.QuadPart * 1000000 + count.QuadPart % rate.QuadPart * 1000000 / rate.QuadPart;
+}
+
+void copy_text(char* out, size_t cap, const char* text)
+{
+    const size_t len = strnlen(text, cap - 1);
+    memcpy(out, text, len);
+    memset(out + len, 0, cap - len);
+}
+
+bool text_ok(const char* text)
+{
+    if (!text)
+        return false;
+    const size_t len = strnlen(text, ILN_NAME_MAX);
+    return len > 0 && len < ILN_NAME_MAX;
+}
+
+// Control characters and broken UTF-8 become question marks.
+void clean(char (&text)[ILN_NAME_MAX])
+{
+    text[ILN_NAME_MAX - 1] = 0;
+    uint8_t* at = reinterpret_cast<uint8_t*>(text);
+    if (!*at)
+        *at = '?';
+    while (*at) {
+        const uint32_t more = *at < 0x80 ? 0 : *at >= 0xC2 && *at < 0xE0 ? 1 : *at >= 0xE0 && *at < 0xF0 ? 2 : *at >= 0xF0 && *at < 0xF5 ? 3 : 9;
+        bool good = more != 9 && *at >= 0x20 && *at != 0x7F;
+        for (uint32_t i = 1; good && i <= more; ++i)
+            good = (at[i] & 0xC0) == 0x80;
+        if (good && ((*at == 0xE0 && at[1] < 0xA0) || (*at == 0xED && at[1] > 0x9F) || (*at == 0xF0 && at[1] < 0x90) ||
+                     (*at == 0xF4 && at[1] > 0x8F) || (*at == 0xC2 && at[1] < 0xA0)))
+            good = false;
+        if (good) {
+            at += more + 1;
+        } else {
+            *at++ = '?';
+        }
+    }
+}
+
+void append(Node* node)
+{
+    node->next = nullptr;
+    if (g->tail)
+        g->tail->next = node;
+    else
+        g->head = node;
+    g->tail = node;
+}
+
+iln_event* emit(uint32_t kind, uint32_t peer, uint32_t reason, const char* text, uint32_t data = 0)
+{
+    static iln_event nowhere;
+    Node* node = node_new(kind, data);
+    if (!node)
+        return &nowhere;
+    node->event.peer = peer;
+    node->event.reason = reason;
+    node->event.state = g->state;
+    copy_text(node->event.text, ILN_TEXT_MAX, text);
+    append(node);
+    return &node->event;
+}
+
+void set_state(uint32_t state, uint32_t reason = ILN_NONE)
+{
+    if (g->state == state)
+        return;
+    g->state = state;
+    emit(ILN_EV_STATE, ILN_PEER_HOST, reason, sentence(reason));
+}
+
+bool link_send(const Address& to, const uint8_t* bytes, uint32_t len, bool last_words = false)
+{
+    return g->route == ILN_ROUTE_STEAM ? steam::send(to, bytes, len, last_words) : udp::send(to, bytes, len);
+}
+
+void link_close()
+{
+    if (g->route == ILN_ROUTE_STEAM)
+        steam::close();
+    else
+        udp::close();
+}
+
+bool prove(const char* label, const uint8_t* friend_nonce, const uint8_t* host_nonce, uint8_t out[32])
+{
+    const crypto::Part parts[] = {{label, strlen(label)}, {friend_nonce, NONCE}, {host_nonce, NONCE}};
+    return crypto::hmac(g->key, parts, 3, out);
+}
+
+bool open_keys(Conn& c, const uint8_t* friend_nonce, const uint8_t* host_nonce)
+{
+    uint8_t to_host[32], to_friend[32], session[32];
+    const bool ok = prove("to host", friend_nonce, host_nonce, to_host) && prove("to friend", friend_nonce, host_nonce, to_friend) &&
+                    prove("session", friend_nonce, host_nonce, session) &&
+                    crypto::sealer_open(c.out, g->hosting ? to_friend : to_host) && crypto::sealer_open(c.in, g->hosting ? to_host : to_friend);
+    c.session = get<uint32_t>(session);
+    crypto::wipe(to_host, sizeof to_host);
+    crypto::wipe(to_friend, sizeof to_friend);
+    return ok;
+}
+
+Conn* new_conn()
+{
+    Conn* chosen = nullptr;
+    for (Conn& c : g->conns) {
+        if (c.use == Use::FREE) {
+            chosen = &c;
+            break;
+        }
+        if (c.use == Use::ENDING && !chosen)
+            chosen = &c;
+    }
+    return chosen;
+}
+
+void free_conn(Conn& c)
+{
+    if (c.use == Use::FREE)
+        return;
+    crypto::sealer_close(c.out);
+    crypto::sealer_close(c.in);
+    channel_free(c.channel);
+    c.use = Use::FREE;
+    if (g->route != ILN_ROUTE_STEAM || !g->hosting)
+        return;
+    for (const Conn& other : g->conns)
+        if (other.use != Use::FREE && same(other.at, c.at))
+            return;
+    steam::drop(c.at.host);
+}
+
+// bytes holds SEALED_HEAD free bytes, the body, and room for the seal.
+void send_sealed(Conn& c, uint8_t kind, uint64_t number, uint8_t* bytes, uint32_t len, bool last_words = false)
+{
+    bytes[0] = kind;
+    put(bytes + 1, c.session);
+    put(bytes + 5, number);
+    if (crypto::seal(c.out, number, bytes, SEALED_HEAD, bytes + SEALED_HEAD, len, bytes + SEALED_HEAD + len))
+        link_send(c.at, bytes, SEALED_HEAD + len + crypto::TAG, last_words);
+    c.spoke = g->now;
+}
+
+void send_end(Conn& c, uint8_t kind, uint8_t reason, bool last_words = false)
+{
+    uint8_t bytes[SEALED_HEAD + END_SIZE + crypto::TAG] = {};
+    bytes[SEALED_HEAD] = reason;
+    if (g->hosting)
+        memcpy(bytes + SEALED_HEAD + 1, g->build, ILN_NAME_MAX);
+    send_sealed(c, kind, c.channel.number++, bytes, END_SIZE, last_words);
+}
+
+void end_conn(Conn& c, uint8_t reason)
+{
+    c.use = Use::ENDING;
+    c.reason = reason;
+    c.since = g->now;
+    send_end(c, END, reason);
+}
+
+Place* place_of(uint32_t peer)
+{
+    for (Place& p : g->places)
+        if (p.used && p.peer == peer)
+            return &p;
+    return nullptr;
+}
+
+Place* place_with(const Conn& c)
+{
+    for (Place& p : g->places)
+        if (p.used && p.conn == &c)
+            return &p;
+    return nullptr;
+}
+
+Conn* asking(uint32_t peer)
+{
+    for (Conn& c : g->conns)
+        if (c.use == Use::ASKING && c.peer == peer)
+            return &c;
+    return nullptr;
+}
+
+void free_place(Place& p)
+{
+    crypto::wipe(&p, sizeof p);
+}
+
+// Host: takes the peer out of the party. The connection itself is the caller's business.
+void out(Conn& c, uint32_t reason)
+{
+    emit(ILN_EV_PEER_OUT, c.peer, reason, c.name);
+    Place* p = place_with(c);
+    if (!p)
+        return;
+    if (reason == ILN_LOST) {
+        p->conn = nullptr;
+        p->until = g->now + KEEP_PLACE;
+    } else {
+        free_place(*p);
+    }
+}
+
+// Friend: the attempt or the visit is over.
+void finish(uint32_t reason, const char* host_build = "")
+{
+    const bool was_in = g->state == ILN_JOINED;
+    if (was_in ? reason != ILN_LOST : reason == ILN_REFUSED || reason == ILN_NO_ANSWER)
+        g_have_token = false;
+    if (was_in || reason == ILN_LEFT || reason == ILN_KICKED || reason == ILN_REFUSED || reason == ILN_NO_ANSWER) {
+        emit(ILN_EV_PEER_OUT, ILN_PEER_HOST, reason, sentence(reason));
+    } else {
+        g_error = reason;
+        iln_event* e = emit(ILN_EV_ERROR, ILN_PEER_HOST, reason, sentence(reason));
+        if (reason == ILN_VERSION) {
+            copy_text(e->host_build, ILN_NAME_MAX, host_build);
+            copy_text(e->friend_build, ILN_NAME_MAX, g->build);
+        }
+    }
+    for (Conn& c : g->conns)
+        free_conn(c);
+    link_close();
+    crypto::close();
+    crypto::wipe(g->key, sizeof g->key);
+    set_state(ILN_IDLE, reason);
+}
+
+void greet(Conn& c, const Place& p)
+{
+    uint8_t bytes[WELCOME_SIZE];
+    bytes[0] = WELCOME;
+    put(bytes + 1, p.rights);
+    memcpy(bytes + 5, p.token, ILN_TOKEN_SIZE);
+    memcpy(bytes + 5 + ILN_TOKEN_SIZE, g->name, ILN_NAME_MAX);
+    channel_send(c.channel, CONTROL, bytes, sizeof bytes);
+}
+
+void let_in(Conn& c, Place& p, bool returned)
+{
+    p.conn = &c;
+    p.until = 0;
+    p.user = c.at.host;
+    memcpy(p.name, c.name, ILN_NAME_MAX);
+    c.peer = p.peer;
+    c.use = Use::INSIDE;
+    greet(c, p);
+    iln_event* e = emit(ILN_EV_PEER_IN, p.peer, ILN_NONE, p.name);
+    e->rights = p.rights;
+    e->returned = returned;
+}
+
+void arrived(Conn& c, const uint8_t* intro)
+{
+    char build[ILN_NAME_MAX];
+    memcpy(c.name, intro, ILN_NAME_MAX);
+    memcpy(build, intro + ILN_NAME_MAX, ILN_NAME_MAX);
+    clean(c.name);
+    clean(build);
+    if (strcmp(build, g->build) != 0) {
+        iln_event* e = emit(ILN_EV_ERROR, 0, ILN_VERSION, c.name);
+        copy_text(e->text + strlen(e->text), ILN_TEXT_MAX - strlen(e->text), " has another version.");
+        copy_text(e->host_build, ILN_NAME_MAX, g->build);
+        copy_text(e->friend_build, ILN_NAME_MAX, build);
+        end_conn(c, ILN_VERSION);
+        return;
+    }
+    if (intro[ILN_NAME_MAX * 2]) {
+        for (Place& p : g->places) {
+            if (!p.used || !crypto::equal(p.token, intro + ILN_NAME_MAX * 2 + 1, ILN_TOKEN_SIZE))
+                continue;
+            if (g->route == ILN_ROUTE_STEAM && p.user != c.at.host)
+                continue;
+            if (Conn* old = p.conn) {
+                out(*old, ILN_LOST);
+                free_conn(*old);
+            }
+            let_in(c, p, true);
+            return;
+        }
+    }
+    uint32_t taken = 0;
+    for (const Place& p : g->places)
+        taken += p.used;
+    for (const Conn& other : g->conns)
+        taken += other.use == Use::ASKING;
+    if (taken >= ILN_FRIENDS) {
+        end_conn(c, ILN_FULL);
+        return;
+    }
+    c.use = Use::ASKING;
+    c.peer = g->next_peer++;
+    emit(ILN_EV_ASKS, c.peer, ILN_NONE, c.name);
+}
+
+Limit* limit_of(uint64_t host)
+{
+    for (Limit& l : g->limits) {
+        if (l.host && g->now - l.since > TRY_TIME)
+            l.host = 0;
+        if (l.host == host)
+            return &l;
+    }
+    return nullptr;
+}
+
+bool silenced(uint64_t host)
+{
+    const Limit* l = limit_of(host);
+    return l && l->tries >= TRIES;
+}
+
+void wrong_try(uint64_t host, const uint8_t* nonce, const uint8_t* claim)
+{
+    Limit* l = limit_of(host);
+    if (!l) {
+        l = &g->limits[0];
+        for (Limit& other : g->limits) {
+            if (!other.host) {
+                l = &other;
+                break;
+            }
+            if (other.since < l->since)
+                l = &other;
+        }
+        *l = {};
+        l->host = host;
+        l->since = g->now;
+    }
+    // A repeated greeting is the same try.
+    for (uint32_t i = 0; i < l->tries; ++i)
+        if (!memcmp(l->seen[i], nonce, NONCE) && !memcmp(l->seen[i] + NONCE, claim, 16))
+            return;
+    if (l->tries < TRIES) {
+        memcpy(l->seen[l->tries], nonce, NONCE);
+        memcpy(l->seen[l->tries++] + NONCE, claim, 16);
+    }
+}
+
+void begin(uint8_t* bytes, uint8_t kind)
+{
+    memcpy(bytes, MAGIC, 4);
+    bytes[4] = kind;
+}
+
+bool on_hello(const uint8_t* bytes, uint32_t len, const Address& from)
+{
+    if (len != HELLO_SIZE)
+        return false;
+    if (silenced(from.host))
+        return true;
+    const uint8_t* tag = bytes + 6;
+    const uint8_t* nonce = bytes + 22;
+    if (!crypto::equal(tag, g->tag, 16)) {
+        wrong_try(from.host, nonce, tag);
+        if (bytes[5]) {
+            uint8_t deny[DENY_SIZE];
+            begin(deny, DENY);
+            memcpy(deny + 5, nonce, NONCE);
+            link_send(from, deny, sizeof deny);
+        }
+        return true;
+    }
+    Pending* p = nullptr;
+    Pending* spare = &g->pending[0];
+    for (Pending& other : g->pending) {
+        if (other.since && same(other.at, from) && !memcmp(other.friend_nonce, nonce, NONCE))
+            p = &other;
+        if (other.since < spare->since)
+            spare = &other;
+    }
+    if (!p) {
+        p = spare;
+        if (!crypto::random(p->host_nonce, NONCE)) {
+            p->since = 0;
+            return true;
+        }
+        p->since = g->now;
+        p->at = from;
+        memcpy(p->friend_nonce, nonce, NONCE);
+    }
+    uint8_t reply[CHALLENGE_SIZE];
+    begin(reply, CHALLENGE);
+    memcpy(reply + 5, p->friend_nonce, NONCE);
+    memcpy(reply + 5 + NONCE, p->host_nonce, NONCE);
+    if (prove("host proof", p->friend_nonce, p->host_nonce, reply + 5 + NONCE * 2))
+        link_send(from, reply, sizeof reply);
+    return true;
+}
+
+bool on_proof(const uint8_t* bytes, uint32_t len, const Address& from)
+{
+    if (len != PROOF_SIZE)
+        return false;
+    for (Conn& c : g->conns) {
+        if (c.use != Use::FREE && same(c.at, from) && !memcmp(c.nonce, bytes + 5, NONCE)) {
+            c.channel.ack_due = true;
+            return true;
+        }
+    }
+    if (silenced(from.host))
+        return true;
+    Pending* p = nullptr;
+    for (Pending& other : g->pending)
+        if (other.since && same(other.at, from) && !memcmp(other.friend_nonce, bytes + 5, NONCE * 2))
+            p = &other;
+    uint8_t expected[32];
+    if (!p || !prove("friend proof", p->friend_nonce, p->host_nonce, expected))
+        return false;
+    if (!crypto::equal(expected, bytes + 5 + NONCE * 2, 32)) {
+        wrong_try(from.host, bytes + 5, bytes + 5 + NONCE * 2);
+        p->since = 0;
+        return false;
+    }
+    Conn* c = new_conn();
+    if (!c)
+        return true;
+    free_conn(*c);
+    p->since = 0;
+    memset(c, 0, offsetof(Conn, channel));
+    uint8_t intro[INTRO_SIZE];
+    memcpy(intro, bytes + PROOF_HEAD, INTRO_SIZE);
+    if (!open_keys(*c, p->friend_nonce, p->host_nonce) || !crypto::unseal(c->in, 0, bytes, PROOF_HEAD, intro, INTRO_SIZE, bytes + PROOF_HEAD + INTRO_SIZE)) {
+        crypto::sealer_close(c->out);
+        crypto::sealer_close(c->in);
+        return false;
+    }
+    channel_start(c->channel);
+    c->channel.ack_due = true;
+    c->at = from;
+    memcpy(c->nonce, p->friend_nonce, NONCE);
+    c->since = c->heard = c->spoke = g->now;
+    c->use = Use::PROVING;
+    arrived(*c, intro);
+    crypto::wipe(intro, sizeof intro);
+    return true;
+}
+
+bool on_challenge(const uint8_t* bytes, uint32_t len, const Address& from)
+{
+    if (len != CHALLENGE_SIZE || memcmp(bytes + 5, g->nonce, NONCE) != 0)
+        return false;
+    if (g->state != ILN_FINDING)
+        return true;
+    uint8_t expected[32];
+    const uint8_t* host_nonce = bytes + 5 + NONCE;
+    if (!prove("host proof", g->nonce, host_nonce, expected) || !crypto::equal(expected, bytes + 5 + NONCE * 2, 32))
+        return false;
+    Conn& c = g->conns[0];
+    memset(&c, 0, offsetof(Conn, channel));
+    channel_start(c.channel);
+    c.use = Use::PROVING;
+    c.at = from;
+    c.since = c.heard = c.spoke = g->now;
+    begin(g->proof, PROOF);
+    memcpy(g->proof + 5, bytes + 5, NONCE * 2);
+    uint8_t* intro = g->proof + PROOF_HEAD;
+    memset(intro, 0, INTRO_SIZE);
+    memcpy(intro, g->name, ILN_NAME_MAX);
+    memcpy(intro + ILN_NAME_MAX, g->build, ILN_NAME_MAX);
+    if (g_have_token) {
+        intro[ILN_NAME_MAX * 2] = 1;
+        memcpy(intro + ILN_NAME_MAX * 2 + 1, g_token, ILN_TOKEN_SIZE);
+    }
+    if (!open_keys(c, g->nonce, host_nonce) || !prove("friend proof", g->nonce, host_nonce, g->proof + 5 + NONCE * 2) ||
+        !crypto::seal(c.out, 0, g->proof, PROOF_HEAD, intro, INTRO_SIZE, intro + INTRO_SIZE)) {
+        crypto::wipe(intro, INTRO_SIZE);
+        finish(ILN_CRYPTO);
+        return true;
+    }
+    set_state(ILN_PROVING);
+    g->find_next = g->now;
+    return true;
+}
+
+bool on_handshake(const uint8_t* bytes, uint32_t len, const Address& from)
+{
+    if (g->hosting)
+        return bytes[4] == HELLO ? on_hello(bytes, len, from) : bytes[4] == PROOF && on_proof(bytes, len, from);
+    if (bytes[4] == CHALLENGE)
+        return on_challenge(bytes, len, from);
+    if (bytes[4] != DENY || len != DENY_SIZE || memcmp(bytes + 5, g->nonce, NONCE) != 0)
+        return false;
+    if (g->state == ILN_FINDING && g->direct)
+        finish(ILN_WRONG_PASSWORD);
+    return true;
+}
+
+bool on_control(const Node& node)
+{
+    const uint8_t* bytes = node.event.data;
+    if (node.event.len == WELCOME_SIZE && bytes[0] == WELCOME && g->state != ILN_JOINED) {
+        Conn& c = g->conns[0];
+        char name[ILN_NAME_MAX];
+        memcpy(name, bytes + 5 + ILN_TOKEN_SIZE, ILN_NAME_MAX);
+        clean(name);
+        memcpy(c.name, name, ILN_NAME_MAX);
+        g->rights = get<uint32_t>(bytes + 1);
+        memcpy(g_token, bytes + 5, ILN_TOKEN_SIZE);
+        g_have_token = true;
+        c.use = Use::INSIDE;
+        c.greeted = c.channel.user_open = true;
+        set_state(ILN_JOINED);
+        iln_event* e = emit(ILN_EV_PEER_IN, ILN_PEER_HOST, ILN_NONE, name, ILN_TOKEN_SIZE);
+        e->rights = g->rights;
+        if (e->data)
+            memcpy(const_cast<uint8_t*>(e->data), g_token, ILN_TOKEN_SIZE);
+        return true;
+    }
+    if (node.event.len == RIGHTS_SIZE && bytes[0] == RIGHTS && g->state == ILN_JOINED) {
+        g->rights = get<uint32_t>(bytes + 1);
+        emit(ILN_EV_RIGHTS, ILN_PEER_HOST, ILN_NONE, "")->rights = g->rights;
+        return true;
+    }
+    return false;
+}
+
+void bad_peer(Conn& c)
+{
+    if (g->hosting) {
+        out(c, ILN_BAD_DATA);
+        end_conn(c, ILN_BAD_DATA);
+    } else {
+        send_end(c, END, ILN_BAD_DATA, true);
+        finish(ILN_BAD_DATA);
+    }
+}
+
+void on_end(Conn& c, const uint8_t* body, uint32_t len)
+{
+    if (len != END_SIZE) {
+        bad_peer(c);
+        return;
+    }
+    send_end(c, END_SEEN, 0, true);
+    if (g->hosting) {
+        out(c, ILN_LEFT);
+        free_conn(c);
+        return;
+    }
+    const uint32_t reason = body[0];
+    char build[ILN_NAME_MAX];
+    memcpy(build, body + 1, ILN_NAME_MAX);
+    clean(build);
+    const bool known = reason == ILN_LEFT || reason == ILN_KICKED || reason == ILN_REFUSED || reason == ILN_NO_ANSWER || reason == ILN_VERSION ||
+                       reason == ILN_FULL || reason == ILN_BAD_DATA;
+    finish(known ? reason : static_cast<uint32_t>(ILN_LEFT), build);
+}
+
+void send_one(Conn& c, bool ping, bool& sent)
+{
+    uint8_t bytes[PACKET_MAX];
+    uint64_t number = 0;
+    const uint32_t len = channel_build(c.channel, bytes + SEALED_HEAD, ping, g->now, number);
+    sent = len != 0;
+    if (len)
+        send_sealed(c, FRAMES, number, bytes, len);
+}
+
+bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
+{
+    if (len < SEALED_HEAD + crypto::TAG)
+        return false;
+    const uint32_t session = get<uint32_t>(bytes + 1);
+    Conn* c = nullptr;
+    for (Conn& other : g->conns)
+        if (other.use != Use::FREE && other.session == session && same(other.at, from))
+            c = &other;
+    if (!c)
+        return false;
+    const uint64_t number = get<uint64_t>(bytes + 5);
+    // A full inbox looks like a lost packet to the sender, so it slows down and tries again.
+    if (!channel_fresh(c->channel, number) || c->channel.inbox > INBOX_MAX)
+        return true;
+    uint8_t* body = bytes + SEALED_HEAD;
+    const uint32_t size = len - SEALED_HEAD - static_cast<uint32_t>(crypto::TAG);
+    if (!crypto::unseal(c->in, number, bytes, SEALED_HEAD, body, size, body + size))
+        return false;
+    channel_seen(c->channel, number);
+    c->heard = g->now;
+    if (c->use == Use::ENDING) {
+        if (bytes[0] != FRAMES)
+            free_conn(*c);
+        return true;
+    }
+    if (bytes[0] == END) {
+        on_end(*c, body, size);
+        return true;
+    }
+    if (bytes[0] == END_SEEN)
+        return true;
+    if (!channel_read(c->channel, body, size, c->use == Use::INSIDE, !g->hosting, g->now)) {
+        bad_peer(*c);
+        return true;
+    }
+    while (Node* node = c->channel.ready_head) {
+        c->channel.ready_head = node->next;
+        if (!c->channel.ready_head)
+            c->channel.ready_tail = nullptr;
+        if (node->event.stream == CONTROL) {
+            const bool ok = on_control(*node);
+            free(node);
+            if (!ok) {
+                bad_peer(*c);
+                return true;
+            }
+            continue;
+        }
+        node->event.peer = g->hosting ? c->peer : ILN_PEER_HOST;
+        node->event.state = g->state;
+        append(node);
+    }
+    if (g->state == ILN_PROVING)
+        set_state(ILN_ASKING);
+    if (c->channel.unconfirmed >= CONFIRM_EVERY) {
+        bool sent;
+        send_one(*c, false, sent);
+    }
+    return true;
+}
+
+void receive()
+{
+    uint8_t bytes[PACKET_MAX + 1];
+    for (uint32_t i = 0; i < RECEIVE_PACKETS && g->state != ILN_IDLE; ++i) {
+        Address from = {};
+        const int32_t len = g->route == ILN_ROUTE_STEAM ? steam::receive(bytes, sizeof bytes, from) : udp::receive(bytes, sizeof bytes, from);
+        if (!len)
+            return;
+        ++g->packets_in;
+        bool good = false;
+        if (len > 0 && static_cast<uint32_t>(len) <= PACKET_MAX) {
+            if (len >= 5 && !memcmp(bytes, MAGIC, 4))
+                good = on_handshake(bytes, static_cast<uint32_t>(len), from);
+            else if (bytes[0] >= FRAMES && bytes[0] <= END_SEEN)
+                good = on_sealed(bytes, static_cast<uint32_t>(len), from);
+        }
+        g->packets_bad += !good;
+    }
+}
+
+void lost(Conn& c)
+{
+    if (g->hosting) {
+        if (c.use != Use::ENDING)
+            out(c, ILN_LOST);
+        free_conn(c);
+    } else {
+        finish(c.use == Use::PROVING && g->state == ILN_PROVING ? ILN_NOT_FOUND : ILN_LOST);
+    }
+}
+
+void host_timers()
+{
+    for (Pending& p : g->pending)
+        if (p.since && g->now - p.since > PENDING_TIME)
+            p.since = 0;
+    for (Place& p : g->places) {
+        if (p.used && !p.conn && g->now > p.until) {
+            emit(ILN_EV_PLACE_FREE, p.peer, ILN_LOST, p.name);
+            free_place(p);
+        }
+    }
+    for (Conn& c : g->conns) {
+        if (c.use == Use::FREE)
+            continue;
+        if (c.use == Use::ENDING) {
+            if (g->now - c.since > END_TIME)
+                free_conn(c);
+            else if (g->now - c.spoke > END_AGAIN)
+                send_end(c, END, c.reason);
+        } else if (g->now - c.heard > SILENCE) {
+            lost(c);
+        } else if (c.use == Use::ASKING && g->now - c.since > ANSWER_TIME) {
+            out(c, ILN_NO_ANSWER);
+            end_conn(c, ILN_NO_ANSWER);
+        } else if (c.use == Use::INSIDE && !c.greeted && !c.channel.tx[CONTROL].head) {
+            c.greeted = c.channel.user_open = true;
+        }
+    }
+}
+
+void friend_timers()
+{
+    if (g->state == ILN_FINDING) {
+        if (g->now - g->find_since > (g->route == ILN_ROUTE_STEAM ? FIND_STEAM : FIND_LAN)) {
+            finish(ILN_NOT_FOUND);
+            return;
+        }
+        if (g->now < g->find_next)
+            return;
+        Address list[16];
+        const uint32_t count = g->route == ILN_ROUTE_STEAM ? steam::targets(list, 16) : udp::targets(list, 16);
+        if (!count)
+            return;
+        uint8_t hello[HELLO_SIZE] = {};
+        begin(hello, HELLO);
+        hello[5] = g->direct;
+        memcpy(hello + 6, g->tag, 16);
+        memcpy(hello + 22, g->nonce, NONCE);
+        for (uint32_t i = 0; i < count; ++i)
+            link_send(list[i], hello, sizeof hello);
+        g->find_next = g->now + (g->now - g->find_since < 2 * SECOND ? 250 * MS : SECOND);
+        return;
+    }
+    Conn& c = g->conns[0];
+    if (g->now - c.heard > SILENCE) {
+        lost(c);
+    } else if (g->state == ILN_PROVING && g->now >= g->find_next) {
+        link_send(c.at, g->proof, PROOF_SIZE);
+        g->find_next = g->now + 250 * MS;
+    }
+}
+
+void steam_news()
+{
+    steam::poll(g->now);
+    uint64_t user = 0;
+    while (g->state != ILN_IDLE && steam::failed_user(user)) {
+        if (!g->hosting && g->state <= ILN_PROVING) {
+            finish(ILN_STEAM_FAILED);
+            return;
+        }
+        for (Conn& c : g->conns)
+            if (c.use != Use::FREE && c.at.host == user)
+                lost(c);
+    }
+    if (g->state == ILN_IDLE)
+        return;
+    if (steam::state() == LinkState::FAILED)
+        finish(ILN_STEAM_FAILED);
+    else if (g->state == ILN_OPENING && steam::state() == LinkState::READY)
+        set_state(ILN_HOSTING);
+}
+
+void send_all()
+{
+    const int64_t start = real_time();
+    const uint32_t turn = g->turn++;
+    for (uint32_t i = 0; i < CONNS; ++i) {
+        Conn& c = g->conns[(turn + i) % CONNS];
+        if (c.use == Use::FREE || c.use == Use::ENDING || (!g->hosting && g->state == ILN_PROVING))
+            continue;
+        channel_tick(c.channel, g->now);
+        bool ping = g->now - c.spoke >= PING_TIME;
+        for (uint32_t n = 0;; ++n) {
+            if (!channel_loose_waiting(c.channel) && (n >= SEND_PACKETS || (n && real_time() - start > SEND_TIME)))
+                break;
+            bool sent;
+            send_one(c, ping, sent);
+            if (!sent)
+                break;
+            ping = false;
+        }
+    }
+}
+
+void free_given()
+{
+    while (Node* node = g->given) {
+        g->given = node->next;
+        free(node);
+    }
+}
+
+void discard()
+{
+    if (!g)
+        return;
+    free_given();
+    while (Node* node = g->head) {
+        g->head = node->next;
+        free(node);
+    }
+    crypto::wipe(g, offsetof(Net, conns));
+    free(g);
+    g = nullptr;
+}
+
+iln_reason open_link(bool hosting, uint32_t route, const Address* address)
+{
+    if (route == ILN_ROUTE_STEAM) {
+        char label[steam::LABEL];
+        for (uint32_t i = 0; i < 16; ++i) {
+            label[i * 2] = "0123456789abcdef"[g->tag[i] >> 4];
+            label[i * 2 + 1] = "0123456789abcdef"[g->tag[i] & 15];
+        }
+        label[32] = 0;
+        return hosting ? steam::host(label) : steam::join(label);
+    }
+    const bool local = route == ILN_ROUTE_LOCAL;
+    return hosting ? udp::host(local) : udp::join(local, address);
+}
+
+int32_t start(bool hosting, uint32_t route, const char* password, const char* name, const char* build, const Address* address)
+{
+    if (g && g->state != ILN_IDLE)
+        return ILN_E_STATE;
+    discard();
+    iln_reason reason = ILN_MEMORY;
+    g = static_cast<Net*>(calloc(1, sizeof(Net)));
+    if (g) {
+        g->route = route;
+        g->hosting = hosting;
+        g->direct = address || route != ILN_ROUTE_LAN;
+        g->next_peer = 1;
+        copy_text(g->name, ILN_NAME_MAX, name);
+        copy_text(g->build, ILN_NAME_MAX, build);
+        clean(g->name);
+        clean(g->build);
+        reason = ILN_CRYPTO;
+        if (crypto::open() && crypto::random(g->nonce, NONCE) && crypto::stretch(password, SALT_TAG, g->tag, sizeof g->tag) &&
+            crypto::stretch(password, SALT_KEY, g->key, sizeof g->key))
+            reason = open_link(hosting, route, address);
+    }
+    if (reason != ILN_NONE) {
+        g_error = reason;
+        crypto::close();
+        discard();
+        return ILN_E_START;
+    }
+    g_error = ILN_NONE;
+    g->real = real_time();
+    g->skipped = g->real - SECOND;
+    g->now = g->find_since = g->find_next = SECOND;
+    set_state(hosting ? (route == ILN_ROUTE_STEAM ? ILN_OPENING : ILN_HOSTING) : ILN_FINDING);
+    return ILN_OK;
+}
+
+bool route_ok(uint32_t route)
+{
+    return route == ILN_ROUTE_LAN || route == ILN_ROUTE_STEAM || route == ILN_ROUTE_LOCAL;
+}
+
+int32_t queue(Conn& c, uint32_t stream, const void* bytes, uint32_t len, bool reliable)
+{
+    if (reliable)
+        return channel_send(c.channel, stream, bytes, len) ? ILN_OK : ILN_E_BUSY;
+    if (c.channel.user_open)
+        channel_send_loose(c.channel, stream, bytes, len);
+    return ILN_OK;
+}
+
+bool busy(const Conn& c, uint32_t len, uint32_t reliable)
+{
+    return reliable && c.channel.queued + len + 4 > WAITING_MAX;
+}
+
+}  // namespace
+}  // namespace iln
+
+using namespace iln;
+
+extern "C" uint32_t iln_abi(void)
+{
+    return ILN_ABI;
+}
+
+extern "C" int32_t iln_host(uint32_t route, const char* password, const char* name, const char* build_id)
+{
+    if (!route_ok(route) || !text_ok(password) || !text_ok(name) || !text_ok(build_id))
+        return ILN_E_ARGUMENT;
+    return start(true, route, password, name, build_id, nullptr);
+}
+
+extern "C" int32_t iln_connect(uint32_t route, const char* password, const char* name, const char* build_id, const char* address)
+{
+    if (!route_ok(route) || !text_ok(password) || !text_ok(name) || !text_ok(build_id))
+        return ILN_E_ARGUMENT;
+    Address at = {};
+    if (address && (route != ILN_ROUTE_LAN || strnlen(address, 32) >= 32 || !parse_address(address, at)))
+        return ILN_E_ARGUMENT;
+    return start(false, route, password, name, build_id, address ? &at : nullptr);
+}
+
+extern "C" void iln_close(void)
+{
+    if (!g)
+        return;
+    if (g->state != ILN_IDLE) {
+        for (Conn& c : g->conns) {
+            if (c.use == Use::FREE)
+                continue;
+            const uint8_t reason = c.use == Use::ENDING ? c.reason : static_cast<uint8_t>(ILN_LEFT);
+            for (int i = g->route == ILN_ROUTE_STEAM ? 2 : 0; i < 3; ++i)
+                send_end(c, END, reason, true);
+            // The Steam session stays open here: closing it now would throw the goodbye away.
+            crypto::sealer_close(c.out);
+            crypto::sealer_close(c.in);
+            channel_free(c.channel);
+            c.use = Use::FREE;
+        }
+        if (g->state == ILN_JOINED)
+            g_have_token = false;
+        link_close();
+        crypto::close();
+    }
+    discard();
+}
+
+extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
+{
+    if (!g)
+        return 0;
+    free_given();
+    if (g->state != ILN_IDLE) {
+        const int64_t real = real_time();
+        // While this game stood still, nobody else is to blame for the silence.
+        if (real - g->real > STALL)
+            g->skipped += real - g->real - 100 * MS;
+        g->real = real;
+        g->now = real - g->skipped;
+        if (g->route == ILN_ROUTE_STEAM)
+            steam_news();
+        receive();
+        if (g->state != ILN_IDLE) {
+            if (g->hosting)
+                host_timers();
+            else
+                friend_timers();
+        }
+        if (g->state != ILN_IDLE)
+            send_all();
+    }
+    uint32_t count = 0;
+    while (events && count < max && g->head) {
+        Node* node = g->head;
+        g->head = node->next;
+        if (!g->head)
+            g->tail = nullptr;
+        memcpy(&events[count++], &node->event, sizeof node->event);
+        node->next = g->given;
+        g->given = node;
+        if (node->event.kind != ILN_EV_MESSAGE)
+            continue;
+        for (Conn& c : g->conns) {
+            if ((c.use == Use::INSIDE || c.use == Use::ASKING) && (!g->hosting || c.peer == node->event.peer)) {
+                const uint32_t cost = node->event.len + sizeof(Node);
+                c.channel.inbox -= cost < c.channel.inbox ? cost : c.channel.inbox;
+            }
+        }
+    }
+    return static_cast<int32_t>(count);
+}
+
+extern "C" int32_t iln_answer(uint32_t peer, uint32_t accept, uint32_t rights)
+{
+    if (!g || !g->hosting || g->state != ILN_HOSTING)
+        return ILN_E_STATE;
+    Conn* c = asking(peer);
+    if (!c)
+        return ILN_E_PEER;
+    if (accept) {
+        for (Place& p : g->places) {
+            if (p.used)
+                continue;
+            if (!crypto::random(p.token, ILN_TOKEN_SIZE))
+                break;
+            p.used = true;
+            p.peer = peer;
+            p.rights = rights;
+            let_in(*c, p, false);
+            return ILN_OK;
+        }
+    }
+    out(*c, ILN_REFUSED);
+    end_conn(*c, ILN_REFUSED);
+    return accept ? ILN_E_STATE : ILN_OK;
+}
+
+extern "C" int32_t iln_rights(uint32_t peer, uint32_t rights)
+{
+    if (!g || !g->hosting)
+        return ILN_E_STATE;
+    Place* p = place_of(peer);
+    if (!p)
+        return ILN_E_PEER;
+    p->rights = rights;
+    if (p->conn) {
+        uint8_t bytes[RIGHTS_SIZE] = {RIGHTS};
+        put(bytes + 1, rights);
+        channel_send(p->conn->channel, CONTROL, bytes, sizeof bytes);
+    }
+    return ILN_OK;
+}
+
+extern "C" int32_t iln_kick(uint32_t peer)
+{
+    if (!g || !g->hosting)
+        return ILN_E_STATE;
+    if (asking(peer))
+        return iln_answer(peer, 0, 0);
+    Place* p = place_of(peer);
+    if (!p)
+        return ILN_E_PEER;
+    if (Conn* c = p->conn) {
+        out(*c, ILN_KICKED);
+        end_conn(*c, ILN_KICKED);
+    } else {
+        emit(ILN_EV_PEER_OUT, peer, ILN_KICKED, p->name);
+        free_place(*p);
+    }
+    return ILN_OK;
+}
+
+extern "C" int32_t iln_send(uint32_t peer, uint32_t stream, const void* bytes, uint32_t len, uint32_t reliable)
+{
+    if (stream >= ILN_STREAMS || (len && !bytes) || len > (reliable ? ILN_MESSAGE_MAX : ILN_UNRELIABLE_MAX))
+        return ILN_E_ARGUMENT;
+    if (!g || g->state == ILN_IDLE)
+        return ILN_E_STATE;
+    if (!g->hosting) {
+        if (g->state != ILN_JOINED)
+            return ILN_E_STATE;
+        if (peer != ILN_PEER_HOST && peer != ILN_PEER_ALL)
+            return ILN_E_PEER;
+        return busy(g->conns[0], len, reliable) ? ILN_E_BUSY : queue(g->conns[0], stream, bytes, len, reliable);
+    }
+    if (peer != ILN_PEER_ALL) {
+        Place* p = place_of(peer);
+        if (!p || !p->conn)
+            return ILN_E_PEER;
+        return busy(*p->conn, len, reliable) ? ILN_E_BUSY : queue(*p->conn, stream, bytes, len, reliable);
+    }
+    for (const Place& p : g->places)
+        if (p.used && p.conn && busy(*p.conn, len, reliable))
+            return ILN_E_BUSY;
+    int32_t result = ILN_OK;
+    for (const Place& p : g->places)
+        if (p.used && p.conn && queue(*p.conn, stream, bytes, len, reliable) != ILN_OK)
+            result = ILN_E_BUSY;
+    return result;
+}
+
+extern "C" int32_t iln_status(iln_status_info* info)
+{
+    if (!info)
+        return ILN_E_ARGUMENT;
+    memset(info, 0, sizeof *info);
+    info->last_error = g_error;
+    copy_text(info->last_error_text, ILN_TEXT_MAX, sentence(g_error));
+    if (!g)
+        return ILN_OK;
+    info->state = g->state;
+    info->route = g->route;
+    info->packets_in = g->packets_in;
+    info->packets_bad = g->packets_bad;
+    auto line = [](iln_peer_status& s, const Conn* c) {
+        s.present = c != nullptr;
+        if (!c)
+            return;
+        s.round_trip_ms = static_cast<uint32_t>(c->channel.round_trip / MS);
+        s.loss_permille = c->channel.loss * 1000 >> 16;
+        s.queued = c->channel.queued;
+    };
+    if (!g->hosting) {
+        if (g->state != ILN_JOINED)
+            return ILN_OK;
+        iln_peer_status& s = info->peer[info->peers++];
+        s.peer = ILN_PEER_HOST;
+        s.rights = g->rights;
+        copy_text(s.name, ILN_NAME_MAX, g->conns[0].name);
+        line(s, &g->conns[0]);
+        return ILN_OK;
+    }
+    for (const Place& p : g->places) {
+        if (!p.used)
+            continue;
+        iln_peer_status& s = info->peer[info->peers++];
+        s.peer = p.peer;
+        s.rights = p.rights;
+        copy_text(s.name, ILN_NAME_MAX, p.name);
+        line(s, p.conn);
+    }
+    return ILN_OK;
+}
+
+extern "C" int32_t iln_token(const void* token, uint32_t len)
+{
+    if (!token || len != ILN_TOKEN_SIZE)
+        return ILN_E_ARGUMENT;
+    if (g && g->state != ILN_IDLE)
+        return ILN_E_STATE;
+    memcpy(g_token, token, ILN_TOKEN_SIZE);
+    g_have_token = true;
+    return ILN_OK;
+}
