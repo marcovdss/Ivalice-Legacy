@@ -43,6 +43,15 @@ class KitSourcesTest(unittest.TestCase):
         for path in files:
             self.assertEqual(code(path.read_bytes()), code(self.kit.read(INVENTORY + path.name)), path.name)
 
+    def test_king_spoil_data(self):
+        from ivalice_legacy import king_spoils
+        patch = json.loads((ROOT/'patches/king_spoils.json').read_text(encoding='utf-8'))
+        names = ('us/binaryfile/battle_pack.bin.dir/section_032.bin', 'us/binaryfile/battle_pack.bin.dir/section_057.bin',
+                 'us/binaryfile/battle_pack.bin.dir/section_061.bin.dir/section_009.bin',
+                 'us/binaryfile/battle_pack.bin.dir/section_061.bin.dir/section_011.bin',
+                 'us/binaryfile/listhelp_eventitem.bin', 'us/binaryfile/menu00.bin')
+        self.assertEqual(sorted(king_spoils.sha(self.kit.read(BINARY + n)) for n in names), sorted(patch['resultSha256'].values()))
+
 
 if __name__ == '__main__':
     unittest.main()
