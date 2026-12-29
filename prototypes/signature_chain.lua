@@ -1,0 +1,113 @@
+-- Signature chains: which party skills link on a foe, and the finisher they end in. Rules only; no game memory.
+-- Elements are section 14 mask bits: fire 1, lightning 2, ice 4, earth 8, water 16, wind 32, holy 64, dark 128.
+local M = {}
+M.version = '0.1.0'
+
+M.WINDOW = 6000000  -- microseconds of play to follow the last link
+
+local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
+local SINGLE = {}
+for i = 0, 7 do SINGLE[1 << i] = true end
+
+M.FINISHERS = {
+  inferno = {name = 'Inferno', tier = 2, elements = FIRE | HOLY},
+  windburst = {name = 'Windburst', tier = 2, elements = WIND | LIGHTNING},
+  cataclysm = {name = 'Cataclysm', tier = 2, elements = EARTH | DARK},
+  torrent = {name = 'Torrent', tier = 2, elements = ICE | WATER},
+  luminescence = {name = 'Luminescence', tier = 3, elements = FIRE | HOLY | WIND | LIGHTNING},
+  blackHole = {name = 'Black Hole', tier = 3, elements = EARTH | DARK | ICE | WATER},
+  arkBlast = {name = 'Ark Blast', tier = 4},
+}
+local GREAT = {inferno = 'luminescence', windburst = 'luminescence', cataclysm = 'blackHole', torrent = 'blackHole'}
+
+-- foe address -> {at, hp, level, links, members, human, element | finisher, elements}
+local chains = {}
+function M.reset() chains = {} end
+function M.drop(foe) chains[foe] = nil end
+
+local function live(foe, hp, level, now)
+  local c = chains[foe]
+  if not c then return nil end
+  if c.hp ~= hp or c.level ~= level or now < c.at or now - c.at > M.WINDOW then return nil end
+  return c
+end
+
+local function pair(a, b)
+  if a == b then return nil end
+  for id, f in pairs(M.FINISHERS) do
+    if f.tier == 2 and f.elements == a | b then return id end
+  end
+end
+
+-- What a skill of this element does to chain c: 'open' | 'combo' | 'finisher', and the finisher's id.
+local function outcome(c, member, element)
+  if not c or c.finisher == 'arkBlast' or c.members[member] then return 'open' end
+  local id
+  if not c.finisher then
+    id = pair(c.element, element)
+  elseif M.FINISHERS[c.finisher].tier == 3 then
+    id = 'arkBlast'
+  else
+    local great = GREAT[c.finisher]
+    local other = M.FINISHERS[great].elements & ~M.FINISHERS[c.finisher].elements
+    id = other & element ~= 0 and great or nil
+  end
+  return id and 'finisher' or 'combo', id
+end
+
+local function valid(foe, member, element, now)
+  return type(foe) == 'number' and foe > 0 and type(member) == 'number' and SINGLE[element] ~= nil
+    and type(now) == 'number' and now > 0
+end
+
+-- A skill that landed. s: foe, hp and level (the foe's fingerprint), member, element, now, human (a player chose it).
+function M.land(s)
+  if not valid(s.foe, s.member, s.element, s.now) then return nil end
+  local c = live(s.foe, s.hp, s.level, s.now)
+  local kind, id = outcome(c, s.member, s.element)
+  if kind == 'open' then
+    c = {hp = s.hp, level = s.level, links = 0, members = {}, human = s.human == true}
+    chains[s.foe] = c
+  end
+  c.at, c.links, c.members[s.member] = s.now, c.links + 1, true
+  if id then
+    -- Ark Blast keeps the elements of the finisher it closed.
+    c.elements = M.FINISHERS[id].elements or c.elements
+    c.finisher, c.element = id, nil
+  else
+    c.finisher, c.elements, c.element = nil, nil, s.element
+  end
+  return {kind = kind, finisher = id, step = c.links}
+end
+
+-- What the same skill would do now, without landing it.
+function M.preview(foe, hp, level, member, element, now)
+  if not valid(foe, member, element, now) then return nil end
+  local c = live(foe, hp, level, now)
+  local kind, id = outcome(c, member, element)
+  return {kind = kind, finisher = id, step = kind == 'open' and 1 or c.links + 1}
+end
+
+function M.state(foe, hp, level, now)
+  local c = live(foe, hp, level, now)
+  if not c then return nil end
+  return {element = c.element, finisher = c.finisher, step = c.links, left = M.WINDOW - (now - c.at), human = c.human}
+end
+
+-- Whether a spell of this element lands inside a finisher that holds the element.
+function M.spellFits(foe, hp, level, element, now)
+  local c = live(foe, hp, level, now)
+  return c ~= nil and c.finisher ~= nil and type(element) == 'number' and c.elements & element ~= 0
+end
+
+-- The slot an ally uses to answer a player's chain: the first ready skill that makes a finisher, else nil.
+function M.answer(foe, hp, level, member, skills, now)
+  local c = live(foe, hp, level, now)
+  if not c or not c.human then return nil end
+  for _, skill in ipairs(skills) do
+    if skill.ready and SINGLE[skill.element] and outcome(c, member, skill.element) == 'finisher' then return skill.slot end
+  end
+  return nil
+end
+
+return M
