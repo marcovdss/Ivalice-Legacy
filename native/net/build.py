@@ -106,6 +106,15 @@ def build_standin(compiler: Path, out: Path) -> Path:
     return out / STANDIN_NAME
 
 
+def build_bench(compiler: Path, out: Path) -> Path:
+    pin.check_toolchain(compiler)
+    target = out / 'poll_bench.exe'
+    out.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(compiler), *pin.CXXFLAGS, 'testsupport/poll_bench.cpp', '-static', '-o', str(target)], check=True, cwd=HERE,
+                   env=pin.tool_environment(compiler))
+    return target
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--compiler', type=Path, default=Path(os.environ.get('IVALICE_LEGACY_CXX', 'C:/msys64/ucrt64/bin/g++.exe')))

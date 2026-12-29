@@ -1,0 +1,10 @@
+{
+  "dllSha256": "3f264a15f7ed7633ebfe68ddb3bf8fdf03a8ea4c17eea07be2f1c33e7dae9c85",
+  "dllSize": 44032,
+  "packages": {
+    "mingw-w64-ucrt-x86_64-gcc": "mingw-w64-ucrt-x86_64-gcc 16.2.0-3",
+    "mingw-w64-ucrt-x86_64-binutils": "mingw-w64-ucrt-x86_64-binutils 2.47-3",
+    "mingw-w64-ucrt-x86_64-crt": "mingw-w64-ucrt-x86_64-crt 14.0.0.r353.g6df76fa52-4",
+    "mingw-w64-ucrt-x86_64-headers": "mingw-w64-ucrt-x86_64-headers 14.0.0.r353.g6df76fa52-2"
+  }
+}

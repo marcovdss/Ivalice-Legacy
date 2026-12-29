@@ -105,7 +105,7 @@ CLOCK = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.POINTER(ctypes.c_int64))
 LOOKUP = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p)
 
 
-def stay_on_this_pc(net: Net, port: int, sent_to: list):
+def stay_on_this_pc(net: Net, port: int, sent_to: list, patch_send: bool = True):
     """Every socket is bound to 127.0.0.1 and nothing leaves for another address; the module's port becomes the test's."""
     def address(at: int, only_port: bool = False) -> int:
         where, host = SOCKADDR.unpack(ctypes.string_at(at, 8))
@@ -118,7 +118,8 @@ def stay_on_this_pc(net: Net, port: int, sent_to: list):
         return at
 
     net.patch('bind', BIND, lambda real: lambda s, at, size: real(s, address(at, True), size))
-    net.patch('sendto', SENDTO, lambda real: lambda s, data, n, flags, at, size: real(s, data, n, flags, address(at), size))
+    if patch_send:
+        net.patch('sendto', SENDTO, lambda real: lambda s, data, n, flags, at, size: real(s, data, n, flags, address(at), size))
 
 
 def run_clock(net: Net, speed: float):

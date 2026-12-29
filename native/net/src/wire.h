@@ -37,12 +37,12 @@ constexpr uint32_t BODY_MAX = PACKET_MAX - SEALED_HEAD - 16;
 constexpr uint32_t END_SIZE = 1 + 64;
 
 enum Frame : uint8_t {
-    ACK = 1,         // newest number u64, 256 bits for the numbers before it
+    ACK = 1,         // newest number u64, its wait here in 0.1 ms u16, 256 bits for the numbers before it
     UNRELIABLE = 2,  // stream u8, order u32, len u16, bytes
     RELIABLE = 3,    // stream u8, segment u32, len u16, bytes
     PING = 4
 };
-constexpr uint32_t ACK_SIZE = 1 + 8 + 32;
+constexpr uint32_t ACK_SIZE = 1 + 8 + 2 + 32;
 constexpr uint32_t DATA_HEAD = 8;
 
 // First byte of a message on the control stream, which only the host writes.

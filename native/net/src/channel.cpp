@@ -14,6 +14,9 @@ constexpr uint32_t WINDOW_START = 32;
 constexpr uint32_t WINDOW_MIN = 16;
 constexpr uint32_t WINDOW_MAX = 200;
 constexpr uint32_t CONTROL_MAX = 512;
+// A confirmation waits this long for a packet to travel with, unless this many packets need it.
+constexpr int64_t ACK_WAIT = 40 * MS;
+constexpr uint32_t ACK_PACKETS = 4;
 // Bookkeeping counted per received message, so many tiny ones cannot fill the memory.
 constexpr uint32_t MESSAGE_COST = sizeof(Node);
 
@@ -103,7 +106,7 @@ bool read_ack(Channel& c, const uint8_t* at, int64_t now)
         return false;
     Record& newest = c.records[top % RECORDS];
     if (top > c.confirmed && newest.state == RECORD_OUT && newest.number == top) {
-        int64_t sample = now - newest.sent;
+        int64_t sample = now - newest.sent - get<uint16_t>(at + 8) * 100;
         if (sample < 0)
             sample = 0;
         if (!c.round_trip) {
@@ -120,7 +123,7 @@ bool read_ack(Channel& c, const uint8_t* at, int64_t now)
         c.backoff = 0;
     }
     for (uint32_t word = 0; word < 4; ++word) {
-        uint64_t bits = get<uint64_t>(at + 8 + word * 8);
+        uint64_t bits = get<uint64_t>(at + 10 + word * 8);
         while (bits) {
             const uint32_t bit = static_cast<uint32_t>(__builtin_ctzll(bits));
             bits &= bits - 1;
@@ -381,9 +384,10 @@ bool channel_fresh(const Channel& c, uint64_t number)
     return back < WINDOW && !(c.seen[back / 64] >> (back % 64) & 1);
 }
 
-void channel_seen(Channel& c, uint64_t number)
+void channel_seen(Channel& c, uint64_t number, int64_t now)
 {
     if (number > c.seen_top) {
+        c.seen_at = now;
         const uint64_t step = number - c.seen_top;
         if (step >= WINDOW) {
             memset(c.seen, 0, sizeof c.seen);
@@ -406,7 +410,7 @@ void channel_seen(Channel& c, uint64_t number)
 bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user, bool allow_control, int64_t now)
 {
     uint32_t at = 0;
-    bool answer = false;
+    bool answer = false, urgent = false;
     while (at < len) {
         const uint8_t kind = body[at];
         const uint32_t left = len - at;
@@ -429,6 +433,7 @@ bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user
             at += DATA_HEAD + size;
             answer = true;
             const bool control = stream == CONTROL && kind == RELIABLE;
+            urgent = urgent || control;
             if (control ? !allow_control : stream >= ILN_STREAMS || !allow_user)
                 return false;
             if (kind == UNRELIABLE ? !read_loose(c, stream, number, bytes, size)
@@ -439,10 +444,18 @@ bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user
         }
     }
     if (answer) {
-        c.ack_due = true;
-        ++c.unconfirmed;
+        if (!c.ack_since)
+            c.ack_since = now;
+        c.unconfirmed += urgent ? ACK_PACKETS : 1;
     }
     return true;
+}
+
+void channel_confirm_now(Channel& c)
+{
+    if (!c.ack_since)
+        c.ack_since = 1;
+    c.unconfirmed += ACK_PACKETS;
 }
 
 void channel_tick(Channel& c, int64_t now)
@@ -481,10 +494,12 @@ uint32_t channel_build(Channel& c, uint8_t* body, bool ping, int64_t now, uint64
     r.refs = 0;
     r.state = RECORD_FREE;
 
-    if (c.ack_due) {
+    if (c.ack_since) {
+        const int64_t wait = (now - c.seen_at) / 100;
         body[at] = ACK;
         put(body + at + 1, c.seen_top);
-        memcpy(body + at + 9, c.seen, 32);
+        put(body + at + 9, static_cast<uint16_t>(wait < 65535 ? wait : 65535));
+        memcpy(body + at + 11, c.seen, 32);
         at += ACK_SIZE;
     }
     while (Loose* loose = c.loose_head) {
@@ -533,7 +548,7 @@ uint32_t channel_build(Channel& c, uint8_t* body, bool ping, int64_t now, uint64
         body[at++] = PING;
         answer = true;
     }
-    if (!at)
+    if (!at || (!answer && c.unconfirmed < ACK_PACKETS && now - c.ack_since < ACK_WAIT))
         return 0;
     if (answer) {
         r.number = number;
@@ -542,7 +557,7 @@ uint32_t channel_build(Channel& c, uint8_t* body, bool ping, int64_t now, uint64
         if (r.refs)
             ++c.in_flight;
     }
-    c.ack_due = false;
+    c.ack_since = 0;
     c.unconfirmed = 0;
     ++c.number;
     return at;

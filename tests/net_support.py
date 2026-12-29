@@ -47,8 +47,8 @@ def module_path() -> Path:
         for old in CACHE.glob('*'):
             shutil.rmtree(old, ignore_errors=True)
         net_build.build(COMPILER, folder)
-        if (NET / 'testsupport' / 'steam_standin.cpp').is_file():
-            net_build.build_standin(COMPILER, folder / 'steam')
+        net_build.build_standin(COMPILER, folder / 'steam')
+        net_build.build_bench(COMPILER, folder)
         (folder / 'done').write_text('')
     return folder / net_build.DLL_NAME
 

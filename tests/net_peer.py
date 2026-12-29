@@ -34,7 +34,7 @@ def main() -> None:
         orders.put(None)
 
     threading.Thread(target=read, daemon=True).start()
-    tick, seen, times, flow = options.get('tick', 0.016), [], [], None
+    tick, seen, flow = options.get('tick', 0.016), [], None
     sleep_until = time.perf_counter()
     while True:
         while not orders.empty():
@@ -61,8 +61,6 @@ def main() -> None:
             elif name == 'token':
                 data = base64.b64decode(args[0])
                 answer = net.token(data, len(data))
-            elif name == 'times':
-                answer, times = times, []
             elif name == 'stall':
                 time.sleep(args[0])
                 answer = 0
@@ -88,12 +86,7 @@ def main() -> None:
             net.send(flow['peer'], flow['stream'], data, len(data), flow['reliable'])
         if options.get('steam'):
             steam.standin_run()
-        # A game thread comes to the poll at full speed, not out of a sleep.
-        while options.get('busy') and time.perf_counter() < sleep_until + options['busy']:
-            pass
-        before = time.perf_counter_ns()
         count = net.poll(net.buffer, 64)
-        times.append(time.perf_counter_ns() - before)
         for i in range(count):
             e = net.buffer[i]
             data = net_api.ctypes.string_at(e.data, e.len) if e.len else b''

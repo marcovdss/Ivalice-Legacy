@@ -27,7 +27,8 @@ constexpr int64_t END_AGAIN = 150 * MS;
 constexpr int64_t FIND_LAN = 15 * SECOND;
 constexpr int64_t FIND_STEAM = 45 * SECOND;
 constexpr int64_t STALL = 500 * MS;
-constexpr int64_t SEND_TIME = 60;               // per poll, once every peer had one packet
+constexpr int64_t SEND_TIME = 100;              // per poll, once every peer had its first packets
+constexpr uint32_t SEND_FIRST = 3;
 constexpr uint32_t SEND_PACKETS = 8;            // per peer and poll
 constexpr uint32_t RECEIVE_PACKETS = 128;       // per poll
 constexpr uint32_t CONFIRM_EVERY = 64;
@@ -546,7 +547,7 @@ bool on_proof(const uint8_t* bytes, uint32_t len, const Address& from)
         return false;
     for (Conn& c : g->conns) {
         if (c.use != Use::FREE && same(c.at, from) && !memcmp(c.nonce, bytes + 5, NONCE)) {
-            c.channel.ack_due = true;
+            channel_confirm_now(c.channel);
             return true;
         }
     }
@@ -578,7 +579,7 @@ bool on_proof(const uint8_t* bytes, uint32_t len, const Address& from)
         return false;
     }
     channel_start(c->channel);
-    c->channel.ack_due = true;
+    channel_confirm_now(c->channel);
     c->at = from;
     memcpy(c->nonce, p->friend_nonce, NONCE);
     c->since = c->heard = c->spoke = g->now;
@@ -728,7 +729,7 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
     const uint32_t size = len - SEALED_HEAD - static_cast<uint32_t>(crypto::TAG);
     if (!crypto::unseal(c->in, number, bytes, SEALED_HEAD, body, size, body + size))
         return false;
-    channel_seen(c->channel, number);
+    channel_seen(c->channel, number, g->now);
     c->heard = g->now;
     if (c->use == Use::ENDING) {
         if (bytes[0] != FRAMES)
@@ -896,7 +897,7 @@ void send_all()
         channel_tick(c.channel, g->now);
         bool ping = g->now - c.spoke >= PING_TIME;
         for (uint32_t n = 0;; ++n) {
-            if (!channel_loose_waiting(c.channel) && (n >= SEND_PACKETS || (n && real_time() - start > SEND_TIME)))
+            if (!channel_loose_waiting(c.channel) && (n >= SEND_PACKETS || (n >= SEND_FIRST && real_time() - start > SEND_TIME)))
                 break;
             bool sent;
             send_one(c, ping, sent);

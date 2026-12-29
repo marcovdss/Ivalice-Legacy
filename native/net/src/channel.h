@@ -102,7 +102,8 @@ struct Channel {
     uint64_t seen_top;
     uint64_t seen[4];      // bit n = number seen_top - n
     uint32_t unconfirmed;  // packets received since the last confirmation
-    bool ack_due;
+    int64_t seen_at;       // when seen_top came in
+    int64_t ack_since;     // 0 = nothing to confirm
     bool user_open;
     uint32_t queued;
     Loose* loose_head;
@@ -122,9 +123,12 @@ bool channel_send_loose(Channel& c, uint32_t stream, const void* bytes, uint32_t
 
 // False for a number seen before or too old to tell.
 bool channel_fresh(const Channel& c, uint64_t number);
-void channel_seen(Channel& c, uint64_t number);
+void channel_seen(Channel& c, uint64_t number, int64_t now);
 // False when the bytes break the layout or the limits: that peer cannot be trusted further.
 bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user, bool allow_control, int64_t now);
+
+// Confirms with the next build instead of waiting for company.
+void channel_confirm_now(Channel& c);
 
 void channel_tick(Channel& c, int64_t now);
 // Fills one packet body and returns its length, 0 when nothing is due.
