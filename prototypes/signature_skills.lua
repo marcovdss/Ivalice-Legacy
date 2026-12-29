@@ -608,7 +608,7 @@ local watched
 
 function S.watchNumber(foe, helpers)
   local ok, actor = pcall(function() return memory.u64[helpers.getBattleUnitWork(foe) + 0x10] end)
-  watched = ok and type(actor) == 'number' and actor > 0 and {actor = actor, left = S.WATCH_TICKS} or nil
+  watched = ok and type(actor) == 'number' and actor > 0 and {actor = actor, left = S.WATCH_TICKS, seen = {}} or nil
 end
 
 function S.logNumber()
@@ -618,9 +618,15 @@ function S.logNumber()
     local at = list + i * 0x50
     if memory.u64[at] == watched.actor then ages[#ages + 1] = memory.u16[at + 0x38] end
   end
-  log(string.format('number ages [%s] alpha %08X', table.concat(ages, ' '), memory.u32[S.NUMBER_ALPHA] or 0))
+  local seen = watched.seen
+  local now = string.format('%s@%08X', #ages > 0 and table.concat(ages, '+') or 'none', memory.u32[S.NUMBER_ALPHA] or 0)
+  if seen[#seen] and seen[#seen].what == now then seen[#seen].times = seen[#seen].times + 1 else seen[#seen + 1] = {what = now, times = 1} end
   watched.left = watched.left - 1
-  if watched.left <= 0 then watched = nil end
+  if watched.left > 0 then return end
+  local parts = {}
+  for i, s in ipairs(seen) do parts[i] = s.what .. ' x' .. s.times end
+  log('number over the foe: ' .. table.concat(parts, ', '))
+  watched = nil
 end
 
 -- ---------------------------------------------------------------- switches
