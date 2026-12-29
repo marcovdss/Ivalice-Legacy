@@ -6,6 +6,9 @@ M.STATUS_TICKS = 4             -- the module's status is read once a second, and
 M.WAIT_MS = 2500               -- an ally leaves the chain to the players this long
 M.WAIT_PLAYER_MS = 5000        -- and this long while a player could answer it too
 M.RETRY_US = 4000000           -- an order that led to nothing passes to the next ally after this long
+M.AGAIN_US = 500000            -- a busy ally is asked again after this long
+M.AGAIN = {ACTING = true, NO_FIELD = true, EXPIRED = true}
+M.LOG_LIMIT = 40
 M.SITE = 'IvaliceLegacy.skills.site'
 M.SHARE_SYMBOL = 'ilc_skill_share'
 -- The layout signature_skills.lua writes.
@@ -16,8 +19,9 @@ function M.create(opts)
   local mem, L = opts.memory, M.SHARE
   local READY = opts.codec.enums.ready_bit.SKILLS or 0   -- a module without class skills has no such bit
   local P = {orders = 0, refused = 0}
-  local base, site, humans, ticks, armed, told = nil, nil, 0, 0, false, false
-  local chain   -- the link being answered: {key, asked = {[member] = true}, at}
+  local base, site, humans, ticks, armed, told, lines = nil, nil, 0, 0, false, false, 0
+  local link    -- the link being answered: {key, age, free = {[member] = when it may be asked}, hold = nobody before this}
+  local order   -- the order the module has not answered yet: {id, member, at, link}
 
   local function setSite(value)
     if site == value then return end
@@ -60,39 +64,60 @@ function M.create(opts)
   function P.pick(list, now)
     local first = list[1]
     local key = first.handle .. ':' .. first.step
-    if not chain or chain.key ~= key or first.age_ms < chain.age then chain = {key = key, asked = {}} end
-    chain.age = first.age_ms
-    if chain.at and now - chain.at < M.RETRY_US then return nil end
+    if not link or link.key ~= key or first.age_ms < link.age then link = {key = key, free = {}, hold = 0} end
+    link.age = first.age_ms
+    if order and order.link == link or now < link.hold then return nil end
     local wait = M.WAIT_MS
     for _, o in ipairs(list) do if played(o.member) then wait = M.WAIT_PLAYER_MS end end
     if first.age_ms < wait then return nil end
     for _, o in ipairs(list) do
-      if not played(o.member) and not chain.asked[o.member] and o.handle ~= 0 then return o end
+      if not played(o.member) and now >= (link.free[o.member] or 0) and o.handle ~= 0 then return o end
     end
   end
 
+  local function note(member, text)
+    lines = lines + 1
+    if lines <= M.LOG_LIMIT then opts.log(string.format('Legacy class skills: ally %d %s', member, text)) end
+  end
+
+  -- Reads what became of the last order: a busy ally may be asked again, any other refusal passes on at once.
+  local function settle(now)
+    local result = opts.bridge.use_result(order.id)
+    if not result and now - order.at < M.RETRY_US then return end
+    note(order.member, result or 'gave no answer')
+    if result and result ~= 'SENT' and result ~= 'UNKNOWN' then
+      mem.u64[base + L.ASKED_AT] = 0
+      P.refused = P.refused + 1
+      order.link.hold = 0
+      if M.AGAIN[result] then order.link.free[order.member] = now + M.AGAIN_US end
+    end
+    order = nil
+  end
+
   function P.send(o, now)
-    chain.asked[o.member], chain.at = true, now
+    link.free[o.member], link.hold = math.huge, now + M.RETRY_US
     mem.u32[base + L.ASKED] = o.member | o.action << 16
     mem.u64[base + L.ASKED_AT] = now
-    local done, why = opts.bridge.use_skill(o.member, o.action, o.handle)
-    if done then P.orders = P.orders + 1 return end
-    P.refused = P.refused + 1
-    chain.at = nil
-    mem.u64[base + L.ASKED_AT] = 0
-    if not told then
-      told = true
-      opts.log('Legacy class skills: an ally was refused (' .. tostring(why) .. ')')
+    local id, why = opts.bridge.use_skill(o.member, o.action, o.handle)
+    if id then
+      P.orders = P.orders + 1
+      order = {id = id, member = o.member, at = now, link = link}
+      return
     end
+    P.refused = P.refused + 1
+    link.hold = 0
+    mem.u64[base + L.ASKED_AT] = 0
+    note(o.member, 'was refused (' .. tostring(why) .. ')')
   end
 
   local function work()
     if ticks % M.STATUS_TICKS == 0 then readStatus() end
     ticks = ticks + 1
+    local now = opts.clock()
+    if order then settle(now) end
     if site ~= 1 then return end
     local list = P.offers()
     if not list then return end
-    local now = opts.clock()
     if not P.pick(list, now) or not readStatus() or humans == 0 then return end
     local o = P.pick(list, now)   -- again: who plays whom may have changed since the last status
     if o then P.send(o, now) end

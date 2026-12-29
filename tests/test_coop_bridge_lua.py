@@ -107,5 +107,44 @@ class BridgeLuaTest(unittest.TestCase):
         self.assertEqual(self.B.status.state, 'error')
 
 
+    ORDERS = '''
+      local B, C = ...
+      local E, QUEUE, SENT = C.enums, {}, {}
+      B.get_status = function() return {events_pending = #QUEUE} end
+      B.pop_events = function() local r = {count = #QUEUE, pending_after = 0, events = QUEUE}; QUEUE = {}; return r end
+      B.command = function(name, rid, seat, a0, a1) SENT[#SENT + 1] = {name, rid, seat, a0, a1}; if REFUSE then return nil, 'BUSY' end return '' end
+      function event(kind, generation, a, b) QUEUE[#QUEUE + 1] = {kind = E.event_kind[kind], generation = generation, a = a, b = b or 0} end
+    '''
+
+    def orders(self, code):
+        return self.lua.eval('function(src, ...) return assert(load(src, "@orders", "t", setmetatable({}, {__index = _G})))(...) end')(
+            self.ORDERS + code, self.B, self.C)
+
+    def test_a_class_skill_order_names_member_action_and_target(self):
+        got = self.orders('''
+          local rid = B.use_skill(2, 214, 77)
+          local s = SENT[1]
+          return s[1], s[2] == rid, s[3], s[4], s[5], B.use_result(rid)
+        ''')
+        self.assertEqual(tuple(got), ('USE_SKILL', True, 0, 2 | 214 << 16, 77, None))
+
+    def test_a_refused_order_says_why(self):
+        self.assertEqual(tuple(self.orders('REFUSE = true; return B.use_skill(2, 214, 77)')), (None, 'BUSY'))
+
+    def test_the_page_and_the_orders_each_get_their_own_events(self):
+        got = self.orders('''
+          local rid = B.use_skill(2, 214, 77)
+          event('PAIRING_RESULT', 5, 1); event('COMMAND_RESULT', rid, 10, 9)
+          local first = B.use_result(rid)
+          event('CAPTURE_RESULT', 6, 1)
+          local page = B.poll().events
+          local second = B.use_skill(3, 211, 77)
+          event('COMMAND_RESULT', second, 10, 1); event('COMMAND_RESULT', 7, 3)
+          local rest = B.poll().events
+          return first, #page, page[1].generation, page[2].generation, #rest, rest[1].generation, B.use_result(second), B.use_result(rid)
+        ''')
+        self.assertEqual(tuple(got), ('ACTING', 2, 5, 6, 1, 7, 'SENT', None))
+
+
 if __name__ == '__main__':
     unittest.main()

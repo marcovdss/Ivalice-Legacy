@@ -332,15 +332,46 @@ function M.create(opts)
     return call(E.op.PUSH_HUD_STATES, bytes, nil)
   end
 
+  -- Class skill orders use request ids 0x5C000000 and up. Whoever empties the queue keeps the other side's events for it.
+  local ORDER_IDS, orders, waiting, outcome, kept = 0x5C, 0, nil, nil, {}
+  local function sort(reply, page)
+    for i = 1, math.min(reply.count, schema.const.EVENT_QUEUE) do
+      local e = reply.events[i]
+      if e.generation >> 24 ~= ORDER_IDS then page[#page + 1] = e
+      elseif e.generation == waiting and e.kind == E.event_kind.COMMAND_RESULT then outcome = C.name_of('use_result', e.b & 0xFF) end
+    end
+  end
+
+  -- Orders a class skill for a party member nobody plays. Returns the order's id, or nil and why not.
+  function B.use_skill(member, action, target)
+    if not E.command.USE_SKILL then return nil, 'unsupported' end
+    orders = orders + 1 & 0xFFFFFF
+    local id = ORDER_IDS << 24 | orders
+    local sent, why = B.command('USE_SKILL', id, 0, member | action << 16, target)
+    if not sent then return nil, why end
+    waiting, outcome = id, nil
+    return id
+  end
+
+  -- What became of the last order (a use_result name), or nil while the module has not said.
+  function B.use_result(id)
+    if id ~= waiting then return nil end
+    local reply = not outcome and B.pop_events()
+    if reply then sort(reply, kept) end
+    while #kept > schema.const.EVENT_QUEUE do table.remove(kept, 1) end
+    return outcome
+  end
+
   -- One page poll: status, plus queued events when there are any (at most `rounds` pops).
   function B.poll(rounds)
     local status, err = B.get_status()
     if not status then return nil, err end
-    local events = {}
+    local events = kept
+    kept = {}
     for _ = 1, status.events_pending > 0 and (rounds or 2) or 0 do
       local r = B.pop_events()
       if not r then break end
-      for i = 1, math.min(r.count, schema.const.EVENT_QUEUE) do events[#events + 1] = r.events[i] end
+      sort(r, events)
       if r.pending_after == 0 then break end
     end
     return {status = status, events = events}

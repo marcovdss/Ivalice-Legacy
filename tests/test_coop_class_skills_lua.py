@@ -25,9 +25,10 @@ P = module.create({
             get_status = function() READS = (READS or 0) + 1; return {ready_mask = READY, human_members = HUMANS} end,
             use_skill = function(member, action, handle)
               SENT[#SENT + 1] = {member = member, action = action, handle = handle, asked = WORDS[BASE + 80]}
-              if REPLY then return REPLY end
+              if REPLY then RESULT = OUTCOMES and OUTCOMES[#SENT]; return #SENT end
               return nil, 'CONFLICT'
-            end},
+            end,
+            use_result = function(rid) return rid == #SENT and RESULT or nil end},
   codec = {enums = {ready_bit = {SETTINGS = 1, SKILLS = 2}}},
   memory = {getSymbol = function() return BASE end, u32 = store(), u64 = store()},
   event = {createFlag = function(n, v) FLAGS[n] = v end, setFlag = function(n, v) FLAGS[n] = v end},
@@ -105,13 +106,42 @@ class AllyAnswerTest(unittest.TestCase):
         ''')
         self.assertEqual(got, (1, 2, 3))
 
-    def test_a_refusal_clears_the_mark_and_is_told_once(self):
+    def test_a_refusal_clears_the_mark_and_passes_on(self):
         got = self.run_lua('''
           REPLY = false
           offer(2600, 1, 2, 3); tick(); local mark = WORDS[BASE + 88]; tick(6)
           return mark, #SENT, #LOG
         ''')
-        self.assertEqual(got, (0, 2, 1))
+        self.assertEqual(got, (0, 2, 2))
+
+    def test_an_ally_in_mid_swing_is_asked_again_shortly(self):
+        got = self.run_lua('''
+          OUTCOMES = {'ACTING', 'ACTING', 'SENT'}
+          offer(2600, 1, 2); tick(); local mark = WORDS[BASE + 88]
+          tick(); local cleared = WORDS[BASE + 88]
+          tick(8)
+          return mark ~= 0, cleared, #SENT, SENT[3].member, WORDS[BASE + 88] ~= 0
+        ''')
+        self.assertEqual(got, (True, 0, 3, 2, True))
+
+    def test_another_ally_goes_at_once_when_the_first_is_busy(self):
+        got = self.run_lua('''
+          OUTCOMES = {'ACTING', 'SENT'}
+          offer(2600, 1, 2, 3); tick(2)
+          return #SENT, SENT[2].member
+        ''')
+        self.assertEqual(got, (2, 3))
+
+    def test_an_ally_who_cannot_pay_is_not_asked_again_for_this_link(self):
+        got = self.run_lua("OUTCOMES = {'ADMISSION'}; offer(2600, 1, 2); tick(20); return #SENT, WORDS[BASE + 88]")
+        self.assertEqual(got, (1, 0))
+
+    def test_an_order_without_a_result_is_given_up(self):
+        got = self.run_lua('''
+          offer(2600, 1, 2, 3); tick(10); local one = #SENT; tick(10)
+          return one, #SENT
+        ''')
+        self.assertEqual(got, (1, 2))
 
     def test_a_half_written_block_is_left_alone(self):
         self.assertEqual(self.run_lua('offer(7000, 1, 2); WORDS[BASE + 4] = 3; tick(4); return #SENT'), 0)
