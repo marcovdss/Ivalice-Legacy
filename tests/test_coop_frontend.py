@@ -1446,6 +1446,19 @@ class LiveScreenTest(unittest.TestCase):
                 with self.subTest(action=hex(action), state=state):
                     self.assertEqual(self.chain(), state in (5, 6), 'a class skill on the row leaves the state alone')
 
+    def test_a_class_skill_beside_an_esper_scene_has_no_links(self):
+        rows = [tm.action_row() for _ in range(0x21F)]
+        rows[0xD0] = tm.action_row(kind=6)
+        rows[0xD1] = tm.action_row(kind=6, cinematic=True)
+        heap = tm.LowHeap(1 << 20)
+        self.addCleanup(heap.close)
+        tm.place_tables(self.img, heap, {tm.T_ACTIONS: tm.st2e(rows, 60)})
+        self.show(5)
+        self.party[1].set_action(state=5, action=0xD0)
+        self.assertFalse(self.chain())
+        self.party[2].set_action(state=9, action=0xD1)
+        self.assertTrue(self.chain())
+
     def test_other_actions_never_do(self):
         self.show(5)
         for action in (0, 0x9E, 0xCF, 0xE2, 0xFFFF):

@@ -21,6 +21,7 @@
 #include "runtime/tick.h"
 #include "session/reader.h"
 #include "session/world.h"
+#include "skills/skills.h"
 #include "submit/submit.h"
 #include "targets/live.h"
 #include "targets/targets_facts.h"
@@ -167,7 +168,7 @@ uint32_t live_screen(const session_record& rec)
         for (const session::party_actor& a : pa.slot) {
             uint16_t action = 0;
             if (a.actor != 0 && r.u16(a.actor + ACTOR_ACTION, &action) && action >= menu::facts::QUICKENING_FIRST &&
-                action <= menu::facts::QUICKENING_LAST) {
+                action <= menu::facts::QUICKENING_LAST && !skills::class_skill(r, action)) {
                 out |= SCREEN_QUICKENING;
             }
         }
