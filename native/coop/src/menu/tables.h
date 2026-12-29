@@ -22,10 +22,10 @@ struct action_rule {
     uint8_t area;
     uint8_t targeting;    // self / allies / foes / initial target
     uint8_t kind;
-    uint8_t reserved;
+    uint8_t cinematic;    // a Quickening with its own scene and chain
     uint16_t rules;       // school, KO/stone allies, no licence needed
     uint16_t target_flags;
-    uint16_t reserved2;
+    uint16_t content;     // what the party must own
 };
 static_assert(sizeof(action_rule) == 12, "action_rule layout (host tests read it)");
 

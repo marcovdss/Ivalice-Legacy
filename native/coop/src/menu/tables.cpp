@@ -114,6 +114,8 @@ void parse_rows(catalog_tables* t, table_id which, uint32_t first, const uint8_t
                 r.kind = row[facts::ACT_KIND];
                 r.rules = rd16(row + facts::ACT_RULES);
                 r.target_flags = rd16(row + facts::ACT_TARGET_FLAGS);
+                r.cinematic = (row[facts::ACT_CINEMATIC] & facts::CINEMATIC_BIT) != 0 ? 1 : 0;
+                r.content = rd16(row + facts::ACT_CONTENT);
             }
             break;
         case T_LICENCES:
