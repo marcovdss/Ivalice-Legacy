@@ -353,7 +353,7 @@ new item.
 ## Class skills and chains
 
 A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They keep
-the old Quickening names and sit in the same menu. A skill costs one Mist Charge, always lands and has no cinematic. The
+the old Quickening names and sit in the same menu. A skill costs one Mist Charge, cannot be dodged and has no cinematic. The
 rest of the battle holds still while the character acts, and so do the timers of statuses and chains.
 
 One Quickening licence opens the class skills: the first job's, and the second job's once the character has one. More
@@ -372,10 +372,11 @@ Quickening licences add Mist Charges, as before.
 | Time Mage | Tides of Fate | Water | 1.5 | The party's next actions charge 25% faster; 40% if the foe is Slowed, Stopped or Staggered |
 | Mystic | Whip Kick | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
 | White Mage | Intercession | Holy | 1 | Heals the party for 20% of their full HP |
-| Black Mage | Pyroclasm | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres take half |
+| Black Mage | Pyroclasm | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |
 
 Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
-element or absorbs it takes the plain strike, and no chain starts.
+element or absorbs it takes the plain strike, and no chain starts. A foe that is immune to physical attacks stops every
+skill but the Black Mage's, and one that is immune to magick stops that one.
 
 **Chains.** A skill leaves its element on the foe for 8 seconds of battle. When another character follows with a partner
 element, the chain makes a finisher. One character cannot chain alone.
@@ -392,8 +393,8 @@ element, the chain makes a finisher. One character cannot chain alone.
 
 A finisher adds 50%, 75% or 100% of the chain's average strike by step, and never more than 5% of the full HP of a boss,
 mark or rare game. A follow-up that does not match adds 15%. During the 8 seconds after a finisher, each character's
-first attack spell of one of its elements deals 25% more damage. After a chain with a finisher, the foe needs 30 seconds of
-battle before the next one.
+first attack spell of one of its elements deals 25% more damage. A skill that does not match ends this early. After a
+chain with a finisher, the foe needs 30 seconds of battle before the next one.
 
 **Gauge.** Mist Charges are shared with Espers, as before. Restoring MP fills the gauge as in the original game. Every
 Attack and spell that lands now fills it as well, and slow weapons and long casts fill more at a time.
