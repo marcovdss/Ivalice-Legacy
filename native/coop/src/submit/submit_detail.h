@@ -18,6 +18,7 @@ extern const game_fns* g_test_fns;
 void bump(volatile uint64_t& c);
 uintptr_t base();
 bool is_enabled();
+game_fns live_fns();
 uint64_t pack_issuer(uint32_t handle, uint32_t member, uint32_t action);
 uint64_t pack_target(const action_request& rq);
 

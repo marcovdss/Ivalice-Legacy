@@ -144,7 +144,7 @@ SOURCES += ['src/overlay/menu_aa.cpp']
 # Job-tied stat growth (GA-01, GA-02) and its per-save history.
 SOURCES += ['src/growth/growth.cpp']
 # Class skills on the Quickening rows (SK-01).
-SOURCES += ['src/skills/skills.cpp']
+SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))
 MINHOOK_LOCK = 'third_party/minhook/minhook.lock.json'
 # SDL 2.32.10, static, pinned in its lock.

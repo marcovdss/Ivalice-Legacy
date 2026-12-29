@@ -23,6 +23,8 @@
 #include "runtime/options.h"
 #include "runtime/probe.h"
 #include "session/session.h"
+#include "skills/skills.h"
+#include "skills/use_skill.h"
 
 #ifndef ILC_SCHEMA_ID0
 #define ILC_SCHEMA_ID0 0ull
@@ -327,6 +329,11 @@ int32_t op_command(const void* in, uint32_t in_len, uint32_t out_cap)
             } else {
                 return 0;  // COMMAND_RESULT follows when the co-op thread wakes
             }
+        } else if (c.command == ILC_CMD_USE_SKILL) {
+            r.code = skills::post_use(c.header.generation, c.arg0 & 0xFFFF, static_cast<uint16_t>(c.arg0 >> 16), c.arg1);
+            if (r.code == 0 || r.code == ILC_E_NOT_READY) {
+                return r.code;
+            }
         } else {
             if (c.command == ILC_CMD_CAPTURE_START) {
                 // Whole-keyboard capture: the switches stop acting on the kill-switch key before the input thread takes it.
@@ -429,9 +436,10 @@ int32_t op_get_status(void* out, uint32_t out_cap)
     st.boot_flags = boot_status.flags | (input::faulted() ? static_cast<uint32_t>(ILC_BOOTF_INPUT_STOPPED) : 0u);
     st.coop_switch = static_cast<uint8_t>(control::current_state());  // ON / RELEASING / OFF
     st.hud_report = hud::battle_hud::report();  // 0 before attach
+    st.human_members = session::human_members();
     st.build_flags = 0;
     st.caller_thread_id = GetCurrentThreadId();
-    st.ready_mask = ILC_READY_SETTINGS;
+    st.ready_mask = ILC_READY_SETTINGS | (skills::live() ? static_cast<uint32_t>(ILC_READY_SKILLS) : 0u);
     {
         locked hold;
         ensure_defaults_digest();
