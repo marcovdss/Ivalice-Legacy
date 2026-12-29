@@ -210,4 +210,13 @@ int32_t ILCT_HelpViewLine(uint64_t image_base, uint32_t action, char* out, uint3
     return ok ? 1 : 0;
 }
 
+// As the HUD reads them, caches included.
+int32_t ILCT_CachedName(uint64_t image_base, uint32_t kind, uint32_t id, uint64_t now_ms, char* out, uint32_t cap)
+{
+    hud::menus_draw::test_set_image_base(static_cast<uintptr_t>(image_base));
+    const bool ok = hud::menus_draw::test_cached_name(kind, id, now_ms, out, cap);
+    hud::menus_draw::test_set_image_base(0);
+    return ok ? 1 : 0;
+}
+
 }  // extern "C"

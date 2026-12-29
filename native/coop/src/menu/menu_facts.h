@@ -26,9 +26,13 @@ constexpr uint32_t ACT_HELP = 0x00;                    // u16 help text id
 constexpr uint32_t ACT_AREA = 0x06;                    // u8 area radius
 constexpr uint32_t ACT_COST = 0x0A;                    // u8 base cost (MP, or charges for kinds 5 and 6)
 constexpr uint32_t ACT_TARGETING = 0x0C;               // u8: bit 0 self only, bit 2 allies, bit 3 foes, bits 5-7 initial
+constexpr uint32_t ACT_CINEMATIC = 0x0F;               // u8, the top byte of flags1 (+0x0C)
+constexpr uint8_t CINEMATIC_BIT = 0x40;
+constexpr uint32_t ACT_CONTENT = 0x22;                 // u16 content id the party must own (0x3060E0)
 constexpr uint32_t ACT_KIND = 0x1E;                    // u8 menu kind (1 magick, 2 technick, 3 item, 5 Esper,
                                                        // 6 Quickening; 5 and 6 are paid with Mist charges)
 constexpr uint8_t KIND_MAGICK = 1;
+constexpr uint8_t KIND_QUICKENING = 6;
 constexpr uint32_t ACT_RULES = 0x2C;                   // u16: bits 0-2 magick school, bit 6 KO allies, bit 7 stoned
                                                        // allies, bit 13 needs no licence
 constexpr uint32_t ACT_TARGET_FLAGS = 0x36;            // u16: bit 5 reserve members
@@ -39,7 +43,7 @@ constexpr uint32_t ACTION_LIMIT = 0x21F;               // ids above 0x21E cost n
 constexpr uint32_t LIC_TYPE = 0x05;
 constexpr uint32_t LIC_ACTIONS = 0x08;
 constexpr uint32_t LIC_ROW_MIN = 0x18;
-constexpr uint8_t LIC_TYPE_QUICKENING = 19;
+constexpr uint32_t QUICKENING_NODES = 18;              // 0x324020 counts licence bits 0..17
 // Item row: +0 sort key, +7 the action it uses, +8 u16 name text link (group << 11 | entry, equal to that
 // action's name ref, so never an action id).
 // Magick and technick rows: +2 action, +6 sort key.
@@ -50,6 +54,7 @@ constexpr uint32_t MEMBER_ROW_MIN = 0x6C;
 constexpr uint32_t MEMBER_ROWS = 0x28;                 // party ids 0..0x27 (the record getter's bound)
 constexpr uint16_t CONTENT_MAGICK = 0x3000;
 constexpr uint16_t CONTENT_TECHNICK = 0x4000;
+constexpr uint16_t CONTENT_MIST = 0xC000;              // low 12 bits = the MIST_OWNED bit
 // Party ids that use the fixed list (0x3060E0: 7..0x19 and 0x1B..0x27). Ids 0..6 and 0x1A use party ownership and
 // licences (0x323EC0 treats 0..6 as licence holders).
 constexpr bool fixed_list_member(uint32_t member)

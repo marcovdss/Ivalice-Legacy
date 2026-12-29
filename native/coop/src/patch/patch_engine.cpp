@@ -40,6 +40,7 @@ site_stats g_stats[SITE_COUNT];
 handler_fn volatile g_handlers[SITE_COUNT];
 after_fn volatile g_after[SITE_COUNT];   // call rows only
 handler_fn volatile g_stale[SITE_COUNT];  // CORE rows only: runs when the liveness sample is coherent but stale
+volatile uint8_t g_beatless[SITE_COUNT];  // CORE MinHook rows only
 bool g_site_armed[SITE_COUNT];
 bool g_hooked[SITE_COUNT];   // MH_CreateHook succeeded and the hook is ours
 volatile uint32_t g_subsystems = 0;  // closed until an applied settings record opens them
@@ -744,6 +745,21 @@ bool set_stale_handler(uint32_t row, handler_fn stale)
     return true;
 }
 
+bool set_beatless(uint32_t row, bool on)
+{
+    if (!is_patch(row) || island_row(row) || SITES[row].subsystem != ILC_SITE_SUBSYS_CORE) {
+        return false;
+    }
+    __atomic_store_n(&g_beatless[row], static_cast<uint8_t>(on ? 1 : 0), __ATOMIC_RELEASE);
+    return true;
+}
+
+bool row_open(uint32_t row)
+{
+    return is_patch(row) && ilc_patch_gate[row] != 0 && __atomic_load_n(&g_handlers[row], __ATOMIC_ACQUIRE) != nullptr &&
+           (__atomic_load_n(&g_faulted, __ATOMIC_ACQUIRE) & fault_bit(SITES[row])) == 0;
+}
+
 bool is_call_row(uint32_t row)
 {
     return island_row(row);
@@ -961,6 +977,7 @@ int32_t test_release_all()
         g_handlers[row] = nullptr;
         g_after[row] = nullptr;
         g_stale[row] = nullptr;
+        g_beatless[row] = 0;
         ilc_patch_tramp[row] = nullptr;
         g_original[row] = nullptr;
         g_stats[row].entered = 0;
@@ -1020,7 +1037,7 @@ bool may_run(uint32_t row, handler_fn handler, uint32_t* epoch, bool* stale = nu
         if (stale != nullptr) {
             *stale = !v.fresh && v.coherent && v.armed == 1;
         }
-        live = v.fresh;
+        live = v.fresh || __atomic_load_n(&g_beatless[row], __ATOMIC_ACQUIRE) != 0;
         *epoch = v.epoch;
         if (!live) {
             __atomic_add_fetch(&g_stale_fallbacks, 1, __ATOMIC_RELAXED);

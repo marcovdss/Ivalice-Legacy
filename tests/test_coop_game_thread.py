@@ -927,14 +927,19 @@ class DryArmEquivalenceTest(unittest.TestCase):
         pre, post = ctypes.c_int32(), ctypes.c_int32()
         if d.ILCT_GaHookRows(ctypes.byref(pre), ctypes.byref(post)) != 1 or {pre.value, post.value} != cls.growth:
             raise AssertionError('the GA-01/GA-02 handlers did not register')
+        # Class skills' own handler: no random state names a Quickening row, so it must behave like stock too.
+        cls.skills = {cls.twin.index['SK-01']}
+        d.ILCT_SkAttach.argtypes, d.ILCT_SkAttach.restype = [ctypes.c_uint64], ctypes.c_int32
+        if d.ILCT_SkAttach(TWIN_BASE) != 1:
+            raise AssertionError('the SK-01 handler did not register')
         for row in cls.twin.patch:
-            if row != w.ut01 and row not in cls.background and row not in cls.growth:
+            if row != w.ut01 and row not in cls.background | cls.growth | cls.skills:
                 d.ILCT_PatchSetClobber(row)
             d.ILCT_PatchSetSiteArmed(row, 1)
         w.push(arg=1)
         d.ILCT_PatchSetMode(DRY)
         gates = {cls.twin.rows[r]['id'] for r in cls.twin.patch if cls.twin.info(r).gate_open}
-        if gates != {'UT-01', *BACKGROUND_ROWS, 'GA-01', 'GA-02'}:
+        if gates != {'UT-01', *BACKGROUND_ROWS, 'GA-01', 'GA-02', 'SK-01'}:
             raise AssertionError(f'DRY gates: {sorted(gates)}')
         cls.emu = TickEmulator(cls.twin)
 
@@ -942,6 +947,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.w.d.ILCT_FocusReset()
         cls.w.d.ILCT_GaReset()
+        cls.w.d.ILCT_SkReset()
         cls.twin.reset()
 
     def test_every_detour_behaves_exactly_like_stock_in_dry_mode(self):
@@ -952,7 +958,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
             site = TWIN_BASE + r['rva']
             window = (site, site + r['hook_len'])
             patched = bytes(uc.mem_read(site, r['hook_len']))
-            core = row == self.w.ut01 or row in self.background or row in self.growth
+            core = row == self.w.ut01 or row in self.background | self.growth | self.skills
             ok = True
             for forced in (False, True):
                 for trial in range(self.TRIALS):

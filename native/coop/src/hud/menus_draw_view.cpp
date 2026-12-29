@@ -86,10 +86,12 @@ const menu_view* g_test_view = nullptr;
 int32_t g_force_reduced = -1;
 menu_view g_next;
 
-// Names change only with a load (every epoch) and the directory pointer.
+// Names change with a load (every epoch), the directory pointer, or an action row's name reference.
 struct cached_name {
     uint32_t key;          // kind << 28 | id, 0 = free
-    uint32_t reserved;
+    uint16_t ref;          // actions: the name reference the text came from
+    uint16_t reserved;
+    uint64_t checked_ms;   // actions: when the row was last compared
     uint64_t pointer;      // foe names: the text pointer
     char text[ROW_TEXT];
 };
@@ -217,12 +219,35 @@ cached_name* cache_find(uint32_t key, uint64_t pointer)
 
 using fetch_fn = bool (*)(uint32_t id, uint64_t pointer, char* out, uint32_t cap);
 
-bool cached(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uint32_t cap, fetch_fn fetch)
+// A few guarded reads for each shown action every TABLES_EVERY_MS, like the menu's own table refresh.
+bool same_name_ref(cached_name* c, uint32_t action, uint64_t now_ms)
+{
+    if (now_ms - c->checked_ms < frontend::TABLES_EVERY_MS) {
+        return true;
+    }
+    game_reader r(image_base());
+    uint16_t ref = 0;
+    if (table_row(r, mf::ACTION_TABLE_PTR, action, ACTION_NAME_REF, &ref) && ref != c->ref) {
+        return false;
+    }
+    c->checked_ms = now_ms;
+    return true;
+}
+
+bool cached(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uint32_t cap, fetch_fn fetch, uint64_t now_ms = 0)
 {
     const uint32_t key = kind << 28 | (id & 0x0FFFFFFFu);   // NOTADDR: kind in the top nibble
-    if (const cached_name* c = cache_find(key, pointer)) {
-        copy_text(out, cap, c->text);
-        return true;
+    if (cached_name* c = cache_find(key, pointer)) {
+        if (kind != NK_ACTION || same_name_ref(c, id, now_ms)) {
+            copy_text(out, cap, c->text);
+            return true;
+        }
+        detail::zero_bytes(c, sizeof(*c));
+    }
+    uint16_t ref = 0;
+    if (kind == NK_ACTION) {
+        game_reader r(image_base());
+        table_row(r, mf::ACTION_TABLE_PTR, id, ACTION_NAME_REF, &ref);
     }
     char text[ROW_TEXT];
     if (!fetch(id, pointer, text, sizeof(text))) {
@@ -234,6 +259,8 @@ bool cached(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uint32_t ca
     g_cache_next = (g_cache_next + 1) % CACHE;
     slot.key = key;
     slot.pointer = pointer;
+    slot.ref = ref;
+    slot.checked_ms = now_ms;
     copy_text(slot.text, sizeof(slot.text), text);
     copy_text(out, cap, text);
     return true;
@@ -298,7 +325,7 @@ bool live_help(void*, uint32_t action, char* out, uint32_t cap) { return help_li
 
 bool live_action(void*, uint32_t action, char* out, uint32_t cap)
 {
-    return cached(NK_ACTION, action, 0, out, cap, fetch_action);
+    return cached(NK_ACTION, action, 0, out, cap, fetch_action, patch::now_ms());
 }
 
 bool live_member(void*, uint32_t member, char* out, uint32_t cap)
@@ -883,6 +910,18 @@ bool test_live_name(uint32_t kind, uint32_t id, uint64_t pointer, char* out, uin
     case NK_FOE: return fetch_foe(id, pointer, out, cap);
     case NK_HELP: return help_line(id, false, out, cap);
     default: return false;
+    }
+}
+
+bool test_cached_name(uint32_t kind, uint32_t id, uint64_t now_ms, char* out, uint32_t cap)
+{
+    switch (kind) {
+    case NK_ACTION: return cached(NK_ACTION, id, 0, out, cap, fetch_action, now_ms);
+    case NK_HELP: return help_line(id, true, out, cap);
+    default:
+        detail::zero_bytes(g_cache, sizeof(g_cache));
+        detail::zero_bytes(g_help_cache, sizeof(g_help_cache));
+        return false;
     }
 }
 

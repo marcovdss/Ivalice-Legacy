@@ -147,7 +147,9 @@
 
 #define ILC_BUILD_FLAGS(X) X(ILC_BUILD_, INERT, 1, "reserved: an inert build (no hooks, threads or game memory access)")
 
-#define ILC_READY_BITS(X) X(ILC_READY_, SETTINGS, 1, "settings staging and safe point work")
+#define ILC_READY_BITS(X)                                                                                   \
+    X(ILC_READY_, SETTINGS, 1, "settings staging and safe point work")                                      \
+    X(ILC_READY_, SKILLS, 2, "a Quickening row without the cinematic flag gets its targets and hits (SK-01 runs now, co-op on or off)")
 
 #define ILC_ACK_DISPOSITIONS(X)                                                                             \
     X(ILC_ACK_, STAGED, 1, "new generation copied to the staging slot; applied at the next safe point")    \
@@ -167,13 +169,14 @@
     X(ILC_CMD_, CAPTURE_CANCEL, 6, "seat 0..4 (0 = the co-op on/off key's capture)") \
     X(ILC_CMD_, RESTORE_DEFAULTS, 7, "seat 0 = all or 1..4")                                                \
     X(ILC_CMD_, KILL_SWITCH, 8, "seat 0; arg0 1 = co-op off now, 0 = back on")                              \
-    X(ILC_CMD_, STALL_COOP_THREAD, 9, "developer test, seat 0; arg0 = 1..STALL_MAX_MS: the co-op thread sleeps that long once (its liveness goes stale after 2 s); arg1 0. CONFLICT unless the applied settings have developer = 1; NOT_READY while the co-op thread is not running. The outcome follows as COMMAND_RESULT, b = milliseconds slept")
+    X(ILC_CMD_, STALL_COOP_THREAD, 9, "developer test, seat 0; arg0 = 1..STALL_MAX_MS: the co-op thread sleeps that long once (its liveness goes stale after 2 s); arg1 0. CONFLICT unless the applied settings have developer = 1; NOT_READY while the co-op thread is not running. The outcome follows as COMMAND_RESULT, b = milliseconds slept") \
+    X(ILC_CMD_, USE_SKILL, 10, "seat 0; arg0 = ilc_character | action (0xD0..0xE1) << 16, arg1 = the target's u32 handle (actor + 0x08), not 0. Orders the class skill for a member nobody plays, co-op on or off. BUSY while that member's last order has no result, NOT_READY while ready_mask lacks SKILLS or no session runs. The outcome follows as COMMAND_RESULT")
 
 #define ILC_EVENT_KINDS(X)                                                                                  \
     X(ILC_EV_, SETTINGS_APPLIED, 1, "generation; a = body digest")                                          \
     X(ILC_EV_, SETTINGS_REJECTED, 2, "generation as sent; code, field, location")                           \
     X(ILC_EV_, COMMAND_REJECTED, 3, "generation = request id; code, field, location; a = command")          \
-    X(ILC_EV_, COMMAND_RESULT, 4, "generation = request id; a = command; b: PARK = parked seats (bit n = seat n+1), MOVE_SEAT_NOW = character | 0x100 (queued, no session yet), STALL_COOP_THREAD = milliseconds slept") \
+    X(ILC_EV_, COMMAND_RESULT, 4, "generation = request id; a = command; b: PARK = parked seats (bit n = seat n+1), MOVE_SEAT_NOW = character | 0x100 (queued, no session yet), STALL_COOP_THREAD = milliseconds slept, USE_SKILL = ilc_use_result | the game's admission code << 8") \
     X(ILC_EV_, PAIRING_RESULT, 5, "generation = request id; a = ilc_pairing_outcome | other seat << 8 | learned xinput slot << 16 (0xFF none); b = entry id") \
     X(ILC_EV_, CAPTURE_RESULT, 6, "generation = request id; a = ilc_capture_outcome | action << 8 | slot << 16 (seat 0: action = CAPTURE_KILL_SWITCH_ACTION, slot = kill_switch index); b = binding kind | code << 8 when captured") \
     X(ILC_EV_, SEAT_CHANGED, 7, "reserved")                                                                 \
@@ -460,6 +463,24 @@
     X(ILC_PAIR_, STALE_SESSION, 13, "arg0 is not the current inventory session")                            \
     X(ILC_PAIR_, NOT_FOUND, 14, "no connected pad has that entry id")
 
+// USE_SKILL, COMMAND_RESULT b & 0xFF.
+#define ILC_USE_RESULTS(X)                                                                                  \
+    X(ILC_USE_, SENT, 1, "the game has the order; it starts when the member is free and may still be dropped") \
+    X(ILC_USE_, NOT_LIVE, 2, "the skills site or the game-thread hook does not run")                        \
+    X(ILC_USE_, NO_FIELD, 3, "no field, or the party changed since the order: ask again")                   \
+    X(ILC_USE_, EXPIRED, 4, "no game tick took it within 400 ms: ask again")                                \
+    X(ILC_USE_, HUMAN, 5, "a person controls the member")                                                   \
+    X(ILC_USE_, NOT_IN_PARTY, 6, "not in the active party")                                                 \
+    X(ILC_USE_, DOWN, 7, "KO, Stone or no HP")                                                              \
+    X(ILC_USE_, STATUS, 8, "Stop, Sleep, Confuse, Disable, Berserk or X-Zone")                              \
+    X(ILC_USE_, ACTING, 9, "an action already runs, or an earlier manual order waits")                      \
+    X(ILC_USE_, NOT_A_SKILL, 10, "the row is not category 6 or still has its cinematic")                    \
+    X(ILC_USE_, NOT_OWNED, 11, "the row's content is not owned or its licence is missing")                  \
+    X(ILC_USE_, TARGET, 12, "the target is gone or KO")                                                     \
+    X(ILC_USE_, ADMISSION, 13, "the game refuses it now; b >> 8 = its code (0x14 = Mist charges short)")     \
+    X(ILC_USE_, REFUSED, 14, "the game did not take the order")                                             \
+    X(ILC_USE_, UNKNOWN, 15, "the result was lost: the order may have been given")
+
 // CAPTURE_RESULT a & 0xFF.
 #define ILC_CAPTURE_OUTCOMES(X)                                                                             \
     X(ILC_CAPT_, CAPTURED, 1, "b holds the binding: store it in that action and slot")                      \
@@ -508,6 +529,7 @@
     E(hud_report, ilc_hud_report_bit, uint8_t, ILC_HUD_REPORTS)                                             \
     E(pairing_outcome, ilc_pairing_outcome, uint8_t, ILC_PAIRING_OUTCOMES)                                  \
     E(capture_outcome, ilc_capture_outcome, uint8_t, ILC_CAPTURE_OUTCOMES)                               \
+    E(use_result, ilc_use_result, uint8_t, ILC_USE_RESULTS)                                              \
     E(hud_foe_flag, ilc_hud_foe_flag, uint8_t, ILC_HUD_FOE_FLAGS)                                        \
     E(hud_word_kind, ilc_hud_word_kind, uint8_t, ILC_HUD_WORD_KINDS)                                     \
     E(hud_chain, ilc_hud_chain, uint8_t, ILC_HUD_CHAINS)                                                 \
@@ -667,7 +689,8 @@
     X(VAL, uint32_t, boot_flags, 1, 0, 0xFFFFFFFFu, "ilc_boot_flag bits")                                   \
     X(VAL, uint8_t, coop_switch, 1, 0, ILC_ENUM_MAX(ILC_COOP_SWITCHES), "ilc_coop_switch: the kill switch") \
     X(VAL, uint8_t, hud_report, 1, 0, 255, "ilc_hud_report_bit bits (the Battle HUD page's status line)") \
-    X(PAD, uint8_t, reserved, 2, 0, 0, "")
+    X(VAL, uint8_t, human_members, 1, 0, 63, "bit n = ilc_character n is controlled by a person now (the leader and every playing guest's character); 0 = not known") \
+    X(PAD, uint8_t, reserved, 1, 0, 0, "")
 
 #define ILC_SEAT_VIEW_FIELDS(X)                                                                             \
     X(VAL, uint8_t, seat, 1, 1, ILC_SEATS, "")                                                              \

@@ -173,7 +173,7 @@ void describe(const catalog_tables& t, entry* e, uint32_t action, uint32_t displ
         return;
     }
     e->cost = r->cost;
-    e->area = is_quickening(action) ? 0 : r->area;
+    e->area = is_quickening(action) && r->cinematic ? 0 : r->area;
     const bool self = r->targeting & 0x01;
     const bool ally = r->targeting & 0x04;
     const bool foe = r->targeting & 0x08;
@@ -434,24 +434,18 @@ int32_t build_catalog(const catalog_tables& t, const shared_state& sh, const sea
     uint32_t esper_count = 0;
     if (!fixed && member < 6) {
         const uint16_t first = QUICKENING_BASE[member];
-        for (uint32_t k = 0; k < 3; ++k) {
-            if (bit(sh.mist_owned, sizeof(sh.mist_owned), first + k - facts::QUICKENING_FIRST)) {
-                quickenings[quickening_count++] = static_cast<uint16_t>(first + k);
-            }
-        }
         uint32_t licensed = 0;
-        for (uint32_t node = 0; node < t.licence_count; ++node) {
-            if (t.licences[node].type == facts::LIC_TYPE_QUICKENING && bit(s.licences, sizeof(s.licences), node)) {
-                ++licensed;
-            }
+        for (uint32_t node = 0; node < facts::QUICKENING_NODES; ++node) {
+            licensed += bit(s.licences, sizeof(s.licences), node) ? 1 : 0;
         }
-        if (licensed > 3) {
-            licensed = 3;
-        }
-        if (licensed > quickening_count) {
-            quickening_count = licensed;
-            for (uint32_t k = 0; k < licensed; ++k) {
-                quickenings[k] = static_cast<uint16_t>(first + k);
+        // The game's own page (0x31EB20): the row's category, its content owned, then the k-th licence or none needed.
+        for (uint32_t k = 0; k < 3; ++k) {
+            const uint16_t action = static_cast<uint16_t>(first + k);
+            const action_rule* rule = rule_of(t, action);
+            if (rule != nullptr && rule->kind == facts::KIND_QUICKENING && (rule->content & 0xF000) == facts::CONTENT_MIST &&
+                bit(sh.mist_owned, sizeof(sh.mist_owned), rule->content & 0x0FFF) &&
+                (k < licensed || needs_no_licence(t, action))) {
+                quickenings[quickening_count++] = action;
             }
         }
         for (uint32_t b18 = facts::ESPER_BIT_FIRST; b18 <= facts::ESPER_BIT_LAST; ++b18) {

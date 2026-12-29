@@ -50,6 +50,9 @@ constexpr uint64_t CB_LEADER_WINDOW = 0x2985D0;        // VA: the leader window'
 constexpr uint64_t CB_EMPTY = 0x5C5230;                // VA: the object initializer's default (empty) callback
 
 constexpr uintptr_t UI_MANAGER = 0x209BE80;            // VA: pointer to the UI manager
+constexpr uintptr_t PRESENTATION_STATE = 0x22C2160;    // VA: u32, 5 or 6 while a Quickening or Esper scene runs
+constexpr uint32_t PRESENTATION_FIRST = 5;
+constexpr uint32_t PRESENTATION_LAST = 6;
 constexpr uint32_t UI_TREE_SLOT = 0xAB30;              // the command tree's object slot (callback at +0)
 constexpr uint32_t UI_TARGET_INFO = 0x9FD0;            // pointer, non-null only while TARGET INFO is open
 constexpr uintptr_t ACTIVE_MENU = 0x208EE48;           // VA: pointer to the active menu object

@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "menu/menu_facts.h"
+
 namespace ilc {
 namespace {
 
@@ -784,6 +786,12 @@ bool validate_command(const ilc_command& c, reject* out)
         seat_ok = c.seat == 0;
         arg0_ok = c.arg0 >= 1 && c.arg0 <= ILC_STALL_MAX_MS;
         arg1_ok = c.arg1 == 0;
+        break;
+    case ILC_CMD_USE_SKILL:
+        seat_ok = c.seat == 0;
+        arg0_ok = (c.arg0 & 0xFFFF) < ILC_CHARACTERS && (c.arg0 >> 16) >= menu::facts::QUICKENING_FIRST &&
+                  (c.arg0 >> 16) <= menu::facts::QUICKENING_LAST;
+        arg1_ok = c.arg1 != 0;
         break;
     default:
         return fail(out, ILC_E_BAD_FIELD, FID(C, command), 0, 0);  // unreachable: the command range is checked

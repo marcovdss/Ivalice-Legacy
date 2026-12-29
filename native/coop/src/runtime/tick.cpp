@@ -45,12 +45,13 @@ static_assert(UT01 >= 0 && patch::SITES[UT01].policy == ILC_SITE_POLICY_PATCH &&
                   patch::SITES[UT01].subsystem == ILC_SITE_SUBSYS_CORE && patch::SITES[UT01].kind == ILC_SITE_KIND_CALL,
               "UT-01 is the CORE call site the tick runs on");
 
-// Only the tick, the background rows and job growth may be CORE, or a dry-armed boot would run another subsystem's
+// Only the tick, the background rows, job growth and class skills may be CORE, or a dry-armed boot would run another subsystem's
 // handler.
 constexpr bool core_allowed(const char* id)
 {
     return same_id(id, "UT-01") || same_id(id, "FP-01") || same_id(id, "FP-03") || same_id(id, "FP-04") ||
-           same_id(id, "IN-06") || same_id(id, "GA-01") || same_id(id, "GA-02");
+           same_id(id, "IN-06") || same_id(id, "GA-01") || same_id(id, "GA-02") ||
+           same_id(id, "SK-01");
 }
 constexpr uint32_t core_patch_rows()
 {
@@ -62,7 +63,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 7, "the CORE PATCH rows are exactly UT-01, the four background rows, GA-01 and GA-02");
+static_assert(core_patch_rows() == 8, "the CORE PATCH rows are UT-01, the four background rows, GA-01, GA-02 and SK-01");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;

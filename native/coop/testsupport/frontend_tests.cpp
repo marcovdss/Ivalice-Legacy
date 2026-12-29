@@ -242,6 +242,7 @@ void ILCT_FeReset()
 void ILCT_FeUseDoubles(uint32_t on) { frontend::test_set_sources(on != 0 ? &DOUBLES : nullptr); }
 
 void ILCT_FeSetImageBase(uint64_t base) { frontend::test_set_image_base(static_cast<uintptr_t>(base)); }
+uint32_t ILCT_FeLiveScreen(void) { return frontend::test_live_screen(); }
 
 // With the status the double returns.
 void ILCT_FeTablesFromMenu(int32_t status)

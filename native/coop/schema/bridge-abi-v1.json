@@ -554,6 +554,11 @@
           "name": "SETTINGS",
           "value": 1,
           "doc": "settings staging and safe point work"
+        },
+        {
+          "name": "SKILLS",
+          "value": 2,
+          "doc": "a Quickening row without the cinematic flag gets its targets and hits (SK-01 runs now, co-op on or off)"
         }
       ]
     },
@@ -642,6 +647,11 @@
           "name": "STALL_COOP_THREAD",
           "value": 9,
           "doc": "developer test, seat 0; arg0 = 1..STALL_MAX_MS: the co-op thread sleeps that long once (its liveness goes stale after 2 s); arg1 0. CONFLICT unless the applied settings have developer = 1; NOT_READY while the co-op thread is not running. The outcome follows as COMMAND_RESULT, b = milliseconds slept"
+        },
+        {
+          "name": "USE_SKILL",
+          "value": 10,
+          "doc": "seat 0; arg0 = ilc_character | action (0xD0..0xE1) << 16, arg1 = the target's u32 handle (actor + 0x08), not 0. Orders the class skill for a member nobody plays, co-op on or off. BUSY while that member's last order has no result, NOT_READY while ready_mask lacks SKILLS or no session runs. The outcome follows as COMMAND_RESULT"
         }
       ]
     },
@@ -667,7 +677,7 @@
         {
           "name": "COMMAND_RESULT",
           "value": 4,
-          "doc": "generation = request id; a = command; b: PARK = parked seats (bit n = seat n+1), MOVE_SEAT_NOW = character | 0x100 (queued, no session yet), STALL_COOP_THREAD = milliseconds slept"
+          "doc": "generation = request id; a = command; b: PARK = parked seats (bit n = seat n+1), MOVE_SEAT_NOW = character | 0x100 (queued, no session yet), STALL_COOP_THREAD = milliseconds slept, USE_SKILL = ilc_use_result | the game's admission code << 8"
         },
         {
           "name": "PAIRING_RESULT",
@@ -1654,6 +1664,87 @@
           "name": "NO_INPUT",
           "value": 4,
           "doc": "the seat has no connected pad and does not own the keyboard (never for seat 0)"
+        }
+      ]
+    },
+    "use_result": {
+      "type": "ilc_use_result",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "SENT",
+          "value": 1,
+          "doc": "the game has the order; it starts when the member is free and may still be dropped"
+        },
+        {
+          "name": "NOT_LIVE",
+          "value": 2,
+          "doc": "the skills site or the game-thread hook does not run"
+        },
+        {
+          "name": "NO_FIELD",
+          "value": 3,
+          "doc": "no field, or the party changed since the order: ask again"
+        },
+        {
+          "name": "EXPIRED",
+          "value": 4,
+          "doc": "no game tick took it within 400 ms: ask again"
+        },
+        {
+          "name": "HUMAN",
+          "value": 5,
+          "doc": "a person controls the member"
+        },
+        {
+          "name": "NOT_IN_PARTY",
+          "value": 6,
+          "doc": "not in the active party"
+        },
+        {
+          "name": "DOWN",
+          "value": 7,
+          "doc": "KO, Stone or no HP"
+        },
+        {
+          "name": "STATUS",
+          "value": 8,
+          "doc": "Stop, Sleep, Confuse, Disable, Berserk or X-Zone"
+        },
+        {
+          "name": "ACTING",
+          "value": 9,
+          "doc": "an action already runs, or an earlier manual order waits"
+        },
+        {
+          "name": "NOT_A_SKILL",
+          "value": 10,
+          "doc": "the row is not category 6 or still has its cinematic"
+        },
+        {
+          "name": "NOT_OWNED",
+          "value": 11,
+          "doc": "the row's content is not owned or its licence is missing"
+        },
+        {
+          "name": "TARGET",
+          "value": 12,
+          "doc": "the target is gone or KO"
+        },
+        {
+          "name": "ADMISSION",
+          "value": 13,
+          "doc": "the game refuses it now; b >> 8 = its code (0x14 = Mist charges short)"
+        },
+        {
+          "name": "REFUSED",
+          "value": 14,
+          "doc": "the game did not take the order"
+        },
+        {
+          "name": "UNKNOWN",
+          "value": 15,
+          "doc": "the result was lost: the order may have been given"
         }
       ]
     },
@@ -3089,7 +3180,7 @@
           "size": 2,
           "elemSize": 2,
           "min": 1,
-          "max": 9,
+          "max": 10,
           "fieldId": 2561,
           "doc": "ilc_command_id"
         },
@@ -3708,16 +3799,29 @@
           "doc": "ilc_hud_report_bit bits (the Battle HUD page's status line)"
         },
         {
+          "name": "human_members",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 110,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 63,
+          "fieldId": 3098,
+          "doc": "bit n = ilc_character n is controlled by a person now (the leader and every playing guest's character); 0 = not known"
+        },
+        {
           "name": "reserved",
           "kind": "PAD",
           "type": "uint8_t",
-          "count": 2,
-          "offset": 110,
-          "size": 2,
+          "count": 1,
+          "offset": 111,
+          "size": 1,
           "elemSize": 1,
           "min": 0,
           "max": 0,
-          "fieldId": 3098,
+          "fieldId": 3099,
           "doc": ""
         }
       ]

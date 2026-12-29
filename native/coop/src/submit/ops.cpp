@@ -19,13 +19,12 @@ using namespace detail;
 
 namespace {
 
-using session::game_reader;
-using session::session_record;
-
 uintptr_t at(uintptr_t va) { return base() + (va - facts::IMAGE_VA); }
 
+}
+
 // Relocated, or the host test's doubles.
-game_fns live_fns()
+game_fns detail::live_fns()
 {
     if (g_test_fns != nullptr) {
         return *g_test_fns;
@@ -43,6 +42,11 @@ game_fns live_fns()
     f.sound = reinterpret_cast<decltype(f.sound)>(at(facts::FN_UI_SOUND));
     return f;
 }
+
+namespace {
+
+using session::game_reader;
+using session::session_record;
 
 struct issuer_args {
     uint32_t handle;

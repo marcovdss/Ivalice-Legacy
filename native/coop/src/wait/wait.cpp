@@ -97,7 +97,8 @@ engine_out decide(const engine_in& in)
         return out;
     }
     const bool other_reason = in.frontend_on != 0 && in.frontend_reason >= 0 && in.frontend_reason != 0;
-    const bool wanted = in.requested != 0 && in.live != 0 && in.active_mode == 0 && in.in_play != 0 && !other_reason;
+    const bool wanted = in.requested != 0 && in.live != 0 && in.active_mode == 0 && in.in_play != 0 && !other_reason &&
+                        in.skill == 0;
     out.wanted = wanted ? 1 : 0;
     if (owned && in.held == 0) {
         owned = false;  // a stock reason-0 close or the area reset released it
@@ -171,6 +172,7 @@ void step(uint32_t epoch)
                          ? 0
                          : 1;
     in.held = (held & (1u << facts::REASON_WAIT)) != 0 ? 1 : 0;
+    in.skill = (held & (1u << facts::REASON_SKILL)) != 0 ? 1 : 0;
     in.in_play = mode == facts::GAME_MODE_PLAY ? 1 : 0;
     in.frontend_on = frontend_flag == 1 ? 1 : 0;
     in.frontend_reason = static_cast<int8_t>(reason_of(frontend_id & facts::FRONTEND_ID_MASK, in.active_mode != 0));

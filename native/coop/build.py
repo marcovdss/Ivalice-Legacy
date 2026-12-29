@@ -143,6 +143,8 @@ SOURCES += ['src/overlay/map_inflate.cpp', 'src/overlay/map_reader.cpp', 'src/ov
 SOURCES += ['src/overlay/menu_aa.cpp']
 # Job-tied stat growth (GA-01, GA-02) and its per-save history.
 SOURCES += ['src/growth/growth.cpp']
+# Class skills on the Quickening rows (SK-01).
+SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))
 MINHOOK_LOCK = 'third_party/minhook/minhook.lock.json'
 # SDL 2.32.10, static, pinned in its lock.
@@ -196,6 +198,7 @@ TEST_SOURCES += ['testsupport/backdrop_tests.cpp']
 TEST_SOURCES += ['testsupport/map_build_tests.cpp']
 TEST_SOURCES += ['testsupport/menu_aa_tests.cpp']
 TEST_SOURCES += ['testsupport/growth_tests.cpp']
+TEST_SOURCES += ['testsupport/skills_tests.cpp']
 SCHEMA_TOOL = 'tools/bridge_schema.cpp'
 DEF_FILE = 'coop.def'
 CXXFLAGS = ['-std=c++20', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror', '-fno-exceptions', '-fno-rtti',

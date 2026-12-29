@@ -27,7 +27,7 @@ def S(name, fields):
 
 
 ActionRule = S('ActionRule', [('present', u8), ('cost', u8), ('area', u8), ('targeting', u8), ('kind', u8),
-                              ('reserved', u8), ('rules', u16), ('target_flags', u16), ('reserved2', u16)])
+                              ('cinematic', u8), ('rules', u16), ('target_flags', u16), ('content', u16)])
 ContentRow = S('ContentRow', [('action', u16), ('display', u16), ('sort', u8), ('reserved', u8 * 3)])
 LicenceNode = S('LicenceNode', [('type', u8), ('count', u8), ('action', u16 * 8)])
 Tables = S('Tables', [('status', u32), ('action_count', u32), ('licence_count', u32), ('item_count', u32),
@@ -153,8 +153,10 @@ def section_rows(section: bytes) -> list[bytes]:
     return [section[first + k * stride:first + (k + 1) * stride] for k in range(count)]
 
 
-def action_row(cost=0, area=0, targeting=0, kind=0, rules=0, target_flags=0) -> bytes:
+def action_row(cost=0, area=0, targeting=0, kind=0, rules=0, target_flags=0, content=0, cinematic=False) -> bytes:
     row = bytearray(60)
+    row[0x0F] = 0x40 if cinematic else 0
+    struct.pack_into('<H', row, 0x22, content)
     row[0x06], row[0x0A], row[0x0C], row[0x1E] = area, cost, targeting, kind
     struct.pack_into('<H', row, 0x2C, rules)
     struct.pack_into('<H', row, 0x36, target_flags)
@@ -207,7 +209,8 @@ class Fixture:
             actions[0x52 + k] = action_row(targeting=0x4C, kind=3, rules=0x3020, target_flags=0x30)
         actions[0x58] = action_row(targeting=0x2C, kind=3, rules=0x2040, target_flags=0x32)
         for q in range(0xD0, 0xE2):
-            actions[q] = action_row(cost=1, area=10, targeting=0x88, kind=6, rules=0x400, target_flags=0x10)
+            actions[q] = action_row(cost=1, area=10, targeting=0x88, kind=6, rules=0x400, target_flags=0x10,
+                                    content=0xC000 + q - 0xD0, cinematic=True)
         for e in range(0x106, 0x113):
             actions[e] = action_row(cost=1, targeting=0x41, kind=5, rules=0x100)
         actions[DISMISS] = action_row(targeting=0x10, kind=255, rules=0x100)
@@ -572,6 +575,20 @@ class LiveTablesTest(NativeCase):
             self.assertEqual(bytes(got.pages), bytes(want.pages), st.member)
         self.assertEqual(actions_on(live[1], PG_WHITE), [0x00], 'the fixed-list guest from the live member table')
 
+    def test_a_row_rewritten_in_place_changes_the_signature_and_the_page(self):
+        own, one = shared(mist=(0,)), seat(member=0, licences=(4,))
+        _, rows, _ = self.headers[T_ACTIONS]
+        self.assertEqual(self.read(), TABLES_OK)
+        seen = {self.tables().signature}
+        self.assertEqual(actions_on(self.build(own, one), PG_QUICKENINGS), [0xD0])
+        for at, value in ((0x0F, 0), (0x06, 8), (0x22 + 60, 0), (0x2D + 60, 0x20), (0x1E + 120, 0xFF)):
+            Image.put(rows + 0xD0 * 60 + at, bytes([value]))
+            self.assertEqual(self.read(), TABLES_OK)
+            self.assertNotIn(self.tables().signature, seen, hex(at))
+            seen.add(self.tables().signature)
+        page = pages_of(self.build(own, one))[PG_QUICKENINGS]
+        self.assertEqual([(e.action, e.area) for e in page], [(0xD0, 8), (0xD1, 0)])
+
     def test_a_non_zero_resource_base_fails_closed(self):
         self.img.put_global(RESOURCE_BASE_PTR, struct.pack('<Q', 0x1000))
         self.assertEqual(self.read(), TABLES_BAD_BASE)
@@ -685,17 +702,58 @@ class LicenceStateTest(FixtureCase):
             base = QUICKENING_BASE[member]
             with self.subTest(member=member):
                 bit = base - 0xD0
-                c = self.build(shared(mist=(bit, bit + 2)), seat(member=member))
+                c = self.build(shared(mist=(bit, bit + 2)), seat(member=member, licences=(0, 1, 2)))
                 self.assertEqual(actions_on(c, PG_QUICKENINGS), [base, base + 2])
                 self.assertEqual(root_roles(c), [ROLE_ATTACK, ROLE_MAGICKS, ROLE_MIST, ROLE_GAMBITS, ROLE_ITEMS])
                 self.assertEqual([e.role for e in pages_of(c)[PG_MIST]], [ROLE_QUICKENING])
-                # Quickening licences: as many as acquired (at most three), from the first.
-                c = self.build(shared(), seat(member=member, licences=(0, 1)))
+                # Quickening licences: as many as acquired (at most three), from the first, and only what is owned.
+                own = (bit, bit + 1, bit + 2)
+                c = self.build(shared(mist=own), seat(member=member, licences=(0, 17)))
                 self.assertEqual(actions_on(c, PG_QUICKENINGS), [base, base + 1])
-                c = self.build(shared(), seat(member=member, licences=(0, 1, 2, 3, 4)))
+                for sh, st in ((shared(), seat(member=member, licences=(0, 1))),
+                               (shared(mist=own), seat(member=member))):
+                    self.assertNotIn(PG_QUICKENINGS, pages_of(self.build(sh, st)))
+                c = self.build(shared(mist=own), seat(member=member, licences=(0, 1, 2, 3, 4)))
                 self.assertEqual(actions_on(c, PG_QUICKENINGS), [base, base + 1, base + 2])
                 for e in pages_of(c)[PG_QUICKENINGS]:
                     self.assertEqual(e.area, 0, 'a Quickening is single-target in the menu')
+
+    def test_the_quickening_page_follows_the_rows(self):
+        member, base = 3, QUICKENING_BASE[3]
+        content = 0xC000 + base - 0xD0
+        one = seat(member=member, licences=(4,))
+        own = shared(mist=(base - 0xD0,))
+        fx = Fixture()
+
+        def skill(slot, **kw):
+            fx.actions[base + slot] = action_row(**{**dict(cost=1, targeting=0x88, kind=6, content=content, rules=0x500),
+                                                    **kw})
+
+        def page(sh=own, st=one):
+            self.assertEqual(load_sections(self.d, fx.sections()), TABLES_OK)
+            return pages_of(self.build(sh, st)).get(PG_QUICKENINGS, [])
+
+        try:
+            self.assertEqual([(e.action, e.area) for e in page()], [(base, 0)], 'vanilla: one licence, one Quickening')
+            skill(0, area=8)
+            skill(1, rules=0x2500, cost=2)
+            skill(2, kind=0xFF)
+            self.assertEqual([(e.action, e.area, e.cost) for e in page()], [(base, 8, 1), (base + 1, 0, 2)],
+                             'a hybrid: both skills on one licence, a wide one shows its area')
+            two = page(st=seat(member=member, licences=(4,), charges=1))
+            self.assertEqual([enabled(e) for e in two], [True, False], 'greyed by the charges')
+            self.assertEqual(page(sh=shared()), [], 'the first skill is not owned')
+            self.assertEqual([e.action for e in page(st=seat(member=member))], [base + 1],
+                             'without a licence only the row that needs none, as the game lists it')
+            self.assertEqual([e.action for e in page(st=seat(member=member, licences=(0, 1, 2)))], [base, base + 1])
+            skill(1, kind=0xFF)
+            self.assertEqual([e.action for e in page()], [base], 'one job')
+            skill(0, content=0xC012)
+            self.assertEqual(page(), [], 'an Esper content id is not this row')
+            skill(0, content=0x3000)
+            self.assertEqual(page(), [], 'neither is a magick')
+        finally:
+            self.assertEqual(load_sections(self.d, Fixture().sections()), TABLES_OK)
 
     def test_espers_need_the_mist_bit_and_their_licence(self):
         c = self.build(shared(mist=(18, 20, 30)), seat(licences=(18, 30)))
@@ -789,7 +847,7 @@ class LicenceStateTest(FixtureCase):
 # ---- restrictions ------------------------------------------------------------------------------------------------
 def restriction_inputs(**seat_changes):
     sh = shared(menu_flags=0x1, magicks=(0,), technicks=(1,), mist=(0, 18), items={0: 3})
-    st = seat(licences=(18, 276), summary=(6,), mp=99, **seat_changes)
+    st = seat(licences=(0, 18, 276), summary=(6,), mp=99, **seat_changes)
     return sh, st
 
 
@@ -1120,7 +1178,7 @@ class NavigationTest(FixtureCase):
     def setUp(self):
         self.d.ILCT_MenuSeatReset(self.SEAT)
         sh = shared(magicks=(0, 1, 3), mist=(0,), items={0: 2, 1: 1})
-        st = seat(member=0, summary=(6, 9), mp=99)
+        st = seat(member=0, licences=(0,), summary=(6, 9), mp=99)
         r = Commit()
         self.assertEqual(self.d.ILCT_MenuSeatRefresh(self.SEAT, ctypes.byref(sh), ctypes.byref(st), ctypes.byref(r)), 1)
 

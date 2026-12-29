@@ -686,7 +686,7 @@ class ProtocolTest(BridgeCase):
                  # seat 0: the co-op on/off key, slot 0..KILL_SWITCH_BINDINGS-1
                  ('CAPTURE_START', 0, 0, 0), ('CAPTURE_START', 0, 0, S.const['KILL_SWITCH_BINDINGS'] - 1),
                  ('CAPTURE_CANCEL', 0, 0, 0),
-                 ('RESTORE_DEFAULTS', 0, 0, 0)]
+                 ('RESTORE_DEFAULTS', 0, 0, 0), ('USE_SKILL', 0, 5 | 0xD0 << 16, 0x100003), ('USE_SKILL', 0, 0xE1 << 16, 1)]
         for cmd, seat, a0, a1 in valid:
             with self.subTest(cmd=cmd, seat=seat):
                 self.assertEqual(self.b.call(OP['COMMAND'], command(cmd, seat, a0, a1))[0], E['NOT_READY'])
@@ -705,7 +705,10 @@ class ProtocolTest(BridgeCase):
                    ('CAPTURE_START', 0, 1, 0, 'arg0'), ('CAPTURE_START', 0, 0xFF, 0, 'arg0'),
                    ('CAPTURE_START', 0, 0, S.const['KILL_SWITCH_BINDINGS'], 'arg1'),
                    ('CAPTURE_START', 0, 0, 0xFFFFFFFF, 'arg1'),
-                   ('CAPTURE_CANCEL', 0, 1, 0, 'arg0'), ('CAPTURE_CANCEL', 0, 0, 1, 'arg1')]
+                   ('CAPTURE_CANCEL', 0, 1, 0, 'arg0'), ('CAPTURE_CANCEL', 0, 0, 1, 'arg1'),
+                   ('USE_SKILL', 1, 0xD0 << 16, 1, 'seat'), ('USE_SKILL', 0, 6 | 0xD0 << 16, 1, 'arg0'),
+                   ('USE_SKILL', 0, 0xCF << 16, 1, 'arg0'), ('USE_SKILL', 0, 0xE2 << 16, 1, 'arg0'),
+                   ('USE_SKILL', 0, 0xD0 << 16, 0, 'arg1')]
         for cmd, seat, a0, a1, field in invalid:
             with self.subTest(cmd=cmd, field=field):
                 self.assertEqual(self.b.call(OP['COMMAND'], command(cmd, seat, a0, a1, request=40))[0], E['BAD_FIELD'])

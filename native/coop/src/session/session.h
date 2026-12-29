@@ -138,6 +138,9 @@ uint32_t epoch_cause();
 uint64_t generation();
 bool read(session_record* out);
 patch::record_slot<session_record>& slot();
+// Bit m = member m (0..5) is controlled by a person: the leader and every manual seat's member. 0 without a record.
+uint8_t human_members(const session_record& rec);
+uint8_t human_members();
 
 // Game-thread follow requests for released characters; the movement subsystem drains them.
 struct pending_effect {

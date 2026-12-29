@@ -824,6 +824,24 @@ bool read(session_record* out)
     return g_slot.read(*out);
 }
 
+uint8_t human_members(const session_record& rec)
+{
+    uint8_t mask = rec.leader < ILC_CHARACTERS ? static_cast<uint8_t>(1u << rec.leader) : 0;
+    for (uint32_t s = 1; s < SEATS; ++s) {
+        const seat_entry& e = rec.seat[s];
+        if ((e.flags & (SEATF_IN_SESSION | SEATF_MANUAL)) == (SEATF_IN_SESSION | SEATF_MANUAL) && e.member < ILC_CHARACTERS) {
+            mask |= static_cast<uint8_t>(1u << e.member);
+        }
+    }
+    return mask;
+}
+
+uint8_t human_members()
+{
+    session_record rec;
+    return read(&rec) ? human_members(rec) : 0;
+}
+
 patch::record_slot<session_record>& slot()
 {
     return g_slot;

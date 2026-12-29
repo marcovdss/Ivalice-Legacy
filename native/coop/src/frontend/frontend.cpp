@@ -158,13 +158,18 @@ uint32_t live_screen(const session_record& rec)
     (void)rec;
     session::game_reader r(image_base());
     uint32_t out = 0;
-    session::party_actors pa;
-    session::scan_party(r, &pa);
-    for (const session::party_actor& a : pa.slot) {
-        uint16_t action = 0;
-        if (a.actor != 0 && r.u16(a.actor + ACTOR_ACTION, &action) && action >= menu::facts::QUICKENING_FIRST &&
-            action <= menu::facts::QUICKENING_LAST) {
-            out |= SCREEN_QUICKENING;
+    // The chain's buttons exist only in the cinematic; a class skill on the same rows has none.
+    uint32_t presentation = 0;
+    if (r.u32(r.global(ff::PRESENTATION_STATE), &presentation) && presentation >= ff::PRESENTATION_FIRST &&
+        presentation <= ff::PRESENTATION_LAST) {
+        session::party_actors pa;
+        session::scan_party(r, &pa);
+        for (const session::party_actor& a : pa.slot) {
+            uint16_t action = 0;
+            if (a.actor != 0 && r.u16(a.actor + ACTOR_ACTION, &action) && action >= menu::facts::QUICKENING_FIRST &&
+                action <= menu::facts::QUICKENING_LAST) {
+                out |= SCREEN_QUICKENING;
+            }
         }
     }
     uintptr_t p = 0;
@@ -1416,6 +1421,11 @@ void test_set_sources(const sources* s)
 void test_set_image_base(uintptr_t image_base)
 {
     g_test_image_base = image_base;
+}
+
+uint32_t test_live_screen()
+{
+    return live_screen(session_record{});
 }
 
 void test_reset()

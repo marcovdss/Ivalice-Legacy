@@ -55,6 +55,9 @@ FN_MP, FN_HELPER, FN_GIL, FN_CHARGES, FN_ADMISSION, FN_HELD_CONTENT = (0x309110,
                                                                       0x303BD0, 0x3037A0)
 ACTION_TABLE_PTR, AUGMENT_TABLE_PTR, LOCATION_PTR = 0x2EBF138, 0x2EBF040, 0x2092758   # VA
 HELP_BANKS, HELP_LOADED = 0x2F973C0, 0x2EC3D80   # VA
+NAME_DIRECTORY = 0x2EBF170                       # VA
+ACTION, HELP = 1, 4                              # menus_draw name kinds
+TABLES_EVERY_MS = 2000
 ACTOR_RECORD, ACTOR_GIL_RESERVED = 0x698, 0xE58
 REC_SIDE, REC_MP, REC_CHARGES, REC_AUG_TIMED, REC_AUG_LASTING = 0x05, 0x4C, 0x4E, 0x68, 0x78
 PLAIN, QUICKENING, ESPER = 0x00, 0xD3, 0x107
@@ -76,6 +79,7 @@ SIGNATURES = {
     'ILCT_HelpAt': ([u64, u32], u64),
     'ILCT_HelpSeatLine': ([u32, u32, ctypes.c_char_p, u32], None),
     'ILCT_HelpViewLine': ([u64, u32, ctypes.c_char_p, u32], i32),
+    'ILCT_CachedName': ([u64, u32, u32, u64, ctypes.c_char_p, u32], i32),
 }
 
 
@@ -639,7 +643,7 @@ class HelpTest(CostCase):
             row = bytearray(actions[action])
             struct.pack_into('<H', row, 0, hid)
             actions[action] = bytes(row)
-        tm.place_tables(img, heap, {tm.T_ACTIONS: tm.st2e(actions, 60)})
+        self.rows = tm.place_tables(img, heap, {tm.T_ACTIONS: tm.st2e(actions, 60)})[tm.T_ACTIONS][1]
         place_help_bank(img, heap, help_bank(texts), bank=bank, loaded=loaded)
         return img, heap
 
@@ -673,6 +677,62 @@ class HelpTest(CostCase):
             self.assertEqual(self.d.ILCT_HelpId(img.base, 0x01, ctypes.byref(hid)), 1)
             self.assertEqual(hid.value, 4002)
         finally:
+            img.close()
+            heap.close()
+
+    def cached(self, img, kind, ident, now=0):
+        out = ctypes.create_string_buffer(64)
+        ok = self.d.ILCT_CachedName(img.base, kind, ident, now, out, 64)
+        return out.value.decode() if ok else None
+
+    def test_the_menu_help_follows_the_rows_help_id_at_once(self):
+        img, heap = self.live_world([b'', encoded('Old help.'), encoded('New help.')], {0xD0: 4001})
+        try:
+            self.cached(img, 0, 0)
+            self.assertEqual(self.cached(img, HELP, 0xD0), 'Old help.')
+            Image.put(self.rows + 0xD0 * 60, struct.pack('<H', 4002))
+            self.assertEqual(self.cached(img, HELP, 0xD0), 'New help.')
+            Image.put(self.rows + 0xD0 * 60, struct.pack('<H', 4001))
+            self.assertEqual(self.cached(img, HELP, 0xD0), 'Old help.')
+        finally:
+            self.cached(img, 0, 0)
+            img.close()
+            heap.close()
+
+    def test_a_cached_action_name_follows_the_rows_name_reference(self):
+        img, heap = self.live_world([b''], {})
+        names = [[encoded('Red Spiral'), encoded('White Whorl')], [encoded('Ark Blast')]]
+        directory = heap.alloc(4 + 4 * len(names))
+        Image.put(directory, struct.pack('<HH', len(names), 0))
+        for k, group in enumerate(names):
+            sub = heap.alloc(4 + 4 * len(group))
+            Image.put(sub, struct.pack('<HH', len(group), 0))
+            Image.put(directory + 4 + 4 * k, struct.pack('<I', sub))
+            for i, text in enumerate(group):
+                at = heap.alloc(len(text) + 8)
+                Image.put(at, b'\0\0' + text + b'\0')
+                Image.put(sub + 4 + 4 * i, struct.pack('<I', at))
+        img.put_global(NAME_DIRECTORY, struct.pack('<Q', directory))
+        row = self.rows + 0xD0 * 60
+        ref = lambda v: Image.put(row + 0x34, struct.pack('<H', v))  # noqa: E731
+        try:
+            self.cached(img, 0, 0)
+            ref(0)
+            self.assertEqual(self.cached(img, ACTION, 0xD0, 10000), 'Red Spiral')
+            ref(1)
+            self.assertEqual(self.cached(img, ACTION, 0xD0, 10000 + TABLES_EVERY_MS), 'White Whorl')
+            ref(1 << 11)
+            self.assertEqual(self.cached(img, ACTION, 0xD0, 10001 + TABLES_EVERY_MS), 'White Whorl',
+                             'between two looks the kept name is used')
+            self.assertEqual(self.cached(img, ACTION, 0xD0, 10000 + 2 * TABLES_EVERY_MS), 'Ark Blast')
+            ref(0)
+            self.assertEqual(self.cached(img, ACTION, 0xD0, 10000 + 3 * TABLES_EVERY_MS), 'Red Spiral', 'and back')
+            ref(77)
+            self.assertIsNone(self.cached(img, ACTION, 0xD0, 10000 + 4 * TABLES_EVERY_MS), 'no such name')
+            ref(0)
+            self.assertEqual(self.cached(img, ACTION, 0xD0, 10001 + 4 * TABLES_EVERY_MS), 'Red Spiral')
+        finally:
+            self.cached(img, 0, 0)
             img.close()
             heap.close()
 
