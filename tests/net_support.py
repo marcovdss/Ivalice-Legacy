@@ -293,10 +293,10 @@ class Stranger:
     def mac(self, label: bytes, host_nonce: bytes) -> bytes:
         return hmac.new(self.key, label + self.nonce + host_nonce, 'sha256').digest()
 
-    def proof(self, challenge: bytes, name=b'Stranger', build=BUILD_ID.encode(), token=b'') -> bytes:
+    def proof(self, challenge: bytes, name=b'Stranger', build=BUILD_ID.encode(), token=b'', check=True) -> bytes:
         assert len(challenge) == 69 and challenge[:21] == b'ILN1\x02' + self.nonce
         host_nonce = challenge[21:37]
-        assert challenge[37:] == self.mac(b'host proof', host_nonce)
+        assert not check or challenge[37:] == self.mac(b'host proof', host_nonce)
         self.out, self.back = Gcm(self.mac(b'to host', host_nonce)), Gcm(self.mac(b'to friend', host_nonce))
         self.session = self.mac(b'session', host_nonce)[:4]
         head = b'ILN1\x04' + self.nonce + host_nonce + self.mac(b'friend proof', host_nonce)
@@ -311,6 +311,12 @@ class Stranger:
 
     def opened(self, packet: bytes):
         return self.back.open(struct.unpack_from('<Q', packet, 5)[0], packet[:13], packet[13:])
+
+    def join(self, let_in, **intro):
+        """The whole handshake; let_in answers for the host."""
+        self.send(self.hello())
+        self.send(self.proof(self.receive(), **intro))
+        let_in()
 
     def close(self):
         self.socket.close()

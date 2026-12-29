@@ -16,13 +16,14 @@ def main() -> None:
     options = json.loads(sys.argv[1])
     if options.get('steam'):
         steam = net_api.ctypes.CDLL(options['steam'])
-        steam.standin_user(options['user'])
+        steam.standin_open(options['section'].encode(), options['user'], options.get('delay', 2))
+        steam.SteamClient.restype = steam.SteamAPI_ISteamClient_GetISteamNetworking.restype = net_api.ctypes.c_void_p
     net = net_api.Net(options['dll'])
     looked_up, sent_to = [], []
     if options.get('steam'):
         net.patch('GetProcAddress', net_api.LOOKUP, lambda real: lambda module, name: (looked_up.append(name.decode()), real(module, name))[1])
     if options.get('port'):
-        net_api.stay_on_this_pc(net, options['port'], sent_to)
+        net_api.stay_on_this_pc(net, options['port'], sent_to, options.get('patch_send', True))
     if options.get('speed'):
         net_api.run_clock(net, options['speed'])
     orders: queue.Queue = queue.Queue()
@@ -65,6 +66,13 @@ def main() -> None:
             elif name == 'stall':
                 time.sleep(args[0])
                 answer = 0
+            elif name.startswith('standin_'):
+                answer = getattr(steam, name)(*args)
+            elif name == 'steam_send':
+                ctypes = net_api.ctypes
+                client = ctypes.c_void_p(steam.SteamClient())
+                packets = ctypes.c_void_p(steam.SteamAPI_ISteamClient_GetISteamNetworking(client, 1, 1, b'SteamNetworking005'))
+                answer = steam.SteamAPI_ISteamNetworking_SendP2PPacket(packets, ctypes.c_uint64(args[0]), args[1].encode(), len(args[1]), 0, 17) & 1
             elif name == 'looked_up':
                 answer = looked_up
             elif name == 'sent_to':
@@ -80,6 +88,9 @@ def main() -> None:
             net.send(flow['peer'], flow['stream'], data, len(data), flow['reliable'])
         if options.get('steam'):
             steam.standin_run()
+        # A game thread comes to the poll at full speed, not out of a sleep.
+        while options.get('busy') and time.perf_counter() < sleep_until + options['busy']:
+            pass
         before = time.perf_counter_ns()
         count = net.poll(net.buffer, 64)
         times.append(time.perf_counter_ns() - before)
