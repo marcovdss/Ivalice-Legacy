@@ -18,8 +18,8 @@ namespace ilc::overlay::marquee {
 float offset(uint64_t now, uint64_t since, float text_w, float col_w, float speed, uint32_t hold_ms);
 
 // Draws `s` in the column [x, x + col_w): as text() when it fits; else clipped with soft edges, shifted by offset()
-// when focused. Returns the width used (at most col_w). The batch's own clip is restored afterwards.
+// when focused, `pace` times faster than the theme says. Returns the width used (at most col_w); the clip is restored.
 float text(batch& b, uint32_t face, float x, float y, float em, const char* s, uint32_t n, const text_style& st,
-           float col_w, uint64_t now, uint64_t since, bool focused);
+           float col_w, uint64_t now, uint64_t since, bool focused, uint32_t pace = 1);
 
 }  // namespace ilc::overlay::marquee

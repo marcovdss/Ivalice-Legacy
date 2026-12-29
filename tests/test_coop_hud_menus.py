@@ -101,6 +101,7 @@ SIGNATURES = {
     'ILCT_HmForceDropped': ([u32], None),
     'ILCT_HmPublish': ([P(MenuView)], None), 'ILCT_HmWithdraw': ([], None), 'ILCT_HmRead': ([P(MenuView)], i32),
     'ILCT_HmDecode': ([ctypes.c_char_p, u32, ctypes.c_char_p, u32], u32),
+    'ILCT_HmTestRows': ([i32, i32], None),
     'ILCT_HmBuildSeat': ([u32, u32, u32, P(Selector), P(tt.CandidateList), P(SeatView)], None),
     'ILCT_HmSeatColour': ([u32, u32, P(u8)], u32), 'ILCT_HmConfigure': ([ctypes.c_char_p], None),
     'ILCT_HmSetViewSource': ([P(MenuView)], None), 'ILCT_HmForceReduced': ([i32], None),
@@ -697,6 +698,7 @@ class PageRenderingTest(unittest.TestCase):
 
     def setUp(self):
         self.d.ILCT_HmReset()
+        self.d.ILCT_HmTestRows(0, 0)
         self.d.ILCT_MenuSeatReset(self.SEAT)
 
     def open(self, sh, st):
@@ -757,6 +759,32 @@ class PageRenderingTest(unittest.TestCase):
         self.assertEqual(rows['Act5'][1], '20')
         self.assertTrue(rows['Act5'][2] & RF_GREY, 'not enough MP')
         self.assertTrue(v.help.decode().startswith('Target'))
+
+    def test_the_mist_pages_are_named_after_what_their_rows_are(self):
+        for skills, page, root_help, help_ in ((0, 'Quickenings', 'Quickenings and summons.', 'Unleash a Quickening.'),
+                                               (1, 'Class Skills', 'Class skills and summons.', 'Use a class skill.')):
+            with self.subTest(skills=skills):
+                self.d.ILCT_MenuSeatReset(self.SEAT)
+                self.d.ILCT_HmTestRows(skills, 0)
+                self.open(tm.shared(menu_flags=0x181, mist=(0,)), tm.seat(licences=(0,)))
+                self.goto('Mist')
+                self.assertEqual(self.view().help.decode(), root_help)
+                self.op(tm.OP_CONFIRM)
+                v = self.view()
+                self.assertEqual((v.rows[v.cursor].text.decode(), v.help.decode()), (page, help_))
+                self.op(tm.OP_CONFIRM)
+                self.assertEqual(self.view().title.decode(), 'P2 - ' + page)
+
+    def test_a_row_that_cannot_be_used_says_why_and_still_what_it_does(self):
+        self.d.ILCT_HmTestRows(1, 1)
+        for charges, want in ((1, 'What it does.'), (0, 'Not enough Mist charges. What it does.')):
+            with self.subTest(charges=charges):
+                self.d.ILCT_MenuSeatReset(self.SEAT)
+                self.open(tm.shared(menu_flags=0x181, mist=(0,)), tm.seat(licences=(0,), charges=charges))
+                self.goto('Mist')
+                self.op(tm.OP_CONFIRM)
+                self.op(tm.OP_CONFIRM)
+                self.assertEqual(self.view().help.decode(), want)
 
     def test_items_show_counts(self):
         self.open(tm.shared(items={0: 3, 3: 12}), tm.seat())

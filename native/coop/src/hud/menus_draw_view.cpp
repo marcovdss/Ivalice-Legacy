@@ -16,6 +16,7 @@
 #include "session/reader.h"
 #include "session/session.h"
 #include "session/world.h"
+#include "skills/skills.h"
 
 namespace ilc::hud::menus_draw {
 
@@ -323,6 +324,12 @@ bool help_line(uint32_t action, bool use_cache, char* out, uint32_t cap)
 
 bool live_help(void*, uint32_t action, char* out, uint32_t cap) { return help_line(action, true, out, cap); }
 
+bool live_skill(void*, uint32_t action)
+{
+    game_reader r(image_base());
+    return skills::class_skill(r, static_cast<uint16_t>(action));
+}
+
 bool live_action(void*, uint32_t action, char* out, uint32_t cap)
 {
     return cached(NK_ACTION, action, 0, out, cap, fetch_action, patch::now_ms());
@@ -364,9 +371,11 @@ bool magick_page(uint32_t page) { return page >= menu::PG_WHITE && page <= menu:
 // Fallbacks; each must fit the 235-unit footer at every built-in theme's help size.
 constexpr const char* HELP_MAGICKS = "Use magicks or technicks.";
 constexpr const char* HELP_MIST = "Quickenings and summons.";
+constexpr const char* HELP_MIST_SKILLS = "Class skills and summons.";
 constexpr const char* HELP_ITEMS = "Use an item.";
 constexpr const char* HELP_TECHNICKS = "Use a technick.";
 constexpr const char* HELP_QUICKENING = "Unleash a Quickening.";
+constexpr const char* HELP_SKILLS = "Use a class skill.";
 constexpr const char* HELP_SUMMON = "Summon an Esper.";
 constexpr const char* HELP_GAMBITS = "Switch gambits on or off.";
 constexpr const char* HELP_SEALED = "Cannot be used now.";
@@ -386,42 +395,69 @@ constexpr const char* HELP_NO_TARGET = "Nothing in range.";
 constexpr const char* BUILTIN_HELP[] = {
     HELP_MAGICKS, HELP_MIST, HELP_ITEMS, HELP_TECHNICKS, HELP_QUICKENING, HELP_SUMMON, HELP_GAMBITS, HELP_SEALED,
     HELP_MP, HELP_NONE_LEFT, HELP_CHARGES, HELP_GIL, HELP_SELF, HELP_FOES_PARTY, HELP_PARTY, HELP_FOES, HELP_LEADER,
-    HELP_CHARACTER, HELP_KO, HELP_TARGET, HELP_NO_TARGET};
+    HELP_CHARACTER, HELP_KO, HELP_TARGET, HELP_NO_TARGET, HELP_MIST_SKILLS, HELP_SKILLS};
 
-void entry_help(const menu::entry& e, uint32_t page, const names& n, char* out, uint32_t cap)
+// Why the row cannot be used now; nullptr when it can.
+const char* refusal(const menu::entry& e)
+{
+    if ((e.flags & menu::EF_SEALED) != 0) {
+        return HELP_SEALED;
+    }
+    if ((e.flags & menu::EF_MP_SHORT) != 0) {
+        return HELP_MP;
+    }
+    if ((e.flags & menu::EF_HELD_BACK) != 0) {
+        return HELP_NONE_LEFT;
+    }
+    if ((e.cost_flags & menu::CF_CHARGES_SHORT) != 0) {
+        return HELP_CHARGES;
+    }
+    if ((e.cost_flags & menu::CF_GIL_SHORT) != 0) {
+        return HELP_GIL;
+    }
+    return (e.flags & menu::EF_ENABLED) == 0 ? HELP_SEALED : nullptr;
+}
+
+bool shows_skills(const menu::menu_model& m, const names& n)
+{
+    const menu::entry* rows = menu::page_entries(m.pages, menu::PG_QUICKENINGS);
+    return n.skill != nullptr && rows != nullptr && menu::page_count(m.pages, menu::PG_QUICKENINGS) != 0 &&
+           n.skill(n.ctx, rows[0].display);
+}
+
+void entry_help(const menu::entry& e, const names& n, bool skills, char* out, uint32_t cap)
 {
     out[0] = '\0';
     switch (e.kind) {
     case menu::EK_PAGE:
         switch (e.role) {
         case menu::ROLE_MAGICKS: copy_text(out, cap, HELP_MAGICKS); return;
-        case menu::ROLE_MIST: copy_text(out, cap, HELP_MIST); return;
+        case menu::ROLE_MIST: copy_text(out, cap, skills ? HELP_MIST_SKILLS : HELP_MIST); return;
         case menu::ROLE_ITEMS: copy_text(out, cap, HELP_ITEMS); return;
-        case menu::ROLE_SCHOOL: copy_text(out, cap, role_label(e)); append_text(out, cap, "."); return;
+        case menu::ROLE_SCHOOL: copy_text(out, cap, role_label(e, skills)); append_text(out, cap, "."); return;
         case menu::ROLE_TECHNICKS: copy_text(out, cap, HELP_TECHNICKS); return;
-        case menu::ROLE_QUICKENING: copy_text(out, cap, HELP_QUICKENING); return;
+        case menu::ROLE_QUICKENING: copy_text(out, cap, skills ? HELP_SKILLS : HELP_QUICKENING); return;
         case menu::ROLE_SUMMON: copy_text(out, cap, HELP_SUMMON); return;
         default: return;
         }
     case menu::EK_TOGGLE:
         copy_text(out, cap, HELP_GAMBITS);
         return;
-    case menu::EK_ACTION:
-        if ((e.flags & menu::EF_SEALED) != 0) {
-            copy_text(out, cap, HELP_SEALED);
-        } else if ((e.flags & menu::EF_MP_SHORT) != 0) {
-            copy_text(out, cap, HELP_MP);
-        } else if ((e.flags & menu::EF_HELD_BACK) != 0) {
-            copy_text(out, cap, HELP_NONE_LEFT);
-        } else if ((e.cost_flags & menu::CF_CHARGES_SHORT) != 0) {
-            copy_text(out, cap, HELP_CHARGES);
-        } else if ((e.cost_flags & menu::CF_GIL_SHORT) != 0) {
-            copy_text(out, cap, HELP_GIL);
-        } else if ((e.flags & menu::EF_ENABLED) == 0) {
-            copy_text(out, cap, HELP_SEALED);
-        } else if (n.help != nullptr && n.help(n.ctx, e.display, out, cap)) {
+    case menu::EK_ACTION: {
+        const char* why = refusal(e);
+        if (n.help != nullptr && n.help(n.ctx, e.display, out, cap)) {
             // An item's +8 is its name text link, not an action; reading it as one would describe motes (rows 46..60) wrongly.
+            if (why != nullptr) {
+                char told[HELP_TEXT + 32];
+                copy_text(told, sizeof(told), why);
+                append_text(told, sizeof(told), " ");
+                append_text(told, sizeof(told), out);
+                menu::fit_text(told, out, cap);
+            }
             return;
+        }
+        if (why != nullptr) {
+            copy_text(out, cap, why);
         } else if ((e.flags & menu::EF_SELF_ONLY) != 0) {
             copy_text(out, cap, HELP_SELF);
         } else {
@@ -430,16 +466,16 @@ void entry_help(const menu::entry& e, uint32_t page, const names& n, char* out, 
             copy_text(out, cap, foes && party ? HELP_FOES_PARTY : (party ? HELP_PARTY : HELP_FOES));
         }
         // No "  MP n" suffix: the MP column already shows Legacy's cost, and the line would not fit the footer.
-        (void)page;
         return;
+    }
     default:
         return;
     }
 }
 
-void entry_row(const menu::entry& e, uint32_t page, const names& n, view_row* r)
+void entry_row(const menu::entry& e, uint32_t page, const names& n, bool skills, view_row* r)
 {
-    const char* label = role_label(e);
+    const char* label = role_label(e, skills);
     if (label != nullptr) {
         copy_text(r->text, ROW_TEXT, label);
     } else {
@@ -542,7 +578,7 @@ bool build_view(uint64_t now_ms, menu_view* out)
     frontend::state_view st;
     frontend::read_state(&st);
     const bool hidden = st.susp.suspended != 0 || st.recovery != 0 || st.presenter_live == 0;
-    const names live = {live_action, live_member, live_foe, nullptr, live_help};
+    const names live = {live_action, live_member, live_foe, nullptr, live_help, live_skill};
     for (uint32_t s = 0; s < SEATS; ++s) {
         seat_view& sv = out->seats[s];
         sv.cursor = 0xFF;
@@ -632,23 +668,23 @@ uint32_t decode_game_text(const uint8_t* in, uint32_t in_len, char* out, uint32_
     return n;
 }
 
-const char* role_label(const menu::entry& e)
+const char* role_label(const menu::entry& e, bool skills)
 {
     switch (e.role) {
     case menu::ROLE_MAGICKS: return "Magicks & Technicks";
     case menu::ROLE_MIST: return "Mist";
     case menu::ROLE_GAMBITS: return "Gambits";
     case menu::ROLE_ITEMS: return "Items";
-    case menu::ROLE_SCHOOL: return page_title(e.page);
+    case menu::ROLE_SCHOOL: return page_title(e.page, skills);
     case menu::ROLE_TECHNICKS: return "Technicks";
-    case menu::ROLE_QUICKENING: return "Quickenings";
+    case menu::ROLE_QUICKENING: return skills ? "Class Skills" : "Quickenings";
     case menu::ROLE_SUMMON: return "Summon";
     case menu::ROLE_EMPTY: return "No actions available";
     default: return nullptr;   // Attack, Dismiss and actions use the game's own name
     }
 }
 
-const char* page_title(uint32_t page)
+const char* page_title(uint32_t page, bool skills)
 {
     switch (page) {
     case menu::PG_MAGICKS: return "Magicks & Technicks";
@@ -659,7 +695,7 @@ const char* page_title(uint32_t page)
     case menu::PG_ARCANE: return "Arcane Magicks";
     case menu::PG_TECHNICKS: return "Technicks";
     case menu::PG_MIST: return "Mist";
-    case menu::PG_QUICKENINGS: return "Quickenings";
+    case menu::PG_QUICKENINGS: return skills ? "Class Skills" : "Quickenings";
     case menu::PG_SUMMONS: return "Summon";
     case menu::PG_ITEMS: return "Items";
     default: return nullptr;   // the root: the character's name
@@ -724,6 +760,7 @@ void build_seat(const seat_source& src, const names& n, seat_view* out)
         const uint32_t index = m.stack[m.depth - 1].index;
         const menu::entry* entries = menu::page_entries(m.pages, page);
         const uint32_t total = menu::page_count(m.pages, page);
+        const bool skills = shows_skills(m, n);
         out->kind = WK_LIST;
         out->page = static_cast<uint8_t>(page);
         out->depth = m.depth;
@@ -731,7 +768,7 @@ void build_seat(const seat_source& src, const names& n, seat_view* out)
         out->first = window_first(index, total, prev_of(src, WK_LIST, static_cast<uint8_t>(page)), src.prev_first);
         for (uint32_t k = out->first; entries != nullptr && k < total && out->row_count < VIEW_ROWS; ++k) {
             view_row& r = out->rows[out->row_count];
-            entry_row(entries[k], page, n, &r);
+            entry_row(entries[k], page, n, skills, &r);
             if (entries[k].kind == menu::EK_TOGGLE && src.gambits != nullptr && src.gambits->known != 0) {
                 r.flags |= RF_KNOWN;
                 if (src.gambits->enabled != 0) {
@@ -740,11 +777,11 @@ void build_seat(const seat_source& src, const names& n, seat_view* out)
             }
             if (k == index) {
                 out->cursor = out->row_count;
-                entry_help(entries[k], page, n, out->help, HELP_TEXT);
+                entry_help(entries[k], n, skills, out->help, HELP_TEXT);
             }
             ++out->row_count;
         }
-        const char* title = page_title(page);
+        const char* title = page_title(page, skills);
         seat_title(seat, title != nullptr ? title : out->name, out);
         return;
     }

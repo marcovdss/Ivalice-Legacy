@@ -763,7 +763,7 @@ class HelpTest(CostCase):
         self.assertTrue(line(0).startswith('Target'), 'without the game help: our own line')
         for _ in range(2):                                                    # Raise: 20 MP, MP 10
             self.d.ILCT_MenuSeatOp(SEAT, tm.OP_NAV, 1, 1, ctypes.byref(e))
-        self.assertTrue(line(1).startswith('Not enough MP.'), 'a grey says why, whatever the help says')
+        self.assertRegex(line(1), r'^Not enough MP\. help \d+$', 'a grey says why, then what the action does')
 
     def test_an_items_name_and_help_are_the_action_it_uses(self):
         self.load((5, 10, 15))

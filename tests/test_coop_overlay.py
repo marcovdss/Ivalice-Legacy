@@ -213,6 +213,7 @@ def bounds(qs):
     return (min(q.x0 for q in qs), min(q.y0 for q in qs), max(q.x1 for q in qs), max(q.y1 for q in qs))
 
 
+SLOT_FOOT = 1020.0   # the footer of a seat window starts below this
 GLYPH_PAD = 14.0   # an SDF cell's transparent margin (spread + 1 atlas pixels) at the biggest mark (the glove), and its keyline
 
 
@@ -568,6 +569,20 @@ class BatchTest(PureCase):
 
 
 class SceneTest(PureCase):
+    def test_a_long_description_can_be_read_in_seconds(self):
+        def footer(text, ms):
+            v = view_with({0: thm.seat_view(member=0, rows=3, help_text=text, opened=NOW)})
+            qs, mo = quads(self.d, 2 | SCENE_P1, view=v, snap=party_snapshot(), now=NOW + ms)
+            self.assertEqual(mo.drawn, 1)
+            return [round(q.x0, 2) for q in qs if q.mode == QM_SDF and q.y0 > SLOT_FOOT and q.x0 > 41.0]
+        long = 'Deal * fire damage worth 1.75 attacks and ignore Defense. Staggered foes take 2.25.'
+        still = footer(long, 300)
+        self.assertEqual(footer(long, 450), still, 'it holds at the start')
+        self.assertNotEqual(footer(long, 800), still, 'then moves within a second')
+        ends = [ms for ms in range(600, 12000, 100) if footer(long, ms) == footer(long, ms + 100)]
+        self.assertTrue(ends and ends[0] < 8000, f'its end is reached at {ends[:1]} ms')
+        self.assertEqual(footer('Use a class skill.', 300), footer('Use a class skill.', 3000), 'a short one never moves')
+
     def test_the_test_card_stays_on_screen(self):
         qs, mo = quads(self.d, 1, ci=card())
         self.assertGreater(len(qs), 200)

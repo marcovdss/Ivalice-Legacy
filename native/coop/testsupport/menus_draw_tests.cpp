@@ -27,6 +27,17 @@ void put(char* out, uint32_t cap, const char* text)
 }
 
 // Name doubles: action "Act<id>", character its name or "M<id>", foe the game text the test points at.
+int32_t g_test_skills = 0;
+int32_t g_test_help = 0;
+
+bool test_skill(void*, uint32_t) { return g_test_skills != 0; }
+
+bool test_help(void*, uint32_t, char* out, uint32_t cap)
+{
+    put(out, cap, "What it does.");
+    return true;
+}
+
 bool test_action(void*, uint32_t action, char* out, uint32_t cap)
 {
     if (action == 0xFFFE) {
@@ -176,11 +187,18 @@ uint32_t ILCT_HmDecode(const uint8_t* in, uint32_t len, char* out, uint32_t cap)
     return menus_draw::decode_game_text(in, len, out, cap);
 }
 
+// Whether Quickening rows count as class skills, and whether every action has a help line.
+void ILCT_HmTestRows(int32_t skills, int32_t help)
+{
+    g_test_skills = skills;
+    g_test_help = help;
+}
+
 void ILCT_HmBuildSeat(uint32_t test_seat, uint32_t seat, uint32_t member, const frontend::selector* sel,
                       const targets::candidate_list* cands, menus_draw::seat_view* out)
 {
     const menu::seat_menu* sm = menu_test_seat(test_seat);
-    const menus_draw::names n = {test_action, test_member, test_foe, nullptr, nullptr};
+    const menus_draw::names n = {test_action, test_member, test_foe, nullptr, g_test_help != 0 ? test_help : nullptr, test_skill};
     const menus_draw::seat_source src = {sm != nullptr ? &sm->model : nullptr,
                                          sm != nullptr ? &sm->gambits : nullptr,
                                          cands,

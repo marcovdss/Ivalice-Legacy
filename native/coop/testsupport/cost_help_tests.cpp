@@ -184,7 +184,7 @@ void ILCT_HelpSeatLine(uint32_t test_seat, uint32_t help_on, char* out, uint32_t
 {
     const seat_menu* sm = menu_test_seat(test_seat);
     g_help_on = help_on;
-    const hud::menus_draw::names n = {test_name, test_member, test_foe, nullptr, test_help};
+    const hud::menus_draw::names n = {test_name, test_member, test_foe, nullptr, test_help, nullptr};
     const hud::menus_draw::seat_source src = {sm != nullptr ? &sm->model : nullptr,
                                               sm != nullptr ? &sm->gambits : nullptr,
                                               nullptr,

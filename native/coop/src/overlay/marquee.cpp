@@ -43,7 +43,7 @@ float offset(uint64_t now, uint64_t since, float text_w, float col_w, float spee
 }
 
 float text(batch& b, uint32_t face, float x, float y, float em, const char* s, uint32_t n, const text_style& st,
-           float col_w, uint64_t now, uint64_t since, bool focused)
+           float col_w, uint64_t now, uint64_t since, bool focused, uint32_t pace)
 {
     const theme::tokens& T = theme::active();
     const float w = font::measure(face, em, s, n, extra_of(st, em));   // as text() measures it
@@ -52,7 +52,7 @@ float text(batch& b, uint32_t face, float x, float y, float em, const char* s, u
     }
     const float travel = w - col_w;
     const float off = focused && T.marquee_on != 0
-                          ? offset(now, since, w, col_w, T.marquee_speed, T.marquee_hold_ms)
+                          ? offset(now, since, w, col_w, T.marquee_speed * static_cast<float>(pace), T.marquee_hold_ms / pace)
                           : 0.0f;
     const clip_rect saved = b.clip;
     b.clip.x0 = x;

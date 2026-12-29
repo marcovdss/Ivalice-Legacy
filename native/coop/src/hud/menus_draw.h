@@ -189,8 +189,9 @@ bool read(menu_view& out);   // any thread, wait-free; false if none, withdrawn 
 // st2e characters, colour tokens skipped.
 uint32_t decode_game_text(const uint8_t* in, uint32_t in_len, char* out, uint32_t cap);
 // nullptr when none.
-const char* role_label(const menu::entry& e);
-const char* page_title(uint32_t page);
+// skills: the character's Quickening rows are class skills.
+const char* role_label(const menu::entry& e, bool skills);
+const char* page_title(uint32_t page, bool skills);
 const char* group_name(uint32_t group);
 
 struct names {
@@ -200,6 +201,8 @@ struct names {
     void* ctx;
     // nullptr or false = the built-in line.
     bool (*help)(void* ctx, uint32_t action, char* out, uint32_t cap);
+    // Whether a Quickening row is a class skill now; nullptr = never.
+    bool (*skill)(void* ctx, uint32_t action);
 };
 // Pure given `n`. selector kind SEL_NONE = none.
 struct seat_source {

@@ -22,6 +22,7 @@ constexpr float CARD_MARGIN = 16.0f;
 // empty left margin (the cuff starts 3.6 of 64 in) is taken off so glove_out measures the visible glove.
 constexpr float GLOVE_BOX = 64.0f / 26.0f * 0.9f;
 constexpr float GLOVE_INSET = 3.6f / 64.0f;
+constexpr uint32_t HELP_PACE = 2;   // a description is read in battle: it scrolls faster than a name
 constexpr float GLOVE_KEYLINE = 4.0f;   // the ink layer (grow + edge) and the soft edge, kept off the slot on its left
 
 constexpr uint32_t SEATS = md::SEATS;
@@ -300,7 +301,7 @@ void draw_window(batch& b, uint32_t seat, const md::seat_view& sv, const slot& s
         // A help line wider than the footer glides side to side, restarting when the cursor arrives on a row.
         marquee::text(b, FACE_BODY, sl.footer.x + 2.0f,
                       fty + (sl.footer.h - font::line_height(FACE_BODY, T.help_em)) * 0.5f + 1.0f, T.help_em, sv.help,
-                      md::HELP_TEXT, T.help_st, sl.footer.w - 4.0f, now, focus, true);
+                      md::HELP_TEXT, T.help_st, sl.footer.w - 4.0f, now, focus, true, HELP_PACE);
     }
     b.alpha = base_alpha;
 }
