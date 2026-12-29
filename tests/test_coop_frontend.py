@@ -12,7 +12,7 @@ import test_coop_submit as ts
 import test_coop_targets as tg
 import test_coop_wait as tw8
 from coop_native_support import native_test
-from coop_session_support import FACT, GATE, PHASE, SEATF, Image, Record
+from coop_session_support import FACT, GATE, PHASE, SEATF, GameWorld, Image, Record
 from test_coop_patch_engine import GAME
 
 u8, u16, u32, u64, i32 = ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int32
@@ -94,6 +94,7 @@ SIGNATURES = {
     'ILCT_FeTablesFromMenu': ([i32], None), 'ILCT_FeSetShared': ([P(tm.Shared), i32], None),
     'ILCT_FeSetSeatState': ([u32, P(tm.Seat), i32], None),
     'ILCT_FeSetPicker': ([u32, P(tg.PickerInput), i32], None), 'ILCT_FeSetScreen': ([u32], None),
+    'ILCT_FeLiveScreen': ([], u32),
     'ILCT_FeCalls': ([P(u32)], None), 'ILCT_FeStart': ([u64, u64], None), 'ILCT_FeStep': ([u64], None),
     'ILCT_FeStop': ([], None), 'ILCT_FeSeat': ([u32, P(FeSeat)], None), 'ILCT_FeState': ([P(FeState)], None),
     'ILCT_FeCandidates': ([u32, P(tg.CandidateList)], None), 'ILCT_FeStats': ([P(FeCounters)], None),
@@ -1412,6 +1413,55 @@ class QuickeningLayerTest(LayerCase):
         self.beat()
         r = self.state().report
         self.assertEqual((r.quickening, r.quickening_command_seat), (tf.QB_CHAIN | tf.QB_CONFIRM, 0))
+
+
+PRESENTATION = 0x22C2160
+
+
+@native_test
+class LiveScreenTest(unittest.TestCase):
+    def setUp(self):
+        self.d = declare(ts.submit_world().d)
+        self.img = Image()
+        self.world = GameWorld(self.img)
+        self.party = self.world.party([0, 1, 2, 3])
+        self.d.ILCT_FeSetImageBase(self.img.base)
+        self.show(0)
+
+    def tearDown(self):
+        self.d.ILCT_FeSetImageBase(0)
+        self.img.close()
+
+    def show(self, state):
+        self.img.put_global(PRESENTATION, struct.pack('<I', state))
+
+    def chain(self):
+        return bool(self.d.ILCT_FeLiveScreen() & SCREEN_QUICKENING)
+
+    def test_a_native_chain_shows_the_links_only_while_its_cinematic_runs(self):
+        for action in (0xD0, 0xDD, 0xE1):
+            self.party[2].set_action(state=9, action=action)
+            for state in range(9):
+                self.show(state)
+                with self.subTest(action=hex(action), state=state):
+                    self.assertEqual(self.chain(), state in (5, 6), 'a class skill on the row leaves the state alone')
+
+    def test_other_actions_never_do(self):
+        self.show(5)
+        for action in (0, 0x9E, 0xCF, 0xE2, 0xFFFF):
+            self.party[1].set_action(state=9, action=action)
+            self.assertFalse(self.chain(), hex(action))
+
+    def test_an_unreadable_state_is_no_chain(self):
+        self.party[0].set_action(state=9, action=0xD0)
+        self.show(5)
+        self.assertTrue(self.chain())
+        page = self.img.va(PRESENTATION) & ~0xFFF
+        self.img.protect(page, 4096, 0x01)
+        try:
+            self.assertFalse(self.chain())
+        finally:
+            self.img.protect(page, 4096, 0x04)
 
 
 if __name__ == '__main__':

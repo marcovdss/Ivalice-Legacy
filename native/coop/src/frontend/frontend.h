@@ -149,6 +149,7 @@ struct sources {
 };
 void test_set_sources(const sources* s);
 void test_set_image_base(uintptr_t image_base);
+uint32_t test_live_screen();   // the live reader at the test image base
 void test_reset();
 // -1 overlay::live_track; 0 / 1 forced; 2 live while the presenter's last frame is within overlay::LIVE_MS.
 void test_set_overlay_live(int32_t state);
