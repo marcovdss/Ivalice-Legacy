@@ -90,6 +90,7 @@ memory.execute = function(fn, ret, ...)
   if fn == 0x320A40 then return 0x700000 + a[2] * 0x1000 end
   if fn == 0x309B60 then return SPELLS[a[2]] and 1 or 0 end
   if fn == 0x323EC0 then return 1 end
+  if fn == 0x31B860 then return works[a[2]] and 0x500000 + (a[2] - 1008) // 0x1C8 * 0x2000 or 0 end
   return execute(fn, ret, ...)
 end
 local byte = setmetatable({}, {__index=function(_, at)
@@ -100,6 +101,16 @@ local byte = setmetatable({}, {__index=function(_, at)
   return 0
 end})
 memory.u8 = byte
+memory.u16 = setmetatable({}, {__index=function(_, at)
+  if at >= 1000 + 0x5A5A and at < 1000 + 0x5A62 then return PARTY_IDS and PARTY_IDS[(at - 1000 - 0x5A5A) // 2 + 1] or 0xFFFF end
+  return 0
+end})
+-- What a member's battle work holds: the action under way, the one its menu sent last, and whether that one still waits.
+function act(id, current, sent, waits)
+  local at = 0x500000 + id * 0x2000
+  memory.u16[at + 0x714], memory.u16[at + 0xBA0], memory.u64[at] = current, sent, waits and 1 << 14 or 0
+end
+for id = 0, 5 do act(id, 0xFFFF, 0, false) end
 FLAGS = {}
 event.getFlag = function(name) return FLAGS[name] end
 event.createFlag = function(name, v) if FLAGS[name] == nil then FLAGS[name] = v end return true end
@@ -247,13 +258,31 @@ class RowTest(SkillWorld):
         during, after = self.run_lua('''
           local knight = hero(0, 4, {charge=1}); sit()
           use(knight, enemy())
-          works[knight.address].currentAction, works[knight.address].manuallySelectedAction = 208, 0
-          JOBS[0] = {2}; sit()
+          act(0, 208, 0); JOBS[0] = {2}; sit()
           local during = bpack.section14[208].name
-          works[knight.address].currentAction = 0; sit()
+          act(0, 0xFFFF, 0); sit()
           return during, bpack.section14[208].name
         ''')
         self.assertEqual((during, after), (220, 219))
+
+    def test_a_skill_the_menu_sent_holds_the_rows_only_until_it_starts(self):
+        got = self.run_lua('''
+          hero(0, 4, {charge=1}); sit()
+          act(0, 0xFFFF, 208, true); FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
+          FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          local waiting = S.live()
+          act(0, 0xFFFF, 208, false); sit()
+          return waiting, S.live(), bpack.section14[208].castAnimation
+        ''')
+        self.assertEqual(got, (True, False, 210))
+
+    def test_the_first_skill_of_a_session_holds_the_rows_before_it_lands(self):
+        self.assertTrue(self.run_lua('''
+          hero(0, 4, {charge=1}); sit(); act(0, 208, 208)
+          FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
+          FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          return S.live()
+        '''))
 
     def test_a_reloaded_battle_pack_is_filled_again(self):
         self.assertEqual(self.run_lua('''
@@ -393,6 +422,31 @@ class EffectTest(SkillWorld):
         ''')
         self.assertEqual(got, (40, 20, 5))
 
+    def test_vossler_and_king_bomb_count_as_bosses(self):
+        got = self.run_lua('''
+          local mage = hero(0, 3); sit()
+          return use(mage, enemy({name=16399})).target.removedMp, use(mage, enemy({address=901, id=10, name=16859})).target.removedMp
+        ''')
+        self.assertEqual(got, (20, 20))
+
+    def test_a_foe_without_mp_shows_no_burn(self):
+        self.assertNotEqual(self.run_lua('''
+          local mage = hero(0, 3); sit()
+          return use(mage, enemy({maxMp=0, mp=0})).target.mpUpdateState
+        '''), 1)
+
+    def test_mystic_peaks_the_counter_only_with_a_pole(self):
+        got = self.run_lua('''
+          local calls, real = 0, Family.peakFlow
+          Family.peakFlow = function(...) calls = calls + 1 return real(...) end
+          Family.deps = function() return {category=function(u) return u.pole and 'pole' or 'sword' end} end
+          local mystic = hero(0, 5); sit()
+          use(mystic, enemy()); local bare = calls
+          mystic.pole = true; use(mystic, enemy())
+          return bare, calls
+        ''')
+        self.assertEqual(got, (0, 1))
+
     def test_white_mage_heals_the_party_a_fifth(self):
         self.assertEqual(self.run_lua('''
           local mage = hero(0, 0); hero(1, 4, {hp=100}); sit()
@@ -421,6 +475,17 @@ class EffectTest(SkillWorld):
         self.assertTrue(got[0])
         self.assertEqual(got[2], 0)
         self.assertAlmostEqual(got[1], got[3] / 2, delta=1)
+
+    def test_the_splash_leaves_out_foes_that_shrug_off_the_element(self):
+        got = self.run_lua('''
+          local mage = hero(0, 9)
+          local foe, proof, eater, frail = enemy({resist=0}), enemy({address=901, id=10, x=2, immune='fire'}),
+            enemy({address=902, id=11, x=3, absorb='fire'}), enemy({address=903, id=12, x=4})
+          for _, f in ipairs({proof, eater, frail}) do R.seeFoe(f.address) end
+          sit(); use(mage, foe)
+          return proof.maxHp - proof.currentHp, eater.maxHp - eater.currentHp, frail.currentHp < frail.maxHp
+        ''')
+        self.assertEqual(got, (0, 0, True))
 
     def test_chemist_copies_ailments_to_two_near_foes(self):
         got = self.run_lua('''
@@ -498,6 +563,27 @@ class AnswerTest(SkillWorld):
           return #S.answers(R.playClock()), S.hud(R.playClock()).members[1]
         ''')
         self.assertEqual(got, (0, None))
+
+    def test_a_fallen_foe_takes_no_answer_from_a_living_one(self):
+        got = self.run_lua(self.READY + '''
+          local knight, foe, fallen = hero(0, 4), enemy(), enemy({address=901, id=10}); hero(1, 2); local other = hero(2, 4); pays(1); sit()
+          works[901].focusIdentifier = 88
+          use(knight, foe); later(1); use(other, fallen); fallen.currentHp = 0; later(1)
+          local list, view = S.answers(R.playClock()), S.hud(R.playClock())
+          return #list, list[1] and list[1].handle, #view.foes
+        ''')
+        self.assertEqual(got, (1, 77, 1))
+
+    def test_an_order_counts_for_one_skill(self):
+        got = self.run_lua(self.READY + '''
+          local knight, foe = hero(0, 4), enemy(); hero(1, 2); pays(1); sit(); S.publish(R.playClock())
+          BLOCK[0x900000 + S.SHARE.ASKED] = 0 | 208 << 16
+          memory.u64[0x900000 + S.SHARE.ASKED_AT] = event.getClock()
+          use(knight, enemy({address=905, id=12})); later(10)
+          use(knight, foe); later(1)
+          return #S.answers(R.playClock())
+        ''')
+        self.assertEqual(got, 1)
 
     def test_nobody_is_offered_when_the_switch_is_off(self):
         self.assertEqual(self.run_lua(self.READY + '''

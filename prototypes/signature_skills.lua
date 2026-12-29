@@ -106,21 +106,27 @@ local function jobsOf(member)
   return memory.u8[keep + JOB1], memory.u8[keep + JOB2]
 end
 
+local ROOT, RECORD, PARTY = 0x02EBF190, 0x1C8, 0x5A5A
+local function activeMembers()
+  local out, root = {}, memory.u64[ROOT]
+  if type(root) ~= 'number' or root <= 0 then return out end
+  for i = 0, 3 do
+    local id = memory.u16[root + PARTY + i * 2]
+    if id <= 5 then out[#out + 1] = id end
+  end
+  return out
+end
+
 local PRESENTATION = 0x022C2160  -- 5 or 6 while a Quickening or Esper scene runs
+local BATTLE_WORK, CURRENT, SENT, WAITS = 0x31B860, 0x714, 0xBA0, 1 << 14
+local function ours(action) return action >= S.FIRST and action <= S.LAST end
+-- Whether a skill is on its way. SENT keeps the last menu order for good; only the WAITS bit says it has yet to start.
 local function busy()
   local scene = memory.u32[PRESENTATION]
   if scene == 5 or scene == 6 then return true end
-  if not env then return false end
-  for i = 0, 3 do
-    local id = env.helpers.getActivePartyMember(i)
-    if type(id) == 'number' and id >= 0 and id <= 5 then
-      local w = env.classes.getBattleUnitWork(env.helpers.getBattleUnitWork(env.helpers.getBattleUnitKeep(id)))
-      if w.address ~= 0 then
-        for _, action in ipairs({w.currentAction, w.manuallySelectedAction}) do
-          if action >= S.FIRST and action <= S.LAST then return true end
-        end
-      end
-    end
+  for _, id in ipairs(activeMembers()) do
+    local w = memory.execute(BATTLE_WORK, memory.arg.pointer, memory.arg.pointer, memory.u64[ROOT] + 8 + id * RECORD)
+    if w ~= 0 and (ours(memory.u16[w + CURRENT]) or memory.u64[w] & WAITS ~= 0 and ours(memory.u16[w + SENT])) then return true end
   end
   return false
 end
@@ -179,6 +185,12 @@ local function matches(helpers, elements, affinity)
   return helpers.getElementalAffinitiesMatch(elements, affinity)
 end
 
+-- Whether a unit is hurt by the action's element at all.
+local function takes(helpers, action, unit)
+  local elements, held = bpack.section14[action].elements, unit.permanentElementalAffinities
+  return not (matches(helpers, elements, held.immune) or matches(helpers, elements, held.absorb))
+end
+
 local MAY_USE, CONTENT_COUNT = 0x323EC0, 0x309B60
 -- The power of the strongest attack spell a member may cast (Forge formulas 7 and 63); Fire's when it knows none.
 function S.spellPower(caster)
@@ -226,8 +238,7 @@ function S.strike(skill, formula, caster, target, functions, classes, helpers, s
   end
   status.oil = oil
   local power = formula.power * share
-  local elements, held = bpack.section14[formula.action].elements, target.permanentElementalAffinities
-  local taken = not (matches(helpers, elements, held.immune) or matches(helpers, elements, held.absorb))
+  local taken = takes(helpers, formula.action, target)
   local scale = 1
   if taken then
     formula.power = 1
@@ -295,7 +306,8 @@ function S.leave(skill, a, x)
   end
   if skill.breakFor then Family.breakFor(target, x.now, caster.address, skill.breakFor) end
   if skill.tireFor then Family.tireFoe(target, x.now, skill.tireFor) end
-  if skill.counterFor then Family.peakFlow(caster.address, x.now, skill.counterFor) end
+  local deps = skill.counterFor and Family.deps()
+  if deps and deps.category(caster) == 'pole' then Family.peakFlow(caster.address, x.now, skill.counterFor) end
   if skill.burn then burn(a, x.tough and skill.burnTough or skill.burn, x) end
   if skill.partyHeal then heal(a, skill.partyHeal, x) end
   if skill.quicken then
@@ -307,7 +319,9 @@ function S.leave(skill, a, x)
   end
   if skill.splash then
     for _, foe in ipairs(S.near(target.address, x.classes, x.helpers)) do
-      push(a, {op = 'hp', unit = foe.address, amount = -math.max(1, math.floor(x.plain * skill.splash))})
+      if takes(x.helpers, x.formula.action, x.classes.getBattleUnitKeep(foe.address)) then
+        push(a, {op = 'hp', unit = foe.address, amount = -math.max(1, math.floor(x.plain * skill.splash))})
+      end
     end
   end
   if skill.spreadTo then
@@ -360,11 +374,12 @@ function S.hit(formula, caster, target, functions, classes, helpers)
     local n = statesOn(formula.target.statusEffects, R.isBroken(target, x.now), x.staggered)
     share = share + skill.perState * math.min(skill.states, n)
   end
+  local asked = S.asked(member, formula.action)
   local plain, damage, taken = S.strike(skill, formula, caster, target, functions, classes, helpers, share)
   if not plain then return true end
   x.plain = plain
   local link = taken and Chain.land({foe = target.address, hp = target.maxHp, level = target.level, member = member,
-                                     element = skill.element, now = x.now, human = not S.asked(member, formula.action),
+                                     element = skill.element, now = x.now, human = not asked,
                                      strike = plain, tough = x.tough}) or {kind = 'none', bonus = 0, step = 0}
   S.handles[target.address] = formula.target.battleUnitWork.focusIdentifier
   formula.target.removedHp = math.floor(damage + link.bonus)
@@ -374,7 +389,8 @@ function S.hit(formula, caster, target, functions, classes, helpers)
     if FINISH[link.finisher] then FINISH[link.finisher](a, x) end
     Family.noteProc(TAG[link.finisher], target.address, event.getClock())
   end
-  if a.targetMpLoss then a.targetMpLoss = math.min(a.targetMpLoss, target.currentMp) end
+  local burnt = math.min(a.targetMpLoss or 0, target.currentMp)
+  a.targetMpLoss = burnt > 0 and burnt or nil
   R.apply(a, formula, caster, classes, helpers, target)
   log(string.format('member %d %s: %d damage (%d before the element), %s%s step %d bonus %d', member, skill.title,
     formula.target.removedHp, math.floor(plain), link.kind, link.finisher and ' ' .. link.finisher or '', link.step, link.bonus))
@@ -441,7 +457,6 @@ end
 
 -- ---------------------------------------------------------------- screen and allies
 S.handles = {}
-local ROOT, RECORD = 0x02EBF190, 0x1C8
 local BARS, HP, STATUS_WORD, LICENCES = 0x4E, 0x48, 0x64, 0x194
 -- KO, Stone, Petrify, Stop, Sleep, Confuse, Disable, Berserk, X-Zone: the member cannot choose an action.
 local UNABLE = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 5 | 1 << 13 | 1 << 27 | 1 << 31
@@ -466,12 +481,12 @@ function S.ready(member)
   return out
 end
 
-local function activeMembers()
+-- Open chains on foes that still stand.
+local function openChains(now)
   local out = {}
-  if not env then return out end
-  for i = 0, 3 do
-    local id = env.helpers.getActivePartyMember(i)
-    if type(id) == 'number' and id >= 0 and id <= 5 then out[#out + 1] = id end
+  for _, c in ipairs(Chain.open(now)) do
+    local ok, hp = pcall(function() return env.classes.getBattleUnitKeep(c.foe).currentHp end)
+    if ok and hp > 0 then out[#out + 1] = c else Chain.drop(c.foe) end
   end
   return out
 end
@@ -479,7 +494,7 @@ end
 -- The open chain with the most time left.
 local function newest(now, humanOnly)
   local best
-  for _, c in ipairs(Chain.open(now)) do
+  for _, c in ipairs(openChains(now)) do
     if (not best or c.left > best.left) and (not humanOnly or Chain.state(c.foe, c.hp, c.level, now).human) then best = c end
   end
   return best
@@ -487,7 +502,7 @@ end
 
 -- For the HUD: open chains, and the finisher each member would make on the newest one.
 function S.hud(now)
-  local out = {foes = Chain.open(now), members = {}}
+  local out = {foes = openChains(now), members = {}}
   local c = newest(now)
   if not c then return out end
   for _, member in ipairs(activeMembers()) do
@@ -547,12 +562,14 @@ function S.publish(now)
   memory.u32[share + L.SEQ] = seq + 1 << 1
 end
 
--- Whether the co-op script sent this skill for an ally a moment ago.
+-- Whether the co-op script sent this skill for an ally a moment ago. Each order counts once.
 function S.asked(member, action)
   if not share then return false end
   local sent, at = memory.u32[share + S.SHARE.ASKED], memory.u64[share + S.SHARE.ASKED_AT]
   if type(sent) ~= 'number' or type(at) ~= 'number' or at == 0 then return false end
-  return sent == member | action << 16 and event.getClock() - at <= S.ASKED_WINDOW
+  if sent ~= member | action << 16 then return false end
+  memory.u64[share + S.SHARE.ASKED_AT] = 0
+  return event.getClock() - at <= S.ASKED_WINDOW
 end
 
 -- ---------------------------------------------------------------- switches
