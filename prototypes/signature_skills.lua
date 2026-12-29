@@ -442,9 +442,14 @@ end
 -- ---------------------------------------------------------------- screen and allies
 S.handles = {}
 local ROOT, RECORD = 0x02EBF190, 0x1C8
-local BARS, HP, STATUS_WORD = 0x4E, 0x48, 0x64
+local BARS, HP, STATUS_WORD, LICENCES = 0x4E, 0x48, 0x64, 0x194
 -- KO, Stone, Petrify, Stop, Sleep, Confuse, Disable, Berserk, X-Zone: the member cannot choose an action.
 local UNABLE = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 5 | 1 << 13 | 1 << 27 | 1 << 31
+
+-- Licences 0 to 17 are the Quickenings. A charge can also come from an Esper, and the game then refuses the row.
+local function licensed(at)
+  return memory.u8[at + LICENCES] | memory.u8[at + LICENCES + 1] | memory.u8[at + LICENCES + 2] & 3 ~= 0
+end
 
 -- A member's class skills when it can use one now, else nil.
 function S.ready(member)
@@ -452,6 +457,7 @@ function S.ready(member)
   if type(root) ~= 'number' or root <= 0 then return nil end
   local at = root + 8 + member * RECORD
   if memory.u8[at + BARS] < 1 or memory.u32[at + HP] == 0 or memory.u32[at + STATUS_WORD] & UNABLE ~= 0 then return nil end
+  if not licensed(at) then return nil end
   local out = {}
   for slot = 1, 3 do
     local skill = rowSkill[S.ROWS[member] + slot - 1]

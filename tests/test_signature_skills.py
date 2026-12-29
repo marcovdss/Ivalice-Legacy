@@ -462,7 +462,7 @@ class ChainTest(SkillWorld):
           use(knight, foe)
           local none = S.hud(R.playClock()).members[1]
           local plain = memory.u8
-          memory.u8 = setmetatable({}, {__index=function(_, at) if at == 1000 + 8 + 0x1C8 + 0x4E then return 1 end return plain[at] end})
+          memory.u8 = setmetatable({}, {__index=function(_, at) if at == 1000 + 8 + 0x1C8 + 0x4E or at == 1000 + 8 + 0x1C8 + 0x194 then return 1 end return plain[at] end})
           BLOCK[1000 + 8 + 0x1C8 + 0x48] = 500
           return none, S.hud(R.playClock()).members[1]
         ''')
@@ -472,7 +472,7 @@ class ChainTest(SkillWorld):
 class AnswerTest(SkillWorld):
     """What an ally could answer with, and whose landing counts as a player's."""
     READY = '''
-      function pays(id) BARS = BARS or {}; BARS[1000 + 8 + id * 0x1C8 + 0x4E] = 1; BLOCK[1000 + 8 + id * 0x1C8 + 0x48] = 500 end
+      function pays(id) BARS = BARS or {}; BARS[1000 + 8 + id * 0x1C8 + 0x4E] = 1; BARS[1000 + 8 + id * 0x1C8 + 0x196] = 2; BLOCK[1000 + 8 + id * 0x1C8 + 0x48] = 500 end
       local plain = memory.u8
       memory.u8 = setmetatable({}, {__index=function(_, at) return BARS and BARS[at] or plain[at] end})
       BLOCK64 = {}
@@ -489,6 +489,15 @@ class AnswerTest(SkillWorld):
           return #list, list[1].member, list[1].action, list[1].handle, list[1].step
         ''')
         self.assertEqual(got, (1, 1, 220, 77, 1))
+
+    def test_a_charge_from_an_esper_alone_is_not_offered(self):
+        got = self.run_lua(self.READY + '''
+          local knight, foe = hero(0, 4), enemy(); hero(1, 2); pays(1); sit()
+          BARS[1000 + 8 + 0x1C8 + 0x196] = 0xFC
+          use(knight, foe); later(1)
+          return #S.answers(R.playClock()), S.hud(R.playClock()).members[1]
+        ''')
+        self.assertEqual(got, (0, None))
 
     def test_nobody_is_offered_when_the_switch_is_off(self):
         self.assertEqual(self.run_lua(self.READY + '''
