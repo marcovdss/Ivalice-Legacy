@@ -1,0 +1,626 @@
+-- Class skills: each job's skill sits on its member's Quickening rows, costs one Mist charge and links into chains.
+local S = {version = '0.1.0'}
+local Chain = assert(loadfile('scripts/IvaliceLegacy/signature_chain.lua', 't', _ENV))()
+S.Chain = Chain
+
+local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
+local SECOND = 1000000
+S.ATTACK = 150
+S.FIRST, S.LAST = 208, 225
+S.ROWS = {[0] = 208, [1] = 220, [2] = 211, [3] = 214, [4] = 217, [5] = 223}  -- party member -> its first of three rows
+S.HELP_BATTLE, S.HELP_MENU = 4322, 10251  -- section 14 help ids of job 0's skill; the other jobs follow
+S.NEAR = 10            -- metres
+S.TICK_MS = 250
+S.COMBO_WINDOW = 350000
+S.SPELL_BONUS = 1.25
+S.ASKED_WINDOW = 15 * SECOND
+
+-- By job id. name: the row whose name it carries; cast: battle effect with a hit moment; strike: share of an ordinary hit.
+S.SKILLS = {
+  [0] = {title = 'Intercession', name = 223, element = HOLY, cast = 94, strike = 1.0, partyHeal = 0.2},
+  [1] = {title = "Maelstrom's Bolt", name = 222, element = LIGHTNING, cast = 25, strike = 2.0, disable = 0.5},
+  [2] = {title = 'Flame Purge', name = 219, element = FIRE, cast = 24, strike = 1.75, staggered = 2.25, pierces = true},
+  [3] = {title = 'Fulminating Darkness', name = 217, element = DARK, cast = 77, strike = 1.5, burn = 0.2, burnTough = 0.1},
+  [4] = {title = "Nordswain's Glow", name = 220, element = HOLY, cast = 258, strike = 1.75, lure = 1},
+  [5] = {title = 'Whip Kick', name = 212, element = EARTH, cast = 385, strike = 2.0, magickResist = true,
+         counterFor = 10 * SECOND},
+  [6] = {title = 'Tides of Fate', name = 215, element = WATER, cast = 206, strike = 1.5, quicken = 0.25, quickenHeld = 0.4},
+  [7] = {title = 'Shatterheart', name = 213, element = EARTH, cast = 259, strike = 2.0, breakFor = 20 * SECOND},
+  [8] = {title = 'Feral Strike', name = 211, element = WIND, cast = 23, strike = 1.5, perState = 0.25, states = 3},
+  [9] = {title = 'Pyroclasm', name = 210, element = FIRE, cast = 29, strike = 1.25, spell = true, splash = 0.5},
+  [10] = {title = 'White Whorl', name = 209, element = ICE, cast = 26, strike = 2.0, tireFor = 10 * SECOND},
+  [11] = {title = 'Evanescence', name = 224, element = WATER, cast = 22, strike = 1.5, spreadTo = 2, spreadTime = 0.5},
+}
+S.STRIP = {'haste', 'protect', 'shell', 'regen', 'reflect', 'bravery', 'faith'}
+S.FINISH_HEAL, S.FINISH_BURN, S.FINISH_BURN_TOUGH, S.FINISH_SLOW = 0.1, 0.1, 0.05, 0.5
+
+-- Forge's power function per weapon formula; formula 23 (axe, hammer, hand-bomb) damages through 126.
+local POWER = {[20] = 65, [21] = 66, [22] = 67, [23] = 68, [24] = 69, [25] = 66, [26] = 65, [27] = 70, [28] = 71,
+               [29] = 72, [64] = 65}
+
+local R, Family  -- the shared runtimes, bound by S.attach
+local env        -- Forge's classes and helpers, from the last formula
+local logged = 0
+local function log(text)
+  if logged < 400 then logged = logged + 1; print('Legacy class skills: ' .. text) end
+end
+
+-- ---------------------------------------------------------------- rows
+-- Row bytes: battle help 0x00, area 0x06, cost 0x0A, flags1 0x0C, element 0x13, category 0x1E, content 0x22, cast 0x24, flags2 0x2C, menu help 0x2E, name 0x34.
+S.ROW_SIZE = 0x3C
+local NO_PAGE = 0xFF
+local rowSkill, filled, vanilla = {}, {}, nil
+
+local function put16(b, at, v) b[at], b[at + 1] = v & 0xFF, v >> 8 end
+
+-- The bytes of a member's row for this skill, or of an empty slot when job is nil. `own`: the row's vanilla bytes,
+-- `first`: those of the member's first row.
+function S.build(own, first, job, slot)
+  local b = {}
+  for i = 0, S.ROW_SIZE - 1 do b[i] = own[i] end
+  local skill = job and S.SKILLS[job]
+  if not skill then b[0x1E] = NO_PAGE return b end
+  put16(b, 0x00, S.HELP_BATTLE + job)
+  b[0x06], b[0x0A] = 0, 1
+  b[0x0F] = b[0x0F] & ~0x40                                       -- no cinematic
+  if skill.spell then b[0x0D] = b[0x0D] & ~0x40 | 0x20 end        -- stopped by magick immunity instead of physical
+  b[0x13] = skill.element
+  b[0x22], b[0x23] = first[0x22], first[0x23]
+  put16(b, 0x24, skill.cast)
+  b[0x2D] = b[0x2D] | 0x01 | (slot > 1 and 0x20 or 0)             -- the battle holds still; later slots need no licence
+  put16(b, 0x2E, S.HELP_MENU + job)
+  put16(b, 0x34, skill.name)
+  return b
+end
+
+local function readRow(id)
+  local row, b = bpack.section14[id], {}
+  if not row then return nil end
+  for i = 0, S.ROW_SIZE - 1 do
+    b[i] = row.u8[i]
+    if type(b[i]) ~= 'number' then return nil end
+  end
+  return b
+end
+
+local function word(b, at) return b[at] | b[at + 1] << 8 end
+local function untouched(b, id)
+  return b[0x08] == 92 and b[0x1E] == 6 and b[0x0F] & 0x40 ~= 0 and word(b, 0x22) == 0xC000 + id - S.FIRST
+    and word(b, 0x24) == 210
+end
+
+-- The cinematic flag goes first when a skill comes in and last when the Quickening returns.
+local function writeRow(id, b, back)
+  local row = bpack.section14[id]
+  if not back then row.u8[0x0F] = b[0x0F] end
+  for i = 0, S.ROW_SIZE - 1 do
+    if i ~= 0x0F and row.u8[i] ~= b[i] then row.u8[i] = b[i] end
+  end
+  if back then row.u8[0x0F] = b[0x0F] end
+end
+
+local MEMBER_KEEP, JOB1, JOB2 = 0x320A40, 0x1C3, 0x1C4
+local function jobsOf(member)
+  local ok, keep = pcall(memory.execute, MEMBER_KEEP, memory.arg.pointer, memory.arg.s32, member)
+  if not ok or type(keep) ~= 'number' or keep <= 0 then return nil end
+  return memory.u8[keep + JOB1], memory.u8[keep + JOB2]
+end
+
+local PRESENTATION = 0x022C2160  -- 5 or 6 while a Quickening or Esper scene runs
+local function busy()
+  local scene = memory.u32[PRESENTATION]
+  if scene == 5 or scene == 6 then return true end
+  if not env then return false end
+  for i = 0, 3 do
+    local id = env.helpers.getActivePartyMember(i)
+    if type(id) == 'number' and id >= 0 and id <= 5 then
+      local w = env.classes.getBattleUnitWork(env.helpers.getBattleUnitWork(env.helpers.getBattleUnitKeep(id)))
+      if w.address ~= 0 then
+        for _, action in ipairs({w.currentAction, w.manuallySelectedAction}) do
+          if action >= S.FIRST and action <= S.LAST then return true end
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function refuse(why)
+  S.refused = why
+  log('off: ' .. why)
+end
+
+-- Fills or gives back the eighteen rows; they change only between skills.
+function S.fill(on)
+  if S.refused or (not on and not next(filled)) then return end
+  if not vanilla then
+    local rows = {}
+    for id = S.FIRST, S.LAST do
+      rows[id] = readRow(id)
+      if not rows[id] then return end
+      if not untouched(rows[id], id) then return refuse('row ' .. id .. ' is not the Quickening it should be') end
+    end
+    vanilla = rows
+  end
+  local held
+  for member, first in pairs(S.ROWS) do
+    local job1, job2
+    if on then job1, job2 = jobsOf(member) end
+    local key = job1 and S.SKILLS[job1] and job1 .. ':' .. (job2 or 255) or nil
+    local stale = false
+    for slot = 1, 3 do
+      local want = filled[member] and filled[member].cast[slot]
+      if want and word({[0] = bpack.section14[first + slot - 1].u8[0x24], bpack.section14[first + slot - 1].u8[0x25]}, 0) ~= want then
+        stale = true
+      end
+    end
+    if stale or key ~= (filled[member] and filled[member].key) then
+      if held == nil then held = busy() end
+      if held then return end
+      local cast = {}
+      for slot = 1, 3 do
+        local id = first + slot - 1
+        local job = key and (slot == 1 and job1 or slot == 2 and S.SKILLS[job2] and job2) or nil
+        local b = key and S.build(vanilla[id], vanilla[first], job, slot) or vanilla[id]
+        writeRow(id, b, key == nil)
+        rowSkill[id] = job and S.SKILLS[job] or nil
+        cast[slot] = word(b, 0x24)
+      end
+      filled[member] = key and {key = key, cast = cast} or nil
+      log(string.format('member %d: %s', member, key and 'jobs ' .. key or 'Quickenings back'))
+    end
+  end
+end
+function S.skillOf(action) return rowSkill[action] end
+function S.live() return next(filled) ~= nil end
+
+-- ---------------------------------------------------------------- damage
+local function matches(helpers, elements, affinity)
+  return helpers.getElementalAffinitiesMatch(elements, affinity)
+end
+
+local MAY_USE, CONTENT_COUNT = 0x323EC0, 0x309B60
+-- The power of the strongest attack spell a member may cast (Forge formulas 7 and 63); Fire's when it knows none.
+function S.spellPower(caster)
+  local best = 0
+  for id = 0, 81 do
+    local row = bpack.section14[id]
+    if row and row.category == 1 and (row.formula == 7 or row.formula == 63) and row.power > best
+       and memory.execute(CONTENT_COUNT, memory.arg.s32, memory.arg.u32, row.requiredContent) > 0
+       and memory.execute(MAY_USE, memory.arg.s32, memory.arg.pointer, caster.address, memory.arg.u32, id) ~= 0 then
+      best = row.power
+    end
+  end
+  return best > 0 and best or bpack.section14[18].power
+end
+
+local function statesOn(status, broken, staggered)
+  local n = (broken and 1 or 0) + (staggered and 1 or 0)
+  for _, name in ipairs(R.Proficiency.LANDED) do
+    if status[R.Proficiency.STATUS[name]] == 1 then n = n + 1 end
+  end
+  return n
+end
+
+-- One blow of the skill. Returns its damage before and after the element, or nil when the foe turned it into healing;
+-- the third value says whether the foe took the element at all.
+function S.strike(skill, formula, caster, target, functions, classes, helpers, share)
+  local status = formula.target.statusEffects
+  local oil = status.oil
+  local step = 113
+  status.oil = 0  -- Forge would add Oil for the weapon's element; the skill's own counts
+  if skill.spell then
+    local power = S.spellPower(caster)
+    formula.power = ((caster.magickPower * (caster.magickPower + caster.level)) / 256) + 2
+    formula.multiplier = power + helpers.getRandomNumber(math.floor(power * 100 / 8)) / 100
+    formula.modifier = target.magickResist
+    functions[92](formula, caster, target, functions, classes, helpers)
+    functions[93](formula, caster, target, functions, classes, helpers)
+  else
+    local weapon = bpack.section13[caster.weapon - 0x1000]
+    functions[POWER[weapon.formula] or 65](formula, caster, target, functions, classes, helpers)
+    functions[96](formula, caster, target, functions, classes, helpers)
+    functions[97](formula, caster, target, functions, classes, helpers)
+    if weapon.formula == 23 then step = 126 end
+    if skill.pierces then formula.modifier = 0 elseif skill.magickResist then formula.modifier = target.magickResist end
+  end
+  status.oil = oil
+  local power = formula.power * share
+  local elements, held = bpack.section14[formula.action].elements, target.permanentElementalAffinities
+  local taken = not (matches(helpers, elements, held.immune) or matches(helpers, elements, held.absorb))
+  local scale = 1
+  if taken then
+    formula.power = 1
+    functions[95](formula, caster, target, functions, classes, helpers)
+    scale = formula.power
+    if oil == 1 and skill.element == FIRE then scale = scale * 3 end
+  end
+  formula.power = power
+  functions[step](formula, caster, target, functions, classes, helpers)
+  local plain = formula.target.removedHp
+  if plain == -1 then return nil end
+  return plain, plain * scale, taken
+end
+
+local function position(address, classes, helpers)
+  local ok, x, y, z = pcall(function()
+    local w = classes.getBattleUnitWork(helpers.getBattleUnitWork(address))
+    local p = w.battleActorWork.battleActorModel.battleActorKeep.currentPosition
+    return p.x, p.y, p.z
+  end)
+  if ok and type(x) == 'number' then return x, y, z end
+end
+
+-- Living foes within S.NEAR of this one, nearest first.
+function S.near(foe, classes, helpers)
+  local x, y, z = position(foe, classes, helpers)
+  local out = {}
+  if not x then return out end
+  for _, other in ipairs(R.foes(classes, foe)) do
+    local ox, oy, oz = position(other.address, classes, helpers)
+    local far = ox and math.sqrt((ox - x) ^ 2 + (oy - y) ^ 2 + (oz - z) ^ 2)
+    if far and far <= S.NEAR then out[#out + 1] = {address = other.address, far = far} end
+  end
+  table.sort(out, function(a, b) return a.far < b.far end)
+  return out
+end
+
+local function push(a, op) a.others[#a.others + 1] = op end
+
+local function heal(a, share, x)
+  for _, p in ipairs(R.party(x.classes, x.helpers)) do
+    push(a, {op = 'hp', unit = p.address, amount = math.floor(p.maxHp * share)})
+  end
+end
+
+local function burn(a, share, x) a.targetMpLoss = (a.targetMpLoss or 0) + math.floor(x.target.maxMp * share) end
+
+local function lands(x, name)
+  local id = R.Proficiency.STATUS[name]
+  return R.mayAdd(x.target, id, x.formula.target.statusEffects, x.helpers), id
+end
+
+local function stagger(x) R.stagger(x.target.address, x.caster.address, x.classes, x.helpers) end
+
+-- What the skill leaves behind, on top of its damage.
+function S.leave(skill, a, x)
+  local STATUS, target, caster = R.Proficiency.STATUS, x.target, x.caster
+  if skill.lure then
+    a.casterAdd = {[STATUS.lure] = skill.lure}
+    Family.freshGuard(caster.address)
+  end
+  if skill.disable then
+    local may, id = lands(x, 'disable')
+    if may then a.targetAdd[id] = skill.disable else stagger(x) end
+  end
+  if skill.breakFor then Family.breakFor(target, x.now, caster.address, skill.breakFor) end
+  if skill.tireFor then Family.tireFoe(target, x.now, skill.tireFor) end
+  if skill.counterFor then Family.peakFlow(caster.address, x.now, skill.counterFor) end
+  if skill.burn then burn(a, x.tough and skill.burnTough or skill.burn, x) end
+  if skill.partyHeal then heal(a, skill.partyHeal, x) end
+  if skill.quicken then
+    local status = x.formula.target.statusEffects
+    local slowed = status[STATUS.slow] == 1 or status[STATUS.stop] == 1 or x.staggered
+    for _, p in ipairs(R.party(x.classes, x.helpers)) do
+      push(a, {op = 'quick', unit = p.address, fraction = slowed and skill.quickenHeld or skill.quicken})
+    end
+  end
+  if skill.splash then
+    for _, foe in ipairs(S.near(target.address, x.classes, x.helpers)) do
+      push(a, {op = 'hp', unit = foe.address, amount = -math.max(1, math.floor(x.plain * skill.splash))})
+    end
+  end
+  if skill.spreadTo then
+    local near = S.near(target.address, x.classes, x.helpers)
+    for i = 1, math.min(skill.spreadTo, #near) do
+      for _, name in ipairs(R.Proficiency.LANDED) do
+        local id = STATUS[name]
+        if target.temporaryStatusEffects[id] == 1 then
+          local full = x.helpers.getStatusEffectDuration(caster.address, id)
+          local left = math.min(full, target.statusEffectDurations[id])
+          push(a, {op = 'add', unit = near[i].address, id = id, scale = full > 0 and skill.spreadTime * left / full or 1})
+        end
+      end
+    end
+  end
+end
+
+local FINISH = {
+  inferno = function(a, x)
+    for _, name in ipairs(S.STRIP) do
+      local id = R.Proficiency.STATUS[name]
+      if x.target.temporaryStatusEffects[id] == 1 then a.targetRemove = {id} return end
+    end
+  end,
+  windburst = function(_, x) stagger(x) end,
+  cataclysm = function(_, x) Family.noteBroken(x.target, x.now, x.caster.address) end,
+  torrent = function(a, x)
+    local may, id = lands(x, 'slow')
+    if may then a.targetAdd[id] = S.FINISH_SLOW end
+  end,
+  luminescence = function(a, x) heal(a, S.FINISH_HEAL, x) end,
+  blackHole = function(a, x) burn(a, x.tough and S.FINISH_BURN_TOUGH or S.FINISH_BURN, x) end,
+}
+local TAG = {inferno = 'INFERNO', windburst = 'WINDBURST', cataclysm = 'CATACLYSM', torrent = 'TORRENT',
+             luminescence = 'LUMINESCENCE', blackHole = 'BLACK_HOLE', arkBlast = 'ARK_BLAST'}
+
+-- Forge 104 for a filled row: the blow, the chain, then what both leave. False when the row holds no class skill.
+function S.hit(formula, caster, target, functions, classes, helpers)
+  local skill = rowSkill[formula.action]
+  local member = skill and caster.type == 0 and R.partyActor(caster)
+  if not member then return false end
+  env = {classes = classes, helpers = helpers}
+  R.seeFoe(target.address)
+  local x = {formula = formula, caster = caster, target = target, classes = classes, helpers = helpers,
+             now = R.playClock(true), tough = R.isTough(target.address, classes, helpers),
+             staggered = R.foeStaggered(target.address, classes, helpers)}
+  local share = skill.strike
+  if skill.staggered and x.staggered then share = skill.staggered end
+  if skill.perState then
+    local n = statesOn(formula.target.statusEffects, R.isBroken(target, x.now), x.staggered)
+    share = share + skill.perState * math.min(skill.states, n)
+  end
+  local plain, damage, taken = S.strike(skill, formula, caster, target, functions, classes, helpers, share)
+  if not plain then return true end
+  x.plain = plain
+  local link = taken and Chain.land({foe = target.address, hp = target.maxHp, level = target.level, member = member,
+                                     element = skill.element, now = x.now, human = not S.asked(member, formula.action),
+                                     strike = plain, tough = x.tough}) or {kind = 'none', bonus = 0, step = 0}
+  S.handles[target.address] = formula.target.battleUnitWork.focusIdentifier
+  formula.target.removedHp = math.floor(damage + link.bonus)
+  local a = {others = {}, targetAdd = {}}
+  S.leave(skill, a, x)
+  if link.finisher then
+    if FINISH[link.finisher] then FINISH[link.finisher](a, x) end
+    Family.noteProc(TAG[link.finisher], target.address, event.getClock())
+  end
+  if a.targetMpLoss then a.targetMpLoss = math.min(a.targetMpLoss, target.currentMp) end
+  R.apply(a, formula, caster, classes, helpers, target)
+  log(string.format('member %d %s: %d damage (%d before the element), %s%s step %d bonus %d', member, skill.title,
+    formula.target.removedHp, math.floor(plain), link.kind, link.finisher and ' ' .. link.finisher or '', link.step, link.bonus))
+  return true
+end
+
+-- ---------------------------------------------------------------- the gauge
+local carry, lastHit, credited = {}, {}, {}
+
+-- `percent` of one charge; the game itself adds the MP a hit hands back.
+function S.credit(caster, percent, returned, helpers)
+  local points = (carry[caster.address] or 0) + caster.maxMp * percent / 100 - math.max(0, returned or 0)
+  local whole = math.max(0, math.floor(points))
+  carry[caster.address] = math.max(0, points - whole)
+  if whole > 0 then helpers.modifyMistCharges(caster.address, whole) end
+end
+
+local function firstOfAttack(formula, caster, target)
+  local now, last = event.getClock(), lastHit[caster.address]
+  lastHit[caster.address] = {at = now, target = target.address}
+  if last and last.target == target.address and now - last.at < S.COMBO_WINDOW then return false end
+  return formula.initialTargetPointer == 0 or formula.initialTargetPointer == target.address
+end
+
+local function spellHit(n, formula, caster, target, before)
+  local row = bpack.section14[formula.action]
+  if not row or row.category ~= 1 then return nil end
+  if n == 170 then return formula.target.removedHp > 0 and row or nil end
+  if n == 110 then return formula.target.addedHp > 0 and row or nil end
+  for id = 0, 31 do
+    if formula.target.addedStatusEffects[id] == 1 and not (before and before[id]) then return row end
+  end
+end
+
+-- After Forge step n (165 weapon damage, 170 spell damage, 110 healing, 181 statuses) and before Proficiency's hook.
+function S.landed(n, formula, caster, target, before, classes, helpers)
+  if caster.type ~= 0 or not S.live() then return end
+  local member = R.partyActor(caster)
+  if not member then return end
+  env = {classes = classes, helpers = helpers}
+  if n == 165 then
+    if formula.action ~= S.ATTACK or formula.causeType == 2 or target.type ~= 1 or formula.target.removedHp <= 0
+       or not firstOfAttack(formula, caster, target) then return end
+    local weapon = bpack.section13[caster.weapon - 0x1000]
+    local back = formula.caster.addedMp
+    return S.credit(caster, (weapon.chargeTime + 12) / 9, back, helpers)
+  end
+  if n ~= 170 and n ~= 110 and n ~= 181 then return end
+  local row = spellHit(n, formula, caster, target, before)
+  if not row then return end
+  if n == 170 and target.type == 1 then
+    local element = R.element(formula.action)
+    if Chain.spell(target.address, target.maxHp, target.level, member, element, R.playClock(true)) then
+      formula.target.removedHp = math.floor(formula.target.removedHp * S.SPELL_BONUS)
+      log(string.format('member %d: spell %d inside the finisher, %d damage', member, formula.action, formula.target.removedHp))
+    end
+  end
+  local cast = R.castId(caster, formula.action)
+  if cast and credited[caster.address] ~= cast then
+    credited[caster.address] = cast
+    S.credit(caster, (row.chargeTime + 12) / 18, 0, helpers)
+  end
+end
+
+-- ---------------------------------------------------------------- screen and allies
+S.handles = {}
+local ROOT, RECORD = 0x02EBF190, 0x1C8
+local BARS, HP, STATUS_WORD = 0x4E, 0x48, 0x64
+-- KO, Stone, Petrify, Stop, Sleep, Confuse, Disable, Berserk, X-Zone: the member cannot choose an action.
+local UNABLE = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 5 | 1 << 13 | 1 << 27 | 1 << 31
+
+-- A member's class skills when it can use one now, else nil.
+function S.ready(member)
+  local root = memory.u64[ROOT]
+  if type(root) ~= 'number' or root <= 0 then return nil end
+  local at = root + 8 + member * RECORD
+  if memory.u8[at + BARS] < 1 or memory.u32[at + HP] == 0 or memory.u32[at + STATUS_WORD] & UNABLE ~= 0 then return nil end
+  local out = {}
+  for slot = 1, 3 do
+    local skill = rowSkill[S.ROWS[member] + slot - 1]
+    if skill then out[#out + 1] = {slot = slot, element = skill.element, ready = true} end
+  end
+  return out
+end
+
+local function activeMembers()
+  local out = {}
+  if not env then return out end
+  for i = 0, 3 do
+    local id = env.helpers.getActivePartyMember(i)
+    if type(id) == 'number' and id >= 0 and id <= 5 then out[#out + 1] = id end
+  end
+  return out
+end
+
+-- The open chain with the most time left.
+local function newest(now, humanOnly)
+  local best
+  for _, c in ipairs(Chain.open(now)) do
+    if (not best or c.left > best.left) and (not humanOnly or Chain.state(c.foe, c.hp, c.level, now).human) then best = c end
+  end
+  return best
+end
+
+-- For the HUD: open chains, and the finisher each member would make on the newest one.
+function S.hud(now)
+  local out = {foes = Chain.open(now), members = {}}
+  local c = newest(now)
+  if not c then return out end
+  for _, member in ipairs(activeMembers()) do
+    local tier = 0
+    for _, skill in ipairs(S.ready(member) or {}) do
+      local p = Chain.preview(c.foe, c.hp, c.level, member, skill.element, now)
+      local f = p and p.finisher and Chain.FINISHERS[p.finisher]
+      if f and f.tier > tier then tier, out.members[member] = f.tier, f.code end
+    end
+  end
+  return out
+end
+
+-- The answers allies could give to a player's chain, for the co-op module to pick from.
+function S.answers(now)
+  local c = S.settings.allies == 1 and newest(now, true)
+  if not c then return {} end
+  local state, out = Chain.state(c.foe, c.hp, c.level, now), {}
+  for _, member in ipairs(activeMembers()) do
+    local slot = not Chain.joined(c.foe, member) and Chain.answer(c.foe, c.hp, c.level, member, S.ready(member) or {}, now)
+    if slot then
+      out[#out + 1] = {member = member, action = S.ROWS[member] + slot - 1, handle = S.handles[c.foe] or 0,
+                       step = state.step, age = now - state.at}
+    end
+  end
+  return out
+end
+
+-- One block for both directions: this script writes the answers, the co-op script writes the ask it sent.
+S.SHARE_SYMBOL = 'ilc_skill_share'
+S.SHARE = {MAGIC = 0x31414C49, SEQ = 4, COUNT = 8, LIST = 16, ENTRY = 16, MAX = 4, ASKED = 80, ASKED_AT = 88, SIZE = 96}
+local share, seq = nil, 0
+
+function S.publish(now)
+  local L = S.SHARE
+  if share == nil then
+    share = memory.alloc(L.SIZE)
+    if not share or share == 0 or memory.registerGlobalSymbol(S.SHARE_SYMBOL, share) ~= true then
+      share = false
+      log('answers are not shared: no block')
+      return
+    end
+    memory.writeArray(share, {string.rep('\0', L.SIZE):byte(1, -1)})
+    memory.u32[share] = L.MAGIC
+  end
+  if not share then return end
+  local list = S.answers(now)
+  if #list == 0 and memory.u32[share + L.COUNT] == 0 then return end
+  seq = seq + 1 & 0x7FFFFFFF
+  memory.u32[share + L.SEQ] = seq << 1 | 1
+  for i, e in ipairs(list) do
+    local at = share + L.LIST + (i - 1) * L.ENTRY
+    memory.u32[at], memory.u32[at + 4] = e.member | e.step << 8 | e.action << 16, e.handle
+    memory.u32[at + 8] = e.age // 1000
+  end
+  memory.u32[share + L.COUNT] = #list
+  memory.u32[share + L.SEQ] = seq + 1 << 1
+end
+
+-- Whether the co-op script sent this skill for an ally a moment ago.
+function S.asked(member, action)
+  if not share then return false end
+  local sent, at = memory.u32[share + S.SHARE.ASKED], memory.u64[share + S.SHARE.ASKED_AT]
+  if type(sent) ~= 'number' or type(at) ~= 'number' or at == 0 then return false end
+  return sent == member | action << 16 and event.getClock() - at <= S.ASKED_WINDOW
+end
+
+-- ---------------------------------------------------------------- switches
+S.SETTINGS_FILE = 'scripts/config/IvaliceLegacy/class_skills.json'
+S.settings = {enabled = 1, allies = 1}
+S.REQUEST = {enabled = 'IvaliceLegacy.skills.enabled', allies = 'IvaliceLegacy.skills.allies'}
+S.STATE = {enabled = 'IvaliceLegacy.skills.state.enabled', allies = 'IvaliceLegacy.skills.state.allies',
+           mode = 'IvaliceLegacy.skills.state.mode'}
+S.SITE = 'IvaliceLegacy.skills.site'  -- set by the co-op script while the module's entry fix is live
+local shown, asks = {}, {}
+
+local function flag(name)
+  local ok, v = pcall(event.getFlag, name)
+  if not ok then return nil end
+  if v == true then return 1 elseif v == false then return 0 end
+  return math.tointeger(v)
+end
+
+local function show(name, value)
+  if shown[name] == value then return end
+  if shown[name] == nil then pcall(event.createFlag, name, value) else pcall(event.setFlag, name, value) end
+  shown[name] = value
+end
+
+function S.loadSettings()
+  local data = config and config.loadJson and config.loadJson(S.SETTINGS_FILE)
+  for key in pairs(S.settings) do
+    local v = type(data) == 'table' and math.tointeger(data[key])
+    if v == 0 or v == 1 then S.settings[key] = v end
+  end
+end
+
+-- 'on', 'off' (switched off), 'waiting' (no entry fix yet) or 'refused' (the rows are not the game's own).
+function S.mode()
+  if S.refused then return 'refused' end
+  if S.settings.enabled ~= 1 then return 'off' end
+  return flag(S.SITE) == 1 and 'on' or 'waiting'
+end
+
+local function followSwitches()
+  for key, name in pairs(S.REQUEST) do
+    local v = flag(name)
+    if (v == 0 or v == 1) and v ~= asks[key] then
+      local first = asks[key] == nil
+      asks[key] = v
+      if not first and S.settings[key] ~= v then
+        S.settings[key] = v
+        if config and config.saveJson then pcall(config.saveJson, S.SETTINGS_FILE, S.settings) end
+      end
+    end
+    show(S.STATE[key], S.settings[key])
+  end
+  show(S.STATE.mode, S.mode())
+end
+
+function S.step()
+  followSwitches()
+  S.fill(S.mode() == 'on' and R.inCampaign())
+  if S.live() then S.publish(R.playClock()) end
+end
+
+function S.reset()
+  Chain.reset()
+  carry, lastHit, credited, S.handles, logged = {}, {}, {}, {}, 0
+end
+
+function S.attach(runtime, family)
+  R, Family = runtime, family
+  S.loadSettings()
+  local ok = event.registerEventSync('onSaveLoad', function() S.reset() return true end) == true
+  ok = event.registerEventSync('onNewGameStart', function() S.reset() return true end) == true and ok
+  ok = event.registerEventAsync('onMapJump', function() Chain.reset() S.handles = {} return true end) == true and ok
+  if ok then event.executeAfterMs(S.TICK_MS, function() R.tick('classSkills', S.TICK_MS, S.step) end) end
+  return ok
+end
+
+return S

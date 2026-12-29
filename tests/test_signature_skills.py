@@ -1,0 +1,592 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import deployed_scripts as D  # noqa: E402
+import runtime_world  # noqa: E402
+from test_accessory_effects import EXTRA, prototype  # noqa: E402
+from test_combat_rules import COMMON  # noqa: E402
+
+try:
+    from lupa.lua55 import LuaRuntime
+except ImportError:
+    LuaRuntime = None
+
+FORGE_STEPS = (62, 65, 92, 93, 95, 96, 97, 113, 126)
+
+WORLD = r'''
+local real_load = load
+local ELEMENT = {'fire', 'lightning', 'ice', 'earth', 'water', 'wind', 'holy', 'dark'}
+local FIELD8 = {formula=0x08, chargeTime=0x09, mpOrMistCost=0x0A, power=0x10, category=0x1E, areaOfEffectSize=0x06}
+local FIELD16 = {requiredContent=0x22, castAnimation=0x24, inventoryMenuDescription=0x2E, name=0x34, battleMenuDescription=0x00}
+function row(bytes)
+  local elements = setmetatable({}, {__index=function(_, k)
+    for i, name in ipairs(ELEMENT) do if name == k then return bytes[0x13] >> (i - 1) & 1 end end
+  end})
+  WRITES = WRITES or 0
+  local raw = setmetatable({}, {__index=function(_, at) return bytes[at] end,
+                                __newindex=function(_, at, v) WRITES = WRITES + 1; bytes[at] = v end})
+  local bits = setmetatable({}, {__index=function() return 0 end})
+  return setmetatable({u8=raw, elements=elements, flags1=bits, flags2=bits, flags3=bits, bytes=bytes}, {__index=function(_, k)
+    if FIELD8[k] then return bytes[FIELD8[k]] end
+    if FIELD16[k] then return bytes[FIELD16[k]] | bytes[FIELD16[k] + 1] << 8 end
+  end})
+end
+function blank(set)
+  local b = {}
+  for i = 0, 0x3B do b[i] = 0 end
+  for at, v in pairs(set) do b[at] = v end
+  return b
+end
+function quickening(id)
+  local n = id - 208
+  return blank({[0x00]=0x37 + n, [0x01]=0x10, [0x05]=0x64, [0x06]=0x0A, [0x08]=92, [0x0A]=n % 3 + 1, [0x0C]=0x88, [0x0D]=0x56,
+                [0x0F]=0x60, [0x10]=0x5A, [0x12]=0x64, [0x1E]=6, [0x22]=n, [0x23]=0xC0, [0x24]=0xD2, [0x2D]=0x04,
+                [0x2E]=0xCA + n, [0x2F]=0x27, [0x34]=id})
+end
+for id = 208, 225 do bpack.section14[id] = row(quickening(id)) end
+bpack.section14[18] = row(blank({[0x08]=7, [0x09]=23, [0x10]=48, [0x13]=1, [0x1E]=1, [0x22]=18, [0x23]=0x30}))  -- Fire
+bpack.section14[27] = row(blank({[0x08]=7, [0x09]=38, [0x10]=103, [0x13]=1, [0x1E]=1, [0x22]=27, [0x23]=0x30}))
+bpack.section14[20] = row(blank({[0x08]=7, [0x09]=23, [0x10]=48, [0x13]=16, [0x1E]=1, [0x22]=20, [0x23]=0x30}))  -- Water
+for i = 0, 63 do local w = bpack.section13[i]; w.formula, w.offhandCategory = 65 - 45, 0; w.elements = w.elements or flags() end
+
+-- one strike of 100 before anything else: power 1, multiplier 150, Defense 50
+helpers.getElementalAffinitiesMatch = function(elements, held)
+  for _, name in ipairs(ELEMENT) do if elements[name] == 1 and held[name] == 1 then return true end end
+  return false
+end
+helpers.modifyMistCharges = function(address, n) MIST[address] = (MIST[address] or 0) + n end
+helpers.getCharacterType = function() return 0 end
+MIST = {}
+STEPS = {
+  [65] = function(f, c, t) f.power, f.multiplier, f.modifier = 1, c.attackPower, t.defense end,
+  [92] = function() end, [93] = function() end, [96] = function(f, c, t)
+    if f.target.statusEffects.oil == 1 and bpack.section13[c.weapon - 0x1000].elements.fire == 1 then f.power = f.power * 3 end
+  end,
+  [97] = function() end,
+  [95] = function(f, c, t)
+    local e, held = bpack.section14[f.action].elements, t.permanentElementalAffinities
+    if helpers.getElementalAffinitiesMatch(e, held.immune) then f.outcomeType = 10 return end
+    if helpers.getElementalAffinitiesMatch(e, held.weak) then f.power = f.power * 2 end
+    if helpers.getElementalAffinitiesMatch(e, held.half) then f.power = f.power * 0.5 end
+    if helpers.getElementalAffinitiesMatch(e, held.absorb) then f.absorbState = 1 end
+  end,
+  [113] = function(f, c, t)
+    if f.outcomeType == 10 then return end
+    local amount = f.power * math.max(0, f.multiplier - f.modifier)
+    if f.target.statusEffects.reverse == 1 then f.target.addedHp = amount else f.target.removedHp = amount end
+  end,
+}
+for n, text in pairs(FORGE or {}) do STEPS[n] = real_load(text, '@forge' .. n, 't', _ENV)() end
+STEPS[126] = STEPS[126] or STEPS[113]
+
+JOBS = {}
+local execute = memory.execute
+SPELLS = {[0x3012]=true}
+memory.arg.pointer = 'pointer'
+memory.execute = function(fn, ret, ...)
+  local a = {...}
+  if fn == 0x320A40 then return 0x700000 + a[2] * 0x1000 end
+  if fn == 0x309B60 then return SPELLS[a[2]] and 1 or 0 end
+  if fn == 0x323EC0 then return 1 end
+  return execute(fn, ret, ...)
+end
+local byte = setmetatable({}, {__index=function(_, at)
+  for member, j in pairs(JOBS) do
+    if at == 0x700000 + member * 0x1000 + 0x1C3 then return j[1] end
+    if at == 0x700000 + member * 0x1000 + 0x1C4 then return j[2] or 255 end
+  end
+  return 0
+end})
+memory.u8 = byte
+FLAGS = {}
+event.getFlag = function(name) return FLAGS[name] end
+event.createFlag = function(name, v) if FLAGS[name] == nil then FLAGS[name] = v end return true end
+event.setFlag = function(name, v) FLAGS[name] = v return true end
+config = {loadJson=function() return SAVED end, saveJson=function(_, t) SAVED = {enabled=t.enabled, allies=t.allies} end}
+BLOCK = {}
+memory.alloc = function() return 0x900000 end
+memory.registerGlobalSymbol = function() return true end
+memory.writeArray = function() end
+memory.u32 = setmetatable({}, {__index=function(_, at) return BLOCK[at] or 0 end, __newindex=function(_, at, v) BLOCK[at] = v end})
+
+S = load(SKILLS, '@skills', 't', _ENV)()
+Chain = S.Chain
+assert(S.attach(R, Family))
+rawset(_G, 'IvaliceLegacySignature', S)
+FLAGS['IvaliceLegacy.skills.site'] = 1
+
+local affinity = {'immune', 'weak', 'half', 'absorb', 'potency'}
+function outfit(u, t)
+  u.attackPower, u.defense, u.magickResist = t.attack or 150, t.defense or 50, t.resist or 50
+  u.strength, u.speed = 50, 30
+  u.permanentElementalAffinities = {}
+  for _, k in ipairs(affinity) do u.permanentElementalAffinities[k] = flags(t[k] and {[t[k]]=true}) end
+  return u
+end
+function hero(id, job, t)
+  t = t or {}
+  t.weapon, t.job1 = t.weapon or 0x1001, job
+  JOBS[id] = {job, t.job2}
+  PARTY_IDS = PARTY_IDS or {}
+  for _, have in ipairs(PARTY_IDS) do if have == id then goto known end end
+  PARTY_IDS[#PARTY_IDS + 1] = id
+  ::known::
+  return outfit(party(id, t), t)
+end
+function enemy(t)
+  t = t or {}
+  t.type, t.address, t.id, t.hp, t.maxHp, t.maxMp = 1, t.address or 900, t.id or 9, t.hp or 90000, 90000, t.maxMp or 200
+  t.mp = t.mp or 200
+  local u = outfit(unit(t), t)
+  works[u.address].focusIdentifier = 77
+  works[u.address].battleActorWork = {battleActorModel={battleActorKeep={currentPosition={x=t.x or 0, y=0, z=0}}}}
+  return u
+end
+function sit() S.step() end
+function use(caster, foe, slot, t)
+  t = t or {}
+  local status = {}
+  for name, id in pairs(STATUS) do if foe.temporaryStatusEffects[id] == 1 then status[name] = true end end
+  for _, name in ipairs(t.status or {}) do status[name] = true end
+  local f = F({action=S.ROWS[caster.identifier] + (slot or 1) - 1, initial=foe.address,
+               target={removedHp=-1, addedHp=-1, identifier=foe.identifier, work=works[foe.address], status=status}})
+  f.caster.maxHp, f.absorbState = caster.maxHp, 0
+  f.caster.augments, f.target.augments = flags(), flags()
+  f.caster.keep = {reverseTargetFlags={}}
+  assert(S.hit(f, caster, foe, STEPS, classes, helpers), 'the row holds no skill')
+  return f
+end
+function later(seconds) for _ = 1, seconds * 4 do NOW = NOW + 250000; runTicks() end end
+'''
+
+
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class SkillWorld(unittest.TestCase):
+    FORGE = False
+
+    def run_lua(self, code):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.globals().FAMILY = prototype('family_identities')
+        lua.globals().SKILLS = prototype('signature_skills')
+        if self.FORGE:
+            lua.globals().FORGE = lua.table_from(
+                {n: D.read(f'{D.SCRIPTS}/TheInsurgentsForge/functions/{n}.lua') for n in FORGE_STEPS})
+        runtime_world.world(lua, loader=prototype, overrides={
+            'accessory_effects': prototype('accessory_effects'), 'status_resist': prototype('status_resist'),
+            'signature_chain': prototype('signature_chain')})
+        lua.execute(EXTRA)
+        lua.execute(COMMON)
+        lua.execute(WORLD)
+        return lua.execute(code)
+
+
+class RowTest(SkillWorld):
+    def test_off_leaves_the_rows_as_the_game_has_them(self):
+        same, writes = self.run_lua('''
+          hero(0, 4)
+          FLAGS['IvaliceLegacy.skills.site'] = 0
+          sit(); sit()
+          local same = true
+          for id = 208, 225 do
+            local want = quickening(id)
+            for at = 0, 0x3B do same = same and bpack.section14[id].bytes[at] == want[at] end
+          end
+          return same, WRITES
+        ''')
+        self.assertTrue(same)
+        self.assertEqual(writes, 0)
+
+    def test_a_single_job_fills_the_first_row_and_hides_the_others(self):
+        got = self.run_lua('''
+          hero(0, 4); sit()
+          local r, second, third = bpack.section14[208], bpack.section14[209], bpack.section14[210]
+          local raw = r.bytes
+          return r.mpOrMistCost, r.areaOfEffectSize, r.castAnimation, r.name, r.inventoryMenuDescription, r.battleMenuDescription,
+                 raw[0x0F] & 0x40, raw[0x2D] & 0x01, raw[0x2D] & 0x20, raw[0x13], r.requiredContent, r.category, second.category,
+                 third.category
+        ''')
+        self.assertEqual(got, (1, 0, 258, 220, 10255, 4326, 0, 1, 0, 64, 0xC000, 6, 0xFF, 0xFF))
+
+    def test_a_hybrid_gets_its_second_job_without_a_licence_of_its_own(self):
+        got = self.run_lua('''
+          hero(1, 4, {job2=2}); sit()
+          local r = bpack.section14[221]
+          return r.name, r.requiredContent, r.bytes[0x2D] & 0x20, r.category, bpack.section14[222].category
+        ''')
+        self.assertEqual(got, (219, 0xC00C, 0x20, 6, 0xFF))
+
+    def test_the_rows_return_exactly_when_switched_off(self):
+        same = self.run_lua('''
+          for id = 0, 5 do hero(id, id, {job2=id + 6}) end
+          sit()
+          assert(bpack.section14[208].castAnimation ~= 210)
+          FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
+          FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          assert(SAVED.enabled == 0, 'the choice is kept')
+          for id = 208, 225 do
+            local want = quickening(id)
+            for at = 0, 0x3B do
+              if bpack.section14[id].bytes[at] ~= want[at] then return id .. ':' .. at end
+            end
+          end
+          return 'same'
+        ''')
+        self.assertEqual(same, 'same')
+
+    def test_a_row_another_mod_changed_keeps_the_feature_off(self):
+        mode, writes = self.run_lua('''
+          bpack.section14[215].bytes[0x08] = 93
+          hero(0, 4); sit(); sit()
+          return S.mode(), WRITES
+        ''')
+        self.assertEqual((mode, writes), ('refused', 0))
+
+    def test_rows_wait_while_a_skill_is_under_way(self):
+        during, after = self.run_lua('''
+          local knight = hero(0, 4, {charge=1}); sit()
+          use(knight, enemy())
+          works[knight.address].currentAction, works[knight.address].manuallySelectedAction = 208, 0
+          JOBS[0] = {2}; sit()
+          local during = bpack.section14[208].name
+          works[knight.address].currentAction = 0; sit()
+          return during, bpack.section14[208].name
+        ''')
+        self.assertEqual((during, after), (220, 219))
+
+    def test_a_reloaded_battle_pack_is_filled_again(self):
+        self.assertEqual(self.run_lua('''
+          hero(0, 4); sit()
+          for id = 208, 225 do bpack.section14[id] = row(quickening(id)) end
+          sit()
+          return bpack.section14[208].castAnimation
+        '''), 258)
+
+    def test_every_skill_names_a_quickening_and_one_element(self):
+        self.run_lua('''
+          local names = {}
+          for job = 0, 11 do
+            local s = S.SKILLS[job]
+            assert(s.name >= 208 and s.name <= 225 and not names[s.name], s.title)
+            names[s.name] = true
+            assert(s.element & (s.element - 1) == 0 and s.element > 0 and s.element < 256, s.title)
+          end
+        ''')
+
+
+class DamageTest(SkillWorld):
+    def test_the_blow_is_the_share_of_an_ordinary_hit(self):
+        want = {1: 200, 3: 150, 4: 175, 6: 150, 7: 200, 8: 150, 10: 200, 11: 150, 0: 100}
+        for job, damage in want.items():
+            with self.subTest(job=job):
+                self.assertEqual(self.run_lua(f'local c = hero(0, {job}); sit(); return use(c, enemy()).target.removedHp'), damage)
+
+    def test_gunner_ignores_defense_and_hits_a_staggered_foe_harder(self):
+        got = self.run_lua('''
+          local gunner, foe = hero(0, 2), enemy(); sit()
+          local plain = use(gunner, foe).target.removedHp
+          later(30)
+          R.stagger(foe.address, 5, classes, helpers)
+          return plain, use(gunner, foe).target.removedHp
+        ''')
+        self.assertEqual(got, (262, 337))
+
+    def test_mystic_is_measured_against_magick_resist(self):
+        self.assertEqual(self.run_lua('''
+          local mystic = hero(0, 5); sit()
+          return use(mystic, enemy({defense=140, resist=0})).target.removedHp
+        '''), 300)
+
+    def test_hunter_counts_up_to_three_states(self):
+        got = self.run_lua('''
+          local hunter = hero(0, 8); sit()
+          local out = {}
+          for i, list in ipairs({{}, {'blind'}, {'blind', 'poison'}, {'blind', 'poison', 'slow', 'sap'}}) do
+            out[i] = use(hunter, enemy({address=900 + i, id=9 + i}), 1, {status=list}).target.removedHp
+          end
+          return table.unpack(out)
+        ''')
+        self.assertEqual(got, (150, 175, 200, 225))
+
+    def test_weak_and_half_scale_the_element(self):
+        got = self.run_lua('''
+          local knight = hero(0, 4); sit()
+          return use(knight, enemy({weak='holy'})).target.removedHp,
+                 use(knight, enemy({address=901, id=10, half='holy'})).target.removedHp
+        ''')
+        self.assertEqual(got, (350, 87))
+
+    def test_an_immune_or_absorbing_foe_takes_the_plain_blow_and_keeps_no_element(self):
+        got = self.run_lua('''
+          local knight = hero(0, 4); sit()
+          local out = {}
+          for i, how in ipairs({'immune', 'absorb'}) do
+            local foe = enemy({address=900 + i, id=9 + i, [how]='holy'})
+            local f = use(knight, foe)
+            out[#out + 1], out[#out + 2] = f.target.removedHp, Chain.state(foe.address, foe.maxHp, foe.level, R.playClock()) == nil
+          end
+          return table.unpack(out)
+        ''')
+        self.assertEqual(got, (175, True, 175, True))
+
+    def test_oil_triples_a_fire_skill_only(self):
+        got = self.run_lua('''
+          local gunner, knight = hero(0, 2), hero(1, 4, {weapon=0x1007}); sit()
+          return use(gunner, enemy({address=901, id=10}), 1, {status={'oil'}}).target.removedHp,
+                 use(knight, enemy({address=902, id=11}), 1, {status={'oil'}}).target.removedHp
+        ''')
+        self.assertEqual(got, (787, 175))
+
+    def test_a_reversed_foe_is_healed_and_starts_nothing(self):
+        got = self.run_lua('''
+          local knight, foe = hero(0, 4), enemy(); sit()
+          local f = use(knight, foe, 1, {status={'reverse'}})
+          return f.target.removedHp, f.target.addedHp, Chain.state(foe.address, foe.maxHp, foe.level, R.playClock()) == nil
+        ''')
+        self.assertEqual(got, (-1, 175, True))
+
+    def test_black_mage_uses_the_strongest_spell_it_owns(self):
+        got = self.run_lua('''
+          local mage = hero(0, 9); sit()
+          local weak = S.spellPower(mage)
+          SPELLS[0x301B] = true
+          return weak, S.spellPower(mage)
+        ''')
+        self.assertEqual(got, (48, 103))
+
+
+class EffectTest(SkillWorld):
+    def test_knight_draws_foes_and_lancer_disables(self):
+        got = self.run_lua('''
+          local knight, lancer = hero(0, 4), hero(1, 1); sit()
+          local a, b = use(knight, enemy()), use(lancer, enemy({address=901, id=10}))
+          return a.caster.addedStatusEffects[STATUS.lure], b.target.addedStatusEffects[STATUS.disable],
+                 b.target.statusEffectDurations[STATUS.disable]
+        ''')
+        self.assertEqual(got, (1, 1, 50))
+
+    def test_a_foe_immune_to_disable_is_staggered_instead(self):
+        added, staggered = self.run_lua('''
+          local lancer, foe = hero(0, 1), enemy({immune={STATUS.disable}, charge=100}); sit()
+          local f = use(lancer, foe)
+          return f.target.addedStatusEffects[STATUS.disable], (R.foeStaggered(foe.address, classes, helpers))
+        ''')
+        self.assertEqual(added, 0)
+        self.assertTrue(staggered)
+
+    def test_warrior_breaks_for_twenty_seconds(self):
+        got = self.run_lua('''
+          local warrior, foe = hero(0, 7), enemy(); sit()
+          use(warrior, foe)
+          later(19); local held = R.isBroken(foe, R.playClock())
+          later(2)
+          return held, R.isBroken(foe, R.playClock())
+        ''')
+        self.assertEqual(got, (True, False))
+
+    def test_green_mage_burns_mp_and_less_on_a_boss(self):
+        got = self.run_lua('''
+          local mage = hero(0, 3); sit()
+          return use(mage, enemy()).target.removedMp, use(mage, enemy({address=901, id=10, name='bossy'})).target.removedMp,
+                 use(mage, enemy({address=902, id=11, mp=5})).target.removedMp
+        ''')
+        self.assertEqual(got, (40, 20, 5))
+
+    def test_white_mage_heals_the_party_a_fifth(self):
+        self.assertEqual(self.run_lua('''
+          local mage = hero(0, 0); hero(1, 4, {hp=100}); sit()
+          use(mage, enemy())
+          return keeps[1000 + 8 + 0x1C8].currentHp
+        '''), 300)
+
+    def test_time_mage_quickens_the_party_and_more_on_a_slowed_foe(self):
+        got = self.run_lua('''
+          local mage = hero(0, 6); hero(1, 4)
+          local seen = {}
+          R.armCharge = function(address, fraction) seen[#seen + 1] = fraction end
+          sit(); use(mage, enemy()); use(mage, enemy({address=901, id=10, has={[STATUS.slow]=50}}))
+          return table.unpack(seen)
+        ''')
+        self.assertEqual(got, (0.25, 0.25, 0.4, 0.4))
+
+    def test_black_mage_splashes_near_foes_only(self):
+        got = self.run_lua('''
+          local mage = hero(0, 9)
+          local foe, near, far = enemy({resist=0}), enemy({address=901, id=10, x=9}), enemy({address=902, id=11, x=11})
+          R.seeFoe(near.address); R.seeFoe(far.address); sit()
+          local hit = use(mage, foe).target.removedHp
+          return hit > 0, near.maxHp - near.currentHp, far.maxHp - far.currentHp, hit
+        ''')
+        self.assertTrue(got[0])
+        self.assertEqual(got[2], 0)
+        self.assertAlmostEqual(got[1], got[3] / 2, delta=1)
+
+    def test_chemist_copies_ailments_to_two_near_foes(self):
+        got = self.run_lua('''
+          local chemist = hero(0, 11)
+          local foe = enemy({has={[STATUS.slow]=80}})
+          local out = {}
+          for i = 1, 3 do local f = enemy({address=900 + i, id=9 + i, x=i}); R.seeFoe(f.address); out[i] = f end
+          sit(); use(chemist, foe)
+          for i = 1, 3 do out[i] = out[i].temporaryStatusEffects[STATUS.slow] == 1 and out[i].statusEffectDurations[STATUS.slow] or 0 end
+          return table.unpack(out)
+        ''')
+        self.assertEqual(got, (40, 40, 0))
+
+
+class ChainTest(SkillWorld):
+    def test_two_players_close_a_finisher(self):
+        got = self.run_lua('''
+          local knight, gunner, foe = hero(0, 4), hero(1, 2), enemy({has={[STATUS.haste]=50}}); sit()
+          use(knight, foe); later(2)
+          local f = use(gunner, foe)
+          return f.target.removedHp, f.target.removedStatusEffects[STATUS.haste], S.hud(R.playClock()).foes[1].code
+        ''')
+        self.assertEqual(got, (int(262.5 + 0.5 * (175 + 262.5) / 2), 1, 9))
+
+    def test_the_finisher_adds_a_quarter_to_one_matching_spell_per_member(self):
+        got = self.run_lua('''
+          local knight, gunner, foe = hero(0, 4), hero(1, 2), enemy(); sit()
+          use(knight, foe); later(1); use(gunner, foe); later(1)
+          local a = spell(gunner, foe, 18, 1000).target.removedHp
+          local b = spell(gunner, foe, 18, 1000).target.removedHp
+          local c = spell(knight, foe, 20, 1000).target.removedHp
+          return a, b, c
+        ''')
+        self.assertEqual(got, (1250, 1000, 1000))
+
+    def test_the_hud_offers_the_finisher_to_a_member_who_can_pay(self):
+        got = self.run_lua('''
+          local knight, gunner, foe = hero(0, 4), hero(1, 2), enemy(); sit()
+          use(knight, foe)
+          local none = S.hud(R.playClock()).members[1]
+          local plain = memory.u8
+          memory.u8 = setmetatable({}, {__index=function(_, at) if at == 1000 + 8 + 0x1C8 + 0x4E then return 1 end return plain[at] end})
+          BLOCK[1000 + 8 + 0x1C8 + 0x48] = 500
+          return none, S.hud(R.playClock()).members[1]
+        ''')
+        self.assertEqual(got, (None, 9))
+
+
+class AnswerTest(SkillWorld):
+    """What an ally could answer with, and whose landing counts as a player's."""
+    READY = '''
+      function pays(id) BARS = BARS or {}; BARS[1000 + 8 + id * 0x1C8 + 0x4E] = 1; BLOCK[1000 + 8 + id * 0x1C8 + 0x48] = 500 end
+      local plain = memory.u8
+      memory.u8 = setmetatable({}, {__index=function(_, at) return BARS and BARS[at] or plain[at] end})
+      BLOCK64 = {}
+      local wide = memory.u64
+      memory.u64 = setmetatable({}, {__index=function(_, at) return BLOCK64[at] or wide[at] end,
+                                     __newindex=function(_, at, v) BLOCK64[at] = v end})
+    '''
+
+    def test_an_ally_that_can_pay_is_offered_and_the_opener_is_not(self):
+        got = self.run_lua(self.READY + '''
+          local knight, foe = hero(0, 4), enemy(); hero(1, 2); hero(2, 8); pays(0); pays(1); sit()
+          use(knight, foe); later(1)
+          local list = S.answers(R.playClock())
+          return #list, list[1].member, list[1].action, list[1].handle, list[1].step
+        ''')
+        self.assertEqual(got, (1, 1, 220, 77, 1))
+
+    def test_nobody_is_offered_when_the_switch_is_off(self):
+        self.assertEqual(self.run_lua(self.READY + '''
+          local knight, foe = hero(0, 4), enemy(); hero(1, 2); pays(1); sit()
+          FLAGS['IvaliceLegacy.skills.allies'] = 1; sit()
+          FLAGS['IvaliceLegacy.skills.allies'] = 0; sit()
+          use(knight, foe); later(1)
+          return #S.answers(R.playClock())
+        '''), 0)
+
+    def test_a_chain_an_ally_opened_is_not_answered(self):
+        self.assertEqual(self.run_lua(self.READY + '''
+          local knight, foe = hero(0, 4), enemy(); hero(1, 2); pays(1); sit(); S.publish(R.playClock())
+          BLOCK[0x900000 + S.SHARE.ASKED] = 0 | 208 << 16
+          memory.u64[0x900000 + S.SHARE.ASKED_AT] = event.getClock()
+          use(knight, foe); later(1)
+          return #S.answers(R.playClock())
+        '''), 0)
+
+    def test_the_block_carries_the_offer(self):
+        got = self.run_lua(self.READY + '''
+          local knight, foe = hero(0, 4), enemy(); hero(1, 2); pays(1); sit()
+          use(knight, foe); later(1)
+          local at = 0x900000
+          local head = BLOCK[at + 16]
+          return BLOCK[at + 8], head & 0xFF, head >> 8 & 0xFF, head >> 16, BLOCK[at + 20], BLOCK[at + 4] % 2
+        ''')
+        self.assertEqual(got, (1, 1, 1, 220, 77, 0))
+
+
+class AdapterTest(SkillWorld):
+    LOAD = '''
+      sources['scripts/TheInsurgentsForge/functions/104.lua'] = 'return function() return "game" end'
+      sources['scripts/IvaliceLegacy/signature_skills.lua'] = SKILLS
+      rawset(_G, 'IvaliceLegacySignature', nil)
+      local hit = load(ADAPTER, '@adapter', 't', _ENV)()
+    '''
+
+    def run_lua(self, code):
+        return super().run_lua(f'ADAPTER = [==[{prototype("forge_signature_104")}]==]' + code)
+
+    def test_an_unfilled_row_keeps_the_original_hit(self):
+        self.assertEqual(self.run_lua(self.LOAD + '''
+          local knight, foe = hero(0, 4), enemy()
+          return hit(F({action=208}), knight, foe, STEPS, classes, helpers)
+        '''), 'game')
+
+    def test_a_failed_hit_falls_back_and_says_so(self):
+        got = self.run_lua(self.LOAD + '''
+          S = rawget(_G, 'IvaliceLegacySignature')
+          local knight, foe = hero(0, 4), enemy(); sit()
+          S.strike = function() error('broken') end
+          return hit(F({action=208}), knight, foe, STEPS, classes, helpers), said('hit failed')
+        ''')
+        self.assertEqual(got, ('game', True))
+
+    def test_the_original_stays_when_the_script_cannot_load(self):
+        self.assertEqual(self.run_lua(self.LOAD.replace('= SKILLS', '= "error(1)"') + '''
+          return hit(F({action=208}), hero(0, 4), enemy(), STEPS, classes, helpers)
+        '''), 'game')
+
+
+class GaugeTest(SkillWorld):
+    def test_attacks_fill_the_gauge_and_keep_the_fraction(self):
+        got = self.run_lua('''
+          local knight, foe = hero(0, 4, {maxMp=100}), enemy(); sit()
+          hit(knight, foe); local one = MIST[knight.address]
+          later(2); hit(knight, foe); later(2); hit(knight, foe)
+          return one, MIST[knight.address]
+        ''')
+        self.assertEqual(got, (4, 14))
+
+    def test_a_combo_counts_once(self):
+        self.assertEqual(self.run_lua('''
+          local knight, foe = hero(0, 4, {maxMp=100}), enemy(); sit()
+          hit(knight, foe); NOW = NOW + 200000; hit(knight, foe); NOW = NOW + 200000; hit(knight, foe)
+          return MIST[knight.address]
+        '''), 4)
+
+    def test_nothing_is_added_while_the_skills_are_off(self):
+        self.assertIsNone(self.run_lua('''
+          FLAGS['IvaliceLegacy.skills.site'] = 0
+          local knight, foe = hero(0, 4, {maxMp=100}), enemy(); sit()
+          hit(knight, foe)
+          return MIST[knight.address]
+        '''))
+
+
+@unittest.skipUnless(D.installed(f'{D.SCRIPTS}/TheInsurgentsForge/functions/113.lua'), D.SKIP_REASON)
+class ForgeStepTest(DamageTest):
+    """The same damage through the installed Forge's own steps; only the weapon's power roll is fixed."""
+    FORGE = True
+
+    def run_lua(self, code):
+        return super().run_lua('''
+          STEPS[65] = function(f, c, t) f.power, f.multiplier, f.modifier = 1, c.attackPower, t.defense end
+        ''' + code)
+
+
+if __name__ == '__main__':
+    unittest.main()
