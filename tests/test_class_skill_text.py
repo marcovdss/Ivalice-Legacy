@@ -6,6 +6,7 @@ import struct
 import unittest
 
 from ivalice_legacy import class_skill_text as T
+from ivalice_legacy.vbf import VBF
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT/'prototypes/signature_skills.lua').read_text(encoding='utf-8')
@@ -48,34 +49,80 @@ class ClassSkillTextTest(unittest.TestCase):
         self.assertEqual((int(battle), int(menu)), (4000 + PATCH['firstBattle'], 10000 + PATCH['firstMenu']))
 
     def test_the_texts_are_in_job_order_and_name_the_script_s_skills(self):
-        rows = re.findall(r"""\[(\d+)\] = \{title = (?:'([^']+)'|"([^"]+)"), name = \d+, element = (\w+)""", SCRIPT)
+        rows = re.findall(r"""\[(\d+)\] = \{title = (?:'([^']+)'|"([^"]+)"), element = (\w+)""", SCRIPT)
         self.assertEqual([(int(j), a or b, e.lower()) for j, a, b, e in rows],
                          [(i, s['name'], s['element']) for i, s in enumerate(PATCH['skills'])])
+        first = re.search(r'S\.NAME = (\d+)', SCRIPT).group(1)
+        self.assertEqual(int(first), PATCH['firstName'])
+
+    def test_every_text_says_how_hard_the_skill_hits(self):
+        strikes = [float(x) for x in re.findall(r'\[\d+\] = \{title = [^\n]*?strike = ([\d.]+)', SCRIPT)]
+        self.assertEqual(len(strikes), 12)
+        for s, strike in zip(PATCH['skills'], strikes):
+            for line in (s['battle'], s['menu']):
+                said = re.search(r'worth ([\d.]*\d) (?:attacks?|casts)', line)
+                self.assertIsNotNone(said, line)
+                self.assertEqual(float(said.group(1)), strike, line)
+
+    def test_new_names_follow_the_old_ones(self):
+        old = [T.word(n) for n in ('Attack', 'Quickening', 'White Whorl')]
+        table = T.add_names(T.reword_names(T.word_table(old), PATCH['words']), 3, ['Winter Moon'])
+        self.assertEqual(T.word_entries(table), [old[0], T.word('Class Skill'), old[2], T.word('Winter Moon')])
+        with self.assertRaises(ValueError):
+            T.add_names(table, 3, ['Winter Moon'])
+
+    def test_the_old_word_goes_from_a_text_table(self):
+        lines = ['You have quickenings.', 'Other text.', 'Learn quickenings\nhere.']
+        raw = T.reword_lines(table([T.encode(x) for x in lines]), PATCH['words'], 'New line.')
+        self.assertEqual([lookup(raw, i) for i in range(4)],
+                         [T.encode('You have class skills.'), T.encode('Other text.'), T.encode('New line.'), None])
+        with self.assertRaises(ValueError):
+            T.reword_lines(raw, PATCH['words'])
 
     def test_lines_that_do_not_fit_are_refused(self):
         for change in ({'battle': 'Deal {holy} ' + 'x' * 90}, {'battle': 'No icon.'}, {'menu': 'one line'},
-                       {'menu': 'x' * 65 + '\ny'}, {'battle': 'Deal {fire} fire damage.'}):
+                       {'menu': 'x' * 65 + '\ny'}, {'battle': 'Deal {fire} fire damage.'}, {'name': 'x' * 21}):
             bad = copy.deepcopy(PATCH)
             bad['skills'][0].update(change)
             with self.assertRaises(ValueError):
                 T.check(bad)
 
     @unittest.skipUnless(os.environ.get('IVALICE_LEGACY_GAME'), 'set IVALICE_LEGACY_GAME')
-    def test_the_installed_tables_keep_every_line(self):
-        folder = Path(os.environ['IVALICE_LEGACY_GAME'])/'mods/deploy/ff12data'
-        if not (folder/T.BATTLE_HELP).is_file():
-            self.skipTest('Ivalice Legacy is not installed')
-        battle, menu = (folder/T.BATTLE_HELP).read_bytes(), (folder/T.MENU_HELP).read_bytes()
-        if struct.unpack_from('<I', battle, 4)[0] > PATCH['firstBattle']:
-            for i, s in enumerate(PATCH['skills']):
-                self.assertEqual(lookup(battle, PATCH['firstBattle'] + i), T.text(s['battle']))
-                self.assertEqual(lookup(menu, PATCH['firstMenu'] + i), T.encode(s['menu']))
-            return
-        files = list(T.build_files(battle, menu, PATCH).values())
-        for old, new, first in ((battle, files[0], PATCH['firstBattle']), (menu, files[1], PATCH['firstMenu'])):
-            self.assertEqual([lookup(new, i) for i in range(first)], [lookup(old, i) for i in range(first)])
-            self.assertTrue(all(lookup(new, first + i) for i in range(12)))
-            self.assertIsNone(lookup(new, first + 12))
+    def test_the_game_s_own_tables_only_gain_what_they_should(self):
+        files = T.sources(VBF(Path(os.environ['IVALICE_LEGACY_GAME'])/'FFXII_TZA.vbf'))
+        out = {k[len(T.DEPLOY):]: v for k, v in T.build_files(files, PATCH).items()}
+        self.assertEqual(set(out), set(files))
+        names = T.word_entries(out[T.ACTION_NAMES])
+        before = T.word_entries(files[T.ACTION_NAMES])
+        self.assertEqual([i for i, (a, b) in enumerate(zip(before, names)) if a != b], [543])
+        self.assertEqual(names[545:], [T.word(s['name']) for s in PATCH['skills']])
+        self.assertEqual(before[209], T.word('White Whorl'))
+        for path, at in ((T.LICENSE_NAMES, 361), (T.LICENSE_GROUPS, 6)):
+            a, b = T.word_entries(files[path]), T.word_entries(out[path])
+            self.assertEqual([(i, y) for i, (x, y) in enumerate(zip(a, b)) if x != y], [(at, T.word('Class Skill'))])
+        old = T.encode('uickening')
+        for path in (T.LICENSE_HELP, T.MENU_TITLES, T.MENU_MESSAGES):
+            n = struct.unpack_from('<I', files[path], 4)[0]
+            self.assertEqual(struct.unpack_from('<I', out[path], 4)[0], n)
+            for i in range(n):
+                a, b = lookup(files[path], i), lookup(out[path], i)
+                if old not in a:
+                    self.assertEqual(a, b)
+                else:
+                    self.assertNotIn(old, b)
+        for path, first in ((T.BATTLE_HELP, 322), (T.MENU_HELP, 251)):
+            self.assertEqual([lookup(out[path], i) for i in range(first)], [lookup(files[path], i) for i in range(first)])
+
+    @unittest.skipUnless(os.environ.get('IVALICE_LEGACY_GAME'), 'set IVALICE_LEGACY_GAME')
+    def test_an_installed_kit_with_the_new_names_has_every_line(self):
+        root = Path(os.environ['IVALICE_LEGACY_GAME'])/T.DEPLOY
+        if not (root/T.ACTION_NAMES).is_file():
+            self.skipTest('the installed kit has no class skill names')
+        self.assertEqual(T.word_entries((root/T.ACTION_NAMES).read_bytes())[545:], [T.word(s['name']) for s in PATCH['skills']])
+        battle, menu = (root/T.BATTLE_HELP).read_bytes(), (root/T.MENU_HELP).read_bytes()
+        for i, s in enumerate(PATCH['skills']):
+            self.assertEqual(lookup(battle, PATCH['firstBattle'] + i), T.text(s['battle']))
+            self.assertEqual(lookup(menu, PATCH['firstMenu'] + i), T.encode(s['menu']))
 
 
 if __name__ == '__main__':

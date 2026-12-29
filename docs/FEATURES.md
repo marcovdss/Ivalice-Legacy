@@ -352,27 +352,28 @@ new item.
 
 ## Class skills and chains
 
-A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They keep
-the old Quickening names and sit in the same menu. A skill costs one Mist Charge, cannot be dodged and has no cinematic. The
-rest of the battle holds still while the character acts, and so do the timers of statuses and chains.
+A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They sit
+in the Mist menu under Class Skills, and each has its own name, motion and effect. A skill costs one Mist Charge, cannot be
+dodged and has no cinematic. The rest of the battle holds still while the character acts, and so do the timers of statuses
+and chains.
 
-One Quickening licence opens the class skills: the first job's, and the second job's once the character has one. More
-Quickening licences add Mist Charges, as before.
+One Class Skill licence, the former Quickening licence, opens the class skills: the first job's, and the second job's once
+the character has one. More of these licences add Mist Charges, as before.
 
 | Job | Skill | Element | Strike | What else it does |
 |---|---|---|---|---|
-| Knight | Nordswain's Glow | Holy | 1.75 | Foes turn on the Knight for 20 seconds, and the Knight's guard is fresh again |
-| Lancer | Maelstrom's Bolt | Lightning | 2 | Disables for up to 10 seconds; an immune foe is Staggered |
-| Warrior | Shatterheart | Earth | 2 | Breaks the foe for 20 seconds |
-| Samurai | White Whorl | Ice | 2 | The foe cannot dodge, parry or block for 10 seconds |
-| Hunter | Feral Strike | Wind | 1.5 | 0.25 more for each ailment, Broken and Staggered on the foe, up to three |
-| Gunner | Flame Purge | Fire | 1.75 | Ignores Defense; 2.25 on a Staggered foe |
-| Chemist | Evanescence | Water | 1.5 | Spreads the foe's ailments to two foes within 10 metres, for half the time left |
-| Green Mage | Fulminating Darkness | Dark | 1.5 | Burns 20% of the foe's full MP; 10% on bosses, marks and rare game |
-| Time Mage | Tides of Fate | Water | 1.5 | The party's next actions charge 25% faster; 40% if the foe is Slowed, Stopped or Staggered |
-| Mystic | Whip Kick | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
-| White Mage | Intercession | Holy | 1 | Heals the party for 20% of their full HP |
-| Black Mage | Pyroclasm | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |
+| Knight | Holy Bulwark | Holy | 1.75 | Foes turn on the Knight for 20 seconds, and the Knight's guard is fresh again |
+| Lancer | Levin Thrust | Lightning | 2 | Disables for up to 10 seconds; an immune foe is Staggered |
+| Warrior | Earthbreaker | Earth | 2 | Breaks the foe for 20 seconds |
+| Samurai | Winter Moon | Ice | 2 | The foe cannot dodge, parry or block for 10 seconds |
+| Hunter | Gale Fangs | Wind | 1.5 | 0.25 more for each ailment, Broken and Staggered on the foe, up to three |
+| Gunner | Piercing Flare | Fire | 1.75 | Ignores Defense; 2.25 on a Staggered foe |
+| Chemist | Contagion | Water | 1.5 | Spreads the foe's ailments to two foes within 10 metres, for half the time left |
+| Green Mage | Soul Leech | Dark | 1.5 | Burns 20% of the foe's full MP; 10% on bosses, marks and rare game |
+| Time Mage | Hastening Tide | Water | 1.5 | The party's next actions charge 25% faster; 40% if the foe is Slowed, Stopped or Staggered |
+| Mystic | Quaking Palm | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
+| White Mage | Saint's Mercy | Holy | 1 | Heals the party for 20% of their full HP |
+| Black Mage | Cinderfall | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |
 
 Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
 element or absorbs it takes the plain strike, and no chain starts. A foe that is immune to physical attacks stops every

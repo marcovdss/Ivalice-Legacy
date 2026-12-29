@@ -9,27 +9,28 @@ S.ATTACK = 150
 S.FIRST, S.LAST = 208, 225
 S.ROWS = {[0] = 208, [1] = 220, [2] = 211, [3] = 214, [4] = 217, [5] = 223}  -- party member -> its first of three rows
 S.HELP_BATTLE, S.HELP_MENU = 4322, 10251  -- section 14 help ids of job 0's skill; the other jobs follow
+S.NAME = 545            -- section 14 name id of job 0's skill
 S.NEAR = 10            -- metres
 S.TICK_MS = 250
 S.COMBO_WINDOW = 350000
 S.SPELL_BONUS = 1.25
 S.ASKED_WINDOW = 15 * SECOND
 
--- By job id. name: the row whose name it carries; cast: battle effect with a hit moment; strike: share of an ordinary hit.
+-- By job id. cast: battle effect with a hit moment; body: 0 weapon swing, 1 cast, 2 item throw; strike: share of an ordinary hit.
 S.SKILLS = {
-  [0] = {title = 'Intercession', name = 223, element = HOLY, cast = 94, strike = 1.0, partyHeal = 0.2},
-  [1] = {title = "Maelstrom's Bolt", name = 222, element = LIGHTNING, cast = 25, strike = 2.0, disable = 0.5},
-  [2] = {title = 'Flame Purge', name = 219, element = FIRE, cast = 24, strike = 1.75, staggered = 2.25, pierces = true},
-  [3] = {title = 'Fulminating Darkness', name = 217, element = DARK, cast = 77, strike = 1.5, burn = 0.2, burnTough = 0.1},
-  [4] = {title = "Nordswain's Glow", name = 220, element = HOLY, cast = 258, strike = 1.75, lure = 1},
-  [5] = {title = 'Whip Kick', name = 212, element = EARTH, cast = 385, strike = 2.0, magickResist = true,
+  [0] = {title = "Saint's Mercy", element = HOLY, cast = 94, body = 1, aura = 1, strike = 1.0, partyHeal = 0.2},
+  [1] = {title = 'Levin Thrust', element = LIGHTNING, cast = 85, body = 0, aura = 5, strike = 2.0, disable = 0.5},
+  [2] = {title = 'Piercing Flare', element = FIRE, cast = 341, body = 0, aura = 6, strike = 1.75, staggered = 2.25, pierces = true},
+  [3] = {title = 'Soul Leech', element = DARK, cast = 90, body = 1, aura = 2, strike = 1.5, burn = 0.2, burnTough = 0.1},
+  [4] = {title = 'Holy Bulwark', element = HOLY, cast = 370, body = 0, aura = 3, strike = 1.75, lure = 1},
+  [5] = {title = 'Quaking Palm', element = EARTH, cast = 288, body = 0, aura = 7, strike = 2.0, magickResist = true,
          counterFor = 10 * SECOND},
-  [6] = {title = 'Tides of Fate', name = 215, element = WATER, cast = 206, strike = 1.5, quicken = 0.25, quickenHeld = 0.4},
-  [7] = {title = 'Shatterheart', name = 213, element = EARTH, cast = 259, strike = 2.0, breakFor = 20 * SECOND},
-  [8] = {title = 'Feral Strike', name = 211, element = WIND, cast = 23, strike = 1.5, perState = 0.25, states = 3},
-  [9] = {title = 'Pyroclasm', name = 210, element = FIRE, cast = 29, strike = 1.25, spell = true, splash = 0.5},
-  [10] = {title = 'White Whorl', name = 209, element = ICE, cast = 26, strike = 2.0, tireFor = 10 * SECOND},
-  [11] = {title = 'Evanescence', name = 224, element = WATER, cast = 22, strike = 1.5, spreadTo = 2, spreadTime = 0.5},
+  [6] = {title = 'Hastening Tide', element = WATER, cast = 88, body = 1, aura = 5, strike = 1.5, quicken = 0.25, quickenHeld = 0.4},
+  [7] = {title = 'Earthbreaker', element = EARTH, cast = 86, body = 0, aura = 7, strike = 2.0, breakFor = 20 * SECOND},
+  [8] = {title = 'Gale Fangs', element = WIND, cast = 364, body = 0, aura = 4, strike = 1.5, perState = 0.25, states = 3},
+  [9] = {title = 'Cinderfall', element = FIRE, cast = 93, body = 1, aura = 6, strike = 1.25, spell = true, splash = 0.5},
+  [10] = {title = 'Winter Moon', element = ICE, cast = 84, body = 0, aura = 1, strike = 2.0, tireFor = 10 * SECOND},
+  [11] = {title = 'Contagion', element = WATER, cast = 87, body = 2, aura = 8, strike = 1.5, spreadTo = 2, spreadTime = 0.5},
 }
 S.STRIP = {'haste', 'protect', 'shell', 'regen', 'reflect', 'bravery', 'faith'}
 S.FINISH_HEAL, S.FINISH_BURN, S.FINISH_BURN_TOUGH, S.FINISH_SLOW = 0.1, 0.1, 0.05, 0.5
@@ -46,7 +47,7 @@ local function log(text)
 end
 
 -- ---------------------------------------------------------------- rows
--- Row bytes: battle help 0x00, area 0x06, cost 0x0A, flags1 0x0C, element 0x13, category 0x1E, content 0x22, cast 0x24, flags2 0x2C, menu help 0x2E, name 0x34.
+-- Row bytes: help 0, area 6, cost 0xA, flags1 0xC, element 0x13, body 0x1C, page 0x1E, aura 0x21, content 0x22, cast 0x24, flags2 0x2C, menu 0x2E, name 0x34.
 S.ROW_SIZE = 0x3C
 local NO_PAGE = 0xFF
 local rowSkill, filled, vanilla = {}, {}, nil
@@ -64,12 +65,12 @@ function S.build(own, first, job, slot)
   b[0x06], b[0x0A] = 0, 1
   b[0x0F] = b[0x0F] & ~0x40                                       -- no cinematic
   if skill.spell then b[0x0D] = b[0x0D] & ~0x40 | 0x20 end        -- stopped by magick immunity instead of physical
-  b[0x13] = skill.element
+  b[0x13], b[0x1C], b[0x21] = skill.element, skill.body, skill.aura
   b[0x22], b[0x23] = first[0x22], first[0x23]
   put16(b, 0x24, skill.cast)
   b[0x2D] = b[0x2D] | 0x01 | (slot > 1 and 0x20 or 0)             -- the battle holds still; later slots need no licence
   put16(b, 0x2E, S.HELP_MENU + job)
-  put16(b, 0x34, skill.name)
+  put16(b, 0x34, S.NAME + job)
   return b
 end
 

@@ -219,7 +219,7 @@ class RowTest(SkillWorld):
                  raw[0x0F] & 0x40, raw[0x2D] & 0x01, raw[0x2D] & 0x20, raw[0x13], r.requiredContent, r.category, second.category,
                  third.category
         ''')
-        self.assertEqual(got, (1, 0, 258, 220, 10255, 4326, 0, 1, 0, 64, 0xC000, 6, 0xFF, 0xFF))
+        self.assertEqual(got, (1, 0, 370, 549, 10255, 4326, 0, 1, 0, 64, 0xC000, 6, 0xFF, 0xFF))
 
     def test_a_hybrid_gets_its_second_job_without_a_licence_of_its_own(self):
         got = self.run_lua('''
@@ -227,7 +227,7 @@ class RowTest(SkillWorld):
           local r = bpack.section14[221]
           return r.name, r.requiredContent, r.bytes[0x2D] & 0x20, r.category, bpack.section14[222].category
         ''')
-        self.assertEqual(got, (219, 0xC00C, 0x20, 6, 0xFF))
+        self.assertEqual(got, (547, 0xC00C, 0x20, 6, 0xFF))
 
     def test_the_rows_return_exactly_when_switched_off(self):
         same = self.run_lua('''
@@ -264,7 +264,7 @@ class RowTest(SkillWorld):
           act(0, 0xFFFF, 0); sit()
           return during, bpack.section14[208].name
         ''')
-        self.assertEqual((during, after), (220, 219))
+        self.assertEqual((during, after), (549, 547))
 
     def test_a_skill_the_menu_sent_holds_the_rows_only_until_it_starts(self):
         got = self.run_lua('''
@@ -323,18 +323,29 @@ class RowTest(SkillWorld):
           for id = 208, 225 do bpack.section14[id] = row(quickening(id)) end
           sit()
           return bpack.section14[208].castAnimation
-        '''), 258)
+        '''), 370)
 
-    def test_every_skill_names_a_quickening_and_one_element(self):
+    def test_every_skill_looks_different_and_has_one_element(self):
         self.run_lua('''
-          local names = {}
+          local casts, titles = {}, {}
           for job = 0, 11 do
             local s = S.SKILLS[job]
-            assert(s.name >= 208 and s.name <= 225 and not names[s.name], s.title)
-            names[s.name] = true
+            assert(not casts[s.cast] and not titles[s.title], s.title)
+            casts[s.cast], titles[s.title] = true, true
+            assert(s.body >= 0 and s.body <= 2 and s.aura >= 1 and s.aura <= 8, s.title)
             assert(s.element & (s.element - 1) == 0 and s.element > 0 and s.element < 256, s.title)
           end
         ''')
+
+    def test_the_row_carries_its_job_s_body_aura_and_effect(self):
+        for job in range(12):
+            with self.subTest(job=job):
+                body, aura, cast, name, want = self.run_lua(f'''
+                  hero(0, {job}); sit()
+                  local r, s = bpack.section14[208], S.SKILLS[{job}]
+                  return r.bytes[0x1C], r.bytes[0x21], r.castAnimation, r.name, s.body .. ',' .. s.aura .. ',' .. s.cast
+                ''')
+                self.assertEqual((f'{body},{aura},{cast}', name), (want, 545 + job))
 
 
 class DamageTest(SkillWorld):

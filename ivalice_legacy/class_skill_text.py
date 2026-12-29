@@ -1,14 +1,19 @@
-"""Class skill help: twelve new lines at the end of the battle menu's and the party menu's action help."""
+"""Class skill names, their help in the battle and party menus, and the licence wording."""
 import json
 from pathlib import Path
 import re
 import struct
 
+from .formats import battle_pack_section
 from .gambits import encode
 
+DEPLOY = 'mods/deploy/ff12data/'
 BIN = 'ps2data/image/ff12/test_battle/us/binaryfile/'
 BATTLE_HELP, MENU_HELP = BIN + 'help_action.bin', BIN + 'listhelp_action.bin'
-BATTLE_LINE, MENU_LINE, CAROUSEL = 84, 64, 128
+WORDS = BIN + 'battle_pack.bin.dir/section_061.bin.dir/section_%03d.bin'
+ACTION_NAMES, LICENSE_NAMES, LICENSE_GROUPS = WORDS % 0, WORDS % 3, WORDS % 4
+LICENSE_HELP, MENU_TITLES, MENU_MESSAGES = BIN + 'listhelp_license.bin', BIN + 'menu_expansion.bin', BIN + 'menu_message.bin'
+BATTLE_LINE, MENU_LINE, CAROUSEL, NAME = 84, 64, 128, 20
 ICONS = {name: 0x8A + i for i, name in enumerate(('fire', 'lightning', 'ice', 'earth', 'water', 'wind', 'holy', 'dark'))}
 
 
@@ -23,8 +28,9 @@ def icon(element):
 
 def check(patch):
     skills = patch['skills']
-    require(patch.get('schemaVersion') == 1 and len(skills) == 12, 'Expected one skill per job')
+    require(patch.get('schemaVersion') == 2 and len(skills) == 12, 'Expected one skill per job')
     for s in skills:
+        require(len(s['name']) <= NAME, f"Name does not fit: {s['name']}")
         require(s['battle'].count('{%s}' % s['element']) == 1 and s['battle'].count('{') == 1, f"One icon expected: {s['name']}")
         shown = re.sub(r'\{\w+\}', '*', s['battle'])
         require(len(shown) <= BATTLE_LINE and '\n' not in shown, f"Battle help does not fit: {s['name']}")
@@ -66,13 +72,105 @@ def append(raw, first, texts):
     return bytes(out) + bytes(-len(out) % 4)
 
 
-def build_files(battle, menu, patch):
-    """{deploy path: bytes} of both help tables, from the kit's current ones."""
-    skills = check(patch)
-    return {
-        'mods/deploy/ff12data/' + BATTLE_HELP: append(battle, patch['firstBattle'], [text(s['battle']) for s in skills]),
-        'mods/deploy/ff12data/' + MENU_HELP: append(menu, patch['firstMenu'], [encode(s['menu']) for s in skills]),
+def word_entries(table):
+    """The entries of a word table: a count, one offset each, the end offset, then the entries."""
+    count = struct.unpack_from('<I', table)[0]
+    slots = struct.unpack_from(f'<{count + 1}I', table, 4)
+    require(slots[0] == 4 + 4 * (count + 1) and slots[-1] == len(table) and list(slots) == sorted(slots), 'Unexpected word table')
+    return [table[a:b] for a, b in zip(slots, slots[1:])]
+
+
+def word_table(entries):
+    at = [4 + 4 * (len(entries) + 1)]
+    for e in entries:
+        at.append(at[-1] + len(e))
+    return struct.pack(f'<{len(at) + 1}I', len(entries), *at) + b''.join(entries)
+
+
+def word(name):
+    raw = b'\0\0' + encode(name) + bytes(4)
+    return raw + bytes(-len(raw) % 4)
+
+
+def reword(raw, words):
+    for old, new in words:
+        raw = raw.replace(encode(old), encode(new))
+    return raw
+
+
+def reword_names(table, words):
+    """A word table where an entry that is exactly an old word becomes the new one."""
+    names = {word(old): word(new) for old, new in words}
+    entries = word_entries(table)
+    require(any(e in names for e in entries), 'No entry carries the old word')
+    return word_table([names.get(e, e) for e in entries])
+
+
+def add_names(table, first, names):
+    entries = word_entries(table)
+    require(len(entries) == first, f'Expected {first} action names, found {len(entries)}')
+    return word_table(entries + [word(n) for n in names])
+
+
+def reword_lines(raw, words, whole=None):
+    """An ST2E text table with the words changed in every line; `whole` replaces the one line of several rows."""
+    require(raw[:4] == b'st2e', 'Expected ST2E text')
+    count, stride, start, _, body = struct.unpack_from('<5I', raw, 4)
+    require((stride, start) == (4, 32) and body == start + 4 * count, 'Unexpected text layout')
+    require(struct.unpack_from('<II', raw, body) == (1, 12), 'Unexpected text layout')
+    sub = body + 12
+    offsets = struct.unpack_from(f'<{count + 1}I', raw, sub + 4)
+    require(struct.unpack_from('<I', raw, sub)[0] == count and offsets[0] == 8 + 4 * count, 'Unexpected text records')
+    lines, at, changed = bytearray(), {}, 0
+    for o in offsets[:-1]:
+        if o in at:
+            continue
+        line = raw[sub + o:raw.index(b'\0', sub + o)]
+        new = reword(line, words)
+        if new != line:
+            changed += 1
+            new = encode(whole) if whole and line.count(b'\x02') else new
+        at[o] = 8 + 4 * count + len(lines)
+        lines += new + b'\0'
+    require(changed, 'No line carries the old word')
+    end = 8 + 4 * count + len(lines)
+    out = raw[:body] + struct.pack('<3I', 1, 12, 12 + end) + struct.pack(f'<{count + 2}I', count, *(at[o] for o in offsets[:-1]), end)
+    out += lines
+    return bytes(out) + bytes(-len(out) % 4)
+
+
+def build_files(files, patch):
+    """{deploy path: bytes} of the changed tables. `files` maps the same archive paths to the current ones."""
+    skills, words = check(patch), patch['words']
+    out = {
+        BATTLE_HELP: append(files[BATTLE_HELP], patch['firstBattle'], [text(s['battle']) for s in skills]),
+        MENU_HELP: append(files[MENU_HELP], patch['firstMenu'], [encode(s['menu']) for s in skills]),
+        ACTION_NAMES: add_names(reword_names(files[ACTION_NAMES], words), patch['firstName'], [s['name'] for s in skills]),
+        LICENSE_NAMES: reword_names(files[LICENSE_NAMES], words),
+        LICENSE_GROUPS: reword_names(files[LICENSE_GROUPS], words),
+        LICENSE_HELP: reword_lines(files[LICENSE_HELP], words, patch['license']),
+        MENU_TITLES: reword_lines(files[MENU_TITLES], words),
+        MENU_MESSAGES: reword_lines(files[MENU_MESSAGES], words),
     }
+    return {DEPLOY + path: raw for path, raw in out.items()}
+
+
+def sources(vbf, deployed=None):
+    """The tables build_files needs: the kit's own where it ships them, else the game's. `deployed`: {deploy path: bytes}."""
+    deployed, out = deployed or {}, {}
+    section = None
+    for path in (BATTLE_HELP, MENU_HELP, ACTION_NAMES, LICENSE_NAMES, LICENSE_GROUPS, LICENSE_HELP, MENU_TITLES, MENU_MESSAGES):
+        if DEPLOY + path in deployed:
+            out[path] = deployed[DEPLOY + path]
+        elif '.dir/' in path:
+            if section is None:
+                section = battle_pack_section(vbf.read(BIN + 'battle_pack.bin'), 61)
+            index = int(path[-7:-4])
+            bounds = [*struct.unpack_from(f'<{struct.unpack_from("<I", section)[0]}I', section, 4), len(section)]
+            out[path] = section[bounds[index]:bounds[index + 1]]
+        else:
+            out[path] = vbf.read(path)
+    return out
 
 
 def recipe():
