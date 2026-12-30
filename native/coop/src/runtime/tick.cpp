@@ -17,6 +17,7 @@
 #include "overlay/overlay.h"
 #include "party/party.h"
 #include "runtime/game_thread.h"
+#include "title/title_menu.h"
 #include "wait/wait.h"
 
 namespace ilc::tick {
@@ -46,15 +47,16 @@ static_assert(UT01 >= 0 && patch::SITES[UT01].policy == ILC_SITE_POLICY_PATCH &&
                   patch::SITES[UT01].subsystem == ILC_SITE_SUBSYS_CORE && patch::SITES[UT01].kind == ILC_SITE_KIND_CALL,
               "UT-01 is the CORE call site the tick runs on");
 
-// Only the tick, the background rows, job growth, class skills, the save lock and the online rows may be CORE, or a dry-armed boot
-// would run another subsystem's handler.
+// Only the tick, the background rows, job growth, class skills, the save lock, the online rows and the title menu may be CORE, or a
+// dry-armed boot would run another subsystem's handler.
 constexpr bool core_allowed(const char* id)
 {
     return same_id(id, "UT-01") || same_id(id, "FP-01") || same_id(id, "FP-03") || same_id(id, "FP-04") ||
            same_id(id, "IN-06") || same_id(id, "GA-01") || same_id(id, "GA-02") ||
            same_id(id, "SK-01") || same_id(id, "SK-02") ||
            same_id(id, "SV-01") || same_id(id, "SV-02") || same_id(id, "SV-03") || same_id(id, "SV-04") ||
-           (id[0] == 'W' && id[1] == 'H' && id[2] == '-') || same_id(id, "WS-01") || same_id(id, "WK-01");
+           (id[0] == 'W' && id[1] == 'H' && id[2] == '-') || same_id(id, "WS-01") || same_id(id, "WK-01") ||
+           same_id(id, "TM-01");
 }
 constexpr uint32_t core_patch_rows()
 {
@@ -66,7 +68,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 30, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..15, WS-01 and WK-01");
+static_assert(core_patch_rows() == 31, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..15, WS-01, WK-01, TM-01");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;
@@ -184,6 +186,7 @@ int32_t ut01(patch::ctx* c, uint32_t epoch)
     // A gameplay rule: any mode, any co-op state.
     growth::tick(epoch);
     online::step(online::UI_TICK);
+    title::menu_step();
     const int32_t decision = party::after_wanted() ? patch::CALL_AROUND : patch::RUN_ORIGINAL;
     note_cost(started);
     __atomic_store_n(&g_in_tick, 0u, __ATOMIC_RELEASE);
@@ -208,6 +211,7 @@ int32_t ut01_stale(patch::ctx* c, uint32_t epoch)
     hud::target_circle::stale_tick();
     hud::target_info::giveback::tick(patch::now_ms(), epoch);
     online::step(online::UI_TICK);
+    title::menu_step();
     __atomic_store_n(&g_in_tick, 0u, __ATOMIC_RELEASE);
     return patch::RUN_ORIGINAL;
 }

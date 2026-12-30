@@ -67,6 +67,7 @@
 #include "skills/skills.h"
 #include "skills/use_skill.h"
 #include "submit/submit.h"
+#include "title/title_menu.h"
 #include "wait/wait.h"
 
 namespace ilc::boot {
@@ -796,6 +797,7 @@ bool run_steps()
     online::world_hold_attach(g_host.image_base);
     online::world_start_attach();
     online::puppets_attach(g_host.image_base);
+    title::menu_attach(g_host.image_base);
     gtq::seal();
     // FIRST_EPOCH until a world exists, a new one at every boundary.
     static ilc_settings applied_now;

@@ -3230,6 +3230,23 @@
         "hits_in_text": 1
       },
       "purpose": "The last step of a unit's tick, 0x23a070(rcx = actor): it gives the body the direction +0x15c, facing +0x160 and speed +0x158 the tick chose. While a friend's game shows the host's world, these are the way to where the host's unit is; a unit that is too far away is put there first with the game's own 0x300310."
+    },
+    {
+      "id": "TM-01",
+      "group": "title",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x394530",
+      "rva": "0x274530",
+      "length": 11,
+      "expected": "48 83 ec 48 48 8b 05 f5 02 bb 01",
+      "rip_relative_in_displaced": true,
+      "signature": {
+        "pattern": "48 83 ec 48 48 8b 05 ?? ?? ?? ?? 48 33 c4 48 89 44 24 38 48 83 3d ?? ?? ?? ?? 00 74 75 48 8b 05",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The title script's call for the menu, 0x394530(cl = first row): it creates the process 0x3939b0, which draws the rows, reads the pad and leaves what was chosen in 0x1efac12. The handler puts an object of its own in 0x2aee4c8 instead, so neither runs."
     }
   ]
 }

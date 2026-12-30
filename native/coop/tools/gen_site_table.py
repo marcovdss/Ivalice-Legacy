@@ -67,6 +67,8 @@ GROUP_SUBSYSTEM = {
     'skills': 'CORE',
     # The save lock has to hold with co-op stopped: the host's world stays in memory.
     'online': 'CORE',
+    # The title menu is there with co-op off as well.
+    'title': 'CORE',
     'hud': 'RENDER',
     'overlay': 'RENDER',
     'retired': 'NONE',
@@ -216,6 +218,7 @@ OPTIONAL_BY_DECISION = {
     **dict.fromkeys([f'WH-{k:02}' for k in range(1, 16)], "if another mod rewrote this point, nobody can enter a host's world (their own game would decide beside the host's) and nothing else is refused"),
     'WS-01': "if another mod rewrote this point, friends keep the world they came into when the host loads another save, and nothing else is refused",
     'WK-01': "if another mod rewrote this point, the units of a friend's game stand where they are until they are put to their places, and nothing else is refused",
+    'TM-01': "if another mod rewrote this point, the title keeps the game's own menu, and nothing else is refused",
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
              'single target circle stays and nothing else is refused',
