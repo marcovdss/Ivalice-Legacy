@@ -202,8 +202,8 @@ class VisitTest(unittest.TestCase):
 class BetweenGamesTest(online.OnlineCase):
     PLACE, OWN = 346, 500
 
-    def hosts(self):
-        host = self.open()
+    def hosts(self, **options):
+        host = self.open(**options)
         host.do('world', foes=4)
         host.do('world', 'save', 5, self.PLACE)
         return host
@@ -295,6 +295,21 @@ class BetweenGamesTest(online.OnlineCase):
         self.let_in(host, friend, 'Party One')
         self.assertEqual(self.comes(friend, 3)[0], self.PLACE)
         self.shows(host, friend, 640)
+
+    def test_a_lost_line_changes_no_world(self):
+        host = self.hosts(speed=10)
+        friend = self.visitor(host, speed=10)
+        self.comes(friend, 1)
+        self.shows(host, friend, 611)
+        self.assertEqual(friend.do('log').count("online: the host's world came"), 1)
+        host.order('stall', 3.5)
+        friend.wait(lambda s: s['returning'])
+        self.assertEqual([friend.do('call', f'ILCT_{n}') for n in ('VisitWhere', 'OnlineSaveLocked', 'OnlineWorldHeld')], [THERE, 1, 1], 'the place is kept')
+        host.answer()
+        friend.wait(lambda s: s['state'] == 'JOINED')
+        self.shows(host, friend, 612)
+        self.assertEqual(friend.do('log').count("online: the host's world came"), 2, 'it was sent again')
+        self.assertEqual(len(friend.do('world', 'went')), 1, 'nothing loads again')
 
     def test_what_the_way_in_waits_for(self):
         host = self.hosts()
