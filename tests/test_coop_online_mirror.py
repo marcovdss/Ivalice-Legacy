@@ -126,6 +126,19 @@ class MirrorTest(unittest.TestCase):
         self.assertEqual(self.partner(host, friend, 60), pairs[gone])
         self.same(host, friend)
 
+    def test_a_party_change_puts_somebody_else_into_the_same_body(self):
+        host, friend = self.worlds(foes=2)
+        self.assertEqual(self.step(host, friend)['matched'], 5)
+        host.lead(0, 0, 5, 3)
+        host.set(2, hp=777)
+        self.now += 1000
+        n = self.step(host, friend)
+        self.assertEqual((n['matched'], n['missing'], n['extra']), (4, 1, 1))
+        self.assertNotEqual(self.record(friend, 2)['hp'], 777, 'this body is still somebody else here')
+        friend.lead(0, 0, 5, 3)
+        self.assertEqual(self.step(host, friend)['matched'], 5)
+        self.assertEqual(self.record(friend, 2)['hp'], 777)
+
     def test_nothing_new_writes_nothing(self):
         host, friend = self.worlds()
         host.set(10, timed=1 << 18, left=[3000] * 32)

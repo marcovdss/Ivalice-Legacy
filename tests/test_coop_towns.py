@@ -676,6 +676,18 @@ class StepTest(unittest.TestCase):
         self.d.ILCT_TownStep(gt.NOW + 20)
         self.assertEqual(self.d.ILCT_TownRecord(r), 0)
 
+    def test_a_friends_game_shows_who_has_a_body_at_the_hosts(self):
+        self.d.ILCT_TestBodies.argtypes = [ctypes.c_uint64]
+        self.addCleanup(self.d.ILCT_TestBodies, 0)
+        self.d.ILCT_TestBodies(bits(0, 2, 3))
+        self.party.layouts((0, 1, 2, 3), (NONE, NONE, 2, NONE))
+        self.assertEqual(len(self.run_beats(gt.NOW, 10, players(2))), 1)
+        r = TownRecord()
+        self.assertEqual((self.d.ILCT_TownRecord(r), r.allowed), (1, bits(0, 2, 3)))
+        self.d.ILCT_TestBodies(0)
+        self.d.ILCT_TownStep(gt.NOW + 400)
+        self.assertEqual((self.d.ILCT_TownRecord(r), r.allowed), (1, bits(2)))
+
     def options(self, town_view):
         f = self.d.ILCT_OptSet
         f.argtypes = [ctypes.c_char_p]
@@ -940,6 +952,38 @@ class BuilderEmulationTest(unittest.TestCase):
                     passed += 1
         type(self).town_member = 0
         print(f'\nTW-01 stock equivalence: {passed} builder runs equal to the original bytes')
+
+    def test_the_games_own_party_change_takes_the_list(self):
+        X, emu, uc = pe.X, self.emu, self.emu.uc
+        SET, SET_END, WRITE, WRITE_END = 0x3273D0, 0x3277D4, 0x329080, 0x3291A2
+        CAN_JOIN, RESEAT, TASK, LIST = 0x322C50, 0x269C70, 0x37CA80, SCR + 0x450000
+        tasks = []
+        emu.answers[CAN_JOIN] = lambda u: u.reg_write(X.UC_X86_REG_RAX, 1)
+        emu.answers[RESEAT] = lambda u: None
+        emu.answers[TASK] = lambda u: tasks.append(1)
+        emu.answers[0x236850] = lambda u: u.reg_write(X.UC_X86_REG_RAX, 0)
+        emu.answers[0x236820] = lambda u: u.reg_write(X.UC_X86_REG_RAX, 0)
+        added = (CAN_JOIN, RESEAT, TASK, 0x236850, 0x236820)
+        self.addCleanup(lambda: [emu.answers.pop(a) for a in added])
+        allowed = lambda x: self.allowed(x) or SET <= x < SET_END or WRITE <= x < WRITE_END  # noqa: E731
+        want = [0, 5, 3, 0xFF, 2, 4, 0xFF, 0xFF, 0xFF]
+        roster = [NONE if m == 0xFF else m for m in want]
+        for flags in (0, 1):
+            with self.subTest(flags=flags):
+                emu.refresh()
+                emu.tick_clock(gt.NOW + 5)
+                self.world(uc, roster=(0, 2, 3, NONE), town=False)
+                uc.mem_write(LIST, struct.pack('<9i', *want))
+                state = self.state(1)
+                state['gpr'].update(RCX=LIST, RDX=flags)
+                tasks.clear()
+                self.binds.clear()
+                out = emu.run(SET, allowed, state, probe=lambda u: bytes(u.mem_read(BLOCK_E + LAYOUTS_OFF, 0x60)))
+                self.assertEqual(emu.unexpected, [])
+                self.assertEqual(list(struct.unpack_from('<9H', out['probe'])), roster)
+                self.assertEqual(len(tasks), 1 - flags)
+                self.assertEqual(self.slots(out['probe'], 1), roster[:4] if flags else [0, 2, 3, NONE], 'the bodies are the task\'s to change')
+                self.assertEqual(self.binds, [(1, 5)] if flags else [])
 
     def test_stock_town_collapse_is_left_alone(self):
         type(self).town_member = 1

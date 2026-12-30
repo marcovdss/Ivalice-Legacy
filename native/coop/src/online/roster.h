@@ -1,0 +1,25 @@
+// The host's party in a friend's game: the same members in front and behind, changed by the game's own function.
+#pragma once
+
+#include <stdint.h>
+
+#include "online/scene.h"
+#include "session/reader.h"
+
+namespace ilc::online {
+
+constexpr uint64_t ROSTER_AGAIN_MS = 1000;
+constexpr uint32_t ROSTER_TRIES = 5;          // for one party the host told
+
+constexpr uintptr_t SET_PARTY = 0x3273D0;     // VA
+constexpr int32_t NOBODY_THERE = 0xFF;
+
+// void(int32_t[9], flags). Bit 0: the bodies change at once, as in the menus; else a task of the game loads them.
+using set_party_fn = void (*)(const int32_t* members, uint32_t flags);
+
+void roster_step(session::game_reader& r, const scene& s, set_party_fn set, uint64_t now);
+void roster_clear();
+// Bit n for each member with a body in the host's game, 0 before it told any.
+uint64_t roster_bodies(const scene& s);
+
+}

@@ -41,7 +41,7 @@ GOOD = {
     'unit': unit(7),
     'unit with two statuses': unit(7, 0x80000002, 3000, 4000),
     'unit with every status': unit(7, 0xFFFFFFFF, *range(32)),
-    'party': rec(PARTY, '10H', *range(9), 0),
+    'party': rec(PARTY, '19H', *range(9), 0, *range(9)),
     'check': rec(CHECK, 'HI', 4, 0xDEADBEEF),
     'act': rec(ACT, 'IIHBB', 0x10400001, 0x10400002, 0x21E, 2, 7),
     'hit': rec(HIT, 'IIHHBiBiB', 0x10400002, 0x10400001, 0x96, 0xF07, 2, -1234, 0, 99, 7),
@@ -141,6 +141,9 @@ class WorldTest(online.OnlineCase):
         self.assertEqual((scene['location'], scene['layout'][:4], scene['leader']), (346, [0, 2, 3, 0xFFFF], 0))
         host.do('world', 'lead', 2, 0, 2, 3, 5)
         self.wait_scene(friend, lambda s: s['leader'] == 2 and s['layout'][:4] == [0, 2, 3, 5])
+        host.do('world', 'lead', 0, 0, 5, 3, 2)
+        time.sleep(0.3)
+        self.assertEqual([u['member'] for u in self.same(host, friend)['units'].values() if u['member'] != 0xFFFF], [0, 5, 3], 'the same bodies, somebody else')
         host.do('world', 'go', 940, loading=True)
         time.sleep(0.2)
         self.assertEqual(friend.do('scene')['location'], 346)

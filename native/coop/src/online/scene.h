@@ -26,6 +26,7 @@ struct scene {
     bool entered;           // nothing counts before the first AREA
     area_record area;
     party_record party;
+    bool party_told;
     seat_record seat;       // this friend's
     uint32_t seats;         // another number for every SEAT
     uint32_t refused;       // how many wishes the host refused

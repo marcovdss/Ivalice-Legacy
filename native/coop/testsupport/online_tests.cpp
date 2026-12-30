@@ -11,6 +11,7 @@
 #include "online/leave.h"
 #include "online/mirror.h"
 #include "online/own.h"
+#include "online/roster.h"
 #include "online/puppets.h"
 #include "online/online.h"
 #include "online/party_code.h"
@@ -341,6 +342,7 @@ void ILCT_MirrorClear(void)
     online::hits_listen(false);
     g_shown_bytes = 0;
     online::scene_clear(g_mirror_scene);
+    online::roster_clear();
     online::show_skip(g_mirror_scene);
     online::watch_restart();
     memset(g_status_calls, 0, sizeof(g_status_calls));
@@ -514,6 +516,27 @@ uint32_t ILCT_MirrorOwn(uint64_t image, uint64_t now, uint8_t* out)
         to.len += online::write_record(rec, to.out + to.len, online::RECORD_MAX - to.len);
     }, &t);
     return t.len;
+}
+
+void ILCT_TestBodies(uint64_t bodies) { online::test_bodies(bodies); }
+uint64_t ILCT_MirrorBodies(void) { return online::roster_bodies(g_mirror_scene); }
+void ILCT_MirrorStill(uint32_t why) { g_mirror_scene.still = static_cast<uint8_t>(why); }
+
+static int32_t g_party_set[10];
+static uint32_t g_party_sets;
+
+// One step after the host's party. Returns how often the game's function was called, `out` has the nine members and the flags of the last call.
+uint32_t ILCT_MirrorRoster(uint64_t image, uint64_t now, int32_t* out)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    g_party_sets = 0;
+    online::roster_step(r, g_mirror_scene, [](const int32_t* members, uint32_t flags) {
+        memcpy(g_party_set, members, 9 * sizeof(*members));
+        g_party_set[9] = static_cast<int32_t>(flags);
+        ++g_party_sets;
+    }, now);
+    memcpy(out, g_party_set, sizeof(g_party_set));
+    return g_party_sets;
 }
 
 // 0 nothing, 1 it walks, 2 it is put there, 3 the player walks it and it is put there.

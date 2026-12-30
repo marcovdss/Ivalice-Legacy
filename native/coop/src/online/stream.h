@@ -84,8 +84,9 @@ struct unit_record {
 };
 
 struct party_record {
-    uint16_t layout[PARTY_LAYOUT];
+    uint16_t layout[PARTY_LAYOUT];   // who has a body
     uint16_t leader;
+    uint16_t roster[PARTY_LAYOUT];   // four in front, then who waits behind
 };
 
 struct check_record {

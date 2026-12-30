@@ -16,6 +16,7 @@
 #include "online/party_code.h"
 #include "online/mirror.h"
 #include "online/own.h"
+#include "online/roster.h"
 #include "online/puppets.h"
 #include "online/save_lock.h"
 #include "online/show.h"
@@ -186,6 +187,7 @@ uint32_t g_news_shown_count = 0;
 
 enum sharing : uint32_t { SHARES_NOTHING = 0, HOSTS_FRIENDS = 1, IS_AWAY = 2 };
 volatile uint32_t g_shared = SHARES_NOTHING;
+volatile uint64_t g_bodies = 0;
 
 // Reliable records of one step, sent together.
 struct outbox {
@@ -337,6 +339,7 @@ void close_session()
     show_skip(g_scene);
     friends_clear();
     own_clear();
+    roster_clear();
     listen(false);
     g_mirrored = {};
     forget_world();
@@ -1036,6 +1039,7 @@ void show_world(uint64_t now)
         if (shown) {
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
+            roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
             show_step(r, g_scene, show_calls_at(g_image), now);
         }
     }
@@ -1151,6 +1155,10 @@ void step_awake(source from)
             show_world(now);
         }
         __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);
+        const uint64_t bodies = visit_away() ? roster_bodies(g_scene) : 0;
+        if (bodies != 0 || !visit_away()) {
+            __atomic_store_n(&g_bodies, bodies, __ATOMIC_RELEASE);
+        }
         publish();
     }
     __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
@@ -1181,6 +1189,11 @@ int32_t post(const waiting_request& r)
 bool shared_world()
 {
     return __atomic_load_n(&g_shared, __ATOMIC_ACQUIRE) != SHARES_NOTHING;
+}
+
+uint64_t hosts_bodies()
+{
+    return __atomic_load_n(&g_bodies, __ATOMIC_ACQUIRE);
 }
 
 bool hosts_friends()
@@ -1434,6 +1447,11 @@ int32_t test_open(const ilc_online_command& command, const char* code, const cha
 void test_hold()
 {
     __atomic_store_n(&g_busy, 1u, __ATOMIC_RELEASE);
+}
+
+void test_bodies(uint64_t bodies)
+{
+    __atomic_store_n(&g_bodies, bodies, __ATOMIC_RELEASE);
 }
 
 void test_share(uint32_t sharing)

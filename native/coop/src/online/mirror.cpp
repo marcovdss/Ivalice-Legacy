@@ -293,7 +293,7 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
     for (uint32_t i = 0; i < UNITS_MAX; ++i) {
         twin& t = g_twins[i];
         local* const l = t.theirs != 0 && s.units[i].taken && s.units[i].who.number == t.theirs ? find_here(t.ours) : nullptr;
-        if (l == nullptr || l->here.actor != t.actor) {
+        if (l == nullptr || l->here.actor != t.actor || l->who.member != s.units[i].who.member) {
             t = {};
         } else {
             l->taken = true;

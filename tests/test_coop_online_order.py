@@ -262,6 +262,52 @@ class FriendTest(unittest.TestCase):
         self.friend.game.leader(3)
         self.assertEqual(use(), 0, 'not their character')
 
+    def party(self, expect: int) -> tuple[list, int]:
+        out = (ctypes.c_int32 * 10)()
+        self.now += 16
+        self.assertTrue(self.dll.ILCT_MirrorHear(self.host.image.base, self.now))
+        self.assertEqual(self.dll.ILCT_MirrorRoster(self.friend.image.base, self.now, out), expect)
+        return list(out[:9]), out[9]
+
+    def test_the_party_follows_the_hosts(self):
+        put = lambda at, form, v: self.friend.image.put_global(at, struct.pack(form, v))
+        AREA, LOCKS, MENU, TASK = 0x1EED064, 0x22CB720, 0x2092734, 0x2EBF400
+        self.dll.ILCT_MirrorRoster.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_void_p]
+        self.dll.ILCT_MirrorBodies.restype = ctypes.c_uint64
+        put(AREA, '<i', -1)
+        self.party(0)
+        self.host.lead(0, 0, 5, 3)
+        self.host.roster([0, 5, 3], [2, 4])
+        self.now += 1000
+        for at, form, busy, free in ((AREA, '<i', 0, -1), (LOCKS, '<I', 1 << 12, 0), (LOCKS, '<I', 1 << 19, 0), (MENU, '<I', 1, 0), (TASK, '<Q', 64, 0)):
+            put(at, form, busy)
+            self.party(0)
+            put(at, form, free)
+        mode = self.friend.game.battle + 0x5B04
+        self.friend.image.p32(mode, 1)
+        self.party(0)
+        self.friend.image.p32(mode, 0)
+        self.dll.ILCT_MirrorStill(1)
+        self.party(0)
+        self.dll.ILCT_MirrorStill(0)
+        self.assertEqual(self.party(2), ([0, 5, 3, 255, 2, 4, 255, 255, 255], 1), 'the task found no room: at once')
+        self.party(0)
+        self.now += 1000
+        self.party(2)
+        self.friend.roster([0, 5, 3], [2, 4])
+        self.now += 1000
+        self.party(0)
+        self.assertEqual(self.dll.ILCT_MirrorBodies(), 1 << 0 | 1 << 5 | 1 << 3)
+        self.host.image.put(self.host.game.battle + 0x5A48, struct.pack('<9H', 0, 0xFFFF, 5, 3, 0xFFFF, 2, 4, 0xFFFF, 0xFFFF))
+        self.now += 1000
+        self.party(0)
+        self.host.roster([2, 5, 3], [0, 4])
+        self.now += 1000
+        self.assertEqual(sum(self.dll.ILCT_MirrorRoster(self.friend.image.base, self.now + 1000 * k, (ctypes.c_int32 * 10)()) for k in range(9)), 0, 'not told yet')
+        self.party(2)
+        self.assertEqual(sum(self.dll.ILCT_MirrorRoster(self.friend.image.base, self.now + 1000 * k, (ctypes.c_int32 * 10)()) for k in range(1, 9)), 8,
+                         'a party the game refuses is not asked for for ever')
+
     def test_another_character(self):
         self.assertEqual(self.frames(4), [])
         self.friend.game.leader(3)

@@ -103,6 +103,7 @@ class World:
         self.names: dict[int, Actor] = {}
         self.members = [0, 2, 3]
         self.game.layout(self.members)
+        self.roster(self.members)
         self.game.leader(0)
         self.game.place(location)
         for slot, member in enumerate(self.members):
@@ -306,7 +307,14 @@ class World:
         self.game.leader(member)
         if members:
             self.game.layout(list(members))
+            self.roster(list(members))
             self.members = list(members)
+            for index in range(1, 5):
+                if index in self.units:
+                    self.units[index]['member'] = ([*members, *[NONE] * 4])[index - 1]
+
+    def roster(self, front: list, behind: list = ()):
+        self.image.put(self.game.battle + 0x5A48, struct.pack('<9H', *front, *[NONE] * (4 - len(front)), *behind, *[NONE] * (5 - len(behind))))
 
     def truth(self) -> dict:
         """The same shape as scene()['units']."""

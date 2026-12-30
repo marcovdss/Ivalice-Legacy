@@ -148,6 +148,7 @@ bool scene_apply(scene& s, const record& r)
         return true;
     case REC_PARTY:
         s.party = r.party;
+        s.party_told = true;
         return true;
     case REC_CHECK:
         check(s, r.check);

@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "online/online.h"
 #include "patch/patch_engine.h"
 #include "runtime/options.h"
 #include "runtime/probe.h"
@@ -205,6 +206,9 @@ void step(uint64_t now)
     rec.head.generation = s.head.generation;
     // PARTY: nobody is hidden and the planner only restores bodies a players-only town had hidden.
     rec.allowed = options::town_view() == ILC_TOWN_VIEW_PARTY ? ALL_MEMBERS : controlled_members(s);
+    if (const uint64_t bodies = online::hosts_bodies(); bodies != 0) {
+        rec.allowed = bodies;
+    }
     g_slot.publish(rec);
     bump(g_counters.published);
     g_last_allowed = rec.allowed;

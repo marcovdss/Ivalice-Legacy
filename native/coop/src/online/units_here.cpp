@@ -76,11 +76,21 @@ bool who_is(game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_
     return true;
 }
 
-bool layout_here(game_reader& r, uint16_t* out)
+bool read_layout(game_reader& r, uint32_t which, uint16_t* out)
 {
     uintptr_t battle = 0;
     return r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) && battle != 0 &&
-           r.read(battle + gf::LAYOUT_TABLE + gf::LAYOUT_CURRENT * gf::LAYOUT_STRIDE, out, PARTY_LAYOUT * sizeof(*out));
+           r.read(battle + gf::LAYOUT_TABLE + which * gf::LAYOUT_STRIDE, out, PARTY_LAYOUT * sizeof(*out));
+}
+
+bool layout_here(game_reader& r, uint16_t* out)
+{
+    return read_layout(r, gf::LAYOUT_CURRENT, out);
+}
+
+bool roster_here(game_reader& r, uint16_t* out)
+{
+    return read_layout(r, gf::LAYOUT_ROSTER, out);
 }
 
 bool leader_here(game_reader& r, uint16_t* member)

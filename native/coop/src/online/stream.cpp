@@ -121,6 +121,9 @@ void fields(C& c, party_record& r)
         c(v);
     }
     c(r.leader);
+    for (uint16_t& v : r.roster) {
+        c(v);
+    }
 }
 
 template <typename C>
@@ -302,6 +305,9 @@ uint32_t sum_of(const party_record& p)
 {
     uint32_t sum = SUM_START;
     for (const uint16_t member : p.layout) {
+        sum = mix(sum, member);
+    }
+    for (const uint16_t member : p.roster) {
         sum = mix(sum, member);
     }
     return mix(sum, p.leader);

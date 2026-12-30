@@ -12,6 +12,7 @@ constexpr uintptr_t BATTLE_STATE_PTR = 0x2EBF190;   // VA
 constexpr uint32_t LAYOUT_TABLE = 0x5A48;           // four layouts of 9 u16 party ids
 constexpr uint32_t LAYOUT_STRIDE = 0x12;
 constexpr uint32_t LAYOUT_ENTRIES = 9;
+constexpr uint32_t LAYOUT_ROSTER = 0;               // the party the menus know
 constexpr uint32_t LAYOUT_CURRENT = 1;              // the party the world uses
 constexpr uint32_t LAYOUT_UI = 2;                   // the party the HUD shows
 constexpr uint32_t LEADER_MEMBER = 0x5AA4;          // u32 party id of the controlled leader, 0xFFFF none

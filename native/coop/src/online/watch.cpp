@@ -29,6 +29,7 @@ struct told_unit {
     bool taken;
     bool seen;
     bool party;
+    uint16_t member;
     uintptr_t actor;
     unit_record values;
     uint64_t values_at;
@@ -153,11 +154,21 @@ bool introduce(game_reader& r, teller& t, const unit_here& here, const move_entr
     *u = {};
     u->taken = true;
     u->party = here.slot < 4;
+    u->member = in.unit_in.member;
     u->actor = here.actor;
     u->act.action = NO_ACTION;
     u->values.number = here.number;
     t.tell(t.self, in);
     return true;
+}
+
+void gone(teller& t, told_unit& u)
+{
+    record out = {};
+    out.kind = REC_UNIT_OUT;
+    out.unit_out.number = u.values.number;
+    u = {};
+    t.tell(t.self, out);
 }
 
 struct scanner {
@@ -176,6 +187,11 @@ void look_at(void* self, const unit_here& here)
         return;
     }
     told_unit* u = told(here.number);
+    // A party change puts another member into the same body.
+    if (u != nullptr && here.slot < 4 && u->member != g_watch.party.layout[here.slot]) {
+        gone(s.t, *u);
+        u = nullptr;
+    }
     const bool fresh = u == nullptr;
     if (fresh && (!introduce(s.r, s.t, here, place) || (u = told(here.number)) == nullptr)) {
         return;
@@ -199,11 +215,7 @@ void scan(game_reader& r, teller& t)
     }
     for (told_unit& u : g_watch.units) {
         if (u.taken && !u.seen) {
-            record out = {};
-            out.kind = REC_UNIT_OUT;
-            out.unit_out.number = u.values.number;
-            u = {};
-            t.tell(t.self, out);
+            gone(t, u);
         }
     }
 }
@@ -289,7 +301,7 @@ bool tell_party(game_reader& r, teller& t, bool always)
     uint32_t leader = 0;
     record p = {};
     p.kind = REC_PARTY;
-    if (!layout_here(r, p.party.layout) || !r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || !r.u32(battle + gf::LEADER_MEMBER, &leader)) {
+    if (!layout_here(r, p.party.layout) || !roster_here(r, p.party.roster) || !r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || !r.u32(battle + gf::LEADER_MEMBER, &leader)) {
         return false;
     }
     p.party.leader = static_cast<uint16_t>(leader);
