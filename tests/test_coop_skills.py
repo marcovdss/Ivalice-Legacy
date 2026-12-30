@@ -64,11 +64,19 @@ class ActionStepTest(unittest.TestCase):
         d.ILCT_SkAttach.argtypes = [ctypes.c_uint64]
         for name in ('ILCT_SkAttach', 'ILCT_SkLive', 'ILCT_SkRow', 'ILCT_SkLockRow'):
             getattr(d, name).restype = ctypes.c_int32
+        d.ILCT_LogCaptured.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+        d.ILCT_LogReset()
+        d.ILCT_LogCapture(1)
         cls.unhooked = d.ILCT_SkAttach(pe.TWIN_BASE), d.ILCT_SkLive()
+        cls.unhooked_log = cls.log_lines()
         report = cls.twin.call('ILCT_PatchInstall')
         if report.result != pe.OK:
             raise AssertionError(f'install failed: {report.result} at row {report.site}')
+        d.ILCT_LogReset()
+        d.ILCT_LogCapture(1)
         cls.attached = d.ILCT_SkAttach(pe.TWIN_BASE), d.ILCT_SkLive()
+        cls.attached_log = cls.log_lines()
+        d.ILCT_LogReset()
         cls.row = d.ILCT_SkRow()
         cls.stock = pe.checked(cls.twin.rows[cls.row])[:5]
         cls.lock_row = d.ILCT_SkLockRow()
@@ -77,6 +85,16 @@ class ActionStepTest(unittest.TestCase):
             cls.emu = pe.Emulator(cls.twin)
         cls.patched = bytes(cls.emu.uc.mem_read(SITE, 5))
         cls.lock_patched = bytes(cls.emu.uc.mem_read(LOCK_SITE, 7))
+
+    @classmethod
+    def log_lines(cls):
+        cls.d.ILCT_LogDrain()
+        out = ctypes.create_string_buffer(8192)
+        n = cls.d.ILCT_LogCaptured(out, 8192, None)
+        return [x for x in out.raw[:n].decode('latin-1').split('\0') if 'SK-02' in x]
+
+    def test_a_missing_lock_is_logged(self):
+        self.assertEqual((len(self.unhooked_log), self.attached_log), (1, []))
 
     @classmethod
     def tearDownClass(cls):

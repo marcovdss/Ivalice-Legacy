@@ -2,6 +2,7 @@
 #include "skills/skills.h"
 
 #include "patch/call_island.h"
+#include "runtime/log.h"
 #include "skills/skills_facts.h"
 
 namespace ilc::skills {
@@ -100,7 +101,11 @@ int32_t sk02(ctx* c, uint32_t)
 bool attach(uintptr_t image_base)
 {
     __atomic_store_n(&g_image_base, image_base, __ATOMIC_RELEASE);
-    attach_row(SK02, sk02);
+    if (!attach_row(SK02, sk02)) {
+        log::line l;
+        l.s("class skills: SK-02 is not attached, so a character can walk during its class skill");
+        log::post(log::WARNING, l);
+    }
     return attach_row(SK01, sk01);
 }
 
