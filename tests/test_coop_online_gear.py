@@ -10,7 +10,7 @@ from coop_online_gear import ARROWS, BOW, CAP, FISTS, MAIL, NONE, RING, SHIELD, 
 from coop_online_support import coop_dll
 from coop_online_world import World
 
-GEAR, MENU, TASK = 16, 0x2092734, 0x2EBF400
+GEAR, NO_SLOT, MENU, TASK = 16, 0xFFFE, 0x2092734, 0x2EBF400
 BAG = {SWORD: 2, SHIELD: 1, CAP: 1, BOW: 1, ARROWS: 1, MAIL: 1}
 DRESSED = (SWORD, SHIELD, CAP, NONE, NONE)
 
@@ -23,10 +23,12 @@ class GearTest(unittest.TestCase):
         self.dll = d = ctypes.WinDLL(str(coop_dll()))
         for name, args in (('MirrorHear', (ctypes.c_uint64,) * 2), ('GearFollow', (ctypes.c_uint64, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_void_p)),
                            ('GearGrant', (ctypes.c_uint64, ctypes.c_void_p)), ('GearWish', (ctypes.c_uint32, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32)),
-                           ('TestFriends', (ctypes.c_uint32,) * 3)):
+                           ('TestFriends', (ctypes.c_uint32,) * 3), ('SecondGear', (ctypes.c_uint64, ctypes.c_uint32))):
             getattr(d, f'ILCT_{name}').argtypes = args
         self.host, self.friend, self.now = World(d, foes=1), World(d, foes=1, seed=2), 1000
-        self.games = []
+        self.games, self.kept = [], 1
+        self.addCleanup(d.ILCT_SecondGear, 0, 0)
+        self.addCleanup(d.ILCT_VisitAway, 0)
         for w in (self.host, self.friend):
             self.addCleanup(w.image.close)
             between_frames(w.image, w.game.battle)
@@ -39,19 +41,27 @@ class GearTest(unittest.TestCase):
         self.addCleanup(d.ILCT_GearClear)
         self.assertIsNone(self.step())
 
+    def here(self, game: int):
+        """Both games share one DLL here, and with it the place of the second accessories."""
+        self.dll.ILCT_VisitAway(game)
+        self.dll.ILCT_SecondGear(self.games[game].second, self.kept)
+
     def step(self):
         """The host tells, then the friend's game follows. Returns what the friend asks for."""
         self.now += 101
         out = ctypes.create_string_buffer(1100)
+        self.here(0)
         self.assertTrue(self.dll.ILCT_MirrorHear(self.host.image.base, self.now))
+        self.here(1)
         n = self.dll.ILCT_GearFollow(self.friend.image.base, ctypes.byref(self.games[1].fns), self.now, out)
-        self.assertIn(n, (0, 15))
+        self.assertIn(n, (0, 17))
         self.games[1].loaded()
         return out.raw[:n] or None
 
     def asks(self, wish: bytes) -> int:
         """The host's answer. Returns who was refused."""
         self.assertEqual(self.dll.ILCT_GearWish(0, 1, wish, len(wish)), 1)
+        self.here(0)
         self.dll.ILCT_GearGrant(self.host.image.base, ctypes.byref(self.games[0].fns))
         self.games[0].loaded()
         return self.dll.ILCT_TestFriends(0, 0, 0)
@@ -81,7 +91,7 @@ class GearTest(unittest.TestCase):
         self.menu(self.friend, True)
         friend.put_on(2, 3, MAIL)
         wish = self.step()
-        self.assertEqual(struct.unpack('<BH6H', wish), (GEAR, 12, 2, SWORD, SHIELD, CAP, MAIL, NONE))
+        self.assertEqual(struct.unpack('<BH7H', wish), (GEAR, 14, 2, SWORD, SHIELD, CAP, MAIL, NONE, NO_SLOT))
         self.assertIsNone(self.step(), 'asked once')
         self.assertEqual(self.asks(wish), 0)
         self.assertEqual(self.both(), [[SWORD, SHIELD, CAP, MAIL, NONE]] * 2)
@@ -141,10 +151,50 @@ class GearTest(unittest.TestCase):
         self.assertIsNone(self.step())
         self.assertEqual(self.both(), [list(DRESSED)] * 2, 'the host\'s word counts')
 
+    def test_the_second_accessory(self):
+        host, friend = self.games
+        for g in self.games:
+            g.has_second(0, 2, 3)
+            g.owned[RING] = 2
+        host.seconds(2, RING)
+        friend.seconds(2, MAIL)   # the friend's own save
+        self.kept = 0
+        self.assertIsNone(self.step())
+        self.assertEqual(friend.seconds(2), MAIL, 'nothing changes before the copy is there')
+        friend.put_on(2, 2, NONE)
+        wish = self.step()
+        self.assertEqual(struct.unpack('<7H', wish[3:])[-1], NO_SLOT)
+        self.kept = 1
+        self.assertIsNone(self.step())
+        self.assertEqual((host.seconds(2), friend.seconds(2)), (RING, RING))
+        self.assertEqual(self.asks(wish), 0)
+        self.assertIsNone(self.step())
+        self.assertEqual((host.seconds(2), host.wears(2)[2]), (RING, NONE), 'their own accessory never reaches the host')
+        friend.put_on_second(1, 5, NONE, 1)
+        self.assertEqual(self.asks(self.step()), 0)
+        self.assertEqual((host.seconds(2), friend.seconds(2)), (NONE, NONE))
+        friend.owned[SWORD] = 9   # more than the host has
+        friend.put_on_second(1, 5, SWORD, 1)
+        host.count(SWORD, 1)
+        self.assertEqual(self.asks(self.step()), 0b10)
+        self.assertIsNone(self.step())
+        self.assertEqual((host.seconds(2), friend.seconds(2)), (NONE, NONE))
+
+    def test_a_game_without_a_second_accessory(self):
+        host, friend = self.games
+        host.has_second(0, 2, 3)
+        host.owned[RING] = 1
+        host.seconds(2, RING)
+        self.assertIsNone(self.step())
+        friend.put_on(2, 3, MAIL)
+        self.assertEqual(self.asks(self.step()), 0)
+        self.assertIsNone(self.step())
+        self.assertEqual((host.seconds(2), self.both()), (RING, [[SWORD, SHIELD, CAP, MAIL, NONE]] * 2))
+
     def test_damaged_records(self):
-        whole = struct.pack('<BH6H', GEAR, 12, 2, *DRESSED)
-        self.assertEqual(self.dll.ILCT_GearWish(0, 1, whole, 15), 1)
-        for bad in (whole[:-1], struct.pack('<BH6H', GEAR, 12, 40, *DRESSED), struct.pack('<BH6H', GEAR, 12, 0xFFFF, *DRESSED)):
+        whole = struct.pack('<BH7H', GEAR, 14, 2, *DRESSED, NONE)
+        self.assertEqual(self.dll.ILCT_GearWish(0, 1, whole, 17), 1)
+        for bad in (whole[:-1], *(struct.pack('<BH7H', GEAR, 14, who, *DRESSED, NONE) for who in (40, 0xFFFF))):
             self.assertEqual(self.dll.ILCT_GearWish(0, 1, bad, len(bad)), 0)
 
 

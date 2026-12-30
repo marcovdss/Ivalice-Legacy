@@ -521,6 +521,14 @@ uint32_t ILCT_MirrorRoster(uint64_t image, uint64_t now, int32_t* out)
     return g_party_sets;
 }
 
+// As the co-op script writes them.
+void ILCT_SecondGear(uint64_t at, uint32_t kept)
+{
+    volatile uint32_t* const words = const_cast<volatile uint32_t*>(online::visit_words());
+    *reinterpret_cast<volatile uint64_t*>(&words[online::WORD_SECOND_GEAR]) = at;
+    words[online::WORD_GEAR_KEPT] = kept;
+}
+
 void ILCT_GearClear(void) { online::gear_clear(); }
 void ILCT_GearSkip(void) { online::gear_skip(); }
 

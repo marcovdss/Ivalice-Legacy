@@ -192,7 +192,7 @@ class HostTest(fe.LayerCase):
         for member, right, peer, want in ((1, 0, PEER, CAP), (0, 0, PEER, NOBODY), (0, 0, OTHER, NOBODY), (0, 1, PEER, CAP)):
             with self.subTest(member=member, right=right, peer=peer):
                 self.d.ILCT_FriendMay(PEER, right)
-                bytes_ = rec(GEAR, '6H', member, FISTS, NOBODY, CAP, NOBODY, NOBODY)
+                bytes_ = rec(GEAR, '7H', member, FISTS, NOBODY, CAP, NOBODY, NOBODY, NOBODY)
                 self.assertEqual(self.d.ILCT_GearWish(peer, 0, bytes_, len(bytes_)), 1)
                 self.d.ILCT_GearGrant(self.img.base, ctypes.byref(gear.fns))
                 gear.loaded()

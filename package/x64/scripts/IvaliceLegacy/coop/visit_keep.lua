@@ -3,8 +3,10 @@ local M = {}
 
 M.SYMBOL = 'sa_saveMem'
 M.BYTES = 40 * 4   -- 40 party members, two u16 each
+M.WHERE, M.KEPT = 8, 16   -- the module's words: u64 where the slots are, u32 1 while a copy of the player's own is kept
+M.TRIES = 30
 
--- opts: memory, world (world_share.lua), log(text).
+-- opts: memory, world (world_share.lua), log(text), after(ms, fn).
 function M.create(opts)
   local mem, kept = opts.memory, nil
   local V = {}
@@ -14,13 +16,33 @@ function M.create(opts)
     return ok and type(at) == 'number' and at ~= 0 and at or nil
   end
 
+  -- The module changes the slots of a visit only while the copy is said to be there.
+  local function say(there)
+    local words = opts.world.words()
+    if words then mem.u32[words + M.KEPT] = there and 1 or 0 end
+  end
+
+  function V.share(tries)
+    tries = tries or M.TRIES
+    local words, at = opts.world.words(), block()
+    if words and at then
+      mem.u64[words + M.WHERE] = at
+    elseif tries > 1 then
+      opts.after(1000, function() pcall(V.share, tries - 1) end)
+    end
+  end
+
   function V.follow(away)
     local at = block()
     if away and not kept then
-      kept = {}
-      if not at then return end
-      for i = 0, M.BYTES // 4 - 1 do kept[i] = mem.u32[at + 4 * i] end
+      local copy = {}
+      if at then
+        for i = 0, M.BYTES // 4 - 1 do copy[i] = mem.u32[at + 4 * i] end
+      end
+      kept = copy
+      say(at ~= nil)
     elseif not away and kept then
+      say(false)
       if at then for i, v in pairs(kept) do mem.u32[at + 4 * i] = v end end
       kept = nil
     end

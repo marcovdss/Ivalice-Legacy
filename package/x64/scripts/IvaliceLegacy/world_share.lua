@@ -16,6 +16,9 @@ local function find()
   return true
 end
 
+-- Where the module's words are, nil until the co-op script gave them a name.
+function W.words() return at end
+
 function W.away() return at ~= nil and memory.u32[at] ~= 0 end
 
 local function tick()

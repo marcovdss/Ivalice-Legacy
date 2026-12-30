@@ -56,7 +56,12 @@ local ok, why = pcall(function()
     view = hudModule.share_reader({memory = memory, clock = clock, codec = codec}),
   })
   local shared, world = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
-  if shared then load('visit_keep').create({memory = memory, world = world, log = print}) else world = nil end
+  local keep
+  if shared then
+    keep = load('visit_keep').create({memory = memory, world = world, log = print, after = event.executeAfterMs})
+  else
+    world = nil
+  end
   local skills = load('class_skills').create({
     bridge = bridge, codec = codec, memory = memory, event = event, after = event.executeAfterMs, clock = clock, log = print,
     away = world and world.away,
@@ -76,7 +81,10 @@ local ok, why = pcall(function()
     if bridge.is_ready() then store.sync(bridge) end
     hudStates.start()
     skills.start()
-    if world then world.offer(bridge) end
+    if world then
+      world.offer(bridge)
+      keep.share()
+    end
   end)
   event.registerEventAsync('exit', function()
     flows.cancel()

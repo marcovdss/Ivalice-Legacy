@@ -35,7 +35,8 @@ constexpr uint32_t RECORD_HEAD = 3;
 constexpr uint32_t RECORD_MAX = 1100;
 constexpr uint16_t NO_MEMBER = 0xFFFF;
 constexpr uint16_t NO_FOE = 0xFFFF;
-constexpr uint32_t GEAR_SLOTS = 5;
+constexpr uint32_t GEAR_SLOTS = 6;
+constexpr uint16_t NO_GEAR_SLOT = 0xFFFE;   // that game has no second accessory
 constexpr uint32_t GEAR_MEMBERS = 40;
 
 struct area_record {
@@ -92,7 +93,7 @@ struct party_record {
     uint16_t roster[PARTY_LAYOUT];   // four in front, then who waits behind
 };
 
-// Weapon, off hand, head, body, accessory: content ids as the game keeps them, 0xFFFF empty.
+// Weapon, off hand, head, body, accessory, second accessory: content ids as the game keeps them, 0xFFFF empty.
 struct gear_record {
     uint16_t member;
     uint16_t worn[GEAR_SLOTS];

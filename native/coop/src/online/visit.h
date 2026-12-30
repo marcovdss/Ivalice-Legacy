@@ -58,8 +58,14 @@ visit_wait visit_waits();
 bool visit_stands(uint32_t number);
 
 // Any thread. [0]: 1 while the memory is another host's world and not this player's; [1]: rises with every world started for a visit.
+// The co-op script writes the rest: where Second Accessory keeps its slots, and 1 while it has a copy of this player's own.
+constexpr uint32_t WORD_SECOND_GEAR = 2;   // u64
+constexpr uint32_t WORD_GEAR_KEPT = 4;
+constexpr uint32_t WORLD_WORDS = 6;
 const volatile uint32_t* visit_words();
 bool visit_away();
+// {u16 worn, u16 seized} for each of 40 members. 0 without that mod, and in another world until this player's own are kept.
+uintptr_t visit_second_gear();
 
 void test_visit_away(bool away);
 void test_visit_clear();

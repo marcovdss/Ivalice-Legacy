@@ -6,6 +6,7 @@
 #include "online/friends.h"
 #include "online/roster.h"
 #include "online/units_here.h"
+#include "online/visit.h"
 #include "online/watch.h"
 #include "runtime/log.h"
 #include "session/game_facts.h"
@@ -16,6 +17,10 @@ namespace {
 namespace gf = session::facts;
 
 constexpr uint32_t REC_WORN = 0x50;            // u16[5] in a member's record
+constexpr uint32_t REC_SLOTS = 5;
+constexpr uint32_t SECOND = 5;                 // Second Accessory's own number for its slot
+constexpr uint32_t PARTY_LIST = 0x5A7E;        // u16[9] party ids in the battle state
+constexpr uint32_t MODELS_LATER = 1;
 constexpr uint32_t REC_KIND = 0x05;            // u8, 0 = a member of the party
 constexpr uint16_t NOTHING = 0xFFFF;
 constexpr uint16_t BARE_HANDS = 0x1000;        // NOTADDR: a content id
@@ -23,6 +28,7 @@ constexpr uint32_t OWNED = 1;                  // which count `add` changes
 constexpr uint32_t AFTER_GEAR = 0x97;          // NOTADDR: the parts of a record the menus count again
 
 constexpr uintptr_t PUT_ON = 0x31A410;         // VA
+constexpr uintptr_t PUT_ON_LISTED = 0x31A510;  // VA: Second Accessory teaches this one its slot
 constexpr uintptr_t BACK_IN_BAG = 0x30F9A0;    // VA
 constexpr uintptr_t OUT_OF_BAG = 0x30C410;     // VA
 constexpr uintptr_t IN_BAG = 0x309EC0;         // VA
@@ -50,11 +56,6 @@ member_here g_here[GEAR_MEMBERS];
 uint64_t g_next = 0;
 uint32_t g_bodies = 0;      // tries left
 
-bool same(const uint16_t* a, const uint16_t* b)
-{
-    return memcmp(a, b, sizeof(uint16_t) * GEAR_SLOTS) == 0;
-}
-
 uintptr_t record_of(session::game_reader& r, uint16_t member)
 {
     uintptr_t battle = 0;
@@ -64,6 +65,31 @@ uintptr_t record_of(session::game_reader& r, uint16_t member)
     }
     const uintptr_t at = battle + gf::MEMBER_RECORDS + uintptr_t{member} * gf::MEMBER_RECORD_SIZE;
     return r.u8(at + REC_KIND, &kind) && kind == 0 ? at : 0;
+}
+
+uintptr_t place_of(uintptr_t record, uint16_t member, uint32_t slot)
+{
+    const uintptr_t second = visit_second_gear();
+    return slot < REC_SLOTS ? record + REC_WORN + 2 * slot : second != 0 ? second + 4 * uintptr_t{member} : 0;
+}
+
+void put_on(session::game_reader& r, const gear_calls& c, uint16_t member, uint32_t slot, uint16_t item)
+{
+    if (slot < REC_SLOTS) {
+        c.put_on(static_cast<uint8_t>(member), static_cast<int32_t>(slot), item);
+        return;
+    }
+    uintptr_t battle = 0;
+    uint16_t list[PARTY_LAYOUT];
+    if (!r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || !r.read(battle + PARTY_LIST, list, sizeof(list))) {
+        return;
+    }
+    for (uint32_t i = 0; i < PARTY_LAYOUT; ++i) {
+        if (list[i] == member) {
+            c.put_on_listed(static_cast<int32_t>(i), static_cast<int32_t>(slot), item, MODELS_LATER);
+            return;
+        }
+    }
 }
 
 void show_bodies(session::game_reader& r, const gear_calls& c)
@@ -86,11 +112,12 @@ void note(const char* what, uint16_t member, const uint16_t* worn)
 }
 
 // The host's game allowed it already, so nothing is asked: this bag and these licences may be older.
-void wear(const gear_calls& c, uintptr_t record, const uint16_t* here, const uint16_t* wanted)
+void wear(const gear_calls& c, uintptr_t record, uint16_t member, const uint16_t* here, const uint16_t* wanted)
 {
     for (uint32_t i = 0; i < GEAR_SLOTS; ++i) {
         const uint16_t item = wanted[i];
-        if (item == here[i]) {
+        const uintptr_t at = place_of(record, member, i);
+        if (item == here[i] || item == NO_GEAR_SLOT || here[i] == NO_GEAR_SLOT || at == 0) {
             continue;
         }
         c.back_in_bag(here[i]);
@@ -98,7 +125,7 @@ void wear(const gear_calls& c, uintptr_t record, const uint16_t* here, const uin
             c.add(item, 1, 0, OWNED, 0);
         }
         c.out_of_bag(item);
-        *reinterpret_cast<volatile uint16_t*>(record + REC_WORN + 2 * i) = item;
+        *reinterpret_cast<volatile uint16_t*>(at) = item;
     }
     c.count_again(record, AFTER_GEAR);
     const uintptr_t actor = c.body_of(record);
@@ -117,20 +144,20 @@ void grant(session::game_reader& r, const gear_calls& c, uint16_t member, const 
     }
     for (uint32_t i = 0; i < GEAR_SLOTS; ++i) {
         // A weapon can empty the other hand, so each slot is read when its turn comes.
-        if (gear_here(r, member, here) && here[i] != w.worn[i]) {
-            c.put_on(static_cast<uint8_t>(member), static_cast<int32_t>(i), w.worn[i]);
+        if (gear_here(r, member, here) && here[i] != w.worn[i] && here[i] != NO_GEAR_SLOT && w.worn[i] != NO_GEAR_SLOT) {
+            put_on(r, c, member, i, w.worn[i]);
         }
     }
     if (!gear_here(r, member, here)) {
         return;
     }
-    if (!same(here, before)) {
+    if (!same_gear(here, before)) {
         g_bodies = BODIES_TRIES;
     }
-    if (!same(here, w.worn)) {
+    if (!same_gear(here, w.worn)) {
         refuse_wish(w.seat);
     }
-    note(same(here, w.worn) ? "online: a friend changed the gear of member " : "online: refused a friend's gear for member ", member, w.worn);
+    note(same_gear(here, w.worn) ? "online: a friend changed the gear of member " : "online: refused a friend's gear for member ", member, w.worn);
     watch_gear_again(member);
 }
 
@@ -140,6 +167,7 @@ gear_calls gear_calls_at(uintptr_t image)
 {
     const uintptr_t slide = image - gf::IMAGE_VA;
     return {reinterpret_cast<decltype(gear_calls::put_on)>(PUT_ON + slide),
+            reinterpret_cast<decltype(gear_calls::put_on_listed)>(PUT_ON_LISTED + slide),
             reinterpret_cast<decltype(gear_calls::back_in_bag)>(BACK_IN_BAG + slide),
             reinterpret_cast<decltype(gear_calls::out_of_bag)>(OUT_OF_BAG + slide),
             reinterpret_cast<decltype(gear_calls::in_bag)>(IN_BAG + slide),
@@ -153,7 +181,24 @@ gear_calls gear_calls_at(uintptr_t image)
 bool gear_here(session::game_reader& r, uint16_t member, uint16_t* worn)
 {
     const uintptr_t record = record_of(r, member);
-    return record != 0 && r.read(record + REC_WORN, worn, sizeof(uint16_t) * GEAR_SLOTS);
+    if (record == 0 || !r.read(record + REC_WORN, worn, sizeof(uint16_t) * REC_SLOTS)) {
+        return false;
+    }
+    const uintptr_t second = place_of(record, member, SECOND);
+    if (second == 0 || !r.u16(second, &worn[SECOND])) {
+        worn[SECOND] = NO_GEAR_SLOT;
+    }
+    return true;
+}
+
+bool same_gear(const uint16_t* a, const uint16_t* b)
+{
+    for (uint32_t i = 0; i < GEAR_SLOTS; ++i) {
+        if (a[i] != b[i] && a[i] != NO_GEAR_SLOT && b[i] != NO_GEAR_SLOT) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void gear_clear()
@@ -207,11 +252,15 @@ void gear_follow(session::game_reader& r, const scene& s, const gear_calls& c, u
         }
         member_here& h = g_here[member];
         const scene_gear& host = s.gear[member];
-        if (h.known && !same(h.worn, worn)) {
+        if (h.known && h.worn[SECOND] == NO_GEAR_SLOT && worn[SECOND] != NO_GEAR_SLOT) {
+            h.told = 0;   // still this player's own accessory
+        }
+        if (h.known && !same_gear(h.worn, worn)) {
             record out = {};
             out.kind = REC_GEAR;
             out.gear.member = member;
             memcpy(out.gear.worn, worn, sizeof(worn));
+            out.gear.worn[SECOND] = h.told != 0 ? worn[SECOND] : NO_GEAR_SLOT;
             tell(self, out);
             h.told = host.told;   // the host answers every wish, so an older word no longer counts
         }
@@ -220,12 +269,12 @@ void gear_follow(session::game_reader& r, const scene& s, const gear_calls& c, u
         if (host.told == h.told) {
             continue;
         }
-        if (!same(host.worn, worn)) {
+        if (!same_gear(host.worn, worn)) {
             if (!party_may_change(r)) {
                 continue;
             }
-            wear(c, record_of(r, member), worn, host.worn);
-            memcpy(h.worn, host.worn, sizeof(h.worn));
+            wear(c, record_of(r, member), member, worn, host.worn);
+            gear_here(r, member, h.worn);
             note("online: the host's gear for member ", member, host.worn);
         }
         h.told = host.told;

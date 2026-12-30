@@ -41,7 +41,7 @@ uint32_t g_starts = 0;
 bool g_there = false;
 visit_wait g_waits = VISIT_WAITS_FOR_NOTHING;
 uint64_t g_keep_at = 0;
-volatile uint32_t g_words[2];
+alignas(8) volatile uint32_t g_words[WORLD_WORDS];
 
 void say_away(bool away) { __atomic_store_n(&g_words[0], away ? 1u : 0u, __ATOMIC_RELEASE); }
 
@@ -202,6 +202,13 @@ bool visit_busy() { return g_state != AT_HOME || g_unlock; }
 visit_wait visit_waits() { return g_waits; }
 
 const volatile uint32_t* visit_words() { return g_words; }
+
+uintptr_t visit_second_gear()
+{
+    const uint64_t at = __atomic_load_n(reinterpret_cast<const volatile uint64_t*>(&g_words[WORD_SECOND_GEAR]), __ATOMIC_ACQUIRE);
+    const bool safe = !visit_away() || __atomic_load_n(&g_words[WORD_GEAR_KEPT], __ATOMIC_ACQUIRE) != 0;
+    return safe ? static_cast<uintptr_t>(at) : 0;
+}
 
 bool visit_away() { return __atomic_load_n(&g_words[0], __ATOMIC_ACQUIRE) != 0; }
 

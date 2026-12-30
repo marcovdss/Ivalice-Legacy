@@ -18,8 +18,8 @@ def between_frames(image, battle: int):
 
 
 class Calls(ctypes.Structure):
-    _fields_ = [('put_on', ctypes.CFUNCTYPE(I64, ctypes.c_uint8, I32, U16)), ('back_in_bag', ctypes.CFUNCTYPE(I64, U16)),
-                ('out_of_bag', ctypes.CFUNCTYPE(I64, U16)), ('in_bag', ctypes.CFUNCTYPE(I32, U16)),
+    _fields_ = [('put_on', ctypes.CFUNCTYPE(I64, ctypes.c_uint8, I32, U16)), ('put_on_listed', ctypes.CFUNCTYPE(I64, I32, I32, U16, ctypes.c_uint32)),
+                ('back_in_bag', ctypes.CFUNCTYPE(I64, U16)), ('out_of_bag', ctypes.CFUNCTYPE(I64, U16)), ('in_bag', ctypes.CFUNCTYPE(I32, U16)),
                 ('add', ctypes.CFUNCTYPE(I32, U16, I32, I32, I32, I32)), ('count_again', ctypes.CFUNCTYPE(U64, U64, ctypes.c_uint32)),
                 ('body_of', ctypes.CFUNCTYPE(U64, U64)), ('changed', ctypes.CFUNCTYPE(None, U64)), ('bodies', ctypes.CFUNCTYPE(None))]
 
@@ -29,10 +29,33 @@ class Gear:
         self.image, self.battle, self.bodies = image, battle, bodies
         self.owned, self.licences, self.calls = dict(bag), None, []
         self.worn = {}
+        self.second = 0
         self.fns = Calls(*[kind(f) for (_, kind), f in zip(Calls._fields_, (
-            self.put_on, lambda i: self.count(i, -1), lambda i: self.count(i, 1), self.spare, self.add,
+            self.put_on, self.put_on_second, lambda i: self.count(i, -1), lambda i: self.count(i, 1), self.spare, self.add,
             lambda at, what: self.calls.append(('stats', self.member(at), what)) or 0, lambda at: self.bodies.get(self.member(at), 0),
             lambda actor: self.calls.append(('changed', actor)), self.load))])
+
+    def has_second(self, *members: int):
+        """The second accessory: {u16 worn, u16 seized} for 40 members, and the party list its place comes from."""
+        self.second = self.image.alloc(160)
+        self.image.put(self.second, struct.pack('<80H', *[NONE] * 80))
+        self.image.put(self.battle + 0x5A7E, struct.pack('<9H', *members, *[NONE] * (9 - len(members))))
+
+    def seconds(self, member: int, item: int | None = None) -> int:
+        if item is not None:
+            self.count(item, 1)
+            self.image.p16(self.second + 4 * member, item)
+        return struct.unpack('<H', ctypes.string_at(self.second + 4 * member, 2))[0]
+
+    def put_on_second(self, place: int, slot: int, item: int, flags: int) -> int:
+        assert (slot, flags) == (5, 1)
+        member = struct.unpack_from('<9H', ctypes.string_at(self.battle + 0x5A7E, 18))[place]
+        if item != NONE and self.spare(item) < 1:
+            return -1
+        self.count(self.seconds(member), -1)
+        self.seconds(member, item)
+        self.calls.append(('changed', self.bodies.get(member, 0)))
+        return 0
 
     def load(self):
         self.calls.append(('bodies',))

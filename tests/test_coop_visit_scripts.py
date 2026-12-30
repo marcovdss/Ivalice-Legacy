@@ -172,18 +172,23 @@ class SecondAccessoryTest(unittest.TestCase):
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.globals().KEEP = (LUA / 'coop/visit_keep.lua').read_text(encoding='utf-8')
         got = lua.execute('''
-          local U32, FN = {}, nil
+          local U32, U64, FN, LATER, WORDS, SEEN = {}, {}, nil, {}, nil, {}
           for i = 0, 39 do U32[0x5000 + 4 * i] = 1000 + i end
-          local V = load(KEEP, '@keep', 't', _ENV)().create({log = print, world = {watch = function(fn) FN = fn end},
-            memory = {u32 = U32, getSymbol = function(n) return n == 'sa_saveMem' and 0x5000 or 0 end}})
+          local V = load(KEEP, '@keep', 't', _ENV)().create({log = print, world = {watch = function(fn) FN = fn end, words = function() return WORDS end},
+            after = function(ms, fn) LATER[#LATER + 1] = fn end, memory = {u32 = U32, u64 = U64, getSymbol = function(n) return n == 'sa_saveMem' and 0x5000 or 0 end}})
+          V.share(2)
+          WORDS = 0x9000
+          LATER[1]()
           FN(true)
+          SEEN[1] = U32[0x9010]
           U32[0x5000], U32[0x5000 + 156] = 7, 8
           FN(true) FN(false)
+          SEEN[2] = U32[0x9010]
           local back = U32[0x5000] == 1000 and U32[0x5000 + 156] == 1039
           U32[0x5000] = 9 FN(false)
-          return back, U32[0x5000]
+          return back, U32[0x5000], U64[0x9008], SEEN[1], SEEN[2], #LATER
         ''')
-        self.assertEqual(got, (True, 9))
+        self.assertEqual(got, (True, 9, 0x5000, 1, 0, 1))
 
 
 if __name__ == '__main__':
