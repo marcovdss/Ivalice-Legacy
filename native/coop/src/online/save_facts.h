@@ -56,6 +56,7 @@ constexpr uint32_t SHEET_BYTES = 0x34;
 constexpr uint32_t SHEET_IN_USE = 0x7370;      // s32 a member
 
 constexpr uintptr_t RESULT = 0x2EAF8E0;        // VA: s32, how the last file call ended
+constexpr uintptr_t FILE_TASK = 0x2B40E10;     // VA: u32, not 0 while the game saves, loads or deletes (0x3BB430)
 constexpr uint32_t HANDLE_MODE = 4;            // u32: 0 = write
 constexpr uint32_t MODE_READ = 1;
 

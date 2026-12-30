@@ -7,10 +7,11 @@
 namespace ilc::online {
 
 void save_lock_attach(uintptr_t image_base);   // at boot, before the hooks are armed
-// False when another mod owns one of the points: then nothing is locked and the host's world must not be loaded.
+// False while the game saves, loads or deletes a file, or when another mod owns one of the points: then nothing is locked and the
+// host's world must not be loaded.
 bool save_lock();
-// Only when this player's own save, or a new game, has replaced the host's world.
-void save_unlock();
+// Only when this player's own save, or a new game, has replaced the host's world. False, and still locked, while a file task runs.
+bool save_unlock();
 bool save_locked();
 
 }

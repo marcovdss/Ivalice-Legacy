@@ -101,9 +101,23 @@ struct lock_row {
 // The writer first: whatever comes after it can no longer reach a file.
 constexpr lock_row ROWS[] = {{WRITE, on_write}, {GIVE, on_give}, {DELETE_, on_delete}, {AUTO, on_autosave}};
 
+// Changed between the data step and the close step, a save would end half done.
+bool file_task_runs()
+{
+    return *reinterpret_cast<const volatile uint32_t*>(at(sf::FILE_TASK)) != 0;
+}
+
 bool all_closed_to_files()
 {
     return patch::row_open(WRITE) && patch::row_open(GIVE) && patch::row_open(DELETE_);
+}
+
+void open_up()
+{
+    for (const lock_row& r : ROWS) {
+        patch::set_site_armed(r.row, false);
+    }
+    __atomic_store_n(&g_locked, 0u, __ATOMIC_RELEASE);
 }
 
 }
@@ -120,23 +134,27 @@ void save_lock_attach(uintptr_t image_base)
 
 bool save_lock()
 {
+    if (file_task_runs()) {
+        return save_locked();
+    }
     __atomic_store_n(&g_locked, 1u, __ATOMIC_RELEASE);
     for (const lock_row& r : ROWS) {
         patch::set_site_armed(r.row, true);
     }
     if (!all_closed_to_files()) {
-        save_unlock();
+        open_up();
         return false;
     }
     return true;
 }
 
-void save_unlock()
+bool save_unlock()
 {
-    for (const lock_row& r : ROWS) {
-        patch::set_site_armed(r.row, false);
+    if (file_task_runs()) {
+        return !locked();
     }
-    __atomic_store_n(&g_locked, 0u, __ATOMIC_RELEASE);
+    open_up();
+    return true;
 }
 
 bool save_locked()

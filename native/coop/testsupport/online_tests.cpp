@@ -144,7 +144,7 @@ void ILCT_OnlineScene(ilct_scene* out)
 
 void ILCT_OnlineSaveAttach(uint64_t image_base) { online::save_lock_attach(static_cast<uintptr_t>(image_base)); }
 int32_t ILCT_OnlineSaveLock(void) { return online::save_lock() ? 1 : 0; }
-void ILCT_OnlineSaveUnlock(void) { online::save_unlock(); }
+int32_t ILCT_OnlineSaveUnlock(void) { return online::save_unlock() ? 1 : 0; }
 int32_t ILCT_OnlineSaveLocked(void) { return online::save_locked() ? 1 : 0; }
 
 void ILCT_OnlineHoldAttach(uint64_t image_base) { online::world_hold_attach(static_cast<uintptr_t>(image_base)); }

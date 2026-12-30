@@ -23,6 +23,7 @@ RESULT, HANDLE, STATE, ERROR, ITEMS, ITEM, WAITED = 0x2EAF8E0, 0x2EAF8E8, 0x2B40
 NAME, DATA, SIZE, STACK_AT = pe.SCRATCH + 0x100000, pe.SCRATCH + 0x110000, 353_936, pe.STACK + 0x80000
 OPEN_FILE = pe.SCRATCH + 0x120000
 DONE = 9
+FILE_TASK_RUNS, BUSY = 0x3BB430, 0x2B40E10
 
 
 class Imported(Exception):
@@ -154,6 +155,29 @@ class SaveLockTest(unittest.TestCase):
         self.emulator()
         self.begin_save()
         self.assertEqual(self.save_step(GIVE), [APPEND])
+
+    def test_a_file_task_that_runs_is_left_alone(self):
+        """Changed between the data and the close step, a save would end half done."""
+        def busy(on):
+            ctypes.c_uint32.from_address(BUSY).value = on
+
+        self.install()
+        self.addCleanup(busy, 0)
+        busy(2)
+        self.assertEqual((self.d.ILCT_OnlineSaveLock(), self.d.ILCT_OnlineSaveLocked()), (0, 0))
+        busy(0)
+        self.assertEqual((self.d.ILCT_OnlineSaveLock(), self.d.ILCT_OnlineSaveLocked()), (1, 1))
+        busy(7)
+        self.assertEqual((self.d.ILCT_OnlineSaveUnlock(), self.d.ILCT_OnlineSaveLock(), self.d.ILCT_OnlineSaveLocked()), (0, 1, 1))
+        busy(0)
+        self.assertEqual((self.d.ILCT_OnlineSaveUnlock(), self.d.ILCT_OnlineSaveLocked()), (1, 0))
+
+    def test_what_says_that_a_file_task_runs(self):
+        self.install()
+        self.emulator()
+        for value in (0, 2, 7):
+            self.emu.uc.mem_write(BUSY, struct.pack('<I', value))
+            self.assertEqual(self.play(FILE_TASK_RUNS, (FILE_TASK_RUNS, FILE_TASK_RUNS + 16))[1], value)
 
     def test_a_point_another_mod_owns(self):
         for row, enough in (('SV-01', 0), ('SV-02', 0), ('SV-03', 0), ('SV-04', 1)):
