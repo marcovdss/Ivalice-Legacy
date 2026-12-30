@@ -312,6 +312,8 @@ void ILCT_FeSelector(uint32_t seat, frontend::selector* out)
     }
 }
 
+int32_t ILCT_FeMenusOpen(void) { return frontend::menus_open() ? 1 : 0; }
+
 void ILCT_FeStats(frontend::counters* out)
 {
     memcpy(out, const_cast<const frontend::counters*>(frontend::stats()), sizeof(*out));

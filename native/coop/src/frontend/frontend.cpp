@@ -310,7 +310,7 @@ void fill_selector(uint32_t s, const session_record& rec, uint8_t kind, uint64_t
         }
         const targets::party_member& pm = g_picker.party[k];
         const bool able = pm.present != 0 && pm.hp != 0 &&
-                          (pm.status & (targets::facts::ST_KO | targets::facts::ST_STONE)) == 0;
+                          (pm.status & targets::facts::ST_NO_LEAD) == 0;
         in.slot[k].member = pm.member;
         in.slot[k].able = able ? 1 : 0;
         for (uint32_t q = 0; q < ACTIVE; ++q) {
@@ -913,11 +913,7 @@ void step(uint64_t now)
         __atomic_store_n(&g_menus_open, 0u, __ATOMIC_RELEASE);
         return;
     }
-    uint32_t open = 0;
-    for (uint32_t s = 0; s < ACTIVE; ++s) {
-        open |= busy(s) ? 1u << s : 0u;
-    }
-    __atomic_store_n(&g_menus_open, open, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_menus_open, uint32_t{open_mask()}, __ATOMIC_RELEASE);
     bump(g_counters.steps);
     g.now = now;
     session_record rec;
@@ -1211,6 +1207,12 @@ void step(uint64_t now)
     for (uint32_t s = ACTIVE; s < SEATS; ++s) {
         hard_close(s);
     }
+    for (uint32_t s = 0; s < ACTIVE; ++s) {
+        if (party::take_refused(s, now)) {
+            submit::play(s, submit::sound_for(menu::EV_DENIED));
+        }
+    }
+    __atomic_store_n(&g_menus_open, uint32_t{open_mask()}, __ATOMIC_RELEASE);   // the beat after an opening is a quick one
     // owns_p1 is last beat's value: the report the firewall applied to this press.
     if (party_seat != 0 && !hidden && g.party.state == PR_IDLE && control_ok && !native_open && !modal && !settling &&
         rec.phase == session::PHASE_FIELD) {

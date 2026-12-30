@@ -174,7 +174,8 @@ int32_t request(uint32_t seat, const action_request& rq, uint64_t now_ms);
 int32_t request_dismiss(uint32_t seat, uint64_t now_ms);
 // The result lands in sm->gambits and its sound plays.
 int32_t request_gambits(uint32_t seat, menu::seat_menu* sm, uint64_t now_ms);
-// EV_SUBMIT or EV_TOGGLE_GAMBITS; other events only play their sound. Returns a submit_status, or 0.
+// EV_SUBMIT or EV_TOGGLE_GAMBITS; other events only play their sound. Returns a submit_status, or 0. A command that is
+// refused, here or later on the game thread, plays the refusal sound and is logged.
 int32_t handle_event(uint32_t seat, menu::seat_menu* sm, const menu::menu_event& e,
                      const targets::candidate_list& shown, uint64_t now_ms);
 

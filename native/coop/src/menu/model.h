@@ -29,6 +29,7 @@ enum event_kind : uint8_t {
     EV_SUBMIT = 10,           // the caller resolves the candidate
     EV_TOGGLE_GAMBITS = 11,
     EV_INVALID_TARGET = 12,
+    EV_DENIED = 13,           // CONFIRM on a row that cannot be used now
 };
 
 struct menu_event {

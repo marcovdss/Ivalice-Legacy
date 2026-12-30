@@ -5,6 +5,7 @@
 #include "menu/menu_facts.h"
 #include "patch/patch_engine.h"
 #include "patch/site_table.h"
+#include "runtime/log.h"
 #include "session/reader.h"
 #include "session/session.h"
 #include "session/world.h"
@@ -291,6 +292,14 @@ void indicator_step(uint32_t seat, session::game_reader& r, const session_record
     }
 }
 
+void note_refused(uint32_t seat, uint16_t action, int32_t code)
+{
+    play(seat, facts::SOUND_REFUSED);
+    log::line l;
+    l.s("command refused: Player ").u(seat + 1).s(", action ").u(action).s(", code ").i(code);
+    log::post(log::INFO, l);
+}
+
 void deliver(uint32_t seat, slot& s, int32_t result, uint64_t now)
 {
     s.last_result = result;
@@ -307,6 +316,9 @@ void deliver(uint32_t seat, slot& s, int32_t result, uint64_t now)
             }
         }
         s.menu = nullptr;
+        if (result < OPR_DONE) {
+            note_refused(seat, s.action, result);
+        }
         return;
     }
     hover_state& h = g_hover[seat];
@@ -314,7 +326,11 @@ void deliver(uint32_t seat, slot& s, int32_t result, uint64_t now)
         indicator_schedule(seat, s.handle, s.handle, now);   // the hover's line, for an action the game refused
     }
     h.kept = 0;
-    if (result < OPR_DONE || (s.kind != RK_ACTION && s.kind != RK_RESERVE)) {
+    if (result < OPR_DONE) {
+        note_refused(seat, s.action, result);
+        return;
+    }
+    if (s.kind != RK_ACTION && s.kind != RK_RESERVE) {
         return;
     }
     if (s.kind == RK_ACTION) {
@@ -337,6 +353,9 @@ void release_late(slot& s, int32_t result)
     s.last_result = result;
     ++s.released;
     bump(g_counters.released);
+    if (result < OPR_DONE && result != gtq::RESULT_LOST) {
+        note_refused(static_cast<uint32_t>(&s - g_slot), s.action, result);
+    }
     if (s.kind == RK_GAMBITS && s.menu != nullptr) {
         // Too late to trust: the record is read again at the next refresh.
         menu::gambit_complete(&s.menu->gambits, menu::GB_STALE_SEQUENCE, 0xFF);
@@ -512,6 +531,8 @@ uint32_t sound_for(uint8_t event_kind)
     case menu::EV_TARGET_CLOSED:
     case menu::EV_CLOSED: return 3;
     case menu::EV_OPENED: return 4;
+    case menu::EV_INVALID_TARGET:
+    case menu::EV_DENIED: return facts::SOUND_REFUSED;
     default: return 0;
     }
 }
@@ -731,15 +752,11 @@ int32_t request_gambits(uint32_t seat, menu::seat_menu* sm, uint64_t now_ms)
     return SUB_QUEUED;
 }
 
-int32_t handle_event(uint32_t seat, menu::seat_menu* sm, const menu::menu_event& e,
-                     const targets::candidate_list& shown, uint64_t now_ms)
+namespace {
+
+int32_t run_event(uint32_t seat, menu::seat_menu* sm, const menu::menu_event& e, const targets::candidate_list& shown,
+                  uint64_t now_ms)
 {
-    if (seat < SEATS) {
-        const uint32_t sound = sound_for(e.kind);
-        if (sound != 0) {
-            play(seat, sound);
-        }
-    }
     if (e.kind == menu::EV_TOGGLE_GAMBITS) {
         return request_gambits(seat, sm, now_ms);
     }
@@ -805,13 +822,32 @@ int32_t handle_event(uint32_t seat, menu::seat_menu* sm, const menu::menu_event&
     return request(seat, rq, now_ms);
 }
 
+}
+
+int32_t handle_event(uint32_t seat, menu::seat_menu* sm, const menu::menu_event& e,
+                     const targets::candidate_list& shown, uint64_t now_ms)
+{
+    const int32_t r = run_event(seat, sm, e, shown, now_ms);
+    if (seat >= SEATS) {
+        return r;
+    }
+    if (r < 0) {
+        note_refused(seat, e.action, r);
+    } else if (sound_for(e.kind) != 0) {
+        play(seat, sound_for(e.kind));
+    }
+    return r;
+}
+
 void play(uint32_t seat, uint32_t sound_id)
 {
     bool allowed = false;
     for (uint32_t id : facts::SOUND_IDS) {
         allowed = allowed || id == sound_id;
     }
-    if (seat >= SEATS || !g_seat_sounds[seat] || !allowed || g_sound.pending != 0) {
+    // A refusal is heard over whatever another seat's menu asked for in this beat.
+    const bool full = g_sound.pending != 0 && sound_id != facts::SOUND_REFUSED;
+    if (seat >= SEATS || !g_seat_sounds[seat] || !allowed || full) {
         bump(g_counters.sounds_dropped);
         return;
     }

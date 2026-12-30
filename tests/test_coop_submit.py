@@ -99,6 +99,8 @@ SIGNATURES = {
     'ILCT_SubOp': ([u32, P(Job)], i32), 'ILCT_SubEncode': ([u32, P(ActionRequest), u32, u32, u64, P(u64)], None),
     'ILCT_SubHover': ([u32, u32, u32, u64], None), 'ILCT_SubHoverDecide': ([u32, u32, u32], u32),
     'ILCT_SubReadAim': ([u32, u64, P(AimView)], None),
+    'ILCT_LogCapture': ([i32], None), 'ILCT_LogDrain': ([], u32), 'ILCT_LogReset': ([], None),
+    'ILCT_LogCaptured': ([ctypes.c_char_p, u32, P(u32)], u32),
 }
 
 
@@ -278,7 +280,8 @@ class StaticTest(unittest.TestCase):
             self.assertEqual((code.value, final.value), (want_code, want_final), result)
         sounds = {tm.EV_CURSOR: 1, tm.EV_TARGET_MOVED: 1, tm.EV_TARGET_GROUP: 0x0A, tm.EV_PAGE_OPENED: 2,
                   tm.EV_TARGET_OPENED: 2, tm.EV_SUBMIT: 2, tm.EV_PAGE_CLOSED: 3, tm.EV_TARGET_CLOSED: 3,
-                  tm.EV_CLOSED: 3, tm.EV_OPENED: 4, tm.EV_IGNORED: 0, tm.EV_TOGGLE_GAMBITS: 0}
+                  tm.EV_CLOSED: 3, tm.EV_OPENED: 4, tm.EV_IGNORED: 0, tm.EV_TOGGLE_GAMBITS: 0,
+                  tm.EV_INVALID_TARGET: 5, tm.EV_DENIED: 5}
         for kind, sid in sounds.items():
             self.assertEqual(self.d.ILCT_SubSoundFor(kind), sid, kind)
 
@@ -712,7 +715,18 @@ class GambitTest(HostCase):
         state = tm.Gambits()
         self.d.ILCT_MenuGambitState(1, ctypes.byref(state))
         self.assertEqual((state.in_flight, state.last_result, state.sound), (0, GB_STALE_SEQUENCE, 0))
-        self.assertEqual(self.g.calls, [])
+        self.step()
+        self.drain()
+        self.assertEqual(self.g.calls, [('sound', 5)])
+
+    def test_a_switch_the_game_thread_refuses_plays_the_refusal_sound(self):
+        self.d.ILCT_MenuGambitObserve(1, 0)
+        self.assertEqual(self.d.ILCT_SubGambits(1, self.now), SUB_QUEUED)
+        self.actor.set_status(ST_KO)
+        self.drain()
+        self.step()
+        self.drain()
+        self.assertEqual(self.g.calls, [('sound', 5)])
 
 
 @native_test
@@ -959,6 +973,13 @@ class SoundAndEventTest(HostCase):
         self.assertEqual(self.g.calls, [('sound', 2)])
         self.assertEqual(self.stats().sounds_dropped, 3)
 
+    def test_a_refusal_is_heard_over_another_player_s_menu(self):
+        self.d.ILCT_SubPlay(1, 1)
+        self.d.ILCT_SubPlay(0, 5)
+        self.step()
+        self.drain()
+        self.assertEqual(self.g.calls, [('sound', 5)])
+
     def menu_with(self, entries):
         c = tm.hand_catalog(entries)
         r = tm.Commit()
@@ -983,6 +1004,47 @@ class SoundAndEventTest(HostCase):
                 self.step()
                 self.assertEqual(self.slot().last_result, want)
                 self.step(WAIT_MS)
+
+    def test_a_refused_command_plays_the_refusal_sound_and_is_logged(self):
+        def lines():
+            self.d.ILCT_LogDrain()
+            out = ctypes.create_string_buffer(8192)
+            n = self.d.ILCT_LogCaptured(out, 8192, None)
+            return [x for x in out.raw[:n].decode('latin-1').split('\0') if 'command refused' in x]
+
+        def sounds():
+            return [c[1] for c in self.g.calls if c[0] == 'sound']
+        self.d.ILCT_SubSetSounds(0b0010)
+        self.menu_with({tm.PG_ROOT: [tm.hand_entry(ATTACK, groups=1 << tg.TG_FOES, default_group=tg.TG_FOES)]})
+        shown = tg.CandidateList()
+        inp = tg.picker([tg.foe(self.handle(self.foe), 1.0, actor=self.foe.actor)], issuer_handle=0x100001)
+        self.d.ILCT_TgtBuild(ctypes.byref(inp), ctypes.byref(tg.rules()), ctypes.byref(shown))
+        e = tm.Event()
+        e.kind, e.action, e.group, e.index = tm.EV_SUBMIT, ATTACK, tg.TG_FOES, 0
+        self.d.ILCT_LogReset()
+        self.d.ILCT_LogCapture(1)
+        try:
+            for hp, want in ((100, [2]), (0, [2, 5])):
+                with self.subTest(hp=hp):
+                    self.g.calls.clear()
+                    self.foe.set_hp(100)
+                    self.assertEqual(self.d.ILCT_SubEvent(1, ctypes.byref(e), ctypes.byref(shown), self.now), SUB_QUEUED)
+                    self.foe.set_hp(hp)
+                    for _ in range(4):
+                        self.step()
+                        self.drain()
+                    self.assertEqual(sounds(), want)
+                    self.step(WAIT_MS)
+            self.assertEqual(len(lines()), 1)
+            self.assertRegex(lines()[0], rf'Player 2, action {ATTACK}, code {REJ_STALE_TARGET}$')
+            self.g.calls.clear()
+            e.index = 5
+            self.assertEqual(self.d.ILCT_SubEvent(1, ctypes.byref(e), ctypes.byref(shown), self.now), SUB_BAD_REQUEST)
+            self.step()
+            self.drain()
+            self.assertEqual(sounds(), [5], 'refused before it was sent: no confirm sound')
+        finally:
+            self.d.ILCT_LogReset()
 
     def test_a_submit_event_uses_the_candidates_the_seat_was_shown(self):
         self.menu_with({tm.PG_ROOT: [tm.hand_entry(ATTACK, groups=1 << tg.TG_FOES, default_group=tg.TG_FOES),

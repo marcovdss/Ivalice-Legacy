@@ -63,7 +63,7 @@ CMD = {'OPEN': 0x1, 'CLOSE': 0x2, 'UP': 0x4, 'DOWN': 0x8, 'PAGE_UP': 0x10, 'PAGE
 SEL_NONE, SEL_LEADER, SEL_CHARACTER, SEL_KO = 0, 1, 2, 3
 SELE_NONE, SELE_MOVED, SELE_CHOSEN, SELE_CLOSED = 0, 1, 2, 3
 NO_MEMBER, NO_SEAT = 0xFFFF, 0xFF
-ST_KO, ST_STONE = 0x1, 0x2
+ST_KO, ST_STONE, ST_XZONE = 0x1, 0x2, 0x80000000
 LEADER_ID = 3
 CLOSED, LIST, TARGET = 0, 1, 2
 SE_NONE, SE_SUSPENDED, SE_RESUMED, SE_ABORTED = 0, 1, 2, 3
@@ -96,7 +96,7 @@ SIGNATURES = {
     'ILCT_FeSetPicker': ([u32, P(tg.PickerInput), i32], None), 'ILCT_FeSetScreen': ([u32], None),
     'ILCT_FeLiveScreen': ([], u32),
     'ILCT_FeCalls': ([P(u32)], None), 'ILCT_FeStart': ([u64, u64], None), 'ILCT_FeStep': ([u64], None),
-    'ILCT_FeStop': ([], None), 'ILCT_FeSeat': ([u32, P(FeSeat)], None), 'ILCT_FeState': ([P(FeState)], None),
+    'ILCT_FeStop': ([], None), 'ILCT_FeMenusOpen': ([], i32), 'ILCT_FeSeat': ([u32, P(FeSeat)], None), 'ILCT_FeState': ([P(FeState)], None),
     'ILCT_FeCandidates': ([u32, P(tg.CandidateList)], None), 'ILCT_FeStats': ([P(FeCounters)], None),
     'ILCT_IxSetMenuSeats': ([u32, u32], None), 'ILCT_IxMenuSeats': ([u32], u32),
     'ILCT_FeSelectorBuild': ([P(Selector), u32, P(SelIn)], u32),
@@ -104,7 +104,7 @@ SIGNATURES = {
     'ILCT_FePresenter': ([i32], None), 'ILCT_FeNoteDrawn': ([u64], None), 'ILCT_FePresenterLive': ([u64], i32),
     'ILCT_FePresenterReset': ([], None), 'ILCT_FeSelector': ([u32, P(Selector)], None),
     'ILCT_FeNoteDropped': ([u32, u64], None), 'ILCT_FeSeatShown': ([u32], i32), 'ILCT_FeSeatLost': ([u32, u64], i32),
-    'ILCT_PartyPeekRequest': ([u32, P(u32), P(u32)], None),
+    'ILCT_PartyPeekRequest': ([u32, P(u32), P(u32)], None), 'ILCT_PartyRefuse': ([u32, u64], None),
 }
 
 
@@ -555,6 +555,11 @@ class GuestMenuTest(LayerCase):
         self.beat(dt=REOPEN_QUIET_MS)
         self.press(2, A_BATTLE)
         self.assertEqual(self.seat(1).mode, LIST)
+
+    def test_the_next_beat_is_a_quick_one_as_soon_as_a_menu_opens(self):
+        self.assertEqual(self.d.ILCT_FeMenusOpen(), 0)
+        self.open_guest()
+        self.assertEqual(self.d.ILCT_FeMenusOpen(), 1, 'known in the beat that opened it')
 
     def test_cancel_backs_out_and_closes_at_the_root(self):
         self.open_guest()
@@ -1170,6 +1175,24 @@ class LeaderSelectorLayerTest(LayerCase):
         self.press(1, A_DOWN)
         self.assertEqual(list(self.selector(0).member[:self.selector(0).count]), [0, 1],
                          "P2's Ashe (an exchange) yes, KO Fran and stoned Basch no")
+
+    def test_a_member_in_the_x_zone_is_not_offered(self):
+        self.picker(0, party=self.party_of([(0, 100, 0), (1, 100, 0), (3, 100, ST_XZONE)]))
+        self.press(1, A_DOWN)
+        self.assertEqual(list(self.selector(0).member[:self.selector(0).count]), [0, 1])
+
+    def test_a_refused_change_plays_the_refusal_sound(self):
+        g = ts.Doubles(self.img)
+        self.d.ILCT_SubSetImageBase(self.img.base)
+        self.d.ILCT_SubSetFns(ctypes.byref(g.fns))
+        self.addCleanup(self.d.ILCT_SubSetFns, None)
+        self.d.ILCT_SubStart(self.img.base, self.now)
+        self.d.ILCT_SubSetSounds(0b0001)
+        self.d.ILCT_PartyRefuse(0, self.now)
+        self.beat()
+        self.d.ILCT_SubStep(self.now)
+        self.d.ILCT_GtqDrain()
+        self.assertEqual(g.calls, [('sound', 5)])
 
     def test_a_guest_opens_change_character_and_its_choice_is_its_own_seat_change(self):
         self.picker(1, party=self.party_of([(0, 100, 0), (1, 100, 0), (2, 100, 0), (3, 100, 0)]))
