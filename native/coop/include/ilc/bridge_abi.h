@@ -497,13 +497,12 @@
     X(ILC_CAPT_, NO_INPUT, 4, "the seat has no connected pad and does not own the keyboard (never for seat 0)")
 
 #define ILC_ONLINE_ACTIONS(X)                                                                             \
-    X(ILC_ONLINE_, HOST, 1, "route: opens this game under a new party code and copies the code")          \
-    X(ILC_ONLINE_, CONNECT, 2, "route: joins the game whose party code is on the clipboard")              \
+    X(ILC_ONLINE_, HOST, 1, "route: opens this game under the password in the player's file")             \
+    X(ILC_ONLINE_, CONNECT, 2, "route: joins the game with the same password")                            \
     X(ILC_ONLINE_, CLOSE, 3, "leaves; the others are told")                                               \
     X(ILC_ONLINE_, ANSWER, 4, "host: peer, accept, rights: the answer to a friend who asks to join")      \
     X(ILC_ONLINE_, RIGHTS, 5, "host: peer, rights")                                                       \
-    X(ILC_ONLINE_, KICK, 6, "host: peer")                                                                 \
-    X(ILC_ONLINE_, COPY_CODE, 7, "host: the party code goes to the clipboard again")
+    X(ILC_ONLINE_, KICK, 6, "host: peer")
 
 #define ILC_ONLINE_ROUTES(X)                                                                              \
     X(ILC_ONLINE_ROUTE_, NONE, 0, "")                                                                     \
@@ -516,7 +515,7 @@
     X(ILC_ONLINE_STATE_, OPENING, 1, "host: not visible to friends yet")                                  \
     X(ILC_ONLINE_STATE_, HOSTING, 2, "")                                                                  \
     X(ILC_ONLINE_STATE_, FINDING, 3, "friend: looking for the host; with returning = 1 after a lost line") \
-    X(ILC_ONLINE_STATE_, PROVING, 4, "friend: checking the code")                                         \
+    X(ILC_ONLINE_STATE_, PROVING, 4, "friend: checking the password")                                     \
     X(ILC_ONLINE_STATE_, ASKING, 5, "friend: the host has the question")                                  \
     X(ILC_ONLINE_STATE_, JOINED, 6, "")
 
@@ -541,13 +540,12 @@
     X(ILC_ONLINE_REASON_, CRYPTO, 16, "")                                                                 \
     X(ILC_ONLINE_REASON_, MISSING, 32, "no network module, or one with another ABI")                      \
     X(ILC_ONLINE_REASON_, COOP_OFF, 33, "")                                                               \
-    X(ILC_ONLINE_REASON_, NO_CODE, 34, "CONNECT: the clipboard has no party code")                         \
-    X(ILC_ONLINE_REASON_, CLIPBOARD_HELD, 35, "another program kept the clipboard for a second")            \
+    X(ILC_ONLINE_REASON_, NO_PASSWORD, 34, "HOST or CONNECT: the password file is empty or missing")      \
+    X(ILC_ONLINE_REASON_, BAD_PASSWORD, 35, "over 63 bytes, or not UTF-8")                                \
     X(ILC_ONLINE_REASON_, IN_SESSION, 36, "HOST or CONNECT while a session is open")                      \
     X(ILC_ONLINE_REASON_, LOCAL_OFF, 37, "LOCAL without settings.network_mode")                           \
     X(ILC_ONLINE_REASON_, NO_PLAYER, 38, "no such peer, or this game is not the host")                    \
     X(ILC_ONLINE_REASON_, NO_WORLD, 39, "CONNECT without a save loaded")                                  \
-    X(ILC_ONLINE_REASON_, NOT_HOSTING, 40, "COPY_CODE")                                                   \
     X(ILC_ONLINE_REASON_, NOT_HOME, 41, "HOST before the own world is back")                              \
     X(ILC_ONLINE_REASON_, BLOCKED, 42, "another mod owns a hook the visit needs")
 

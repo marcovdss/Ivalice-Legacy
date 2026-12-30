@@ -272,7 +272,7 @@ M.ONLINE_FRIENDS = 3
 M.ONLINE_SETTLE_MS = 500   -- presses on a row do nothing this long after the friend behind it changed
 M.ONLINE_CONFIRM_MS = 5000
 M.ONLINE_STATE_TEXT = {OFF = 'You play offline.', OPENING = 'Opening your game.', HOSTING = 'Your game is open.',
-                       FINDING = "Looking for your friend's game.", PROVING = 'Checking the party code.',
+                       FINDING = "Looking for your friend's game.", PROVING = 'Checking the password.',
                        ASKING = 'Waiting for the host to let you in.'}
 M.ONLINE_JOINED = 'Connected to %s.'
 M.ONLINE_ERRORS = {NOT_READY = 'Online needs co-op to be on.', BUSY = 'The game is busy. Try again in a moment.'}
@@ -520,7 +520,7 @@ function M.create(deps)
               'What Online does right now. Press to read the whole sentence.')
     when(statusRow(list, 'onlineAsks', 'A friend asks', function()
       return P.net and P.net.asks and P.net.asks.name .. ' wants to join' or ''
-    end, nil, 'Let this friend in only if you gave them the party code. The question ends after a minute.'), asked)
+    end, nil, 'Let in only people you know. The question ends after a minute.'), asked)
     button('onlineLetPlay', 'Let in: play only', 'online_answer', answer(true, false),
            'The friend can play a character, fight and open chests. You can change this later.', asked)
     button('onlineLetAll', 'Let in: also people, doors and shops', 'online_answer', answer(true, true),
@@ -558,13 +558,11 @@ function M.create(deps)
                   'Steam: friends anywhere. This network: PCs in your home.',
                   function(v) P.onlineRoute = v return true end), offline)
     button('onlineHost', 'Host', 'online_host', route,
-           'Opens your game to friends and copies a party code. Paste the code to your friend, for example in Discord.', offline)
-    button('onlineConnect', 'Connect with the copied code', 'online_connect_copied', route,
-           "Load one of your saves and copy your friend's party code first. You come back to your save when you leave.", offline)
-    button('onlineCopy', 'Copy the code again', 'online_copy_code', nil,
-           'Puts the party code on the clipboard again. It stays the same until you stop hosting.', hosting)
+           'Opens your game to friends with the same password. Write it in IvaliceLegacy-Password.txt in the game folder.', offline)
+    button('onlineConnect', 'Connect', 'online_connect', route,
+           'Joins the host with the same password in IvaliceLegacy-Password.txt. Load one of your saves first. You come back to it when you leave.', offline)
     button('onlineStop', 'Stop hosting', 'online_close', nil,
-           'Closes your game to friends. Everyone who is in is told, and the party code ends.', hosting)
+           'Closes your game to friends. Everyone who is in is told.', hosting)
     button('onlineLeave', 'Leave', 'online_close', nil, 'Ends the connection to your friend.',
            function(n) return n.state ~= 'OFF' and not hosting(n) end)
   end
@@ -773,8 +771,9 @@ function M.create(deps)
     toggle(advanced, 'keepRunning', 'Keep running in background', {'Off', 'On'},
            function(st) return st.keepRunning and 1 or 0 end,
            function(st, v) st.keepRunning = v == 1 end,
-           'Windowed and borderless only: the game keeps running when you switch to another window. While it is ' ..
-           'unfocused, your controller and mouse are ignored until you come back. Works with the Co-op switch Off too, ' ..
+           'Windowed and borderless only: the game keeps running when you switch to another window. Your ' ..
+           'controller keeps working, the mouse waits until you come back. A second copy of the game in front ' ..
+           'takes the controller. Works with the Co-op switch Off too, ' ..
            'but not when co-op is Off at start. Exclusive fullscreen pauses as usual.')
     toggle(advanced, 'moduleOn', 'Start co-op with the game', {'Off', 'On'},
            function(st) return st.module.enabledAtStart and 1 or 0 end,

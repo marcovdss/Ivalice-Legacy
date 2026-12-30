@@ -689,7 +689,7 @@ class LuaSettingTest(unittest.TestCase):
             encoding='utf-8')
         self.assertIn("toggle(advanced, 'keepRunning', 'Keep running in background', {'Off', 'On'},", page)
         help_text = page.split("'keepRunning', 'Keep running in background'", 1)[1].split('cancelRow', 1)[0]
-        for phrase in ('controller and mouse are ignored', 'Co-op switch Off too', 'not when co-op is Off at start',
+        for phrase in ('controller keeps working', 'Co-op switch Off too', 'not when co-op is Off at start',
                        'Windowed and borderless only'):
             self.assertIn(phrase, help_text)
         self.assertIn("'keepRunning'", page.split('M.SETTINGS_ROWS = ', 1)[1].split('\n', 1)[0])

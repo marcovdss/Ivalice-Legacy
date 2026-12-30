@@ -10,7 +10,6 @@ import threading
 import time
 
 import net_api
-import own_clipboard
 from coop_native_support import SCHEMA as S, Bridge
 
 OP, CTX = S.enums['op'], ctypes.c_ubyte * 0x100
@@ -34,7 +33,6 @@ class Game:
                 net_api.stay_on_this_pc(self.net, options['port'], [])
             if options.get('speed'):
                 net_api.run_clock(self.net, options['speed'])
-        own_clipboard.leave_the_desktop()
         self.dll = ctypes.WinDLL(options['coop'])
         self.bridge = Bridge(self.dll)
         self.dll.ILCT_LogCapture(1)
@@ -73,7 +71,7 @@ class Game:
         return self.worst
 
     def open(self, action, route, code, address='') -> int:
-        """HOST or CONNECT with a code of the test's, without the clipboard. A frame runs before the answer."""
+        """HOST or CONNECT with a code of the test's, without the file. A frame runs before the answer."""
         result = self.dll.ILCT_OnlineOpen(S.e('online_action', action), S.e('online_route', route), code.encode('latin-1'),
                                           address.encode('latin-1'))
         self.tick()
@@ -100,7 +98,7 @@ class Game:
                 'available': s['available'], 'asks': s['asks_peer'], 'asks_name': text(s['asks_name']), 'asks_count': s['asks_count'], 'peers': peers}
 
     def module_data_holds(self, secret: str) -> bool:
-        """The co-op DLL's own writable sections only: no stack, no heap, no clipboard."""
+        """The co-op DLL's own writable sections only: no stack, no heap."""
         base = self.dll._handle
         pe = base + struct.unpack('<I', ctypes.string_at(base + 0x3C, 4))[0]
         count, optional = struct.unpack('<H12xH', ctypes.string_at(pe + 6, 16))
@@ -249,8 +247,6 @@ def main() -> None:
                 start = time.perf_counter()
                 game.dll.ILCT_OnlineShutDown()
                 answer = time.perf_counter() - start
-            elif name in ('write', 'read', 'hold', 'promise', 'private_marks'):
-                answer = getattr(own_clipboard, name)(*args)
             else:
                 answer = getattr(game, name)(*args, **how)
             print(json.dumps(answer), flush=True)

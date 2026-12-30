@@ -8,12 +8,11 @@
 #include "control/control.h"
 #include "hud/battle_log.h"
 #include "ilc/version.h"
-#include "online/clipboard.h"
 #include "online/friends.h"
 #include "online/hits.h"
 #include "online/leave.h"
 #include "online/net_module.h"
-#include "online/party_code.h"
+#include "online/password_file.h"
 #include "online/mirror.h"
 #include "online/own.h"
 #include "online/roster.h"
@@ -50,10 +49,7 @@ constexpr uint64_t WORLD_SETTLE_MS = 1000;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint32_t OUTBOX_BYTES = 16384;
-constexpr uint64_t ERRAND_MS = 2000;      // a program that owns the clipboard can keep its text back for half a minute
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
-constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
-constexpr char NOT_COPIED[] = "Another program is using the clipboard. Press Copy the code again.";
 constexpr char LET_IN[] = "Waiting for the host to let you in.";
 constexpr char OPENING_AGAIN[] = "The way in for new friends is being opened again.";
 constexpr char WAIT_FOR_HOST[] = "Waiting for the host's world.";
@@ -95,16 +91,13 @@ constexpr build_text make_build_id()
 }
 constexpr build_text BUILD_ID = make_build_id();
 
-// code and address: host tests only. A player's code comes from new_code() or the clipboard.
+// code and address: host tests only. A player's password comes from the file.
 struct waiting_request {
     ilc_online_command command;
     bool local_route;
     char code[ILN_NAME_MAX];
     char address[32];
 };
-
-// What the clipboard is wanted for.
-enum errand : uint32_t { NO_ERRAND = 0, COPY = 1, JOIN = 2 };
 
 struct asker {
     uint32_t peer;   // 0 = free
@@ -128,11 +121,6 @@ volatile int32_t g_forced_field = -1;
 const net_calls* g_net = nullptr;
 bool g_open = false;
 bool g_hosting = false;
-party_code g_code;               // this host's, while the session is open
-errand g_errand = NO_ERRAND;
-bool g_errand_begun = false;
-uint64_t g_errand_at = 0;
-uint32_t g_join_route = 0;
 bool g_dirty = false;
 ilc_online g_view;
 asker g_askers[ILC_ONLINE_FRIENDS];
@@ -320,9 +308,6 @@ void close_session()
     g_open = false;
     g_showing = false;
     g_opening_again = false;
-    g_errand = NO_ERRAND;
-    clipboard::give_up();
-    wipe(&g_code, sizeof(g_code));
     const uint32_t notice = g_view.notice;
     const uint8_t reason = g_view.reason;
     uint8_t text[ILC_ONLINE_TEXT_MAX];
@@ -366,13 +351,6 @@ void clear_text()
     g_dirty = true;
 }
 
-void want_clipboard(errand what)
-{
-    g_errand = what;
-    g_errand_begun = false;
-    g_errand_at = patch::now_ms();
-}
-
 // True when the session opened.
 bool opened(int32_t result, uint32_t route)
 {
@@ -414,32 +392,26 @@ struct own_name {
     }
 };
 
-void host(uint32_t route, const char* test_code)
+void host(uint32_t route, const char* password)
 {
-    if (test_code[0] == '\0' && !new_code(&g_code)) {
-        return say_reason(ILC_ONLINE_REASON_CRYPTO);
-    }
     g_hosting = true;
     g_starts = world_starts();
     g_told_world = NO_NUMBER;
     world_start_watch(true);
-    const char* const code = test_code[0] != '\0' ? test_code : g_code.text;
-    if (opened(g_net->host(route, code, own_name().text(), BUILD_ID.text), route) && test_code[0] == '\0') {
-        want_clipboard(COPY);
-    }
+    opened(g_net->host(route, password, own_name().text(), BUILD_ID.text), route);
 }
 
-void join(uint32_t route, const char* code, const char* address)
+void join(uint32_t route, const char* password, const char* address)
 {
     g_hosting = false;
     world_start_watch(true);
-    opened(g_net->connect(route, code, own_name().text(), BUILD_ID.text, address), route);
+    opened(g_net->connect(route, password, own_name().text(), BUILD_ID.text, address), route);
 }
 
 void start(const waiting_request& r)
 {
     const ilc_online_command& c = r.command;
-    if (g_open || g_errand == JOIN) {
+    if (g_open) {
         return say_reason(ILC_ONLINE_REASON_IN_SESSION);
     }
     if (c.action == ILC_ONLINE_CONNECT && !in_a_world()) {
@@ -455,54 +427,20 @@ void start(const waiting_request& r)
     if (g_net == nullptr) {
         return say_reason(ILC_ONLINE_REASON_MISSING);
     }
-    if (c.action == ILC_ONLINE_HOST) {
-        host(c.route, r.code);
-    } else if (r.code[0] != '\0') {
-        join(c.route, r.code, r.address[0] != '\0' ? r.address : nullptr);
-    } else {
-        g_join_route = c.route;
-        g_view.state = ILC_ONLINE_STATE_FINDING;
-        g_view.route = c.route;
-        clear_text();
-        want_clipboard(JOIN);
-    }
-}
-
-// An errand whose session ended meanwhile is dropped when it comes back.
-void run_errand(uint64_t now)
-{
-    party_code code = {};
-    clipboard::outcome end = clipboard::finish(&code);
-    if (g_errand != NO_ERRAND && (!g_errand_begun || end == clipboard::RUNNING) && now >= g_errand_at + ERRAND_MS) {
-        clipboard::give_up();
-        wipe(&code, sizeof(code));
-        g_errand_begun = true;
-        end = clipboard::HELD;
-    }
-    if (end == clipboard::RUNNING) {
-        return;
-    }
-    if (g_errand != NO_ERRAND && !g_errand_begun) {
-        wipe(&code, sizeof(code));
-        g_errand_begun = g_errand == COPY ? clipboard::copy(g_code) : clipboard::paste();
-        if (g_errand_begun) {
-            return;
+    char written[ILN_NAME_MAX] = {};
+    if (r.code[0] == '\0') {
+        const uint32_t reason = read_password(written);
+        if (reason != ILC_ONLINE_REASON_NONE) {
+            return say_reason(reason);
         }
-    } else if (g_errand == NO_ERRAND || end == clipboard::IDLE) {
-        wipe(&code, sizeof(code));
-        return;
     }
-    const errand done = g_errand;
-    g_errand = NO_ERRAND;
-    if (done == COPY) {
-        say(end == clipboard::DONE ? ILC_ONLINE_REASON_NONE : ILC_ONLINE_REASON_CLIPBOARD_HELD, end == clipboard::DONE ? COPIED : NOT_COPIED);
-    } else if (end == clipboard::DONE) {
-        join(g_join_route, code.text, nullptr);
+    const char* const password = r.code[0] != '\0' ? r.code : written;
+    if (c.action == ILC_ONLINE_HOST) {
+        host(c.route, password);
     } else {
-        say_reason(end == clipboard::NOT_A_CODE ? ILC_ONLINE_REASON_NO_CODE : ILC_ONLINE_REASON_CLIPBOARD_HELD);
-        close_session();
+        join(c.route, password, r.address[0] != '\0' ? r.address : nullptr);
     }
-    wipe(&code, sizeof(code));
+    wipe(written, sizeof(written));
 }
 
 void run(const waiting_request& r)
@@ -520,11 +458,6 @@ void run(const waiting_request& r)
     case ILC_ONLINE_CLOSE:
         clear_text();
         return close_session();
-    case ILC_ONLINE_COPY_CODE:
-        if (!g_open || !g_hosting || g_code.text[0] == '\0') {
-            return say_reason(ILC_ONLINE_REASON_NOT_HOSTING);
-        }
-        return want_clipboard(COPY);
     case ILC_ONLINE_ANSWER:
         result = g_open ? g_net->answer(c.peer, c.accept, rights) : result;
         break;
@@ -1105,7 +1038,7 @@ void publish()
     memcpy(g_news_shown, g_news, sizeof(g_news));
     g_news_shown_count = g_news_count;
     g_dirty = false;
-    if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy() && !visit_busy()) {
+    if (!g_open && g_queued == 0 && !visit_busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
     }
     ReleaseSRWLockExclusive(&g_lock);
@@ -1134,7 +1067,7 @@ void step_awake(source from)
     }
     if (__atomic_load_n(&g_closed, __ATOMIC_ACQUIRE) == 0) {
         ++g_steps;
-        if ((g_open || g_errand != NO_ERRAND) && !ready()) {
+        if (g_open && !ready()) {
             say_reason(ILC_ONLINE_REASON_COOP_OFF);
             close_session();
         }
@@ -1142,9 +1075,6 @@ void step_awake(source from)
         while (take(&r)) {
             run(r);
             wipe(&r, sizeof(r));
-        }
-        if (g_errand != NO_ERRAND || clipboard::busy()) {
-            run_errand(now);
         }
         if (g_open) {
             tell_world(now);
@@ -1243,8 +1173,6 @@ void shut_down()
         }
         Sleep(1);
     } while (GetTickCount64() - began < SHUT_DOWN_WAIT_MS);
-    clipboard::give_up();
-    wipe(&g_code, sizeof(g_code));
     AcquireSRWLockExclusive(&g_lock);
     wipe(g_queue, sizeof(g_queue));
     g_queued = 0;
@@ -1256,7 +1184,7 @@ void shut_down()
 
 void log_changes()
 {
-    static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the code", "asking", "joined"};
+    static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the password", "asking", "joined"};
     static uint32_t notice = 0;
     static uint8_t state = 0;
     static picture seen = {};

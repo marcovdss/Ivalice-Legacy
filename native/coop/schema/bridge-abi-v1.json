@@ -2095,12 +2095,12 @@
         {
           "name": "HOST",
           "value": 1,
-          "doc": "route: opens this game under a new party code and copies the code"
+          "doc": "route: opens this game under the password in the player's file"
         },
         {
           "name": "CONNECT",
           "value": 2,
-          "doc": "route: joins the game whose party code is on the clipboard"
+          "doc": "route: joins the game with the same password"
         },
         {
           "name": "CLOSE",
@@ -2121,11 +2121,6 @@
           "name": "KICK",
           "value": 6,
           "doc": "host: peer"
-        },
-        {
-          "name": "COPY_CODE",
-          "value": 7,
-          "doc": "host: the party code goes to the clipboard again"
         }
       ]
     },
@@ -2182,7 +2177,7 @@
         {
           "name": "PROVING",
           "value": 4,
-          "doc": "friend: checking the code"
+          "doc": "friend: checking the password"
         },
         {
           "name": "ASKING",
@@ -2296,14 +2291,14 @@
           "doc": ""
         },
         {
-          "name": "NO_CODE",
+          "name": "NO_PASSWORD",
           "value": 34,
-          "doc": "CONNECT: the clipboard has no party code"
+          "doc": "HOST or CONNECT: the password file is empty or missing"
         },
         {
-          "name": "CLIPBOARD_HELD",
+          "name": "BAD_PASSWORD",
           "value": 35,
-          "doc": "another program kept the clipboard for a second"
+          "doc": "over 63 bytes, or not UTF-8"
         },
         {
           "name": "IN_SESSION",
@@ -2324,11 +2319,6 @@
           "name": "NO_WORLD",
           "value": 39,
           "doc": "CONNECT without a save loaded"
-        },
-        {
-          "name": "NOT_HOSTING",
-          "value": 40,
-          "doc": "COPY_CODE"
         },
         {
           "name": "NOT_HOME",
@@ -7578,7 +7568,7 @@
           "size": 1,
           "elemSize": 1,
           "min": 1,
-          "max": 7,
+          "max": 6,
           "fieldId": 7425,
           "doc": "ilc_online_action; fields it does not name are zero"
         },

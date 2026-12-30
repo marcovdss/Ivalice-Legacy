@@ -146,15 +146,14 @@ SOURCES += ['src/growth/growth.cpp']
 # Class skills on the Quickening rows (SK-01).
 SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
 # Online: the session kept by the network module, which this DLL only looks up.
-SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/text.cpp', 'src/online/party_code.cpp',
-            'src/online/clipboard.cpp', 'src/online/stream.cpp', 'src/online/scene.cpp', 'src/online/watch.cpp',
+SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/text.cpp', 'src/online/password_file.cpp',
+            'src/online/stream.cpp', 'src/online/scene.cpp', 'src/online/watch.cpp',
             'src/online/save_lock.cpp', 'src/online/world_image.cpp',
              'src/online/world_hold.cpp', 'src/online/world_start.cpp',
             'src/online/units_here.cpp', 'src/online/mirror.cpp', 'src/online/walk.cpp', 'src/online/puppets.cpp',
             'src/online/perform.cpp', 'src/online/friends.cpp', 'src/online/own.cpp', 'src/online/roster.cpp',
             'src/online/hits.cpp', 'src/online/show.cpp', 'src/online/visit.cpp', 'src/online/still.cpp',
             'src/online/leave.cpp']
-ONLINE_SYSTEM_LIBS = ['-lbcrypt']
 NET_HEADER = '../net/include/iln.h'
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))
 MINHOOK_LOCK = 'third_party/minhook/minhook.lock.json'
@@ -307,7 +306,7 @@ def sdl2_inputs(compiler: Path, tarball: Path | None) -> tuple[dict, list[str], 
             return path.resolve().as_posix()
 
     include = ['-isystem', rel(SDL2_DIR / 'include')]
-    link = [rel(SDL2_DIR / build_sdl2.LIB_NAME), *SDL2_SYSTEM_LIBS, *ONLINE_SYSTEM_LIBS]
+    link = [rel(SDL2_DIR / build_sdl2.LIB_NAME), *SDL2_SYSTEM_LIBS]
     return manifest, include, link
 
 

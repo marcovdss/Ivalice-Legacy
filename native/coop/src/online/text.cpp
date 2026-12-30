@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "online/password_file.h"
+
 namespace ilc::online {
 namespace {
 
@@ -125,10 +127,10 @@ const char* sentence(uint32_t reason)
     case ILC_ONLINE_REASON_KICKED: return "The host removed you.";
     case ILC_ONLINE_REASON_REFUSED: return "The host said no.";
     case ILC_ONLINE_REASON_NO_ANSWER: return "The host did not answer.";
-    case ILC_ONLINE_REASON_WRONG_PASSWORD: return "The code is wrong. Copy it from your friend again.";
+    case ILC_ONLINE_REASON_WRONG_PASSWORD: return "Your password is not the same as the host's.";
     case ILC_ONLINE_REASON_VERSION: return "You and the host have different versions of the mod.";
     case ILC_ONLINE_REASON_FULL: return "The party is full.";
-    case ILC_ONLINE_REASON_NOT_FOUND: return "No game answered. Check that the host is open and the code is the same.";
+    case ILC_ONLINE_REASON_NOT_FOUND: return "No game answered. Check that the host is open and the password is the same.";
     case ILC_ONLINE_REASON_BAD_DATA: return "The other game sent something wrong. Try again.";
     case ILC_ONLINE_REASON_NO_STEAM: return "Steam is not running.";
     case ILC_ONLINE_REASON_STEAM_FAILED: return "Steam could not connect. Try again.";
@@ -138,13 +140,12 @@ const char* sentence(uint32_t reason)
     case ILC_ONLINE_REASON_CRYPTO: return "Windows could not protect the connection.";
     case ILC_ONLINE_REASON_MISSING: return "Online files are missing or from another version.";
     case ILC_ONLINE_REASON_COOP_OFF: return "Online needs co-op to be on.";
-    case ILC_ONLINE_REASON_NO_CODE: return "Copy your friend's party code first.";
-    case ILC_ONLINE_REASON_CLIPBOARD_HELD: return "Another program is using the clipboard. Try again.";
+    case ILC_ONLINE_REASON_NO_PASSWORD: return "Write a password in " ILC_PASSWORD_FILE " in the game folder first.";
+    case ILC_ONLINE_REASON_BAD_PASSWORD: return "The password is too long, or " ILC_PASSWORD_FILE " was not saved as UTF-8.";
     case ILC_ONLINE_REASON_IN_SESSION: return "Leave the current session first.";
     case ILC_ONLINE_REASON_LOCAL_OFF: return "This way to join is only for tests.";
     case ILC_ONLINE_REASON_NO_PLAYER: return "That player is no longer there.";
     case ILC_ONLINE_REASON_NO_WORLD: return "Load one of your saves first, then connect. You come back to it when you leave.";
-    case ILC_ONLINE_REASON_NOT_HOSTING: return "Host a game first.";
     case ILC_ONLINE_REASON_NOT_HOME: return "Wait until you are back in your own game.";
     case ILC_ONLINE_REASON_BLOCKED: return "Another mod changes a part of the game that this needs.";
     default: return "";
