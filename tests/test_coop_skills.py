@@ -19,6 +19,8 @@ except ImportError:
     unicorn = None
 
 STEP, SITE, HITS_ARGS, AFTER = 0x304EE7, 0x304F00, 0x304F10, 0x304F5F
+LOCK, LOCK_SITE, LOCK_DONE = 0x23B0CA, 0x23B0E6, 0x23B0ED
+MOTION, HOLDS = 1 << 46, 1 << 13
 SETUP, HITS, FLASH, CINEMATIC, PLAIN = 0x305430, 0x303830, 0x305640, 0x306760, 0x30FE10
 ROW_FLAGS, CINEMATIC_BIT = 0x0C, 1 << 30
 ACTOR, STATE, ROW = pe.SCRATCH + 0x100000, pe.SCRATCH + 0x110000, pe.SCRATCH + 0x120000
@@ -33,6 +35,9 @@ class SkillSiteTest(unittest.TestCase):
                           site['flags']), (0x1E4F00, 16, 'DETOUR', 'PATCH', 'CORE', 5, 0x08))
         self.assertEqual((gate['rva'], gate['length'], gate['policy'], gate['gate']),
                          (0x1E4F10, 18, 'GATE', str(pe.site_rows().index(site))))
+        lock = rows['SK-02']
+        self.assertEqual((lock['rva'], lock['length'], lock['kind'], lock['policy'], lock['subsystem'], lock['hook_len'],
+                          lock['flags']), (0x11B0E6, 7, 'DETOUR', 'PATCH', 'CORE', 7, 0x08))
 
     def test_no_untagged_address_constant(self):
         for src in (pe.COOP / 'src' / 'skills').iterdir():
@@ -57,7 +62,7 @@ class ActionStepTest(unittest.TestCase):
         cls.twin.reset()
         d = cls.d = cls.twin.dll
         d.ILCT_SkAttach.argtypes = [ctypes.c_uint64]
-        for name in ('ILCT_SkAttach', 'ILCT_SkLive', 'ILCT_SkRow'):
+        for name in ('ILCT_SkAttach', 'ILCT_SkLive', 'ILCT_SkRow', 'ILCT_SkLockRow'):
             getattr(d, name).restype = ctypes.c_int32
         cls.unhooked = d.ILCT_SkAttach(pe.TWIN_BASE), d.ILCT_SkLive()
         report = cls.twin.call('ILCT_PatchInstall')
@@ -66,9 +71,12 @@ class ActionStepTest(unittest.TestCase):
         cls.attached = d.ILCT_SkAttach(pe.TWIN_BASE), d.ILCT_SkLive()
         cls.row = d.ILCT_SkRow()
         cls.stock = pe.checked(cls.twin.rows[cls.row])[:5]
+        cls.lock_row = d.ILCT_SkLockRow()
+        cls.lock_stock = pe.checked(cls.twin.rows[cls.lock_row])
         with quiet_faulthandler():
             cls.emu = pe.Emulator(cls.twin)
         cls.patched = bytes(cls.emu.uc.mem_read(SITE, 5))
+        cls.lock_patched = bytes(cls.emu.uc.mem_read(LOCK_SITE, 7))
 
     @classmethod
     def tearDownClass(cls):
@@ -173,6 +181,43 @@ class ActionStepTest(unittest.TestCase):
                 want = [CINEMATIC] if 0xD0 <= action <= 0xF1 else [HITS, FLASH, CINEMATIC] if flags & CINEMATIC_BIT \
                     else [HITS, PLAIN]
                 self.assertEqual([a[0] for a in stock['args']], want)
+
+    def run_lock(self, flags, action, hooked=True, earlier=0):
+        """The leader's stick lock from its flag test to the next call; ebx = -1 locks stick, menu and turning."""
+        emu, uc = self.emu, self.emu.uc
+        uc.mem_write(ACTOR, bytes(0x800))
+        uc.mem_write(ACTOR, struct.pack('<Q', flags))
+        uc.mem_write(ACTOR + 0x714, struct.pack('<H', action))
+        uc.mem_write(0x2089340, bytes(4))
+        emu.write_code(LOCK_SITE, self.lock_patched if hooked else self.lock_stock)
+        emu.force_gate(self.lock_row, hooked)
+        uc.mem_write(self.twin.addresses.liveness, struct.pack('<IIQ', 1, 7, 1))
+        emu.set_clock(1_000_005)
+        gpr = {n: 0x1100 + 0x11 * k for k, n in enumerate(pe.GPRS)}
+        gpr.update(RDI=ACTOR, RSI=earlier, RBP=0x100003, R14=0xFFFFFFFF, RSP=pe.STACK + 0x80000)
+        state = {'gpr': gpr, 'xmm': [0x1234567890 + k for k in range(16)], 'rflags': 0x202}
+        lo, hi = pe.TWIN_BASE, pe.TWIN_BASE + pe.TWIN_SIZE
+        out = emu.run(LOCK, lambda x: not lo <= x < hi or LOCK <= x < LOCK_DONE, state)
+        emu.write_code(LOCK_SITE, self.lock_patched)
+        emu.force_gate(self.lock_row, False)
+        self.assertEqual((out['exit'], out['gpr']['RSP']), (LOCK_DONE, pe.STACK + 0x80000))
+        out['args'] = []
+        return out
+
+    def test_the_leader_is_locked_for_the_whole_of_its_class_skill(self):
+        self.assertEqual(self.run_lock(HOLDS, 0xD3, hooked=False)['gpr']['RBX'], 0, 'the game lets it walk')
+        for action in QUICKENINGS:
+            for flags in (HOLDS, HOLDS | MOTION, HOLDS | 0x40000):
+                with self.subTest(action=hex(action), flags=hex(flags)):
+                    self.assertEqual(self.run_lock(flags, action)['gpr']['RBX'], 0xFFFFFFFF)
+
+    def test_the_lock_is_the_game_s_own_for_everything_else(self):
+        cases = [(0, 0xD3), (0x1000, 0xD3), (MOTION, 0xD3), (~HOLDS & (1 << 64) - 1, 0xD3)]
+        cases += [(f, a) for f in (0, HOLDS, MOTION) for a in (0, 0x96, 0xCF, 0xE2, 0x11E, 0xFFFF)]
+        for flags, action in cases:
+            for earlier in (0, 0xFFFFFFFF):
+                with self.subTest(action=hex(action), flags=hex(flags), earlier=earlier):
+                    self.same(self.run_lock(flags, action, False, earlier), self.run_lock(flags, action, True, earlier), 'lock')
 
     def test_a_late_coop_thread_changes_nothing(self):
         for beat in ((1, 7, 1), (1, 0, 0)):   # stale, and no world epoch yet

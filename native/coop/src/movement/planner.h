@@ -64,7 +64,7 @@ static_assert(sizeof(seat_input) == 12, "seat_input layout");
 struct actor_facts {
     uint8_t ok;                // the reads succeeded and the physics object is the session's
     uint8_t armed;             // actor +0x02 bit 7
-    uint8_t execution;         // actor +0x00 bit 46
+    uint8_t execution;         // actor +0x00 bit 46, or its own class skill holds the battle
     uint8_t has_target;
     uint8_t headings_ok;       // finite; used when a seat starts steering
     uint8_t reserved[3];

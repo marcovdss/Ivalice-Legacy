@@ -651,7 +651,7 @@ class BootLiveTest(Instrument):
         self.assertEqual((d.ILCT_PatchMode(), d.ILCT_PatchSubsystems()), (0, 0))
         gates = self.gates(d)
         self.assertEqual({k for k, (g, _) in gates.items() if g}, {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'IN-06', 'GA-01',
-                                                                       'GA-02', 'SK-01'},
+                                                                       'GA-02', 'SK-01', 'SK-02'},
                          'the tick, the background rows, job growth and class skills run dry-armed')
         live = Liveness()
         self.assertEqual(d.ILCT_LivenessSample(ctypes.byref(live)), 1)
@@ -884,7 +884,7 @@ class BootLiveTest(Instrument):
 
     def test_live_switch_reason_and_kill_switch_after_live(self):
         d = self.booted_ready()
-        core = {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'IN-06', 'GA-01', 'GA-02', 'SK-01'}
+        core = {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'IN-06', 'GA-01', 'GA-02', 'SK-01', 'SK-02'}
         self.assert_status(d, 'READY', 'DRY_ARMED', 0)
         k = self.counters(d)
         tid = threading.get_native_id()

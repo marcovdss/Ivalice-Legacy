@@ -208,11 +208,15 @@ OPTIONAL_BY_DECISION = {
              'natively) and nothing else is refused',
     'SK-01': 'if another mod rewrote the action step at this point, the Quickening rows stay cinematic (STATUS does not '
              'report SKILLS) and nothing else is refused',
+    'SK-02': 'if another mod rewrote the stick lock at this point, the leader can still walk during its own class skill '
+             'and nothing else is refused',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
              'single target circle stays and nothing else is refused',
 }
 # Reviewed as harmless, with the reason.
-INTERIOR_WAIVED: dict[str, str] = {}
+INTERIOR_WAIVED: dict[str, str] = {
+    'SK-02': 'the dword at .text+0xb2a45 is the opcode and rel32 of the jmp at VA 0x1D3A45, not a reference',
+}
 
 FLAG_INTERIOR = 0x01
 FLAG_DROPPED = 0x02
