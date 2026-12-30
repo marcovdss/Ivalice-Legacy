@@ -85,8 +85,8 @@ class Game:
                 'ready': s['ready'], 'returning': s['returning'], 'rights': s['rights'], 'notice': s['notice'],
                 'available': s['available'], 'asks': s['asks_peer'], 'asks_name': text(s['asks_name']), 'asks_count': s['asks_count'], 'peers': peers}
 
-    def holds(self, secret: str) -> bool:
-        """Whether the co-op DLL's writable memory still has these bytes."""
+    def module_data_holds(self, secret: str) -> bool:
+        """The co-op DLL's own writable sections only: no stack, no heap, no clipboard."""
         base = self.dll._handle
         pe = base + struct.unpack('<I', ctypes.string_at(base + 0x3C, 4))[0]
         count, optional = struct.unpack('<H12xH', ctypes.string_at(pe + 6, 16))
@@ -96,6 +96,29 @@ class Game:
             if struct.unpack_from('<I', head, 36)[0] & 0x80000000 and secret.encode() in ctypes.string_at(base + rva, size):
                 return True
         return False
+
+    def call(self, name: str, *numbers) -> int:
+        return getattr(self.dll, name)(*numbers)
+
+    def two_hooks(self) -> list[int]:
+        """Steps the UI tick takes: right after a main loop pass, 150 ms later twice, and after the next main loop pass."""
+        steps, ui_tick, out = self.dll.ILCT_OnlineSteps, lambda: self.dll.ILCT_OnlineStep(1), []
+        for wait, times in ((0, 1), (0.15, 2), (0, 1)):
+            if wait == 0:
+                self.tick()
+            time.sleep(wait)
+            before = steps()
+            for _ in range(times):
+                ui_tick()
+            out.append(steps() - before)
+        return out
+
+    def phase(self, phase: int) -> None:
+        """A session record of its own instead of the forced answers."""
+        from coop_session_support import Record
+        record = Record()
+        record.phase = phase
+        self.dll.ILCT_IxSessionPublish(ctypes.byref(record))
 
     def bench(self, passes: int) -> float:
         """Nanoseconds one main loop pass spends in FP-01's handler."""

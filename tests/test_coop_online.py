@@ -180,6 +180,9 @@ class OnlineSessionTest(OnlineCase):
                 host.wait(lambda s: not s['peers'])
                 friend.close()
 
+    def test_the_ui_tick_takes_over_after_100_ms(self):
+        self.assertEqual(self.open().do('two_hooks'), [0, 2, 0])
+
     def test_the_steam_route(self):
         section = f'coop-online-{time.time_ns()}'
         host = self.game(steam='Rikku', section=section, user=0)
@@ -286,6 +289,37 @@ class OnlineRequestTest(OnlineCase):
                 s = who.wait(lambda s: s['notice'] > before)
                 self.assertEqual((s['state'], s['reason'], s['text']), ('OFF', reason, text))
 
+    def test_ready_and_the_loaded_save_as_the_module_sees_them(self):
+        host = self.open()
+        game = self.game(ready=-1, in_a_world=-1)
+        self.assertEqual((game.host(), game.status()['ready']), (E['NOT_READY'], 0), 'nothing is patched')
+        game.do('call', 'ILCT_PatchSetArmed', 1)
+        self.assertEqual(game.status()['ready'], 1)
+        self.assertEqual(game.connect(self.port), 0)
+        host.wait(lambda s: s['asks'])
+        game.do('command', 'CLOSE')
+        game.wait(lambda s: s['state'] == 'OFF')
+        game.do('call', 'ILCT_SesStart', 0, 0)
+        phases = {1: 'FINDING', 2: 'OFF', 4: 'OFF', 5: 'OFF'}
+        for phase, state in phases.items():
+            with self.subTest(phase=phase):
+                game.do('phase', phase)
+                before = game.status()['notice']
+                self.assertEqual(game.connect(self.port), 0)
+                s = game.wait(lambda s: s['state'] != 'OFF' or s['notice'] > before)
+                self.assertEqual((s['state'] != 'OFF', s['reason']), (state != 'OFF', 'NONE' if state != 'OFF' else 'IN_GAME'))
+                game.do('command', 'CLOSE')
+                game.wait(lambda s: s['state'] == 'OFF')
+        host.do('command', 'CLOSE')
+        host.wait(lambda s: s['state'] == 'OFF')
+        self.assertEqual(game.host(), 0, 'a host has a save loaded')
+        game.wait(lambda s: s['state'] == 'HOSTING')
+        game.do('call', 'ILCT_CtlReset')
+        game.do('call', 'ILCT_CtlKill', 1)
+        game.do('call', 'ILCT_CtlStep', 0)
+        self.assertEqual(game.wait(lambda s: s['state'] == 'OFF')['reason'], 'COOP_OFF')
+        self.assertEqual(game.host(), E['NOT_READY'])
+
     def test_requests_that_do_not_fit_the_moment(self):
         host = self.open()
         host.host()
@@ -325,16 +359,16 @@ class OnlineRequestTest(OnlineCase):
         friend.connect(self.port)
         host.wait(lambda s: s['asks'])
         for game in (host, friend):
-            self.assertFalse(game.do('holds', CODE))
+            self.assertFalse(game.do('module_data_holds', CODE))
             log = game.do('log')
             self.assertNotIn(CODE, log)
             self.assertNotIn('Party One', log)
             self.assertIn('online:', log)
             self.assertNotIn(CODE, str(game.status()))
-        self.assertTrue(host.do('holds', 'Party One'), 'the search itself works')
+        self.assertTrue(host.do('module_data_holds', 'Party One'), 'the search itself works')
         off = self.game(ready=0)
         self.assertEqual(off.host(), E['NOT_READY'])
-        self.assertFalse(off.do('holds', CODE))
+        self.assertFalse(off.do('module_data_holds', CODE))
 
 
 CODE_SHAPE = r'ILC(-[0-9A-HJKMNP-TV-Z]{5}){4}'
@@ -401,8 +435,8 @@ class ClipboardTest(OnlineCase):
             for form in (code, code.replace('-', ''), code[4:9]):
                 self.assertNotIn(form, str(game.status()))
                 self.assertNotIn(form.lower(), log.lower())
-        self.assertFalse(friend.do('holds', code), 'the friend needs it no longer')
-        self.assertTrue(host.do('holds', code), 'the host can copy it again')
+        self.assertFalse(friend.do('module_data_holds', code), 'the friend needs it no longer')
+        self.assertTrue(host.do('module_data_holds', code), 'the host can copy it again')
         host.do('write', 'something else')
         self.assertEqual(host.do('command', 'COPY_CODE'), 0)
         before = host.status()['notice']
@@ -410,7 +444,7 @@ class ClipboardTest(OnlineCase):
         self.assertEqual(host.do('read'), code)
         host.do('command', 'CLOSE')
         host.wait(lambda s: s['state'] == 'OFF')
-        self.assertFalse(host.do('holds', code), 'wiped on close')
+        self.assertFalse(host.do('module_data_holds', code), 'wiped on close')
         self.assertEqual(friend.wait(lambda s: s['state'] == 'OFF')['text'], 'The host left.')
 
     def test_every_session_has_its_own_code(self):
@@ -431,7 +465,7 @@ class ClipboardTest(OnlineCase):
                 self.assertEqual(friend.do('command', 'CONNECT', route='LAN'), 0)
                 s = friend.wait(lambda s: s['notice'] > before)
                 self.assertEqual((s['state'], s['reason'], s['route'], s['text']), ('OFF', 'NO_CODE', 'NONE', "Copy your friend's party code first."))
-        self.assertFalse(friend.do('holds', secret))
+        self.assertFalse(friend.do('module_data_holds', secret))
         self.assertNotIn(secret, friend.do('log'))
         self.assertEqual(friend.do('awake'), 0)
 
@@ -456,6 +490,16 @@ class ClipboardTest(OnlineCase):
         s = friend.wait(lambda s: s['state'] == 'OFF')
         self.assertEqual(s['text'], 'Another program is using the clipboard. Try again.')
 
+    def test_a_second_request_during_a_copy(self):
+        host = self.game()
+        host.do('hold', 0.5)
+        host.do('command', 'HOST', route='LAN')
+        host.do('command', 'HOST', route='LAN')
+        self.assertEqual(host.wait(lambda s: s['text'])['text'], 'Leave the current session first.')
+        host.do('command', 'CONNECT', route='LAN')
+        self.assertEqual(host.wait(lambda s: s['text'].startswith('The party code'))['state'], 'HOSTING')
+        self.assertRegex(host.do('read'), CODE_SHAPE)
+
     def test_giving_up_while_the_clipboard_is_held(self):
         host, code = self.hosting()
         friend = self.game()
@@ -466,7 +510,7 @@ class ClipboardTest(OnlineCase):
         friend.do('command', 'CLOSE')
         friend.wait(lambda s: s['state'] == 'OFF')
         time.sleep(1.2)
-        self.assertEqual((friend.status()['state'], friend.do('awake'), friend.do('holds', code)), ('OFF', 0, False))
+        self.assertEqual((friend.status()['state'], friend.do('awake'), friend.do('module_data_holds', code)), ('OFF', 0, False))
         self.assertEqual(host.status()['asks'], 0)
 
     def test_the_names_of_the_player_and_the_pc_are_never_read(self):
