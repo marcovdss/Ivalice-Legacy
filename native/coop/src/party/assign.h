@@ -1,6 +1,5 @@
-// Pure seat assignment rules, run on the co-op thread to plan and again on the game thread before applying.
-// Only regulars can be preferred; P1 always keeps a character and drives the leader. Asking for a held character swaps;
-// a benched seat may only claim a free member. Members must be in both layouts, able to lead and not mid-attack.
+// Pure seat rules, run on the co-op thread and again on the game thread. P1 always has a character; a held one is swapped;
+// a benched seat takes only a free one. A member that is acting can be taken, as in the stock leader select.
 #pragma once
 
 #include <stdint.h>
@@ -24,13 +23,12 @@ struct seats_view {
     uint16_t flags[SEATS];
 };
 
-// able/busy per slot: unknown counts as 0 for able and 1 for busy (a change needs proof).
+// able per slot: unknown counts as 0 (a change needs proof).
 struct party_view {
     uint16_t current[SLOTS];
     uint16_t ui[SLOTS];
     uint32_t leader;          // 0xFFFF none
     uint8_t able[SLOTS];      // alive, not KO, Stone or X-Zone
-    uint8_t busy[SLOTS];      // in an execution (attack) motion
 };
 
 enum change_kind : uint8_t {
@@ -49,7 +47,6 @@ enum change_refusal : int32_t {
     REFUSE_NOT_REGULAR = -17,
     REFUSE_NOT_IN_PARTY = -18,      // both layouts
     REFUSE_UNAVAILABLE = -19,       // the member, or the one handed over in a swap, cannot lead now
-    REFUSE_BUSY = -20,
     REFUSE_BENCHED = -21,
     REFUSE_P1_UNSTABLE = -22,       // P1's character is not the native leader (KO promotion, pending change)
     REFUSE_DUPLICATE = -23,         // seats are not one member each (stale record)

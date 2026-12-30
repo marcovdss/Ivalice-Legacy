@@ -16,6 +16,7 @@ namespace ilc::party {
 
 constexpr uint16_t OP_PARTY_CHANGE = 16;   // runtime/game_thread.h table
 constexpr uint32_t CHANGE_TTL_MS = 200;
+constexpr uint64_t REFUSED_NEWS_MS = 300;
 constexpr uint64_t REQUEST_WAIT_MS = 5000; // a request that could not run by then ends (TIMED_OUT)
 // Each town try runs the leader setter and its undo, both re-selecting the controlled actor (0x326500), so a failing
 // rebuild is not retried every beat. The rebuild cannot go first: its bind (0x233CF0 -> TW-01) reads the leader.
@@ -80,6 +81,9 @@ bool attach();
 void start(uintptr_t image_base, uint64_t now_ms);
 void step(uint64_t now_ms);
 void stop();
+bool change_open();            // co-op thread: a request waits or its job is in flight
+// Co-op thread: true once, within REFUSED_NEWS_MS, when a request_change was refused. A time out is not news.
+bool take_refused(uint32_t seat, uint64_t now_ms);
 
 // Any thread. Seat 0 is a leader change. The newest request per seat wins.
 void request_change(uint32_t seat, uint32_t member);
@@ -119,5 +123,6 @@ void test_reset();
 const volatile uint32_t* test_posted_seq();  // emulator tests read it
 // Sequence 0 = never asked.
 void test_api_request(uint32_t seat, uint32_t* seq, uint32_t* member);
+void test_refuse(uint32_t seat, uint64_t now_ms);
 
 }

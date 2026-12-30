@@ -36,8 +36,6 @@ constexpr uintptr_t LOCATION_ID = 0x21654C4;          // VA: u32 current locatio
 constexpr uintptr_t LOCATION_FLAGS = 0x21654E2;       // VA: u8 location flags
 constexpr uint8_t LOCATION_RELOAD = 0x20;             // the current area is reloading
 
-constexpr uint32_t ACTOR_FLAGS = 0x00;                // u64; bit 46 = an execution motion plays
-constexpr uint64_t ACTOR_EXECUTION_BIT = 1ull << 46;  // NOTADDR
 constexpr uint32_t ACTOR_HANDLE = 0x08;               // u32
 constexpr uint32_t ACTOR_ROOT = 0x10;                 // scene root
 constexpr uint32_t ACTOR_BATTLE = 0x698;              // battle record

@@ -835,10 +835,10 @@ bool run_steps()
     return true;
 }
 
-// A high-resolution timer keeps menu beats at 20 ms instead of the scheduler's ~31 ms. False once stop is set.
+// A high-resolution timer keeps menu and character change beats at 20 ms, not the scheduler's ~31. False once stop is set.
 bool wait_beat(HANDLE timer)
 {
-    if (timer != nullptr && frontend::menus_open()) {
+    if (timer != nullptr && (frontend::menus_open() || party::change_open())) {
         LARGE_INTEGER due;
         due.QuadPart = -static_cast<LONGLONG>(HEARTBEAT_MS) * 10000;
         if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) {

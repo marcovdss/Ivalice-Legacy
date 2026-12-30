@@ -7,6 +7,7 @@
 #include "movement/movement.h"
 #include "party/party.h"
 #include "party/party_facts.h"
+#include "runtime/log.h"
 #include "runtime/tick.h"
 #include "session/reader.h"
 #include "session/session.h"
@@ -90,7 +91,6 @@ bool read_party(game_reader& r, party_read* out)
     out->view.leader = leader;
     for (uint32_t k = 0; k < SLOTS; ++k) {
         out->view.able[k] = 0;
-        out->view.busy[k] = 1;
     }
     return true;
 }
@@ -144,19 +144,9 @@ uint8_t extend_town(game_reader& r, party_read& p, towns::town_state* t)
         p.view.current[k] = m;
         p.view.ui[k] = m;
         p.view.able[k] = member_can_lead(r, p.block, m) == session::T_YES ? 1 : 0;
-        p.view.busy[k] = 0;
         hidden = static_cast<uint8_t>(hidden | (1u << k));
     }
     return hidden;
-}
-
-session::tri in_motion(game_reader& r, uintptr_t actor)
-{
-    uint64_t flags = 0;
-    if (actor == 0 || !r.u64(actor + pf::ACTOR_FLAGS, &flags)) {
-        return session::T_UNKNOWN;
-    }
-    return session::tri_of((flags & pf::ACTOR_EXECUTION_BIT) != 0);
 }
 
 // Manager entry, handle, slot and physics object agree.
@@ -179,7 +169,6 @@ void note_body(game_reader& r, party_view& v, uint32_t slot, uint64_t actor)
         return;
     }
     v.able[slot] = can_lead(r, actor) == session::T_YES ? 1 : 0;
-    v.busy[slot] = in_motion(r, actor) == session::T_NO ? 0 : 1;
 }
 
 void note_seat_bodies(game_reader& r, const session_record& rec, party_view& v)
@@ -424,10 +413,13 @@ struct request {
     int32_t last_result;
     uint32_t ticket;
     uint8_t town_fails;
-    uint8_t reserved[3];
+    uint8_t picked;            // came through request_change
+    uint8_t reserved[2];
+    int32_t waited_on;         // the last code that made it wait, 0 none
     uint64_t since_ms;
     uint64_t enqueued_ms;
     uint64_t retry_ms;         // 0 = no wait
+    uint64_t refused_ms;       // take_refused, 0 = no news
 };
 
 bool g_started = false;
@@ -444,18 +436,20 @@ uint64_t g_remap_seen_ms = 0;
 
 constexpr uint8_t NO_TARGET = 0xFF;
 
-void take(uint32_t seat, uint8_t target, uint64_t now)
+void take(uint32_t seat, uint8_t target, uint8_t picked, uint64_t now)
 {
     request& q = g_req[seat];
     bump(g_counters.requests);
     if (q.state == REQ_QUEUED) {
         q.next_target = target;  // decided after the job in flight
+        q.picked = picked;
         return;
     }
     q = {};
     q.state = REQ_WAITING;
     q.target = target;
     q.next_target = NO_TARGET;
+    q.picked = picked;
     q.since_ms = now;
 }
 
@@ -470,7 +464,7 @@ void collect(uint64_t now)
     for (uint32_t s = 0; s < ACTIVE_SEATS; ++s) {
         if (seq[s] != g_api_taken[s]) {
             g_api_taken[s] = seq[s];
-            take(s, target[s], now);
+            take(s, target[s], 1, now);
         }
     }
     // The input service absorbed the seat's held input for this command.
@@ -483,7 +477,7 @@ void collect(uint64_t now)
             g_seen_move[s] = id;  // a command from before this session is not replayed
         } else if (id != 0 && id != g_seen_move[s]) {
             g_seen_move[s] = id;
-            take(s, g_snapshot.control.move_character[s], now);
+            take(s, g_snapshot.control.move_character[s], 0, now);
         }
     }
     g_seen_init = true;
@@ -500,7 +494,6 @@ bool transient(int32_t code)
     case gtq::REJECT_NO_WORLD:
     case gtq::RESULT_LOST:
     case REFUSE_P1_UNSTABLE:
-    case REFUSE_BUSY:
     case REFUSE_DUPLICATE:
     case OP_NO_WORLD:
     case OP_AREA_PENDING:
@@ -519,10 +512,27 @@ bool transient(int32_t code)
     }
 }
 
-void finish(request& q, uint8_t state, int32_t result)
+constexpr uint64_t SLOW_CHANGE_MS = 150;
+
+void note_slow(const request& q, uint64_t now)
+{
+    const uint64_t took = now - q.since_ms;
+    if (q.state == REQ_DONE && took < SLOW_CHANGE_MS) {
+        return;
+    }
+    log::line l;
+    l.s("character change: Player ").u(static_cast<uint32_t>(&q - g_req) + 1).s(" to member ").u(q.target);
+    l.s(q.state == REQ_DONE ? " done after " : " not done after ").u(took).s(" ms, tries ").u(q.attempts);
+    l.s(", waited on ").i(q.waited_on).s(", result ").i(q.last_result);
+    log::post(log::INFO, l);
+}
+
+void finish(request& q, uint8_t state, int32_t result, uint64_t now)
 {
     q.state = state;
     q.last_result = result;
+    q.refused_ms = state == REQ_REFUSED && q.picked != 0 ? now : 0;
+    note_slow(q, now);
     if (state == REQ_REFUSED) {
         bump(g_counters.requests_refused);
     } else if (state == REQ_TIMED_OUT) {
@@ -535,7 +545,7 @@ void attempt(uint32_t seat, request& q, uint64_t now)
     session_record rec;
     if (!session::read(&rec) || rec.head.epoch != session::epoch() || (rec.head.flags & session::GATE_WORLD) == 0 ||
         rec.phase != session::PHASE_FIELD || (rec.facts & session::FACT_CONTROL) == 0 || !party_live()) {
-        q.last_result = OP_NO_WORLD;
+        q.last_result = q.waited_on = OP_NO_WORLD;
         return;  // load, cutscene, menu, co-op not armed: wait
     }
     game_reader r(base());
@@ -544,7 +554,7 @@ void attempt(uint32_t seat, request& q, uint64_t now)
     uint8_t flags = 0;
     if (!read_party(r, &p) || !r.u32(r.global(pf::LOCATION_ID), &location) ||
         !r.u8(r.global(pf::LOCATION_FLAGS), &flags)) {
-        q.last_result = OP_UNREADABLE;
+        q.last_result = q.waited_on = OP_UNREADABLE;
         return;
     }
     session::party_actors bodies;
@@ -564,14 +574,14 @@ void attempt(uint32_t seat, request& q, uint64_t now)
     }
     if (refusal != CHANGE_OK) {
         if (!transient(refusal)) {
-            finish(q, REQ_REFUSED, refusal);
+            finish(q, REQ_REFUSED, refusal, now);
         } else {
-            q.last_result = refusal;
+            q.last_result = q.waited_on = refusal;
         }
         return;
     }
     if (plan.kind == KIND_ALREADY) {
-        finish(q, REQ_DONE, CHANGE_ALREADY);
+        finish(q, REQ_DONE, CHANGE_ALREADY, now);
         return;
     }
     job_args a = {};
@@ -606,7 +616,7 @@ void attempt(uint32_t seat, request& q, uint64_t now)
     q.last_result = -status;
     if (status != gtq::PUSH_FULL && status != gtq::PUSH_NO_WORLD && status != gtq::PUSH_NOT_LIVE &&
         status != gtq::PUSH_BAD_EPOCH) {
-        finish(q, REQ_REFUSED, -status);
+        finish(q, REQ_REFUSED, -status, now);
     }
 }
 
@@ -620,25 +630,27 @@ void advance(uint32_t seat, uint64_t now)
             return;
         }
         if (result >= 1) {
-            finish(q, REQ_DONE, result);
+            finish(q, REQ_DONE, result, now);
         } else if (result == OP_TOWN_REBUILD) {
             // The setter and its undo ran: back off, and stop after TOWN_TRIES.
             if (++q.town_fails >= TOWN_TRIES) {
-                finish(q, REQ_REFUSED, result);
+                finish(q, REQ_REFUSED, result, now);
             } else {
                 q.state = REQ_WAITING;
-                q.last_result = result;
+                q.last_result = q.waited_on = result;
                 q.retry_ms = now + TOWN_RETRY_MS;
             }
         } else if (transient(result)) {
             q.state = REQ_WAITING;
-            q.last_result = result;
+            q.last_result = q.waited_on = result;
         } else {
-            finish(q, REQ_REFUSED, result);
+            finish(q, REQ_REFUSED, result, now);
         }
         if (q.next_target != NO_TARGET) {
             const uint8_t next = q.next_target;
+            const uint8_t picked = q.picked;
             q = {};
+            q.picked = picked;
             q.state = REQ_WAITING;
             q.target = next;
             q.next_target = NO_TARGET;
@@ -649,7 +661,7 @@ void advance(uint32_t seat, uint64_t now)
         return;
     }
     if (now - q.since_ms >= REQUEST_WAIT_MS) {
-        finish(q, REQ_TIMED_OUT, q.last_result);
+        finish(q, REQ_TIMED_OUT, q.last_result, now);
         return;
     }
     if (q.retry_ms != 0 && now < q.retry_ms) {
@@ -743,6 +755,26 @@ void step(uint64_t now_ms)
     retire(now_ms);
 }
 
+bool change_open()
+{
+    for (uint32_t s = 0; g_started && s < ACTIVE_SEATS; ++s) {
+        if (g_req[s].state == REQ_WAITING || g_req[s].state == REQ_QUEUED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool take_refused(uint32_t seat, uint64_t now_ms)
+{
+    if (seat >= ACTIVE_SEATS) {
+        return false;
+    }
+    const uint64_t at = g_req[seat].refused_ms;
+    g_req[seat].refused_ms = 0;
+    return at != 0 && now_ms - at <= REFUSED_NEWS_MS;
+}
+
 void stop()
 {
     g_started = false;
@@ -770,6 +802,8 @@ const counters* stats()
 {
     return &g_counters;
 }
+
+void test_refuse(uint32_t seat, uint64_t now_ms) { g_req[seat].refused_ms = now_ms; }
 
 void test_api_request(uint32_t seat, uint32_t* seq, uint32_t* member)
 {

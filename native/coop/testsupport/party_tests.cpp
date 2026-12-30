@@ -88,6 +88,8 @@ void ILCT_PartyStep(uint64_t now)
     step(now);
 }
 
+int32_t ILCT_PartyChangeOpen(void) { return change_open() ? 1 : 0; }
+
 void ILCT_PartyStop(void)
 {
     stop();
@@ -150,6 +152,9 @@ void ILCT_PartyPeekRequest(uint32_t seat, uint32_t* seq, uint32_t* member)
 {
     party::test_api_request(seat, seq, member);
 }
+
+int32_t ILCT_PartyTakeRefused(uint32_t seat, uint64_t now) { return take_refused(seat, now) ? 1 : 0; }
+void ILCT_PartyRefuse(uint32_t seat, uint64_t now) { party::test_refuse(seat, now); }
 
 void ILCT_PartyRequest(uint32_t seat, uint32_t member)
 {
