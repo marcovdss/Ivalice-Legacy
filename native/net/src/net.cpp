@@ -109,6 +109,7 @@ struct Net {
     Door door;
     UsedProofs used;
     FailedProofs failed;
+    Askers askers;
     Place places[ILN_FRIENDS];
     Conn conns[CONNS];
 };
@@ -334,10 +335,22 @@ void free_place(Place& p)
     crypto::wipe(&p, sizeof p);
 }
 
+// Whom a refusal or a kick is remembered for. Two games on one PC share the address, so there the port counts too.
+Address person(const Conn& c)
+{
+    return {c.at.host, g->route == ILN_ROUTE_LOCAL ? c.at.port : 0};
+}
+
 // Host: takes the peer out of the party. The connection itself is the caller's business.
 void out(Conn& c, uint32_t reason)
 {
     emit(ILN_EV_PEER_OUT, c.peer, reason, c.name);
+    if (reason == ILN_KICKED)
+        asker_kicked(g->askers, person(c), g->now);
+    else if (c.use == Use::ASKING && reason == ILN_REFUSED)
+        asker_refused(g->askers, person(c), g->now);
+    else if (c.use == Use::ASKING)
+        asker_left(g->askers, person(c), g->now);
     Place* p = place_with(c);
     if (p && reason == ILN_LOST) {
         p->conn = nullptr;
@@ -385,6 +398,7 @@ void greet(Conn& c, const Place& p)
 
 void let_in(Conn& c, Place& p, bool returned)
 {
+    asker_let_in(g->askers, person(c));
     p.conn = &c;
     p.until = 0;
     p.user = c.at.host;
@@ -395,6 +409,25 @@ void let_in(Conn& c, Place& p, bool returned)
     iln_event* e = emit(ILN_EV_PEER_IN, p.peer, ILN_NONE, p.name);
     e->rights = p.rights;
     e->returned = returned;
+}
+
+// The same socket greets once more when it did not hear the answer: it keeps its question or its place.
+bool again(Conn& c)
+{
+    for (Conn& old : g->conns) {
+        if (&old == &c || !same(old.at, c.at) || (old.use != Use::ASKING && (old.use != Use::INSIDE || old.greeted)))
+            continue;
+        c.peer = old.peer;
+        c.use = Use::ASKING;
+        if (Place* p = place_with(old)) {
+            p->conn = &c;
+            c.use = Use::INSIDE;
+            greet(c, *p);
+        }
+        free_conn(old);
+        return true;
+    }
+    return false;
 }
 
 void arrived(Conn& c, const uint8_t* intro)
@@ -425,6 +458,23 @@ void arrived(Conn& c, const uint8_t* intro)
             let_in(c, p, true);
             return;
         }
+    }
+    if (again(c))
+        return;
+    const Askers::Entry* known = asker_find(g->askers, person(c));
+    if (known && (known->kicked || g->now < known->until)) {
+        end_conn(c, known->kicked ? ILN_KICKED : ILN_REFUSED);
+        return;
+    }
+    for (Conn& other : g->conns) {
+        if (other.use != Use::ASKING || !same(person(other), person(c)))
+            continue;
+        if (g->now - other.heard < TALKING) {
+            free_conn(c);
+            return;
+        }
+        out(other, ILN_LOST);
+        free_conn(other);
     }
     uint32_t taken = 0;
     for (const Place& p : g->places)
@@ -1139,6 +1189,8 @@ extern "C" int32_t iln_kick(uint32_t peer)
         end_conn(*c, ILN_KICKED);
     } else {
         emit(ILN_EV_PEER_OUT, peer, ILN_KICKED, p->name);
+        if (g->route != ILN_ROUTE_LOCAL)
+            asker_kicked(g->askers, {p->user, 0}, g->now);
         lane_shut(g->lanes, peer);
         free_place(*p);
     }

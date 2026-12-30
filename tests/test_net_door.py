@@ -182,5 +182,127 @@ class DoorTest(RoomCase):
         self.assertEqual(len(nonces), 3)
 
 
+@unittest.skipUnless(CAN_BUILD, 'needs the pinned compiler')
+class QuestionTest(RoomCase):
+    """What somebody with the right password can do to the host who has to answer."""
+
+    def asks(self) -> list[dict]:
+        return self.room.of(0, 'ASKS')
+
+    def ask(self, address: int, seconds: float = 0.03) -> Stranger:
+        stranger = self.room.stranger(address)
+        self.assertTrue(self.room.greet(stranger))
+        self.room.run(seconds=seconds)
+        return stranger
+
+    def told(self, stranger: Stranger) -> int:
+        """The reason the host gave, 0 when it gave none."""
+        while packet := stranger.receive(0.02):
+            if packet[0] == 0xD2:
+                return stranger.opened(packet)[0]
+        return 0
+
+    def refuse(self):
+        self.assertEqual(self.room.games[0].answer(self.asks()[-1]['peer'], 0, 0), 0)
+
+    def test_one_open_question_per_address(self):
+        room = self.room
+        room.game(masks=True)
+        room.host()
+        for _ in range(4):
+            self.ask(1)
+        self.assertEqual(len(self.asks()), 1)
+        self.ask(2)
+        self.ask(3)
+        self.assertEqual(len(self.asks()), 3)
+
+    def test_on_the_local_route_every_port_is_somebody(self):
+        room = self.room
+        room.game()
+        room.host(route=C['ILN_ROUTE_LOCAL'])
+        for _ in range(3):
+            self.ask(0)
+        self.assertEqual(len(self.asks()), 3)
+
+    def test_a_question_nobody_stands_behind_makes_room(self):
+        room = self.room
+        room.game(speed=10, masks=True)
+        room.host()
+        self.ask(1)
+        room.run(seconds=0.5)
+        self.ask(1)
+        self.assertEqual(len(self.asks()), 2)
+
+    def test_the_same_friend_asking_again_is_no_new_question(self):
+        room = self.room
+        room.game(masks=True)
+        room.host()
+        friend = self.ask(1)
+        friend.nonce = os.urandom(16)
+        while friend.receive(0):
+            pass
+        self.assertTrue(room.greet(friend))
+        room.run(seconds=0.05)
+        self.assertEqual(len(self.asks()), 1)
+        self.assertEqual(room.of(0, 'PEER_OUT'), [])
+        room.games[0].answer(self.asks()[0]['peer'], 1, 5)
+        friend.nonce = os.urandom(16)
+        while friend.receive(0):
+            pass
+        self.assertTrue(room.greet(friend))
+        room.run(seconds=0.05)
+        self.assertEqual((len(self.asks()), len(room.of(0, 'PEER_IN')), room.of(0, 'PEER_OUT')), (1, 1, []))
+        welcome = [friend.opened(p) for p in iter(lambda: friend.receive(0.05), b'') if p[0] == 0xD1]
+        self.assertTrue(any(b'\x01\x05\0\0\0' in body for body in welcome if body))
+
+    def test_after_a_refusal_the_next_question_waits_longer_each_time(self):
+        room = self.room
+        room.game(speed=20, masks=True)
+        room.host()
+        self.ask(1)
+        times = []
+        while len(times) < 4:
+            self.refuse()
+            began, before = time.time(), len(self.asks())
+            while len(self.asks()) == before:
+                stranger = self.ask(1, 0.05)
+                if len(self.asks()) == before:
+                    self.assertEqual(self.told(stranger), C['ILN_REFUSED'])
+                self.assertLess(time.time() - began, 6)
+            times.append((time.time() - began) * 20)
+        for waited, least in zip(times, (10, 30, 60, 60)):
+            self.assertGreater(waited, least - 1)
+            self.assertLess(waited, least + 12)
+        self.ask(2)
+        self.assertEqual(len(self.asks()), 6)
+
+    def test_asking_and_leaving_over_and_over_counts_as_refused(self):
+        room = self.room
+        room.game(masks=True)
+        room.host()
+        for _ in range(10):
+            stranger = self.ask(1)
+            stranger.send(stranger.sealed(bytes(65), kind=0xD2))
+            room.run(seconds=0.02)
+        self.assertEqual(len(self.asks()), 3)
+
+    def test_a_kicked_address_stays_out_until_the_next_game(self):
+        room = self.room
+        room.game(speed=20, masks=True)
+        room.host()
+        _, peer = room.enter(1)
+        room.games[0].kick(peer)
+        for _ in range(4):
+            self.assertEqual(self.told(self.ask(1, 0.05)), C['ILN_KICKED'])
+            room.run(seconds=1)
+        self.assertEqual(len(self.asks()), 1)
+        self.ask(2)
+        self.assertEqual(len(self.asks()), 2)
+        room.games[0].close()
+        room.host()
+        self.ask(1)
+        self.assertEqual(len(self.asks()), 3)
+
+
 if __name__ == '__main__':
     unittest.main()

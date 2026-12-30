@@ -11,6 +11,7 @@ namespace iln {
 constexpr uint32_t DOOR_SLOTS = 128;
 constexpr uint32_t USED_PROOFS = 128;
 constexpr uint32_t FAILED_HOSTS = 16;
+constexpr uint32_t ASKERS = 32;
 constexpr uint32_t HANDSHAKE_MAX = PROOF_SIZE;
 
 struct Visit {
@@ -57,5 +58,26 @@ struct FailedProofs {
 
 // Counts one and tells whether the sender still gets an answer: three a minute.
 bool proof_failed(FailedProofs& failed, uint64_t host, int64_t now);
+
+// People who asked to join and did not get in.
+struct Askers {
+    struct Entry {
+        Address who;       // host 0 = free
+        int64_t until;     // no question before this
+        int64_t touched;
+        uint8_t refusals;
+        uint8_t left;
+        bool kicked;
+    };
+    Entry entry[ASKERS];
+};
+
+const Askers::Entry* asker_find(const Askers& askers, const Address& who);
+// The next question waits 10 s, then 30 s, then 60 s.
+void asker_refused(Askers& askers, const Address& who, int64_t now);
+// Took the question back. From the third time on it counts as refused.
+void asker_left(Askers& askers, const Address& who, int64_t now);
+void asker_kicked(Askers& askers, const Address& who, int64_t now);
+void asker_let_in(Askers& askers, const Address& who);
 
 }  // namespace iln

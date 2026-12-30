@@ -84,7 +84,7 @@ class JoinTest(NetCase):
         self.assertEqual([e for e in host.log if e['kind'] == 'ASKS'], [])
 
     def test_host_refuses(self):
-        host, friend = self.peer(), self.peer()
+        host, friend = self.peer(**FAST), self.peer(**FAST)
         host.host()
         friend.connect(self.here())
         peer = host.wait('ASKS')['peer']
@@ -93,6 +93,9 @@ class JoinTest(NetCase):
         friend.wait('PEER_OUT', reason=C['ILN_REFUSED'])
         self.assertEqual(friend.do('info')['state'], C['ILN_IDLE'])
         self.assertEqual(host.do('answer', peer, 1, 0), C['ILN_E_PEER'])
+        friend.connect(self.here())
+        friend.wait('PEER_OUT', reason=C['ILN_REFUSED'], timeout=2)
+        time.sleep(0.6)
         join(host, friend, self.here())
 
     def test_no_answer_in_a_minute_is_a_refusal(self):
@@ -123,7 +126,8 @@ class JoinTest(NetCase):
         friend.wait('PEER_OUT', reason=C['ILN_KICKED'])
         self.assertEqual(host.do('kick', peer), C['ILN_E_PEER'])
         friend.connect(self.here())
-        self.assertNotEqual(host.wait('ASKS')['peer'], peer)
+        friend.wait('PEER_OUT', reason=C['ILN_KICKED'])
+        self.assertEqual(len([e for e in host.log if e['kind'] == 'ASKS']), 1)
 
     def test_friend_leaves(self):
         host, friend = self.peer(), self.peer()

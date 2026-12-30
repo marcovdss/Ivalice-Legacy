@@ -64,7 +64,8 @@ class HostilePacketTest(NetCase):
         bad = sum(a['packets_bad'] - b['packets_bad'] for a, b in zip(after, before))
         print(f'\nstorm: {STORM} sent, {seen} read, {bad} counted as bad')
         self.assertGreaterEqual(seen, STORM)
-        self.assertGreater(bad, STORM * 0.6)
+        # Greetings that a newer one of the same sender replaced are not looked at.
+        self.assertGreater(bad, STORM * 0.5)
         host.send(b'still here')
         friend.send(b'me too', peer=0)
         self.assertEqual(friend.wait('MESSAGE')['data'], b'still here')
