@@ -214,6 +214,7 @@ def bounds(qs):
 
 
 SLOT_FOOT = 1020.0   # the footer of a seat window starts below this
+SLOT_HEAD, SLOT_ROWS_TOP = 828.0, 862.0   # its title line
 GLYPH_PAD = 14.0   # an SDF cell's transparent margin (spread + 1 atlas pixels) at the biggest mark (the glove), and its keyline
 
 
@@ -569,6 +570,20 @@ class BatchTest(PureCase):
 
 
 class SceneTest(PureCase):
+    def test_a_long_title_beside_the_target_group_can_be_read(self):
+        def title(text, ms):
+            sv = thm.seat_view(kind=thm.WK_TARGET, member=0, rows=3, title=text, opened=NOW)
+            sv.groups = 0b11
+            qs, mo = quads(self.d, 2 | SCENE_P1, view=view_with({0: sv}), snap=party_snapshot(), now=NOW + ms)
+            self.assertEqual(mo.drawn, 1)
+            return [round(q.x0, 2) for q in qs   # the hand sways left of 30
+                    if q.mode == QM_SDF and SLOT_HEAD < q.y0 < SLOT_ROWS_TOP and 30.0 < q.x0 < 170.0]
+        for text in ("Hastening Tide", "Saint's Mercy"):
+            seen = {tuple(title(text, ms)) for ms in range(600, 6000, 100)}
+            self.assertGreater(len(seen), 3, f'{text}: it slides')
+        for text in ('Attack', 'Levin Thrust'):
+            self.assertEqual(len({tuple(title(text, ms)) for ms in range(600, 6000, 100)}), 1, f'{text} fits and stands still')
+
     def test_a_long_description_can_be_read_in_seconds(self):
         def footer(text, ms):
             v = view_with({0: thm.seat_view(member=0, rows=3, help_text=text, opened=NOW)})

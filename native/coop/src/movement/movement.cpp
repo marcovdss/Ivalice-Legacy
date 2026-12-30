@@ -10,6 +10,8 @@
 #include "runtime/probe.h"
 #include "session/game_facts.h"
 #include "session/reader.h"
+#include "skills/skills.h"
+#include "skills/skills_facts.h"
 
 namespace ilc::movement {
 
@@ -142,8 +144,10 @@ void gather_actor(session::game_reader& r, const session::seat_entry& e, actor_f
     }
     out->root = root;
     out->armed = (stance & facts::ACTOR_STANCE_ARMED) != 0 ? 1 : 0;
+    uint16_t action = 0xFFFF;
+    const bool own_skill = r.u16(e.actor + skills::facts::ACTOR_ACTION, &action) && skills::holds_battle(flags, action);
     // A fallen body keeps stale execution flags.
-    out->execution = ((flags & facts::ACTOR_EXECUTION_BIT) != 0 && (e.flags & session::SEATF_ALIVE) != 0) ? 1 : 0;
+    out->execution = (((flags & facts::ACTOR_EXECUTION_BIT) != 0 || own_skill) && (e.flags & session::SEATF_ALIVE) != 0) ? 1 : 0;
     if (out->execution) {
         out->has_target = target_heading(r, e.actor, &out->target_heading) ? 1 : 0;
     }

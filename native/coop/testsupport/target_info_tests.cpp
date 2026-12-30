@@ -95,6 +95,8 @@ int32_t ILCT_TiBuildWants(const hud::hud_snapshot* snap, uint64_t now, const ti:
     return ti::test_build_wants(*snap, now, wants, out) ? 1 : 0;
 }
 
+void ILCT_TiStepWants(const hud::hud_snapshot* snap, uint64_t now, ti::want* out) { ti::test_step_wants(*snap, now, out); }
+
 void ILCT_TiForceSeats(int32_t on) { ti::test_force_seats(on); }
 
 int32_t ILCT_TiStockFrontend(void) { return ti::test_stock_frontend(); }

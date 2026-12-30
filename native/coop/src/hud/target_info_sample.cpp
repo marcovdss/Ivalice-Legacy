@@ -663,13 +663,13 @@ void step_wants(const hud_snapshot& snap, const uint8_t press[SNAP_SEATS], uint6
         }
         submit::aim_view a;
         submit::read_aim(k, now, &a);
-        in.hovered = a.hovered_action == ACTION_ATTACK ? a.hovered : 0;
+        in.hovered = a.hovered;
         in.confirmed_action = a.confirmed_action;
         in.confirmed_target = a.confirmed_target;
         in.confirmed_ms = a.confirmed_ms;
         submit::slot_view sl;
         submit::read_slot(k, &sl);
-        in.pending_attack = sl.state == submit::SLOT_QUEUED && sl.action == ACTION_ATTACK ? 1 : 0;
+        in.pending = sl.state == submit::SLOT_QUEUED ? 1 : 0;
         g_wants[k] = want_step(&g_want_state[k], in, snap, now);
         pins[k] = g_wants[k].handle;
     }
@@ -754,6 +754,13 @@ void test_reset()
 void test_force_seats(int32_t on)
 {
     __atomic_store_n(&g_force_seats, on, __ATOMIC_RELEASE);
+}
+
+void test_step_wants(const hud_snapshot& snap, uint64_t now_ms, want out[SNAP_SEATS])
+{
+    const uint8_t press[SNAP_SEATS] = {};
+    step_wants(snap, press, now_ms);
+    copy_bytes(out, g_wants, sizeof(g_wants));
 }
 
 int32_t test_stock_frontend()

@@ -356,8 +356,11 @@ menu_event model_confirm(menu_model* m)
         return e;
     }
     const entry* sel = model_selected(*m);
-    if (sel == nullptr || !(sel->flags & EF_ENABLED)) {
+    if (sel == nullptr || sel->kind == EK_LABEL) {
         return ev(*m, EV_IGNORED);
+    }
+    if (!(sel->flags & EF_ENABLED)) {
+        return ev(*m, EV_DENIED);
     }
     if (sel->kind == EK_PAGE) {
         if (m->depth >= MAX_DEPTH) {

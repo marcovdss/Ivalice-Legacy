@@ -928,10 +928,10 @@ class DryArmEquivalenceTest(unittest.TestCase):
         if d.ILCT_GaHookRows(ctypes.byref(pre), ctypes.byref(post)) != 1 or {pre.value, post.value} != cls.growth:
             raise AssertionError('the GA-01/GA-02 handlers did not register')
         # Class skills' own handler: no random state names a Quickening row, so it must behave like stock too.
-        cls.skills = {cls.twin.index['SK-01']}
+        cls.skills = {cls.twin.index['SK-01'], cls.twin.index['SK-02']}
         d.ILCT_SkAttach.argtypes, d.ILCT_SkAttach.restype = [ctypes.c_uint64], ctypes.c_int32
         if d.ILCT_SkAttach(TWIN_BASE) != 1:
-            raise AssertionError('the SK-01 handler did not register')
+            raise AssertionError('the SK-01 and SK-02 handlers did not register')
         for row in cls.twin.patch:
             if row != w.ut01 and row not in cls.background | cls.growth | cls.skills:
                 d.ILCT_PatchSetClobber(row)
@@ -939,7 +939,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
         w.push(arg=1)
         d.ILCT_PatchSetMode(DRY)
         gates = {cls.twin.rows[r]['id'] for r in cls.twin.patch if cls.twin.info(r).gate_open}
-        if gates != {'UT-01', *BACKGROUND_ROWS, 'GA-01', 'GA-02', 'SK-01'}:
+        if gates != {'UT-01', *BACKGROUND_ROWS, 'GA-01', 'GA-02', 'SK-01', 'SK-02'}:
             raise AssertionError(f'DRY gates: {sorted(gates)}')
         cls.emu = TickEmulator(cls.twin)
 

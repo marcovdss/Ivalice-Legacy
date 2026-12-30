@@ -355,25 +355,27 @@ new item.
 A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They sit
 in the Mist menu under Class Skills, and each has its own name, motion and effect. A skill costs one Mist Charge, cannot be
 dodged and has no cinematic. The rest of the battle holds still while the character acts, and so do the timers of statuses
-and chains.
+and chains. The acting character cannot be walked until it is over.
 
-One Class Skill licence, the former Quickening licence, opens the class skills: the first job's, and the second job's once
-the character has one. More of these licences add Mist Charges, as before.
+A Class Skill licence is the former Quickening licence. The first opens the first job's skill and the second opens the second
+job's. Each one also adds a Mist Charge.
 
 | Job | Skill | Element | Strike | What else it does |
 |---|---|---|---|---|
-| Knight | Holy Bulwark | Holy | 1.75 | Foes turn on the Knight for 20 seconds, and the Knight's guard is fresh again |
-| Lancer | Levin Thrust | Lightning | 2 | Disables for up to 10 seconds; an immune foe is Staggered |
+| Knight | Holy Bulwark | Holy | 1.75 | Foes turn on the Knight for at least 20 seconds, and the Knight's guard is fresh again |
+| Lancer | Levin Thrust | Lightning | 2 | Disables for half the usual time; an immune foe is Staggered |
 | Warrior | Earthbreaker | Earth | 2 | Breaks the foe for 20 seconds |
 | Samurai | Winter Moon | Ice | 2 | The foe cannot dodge, parry or block for 10 seconds |
 | Hunter | Gale Fangs | Wind | 1.5 | 0.25 more for each ailment, Broken and Staggered on the foe, up to three |
 | Gunner | Piercing Flare | Fire | 1.75 | Ignores Defense; 2.25 on a Staggered foe |
 | Chemist | Contagion | Water | 1.5 | Spreads the foe's ailments to two foes within 10 metres, for half the time left |
 | Green Mage | Soul Leech | Dark | 1.5 | Burns 20% of the foe's full MP; 10% on bosses, marks and rare game |
-| Time Mage | Hastening Tide | Water | 1.5 | The party's next actions charge 25% faster; 40% if the foe is Slowed, Stopped or Staggered |
+| Time Mage | Hastening Tide | Water | 1.5 | The party gains Haste for at least 20 seconds; 40 if the foe is Slowed, Stopped or Staggered |
 | Mystic | Quaking Palm | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
 | White Mage | Saint's Mercy | Holy | 1 | Heals the party for 20% of their full HP |
 | Black Mage | Cinderfall | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |
+
+Haste, Disable and the Knight's pull last longer with the user's Vitality, as they do from any other action.
 
 Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
 element or absorbs it takes the plain strike, and no chain starts. A foe that is immune to physical attacks stops every
@@ -743,8 +745,10 @@ makes reachable get proper names and descriptions.
 - The native **TARGET INFO** window is drawn at 75% size.
 - **Legacy's own HUD** (with co-op on) draws the command windows, the party list, Target Info and the battle log
   over the game's. **Target Info** shows only when a player asks: D-pad Left shows that player's current target and
-  hides it again (it also goes when the target falls or leaves), and Attack shows the foe being aimed at, then keeps
-  it while that player attacks it. The **battle log** is colour-coded: damage dealt amber, damage taken red, healing green,
+  hides it again (it also goes when the target falls or leaves), and choosing a target for any action shows the foe
+  being aimed at. After Attack it stays while that player attacks it. In the **command windows** a long title slides so
+  that all of it can be read, and a choice, command or character change that is not possible plays the game's own
+  refusal sound. The **battle log** is colour-coded: damage dealt amber, damage taken red, healing green,
   buffs blue, ailments violet, loot, gil and EXP gold, foe names copper; worn-off statuses and repeat counts are dimmed.
   It leaves out routine noise: small Poison, Sap and Regen ticks, a foe's ailments wearing off (a foe losing a buff
   still shows), "out of range" and "out of time" cancels, "target too far" and the reserve members' restores.

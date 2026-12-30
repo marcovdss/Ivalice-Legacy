@@ -92,7 +92,7 @@ class SiteRowsTest(unittest.TestCase):
         self.assertEqual(rows['IN-07']['policy'], 'INFO')
         self.assertTrue(rows['IN-07']['flags'] & 0x02, 'IN-07 dropped by decision')
         core = {r['id'] for r in pe.site_rows() if r['policy'] == 'PATCH' and r['subsystem'] == 'CORE'}
-        self.assertEqual(core, {'UT-01', *BACKGROUND_ROWS, 'GA-01', 'GA-02', 'SK-01'}, 'dry-armed, only these rows may run')
+        self.assertEqual(core, {'UT-01', *BACKGROUND_ROWS, 'GA-01', 'GA-02', 'SK-01', 'SK-02'}, 'dry-armed, only these rows may run')
 
     def test_no_untagged_address_constant(self):
         src = pe.COOP / 'src' / 'focus' / 'focus.cpp'

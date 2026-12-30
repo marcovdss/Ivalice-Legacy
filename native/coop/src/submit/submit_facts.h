@@ -67,7 +67,8 @@ constexpr uint16_t MEMBER_NONE = 0xFFFF;
 
 // The only UI sounds passed to the sound function, chest (0x27) included.
 constexpr uint32_t SOUND_CHEST = 0x27;
-constexpr uint32_t SOUND_IDS[] = {0x12, 0x13, 0x0A, 1, 2, 3, 4, SOUND_CHEST};
+constexpr uint32_t SOUND_REFUSED = 5;       // the stock menus' answer to a choice that cannot be made
+constexpr uint32_t SOUND_IDS[] = {0x12, 0x13, 0x0A, 1, 2, 3, 4, SOUND_REFUSED, SOUND_CHEST};
 
 // Pinned prologues; attach() compares them and registers nothing on a mismatch.
 constexpr uint32_t PROLOGUE = 12;

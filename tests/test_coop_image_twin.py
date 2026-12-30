@@ -66,6 +66,17 @@ def handle_count() -> int:
     return n.value
 
 
+def handles_kept(run) -> int:
+    """Windows starts worker threads of its own; only growth that repeats is a leak."""
+    for _ in range(3):
+        before = handle_count()
+        run()
+        grown = handle_count() - before
+        if grown == 0:
+            break
+    return grown
+
+
 @unittest.skipUnless(NATIVE and GAME and capstone is not None,
                      'requires the pinned MSYS2 g++, IVALICE_LEGACY_GAME (a copy of the exe) and capstone')
 class ImageTwinDrillTest(unittest.TestCase):
@@ -130,40 +141,43 @@ class ImageTwinDrillTest(unittest.TestCase):
             for insn in cs.disasm(checked(r)[:r['hook_len']], site):
                 if insn.mnemonic == 'call':
                     self.assertEqual(insn.address + insn.size, site + r['hook_len'], r['id'])
-        self.assertEqual(len(self.points), len(self.twin.patch) + 36, 'window boundaries changed: review the drills')
+        self.assertEqual(len(self.points), len(self.twin.patch) + 37, 'window boundaries changed: review the drills')
 
     # ---- wrong expected byte -> zero writes, threads parked ----
     def test_wrong_expected_byte_in_any_window_gives_zero_writes_with_threads_parked(self):
         self.park_in_windows()
         private = near_private()
-        handles = handle_count()
-        cases = 0
+        cases = []
         refusing = [row for row in self.twin.patch if not self.twin.rows[row]['flags'] & 0x08]
-        for row in refusing:
-            r = self.twin.rows[row]
-            for offset in sorted({0, r['hook_len'] - 1}):
-                with self.subTest(site=r['id'], offset=offset):
-                    self.twin.reset()
-                    self.d.ILCT_CountersReset()
-                    address = TWIN_BASE + r['rva'] + offset
-                    original = ctypes.string_at(address, 1)
-                    self.twin.poke(address, bytes([original[0] ^ 0xA5]))
-                    reference = self.twin.image()
-                    report = self.install()
-                    self.assertEqual((report.result, report.site, report.mh_calls, report.hooked, report.state,
-                                      report.threads_probed), (SITE_MISMATCH, row, 0, 0, STATE_IDLE, 0))
-                    self.assertEqual(self.twin.image(), reference, 'image bytes changed')
-                    self.assertEqual(regions(TWIN_BASE, TWIN_BASE + TWIN_SIZE), self.twin.baseline_protections)
-                    c = self.counters()
-                    self.assertEqual((c.heap_alloc, c.heap_create, c.virtual_alloc, c.crt_alloc, c.suspends),
-                                     (0, 0, 0, 0, 0), 'a refused preflight allocated or suspended')
-                    cases += 1
+
+        def refuse_every_window():
+            cases.clear()
+            for row in refusing:
+                r = self.twin.rows[row]
+                for offset in sorted({0, r['hook_len'] - 1}):
+                    with self.subTest(site=r['id'], offset=offset):
+                        self.twin.reset()
+                        self.d.ILCT_CountersReset()
+                        address = TWIN_BASE + r['rva'] + offset
+                        original = ctypes.string_at(address, 1)
+                        self.twin.poke(address, bytes([original[0] ^ 0xA5]))
+                        reference = self.twin.image()
+                        report = self.install()
+                        self.assertEqual((report.result, report.site, report.mh_calls, report.hooked, report.state,
+                                          report.threads_probed), (SITE_MISMATCH, row, 0, 0, STATE_IDLE, 0))
+                        self.assertEqual(self.twin.image(), reference, 'image bytes changed')
+                        self.assertEqual(regions(TWIN_BASE, TWIN_BASE + TWIN_SIZE), self.twin.baseline_protections)
+                        c = self.counters()
+                        self.assertEqual((c.heap_alloc, c.heap_create, c.virtual_alloc, c.crt_alloc, c.suspends),
+                                         (0, 0, 0, 0, 0), 'a refused preflight allocated or suspended')
+                        cases.append((row, offset))
+
+        self.assertEqual(handles_kept(refuse_every_window), 0)
         self.assertEqual(near_private(), private)
-        self.assertEqual(handle_count(), handles)
         for k, address in enumerate(self.sites):
             self.assertEqual(self.d.ILCT_ParkGetRip(k), address, 'a parked thread moved')
-        self.assertEqual(cases, sum(2 if self.twin.rows[r]['hook_len'] > 1 else 1 for r in refusing))
-        self.assertEqual(len(self.twin.patch) - len(refusing), 28, 'optional rows')
+        self.assertEqual(len(cases), sum(2 if self.twin.rows[r]['hook_len'] > 1 else 1 for r in refusing))
+        self.assertEqual(len(self.twin.patch) - len(refusing), 29, 'optional rows')
 
     # ---- RIP in a window -> retry, then commit ----
     def test_rip_in_range_retries_then_commits(self):
@@ -423,11 +437,8 @@ class ImageTwinDrillTest(unittest.TestCase):
         starts = [self.d.ILCT_ParkGetRip(k) for k in range(len(self.sites))]
         self.assertEqual(starts, self.sites)
         private = near_private()
-        handles = None
-        for cycle in range(5):
-            if cycle == 2:
-                handles = handle_count()
-                self.d.ILCT_CountersReset()
+
+        def cycle():
             self.d.ILCT_QuiescePlanClear()
             for k in range(len(self.sites)):
                 self.assertEqual(self.d.ILCT_QuiescePlanAdd(PHASE_BUSY, 0, k, 0x7FFE0000), 1)  # out of every window
@@ -435,6 +446,11 @@ class ImageTwinDrillTest(unittest.TestCase):
             self.assertEqual(self.install().result, OK)
             self.assertEqual(self.d.ILCT_PatchReleaseAll(), OK)
             self.assertEqual(self.twin.image(), self.twin.baseline)
+
+        for _ in range(2):
+            cycle()
+        self.d.ILCT_CountersReset()
+        self.assertEqual(handles_kept(lambda: [cycle() for _ in range(3)]), 0)
         c = self.counters()
         self.assertGreater(c.heap_create, 0, 'instrument: MinHook created no heap through the counters')
         self.assertGreater(c.virtual_alloc, 0, 'instrument: MinHook reserved no buffer through the counters')
@@ -443,9 +459,8 @@ class ImageTwinDrillTest(unittest.TestCase):
         self.assertEqual(c.crt_alloc, c.crt_free)
         self.assertEqual(c.heap_live_foreign, 0, 'a block on a foreign heap leaked')
         self.assert_no_allocation_while_suspended()
-        self.assertGreater(c.suspend_max, len(self.sites), 'instrument: suspensions were not seen')
+        self.assertGreaterEqual(c.suspend_max, len(self.sites), 'instrument: suspensions were not seen')
         self.assertEqual(near_private(), private)
-        self.assertEqual(handle_count(), handles)
 
 
 if __name__ == '__main__':

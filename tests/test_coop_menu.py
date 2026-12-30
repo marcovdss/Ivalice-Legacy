@@ -76,7 +76,7 @@ TG_FOES, TG_NEUTRALS, TG_PARTY, TG_RESERVE, TG_SELF = range(5)
  ROLE_TECHNICKS, ROLE_QUICKENING, ROLE_SUMMON, ROLE_EMPTY) = range(12)
 MODE_CLOSED, MODE_LIST, MODE_TARGET = range(3)
 (EV_IGNORED, EV_OPENED, EV_CLOSED, EV_CURSOR, EV_PAGE_OPENED, EV_PAGE_CLOSED, EV_TARGET_OPENED, EV_TARGET_CLOSED,
- EV_TARGET_MOVED, EV_TARGET_GROUP, EV_SUBMIT, EV_TOGGLE_GAMBITS, EV_INVALID_TARGET) = range(13)
+ EV_TARGET_MOVED, EV_TARGET_GROUP, EV_SUBMIT, EV_TOGGLE_GAMBITS, EV_INVALID_TARGET, EV_DENIED) = range(14)
 OP_OPEN, OP_CLOSE, OP_TOGGLE, OP_NAV, OP_PAGE, OP_CONFIRM, OP_BACK, OP_TARGETS, OP_GROUP = range(9)
 GB_PENDING, GB_APPLIED = 0, 1
 GB_STALE_IDENTITY, GB_STALE_PHYSICS, GB_INVALID_MEMBER, GB_STALE_RECORD, GB_VERIFY_FAILED, GB_BLOCKED = (
@@ -1209,7 +1209,7 @@ class NavigationTest(FixtureCase):
         self.op(self.SEAT, OP_CONFIRM)
         self.op(self.SEAT, OP_NAV, 1, 1)
         self.assertEqual(self.selected(self.SEAT).page, PG_BLACK)
-        self.assertEqual(self.op(self.SEAT, OP_CONFIRM).kind, EV_IGNORED)
+        self.assertEqual(self.op(self.SEAT, OP_CONFIRM).kind, EV_DENIED)
         self.assertEqual(self.model(self.SEAT).stack[1].page, PG_MAGICKS)
 
     def test_page_jumps_stop_at_the_ends(self):
@@ -1263,7 +1263,7 @@ class NavigationTest(FixtureCase):
         self.d.ILCT_MenuSeatRefresh(self.SEAT, ctypes.byref(sh), ctypes.byref(st), None)
         self.op(self.SEAT, OP_OPEN)
         self.op(self.SEAT, OP_NAV, 1, 1)
-        self.assertEqual(self.op(self.SEAT, OP_CONFIRM).kind, EV_IGNORED, 'Magicks closed: nothing left')
+        self.assertEqual(self.op(self.SEAT, OP_CONFIRM).kind, EV_DENIED, 'Magicks closed: nothing left')
 
 
 @native_test
@@ -1344,7 +1344,7 @@ class RefreshTest(FixtureCase):
         self.refresh(sh, st)
         sel = self.selected(self.SEAT)
         self.assertFalse(enabled(sel))
-        self.assertEqual(self.op(self.SEAT, OP_CONFIRM).kind, EV_IGNORED)
+        self.assertEqual(self.op(self.SEAT, OP_CONFIRM).kind, EV_DENIED)
 
     def test_a_character_change_closes_the_menu(self):
         sh = shared()

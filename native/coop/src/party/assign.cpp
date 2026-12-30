@@ -115,9 +115,6 @@ int32_t plan_change(const seats_view& s, const party_view& p, uint32_t seat, uin
     if (p.able[slot] != 1) {
         return REFUSE_UNAVAILABLE;
     }
-    if (p.busy[slot] != 0) {
-        return REFUSE_BUSY;
-    }
     const uint8_t holder = holder_of(s, target);
     if (holder != NO_SEAT) {
         // Swap when taken: the holder gets the requester's member, which it must be able to play.

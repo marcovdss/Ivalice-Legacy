@@ -643,6 +643,23 @@ class LiveStepTest(unittest.TestCase):
         self.assertEqual(out.slot[0].magnitude, 0.0)
         self.assertAlmostEqual(out.slot[0].heading, math.pi / 4, places=5)
 
+    def test_a_guest_stands_still_while_the_battle_waits_for_its_class_skill(self):
+        a = self.actors[1]
+        idle = struct.unpack('<Q', ctypes.string_at(a.actor, 8))[0]
+        self.d.ILCT_MoveSessionPublish(ctypes.byref(steering_record(seats={1: self.guest(1)})))
+        inputs = (SeatInput * 4)()
+        inputs[1] = stick(1.0)
+        self.d.ILCT_MoveSetInputs(inputs, 0b10)
+        cases = [(0, 0xD3, True), (1 << 13, 0xD0, False), (1 << 13, 0xE1, False), (1 << 13, 0x96, True), (1 << 13, 0xE2, True)]
+        for k, (flags, action, walks) in enumerate(cases):
+            self.img.p64(a.actor, idle | flags)
+            self.img.p32(a.actor + 0x714, action)
+            self.d.ILCT_MoveStep(1016 + 16 * k)
+            out = SteerRecord()
+            self.d.ILCT_MoveRecord(ctypes.byref(out))
+            with self.subTest(flags=hex(flags), action=hex(action)):
+                self.assertEqual(out.slot[0].magnitude > 0, walks)
+
     def test_unreadable_actor_withholds_the_entry(self):
         a = self.actors[1]
         self.d.ILCT_MoveSessionPublish(ctypes.byref(steering_record(seats={1: self.guest(1)})))

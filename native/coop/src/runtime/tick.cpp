@@ -52,7 +52,7 @@ constexpr bool core_allowed(const char* id)
 {
     return same_id(id, "UT-01") || same_id(id, "FP-01") || same_id(id, "FP-03") || same_id(id, "FP-04") ||
            same_id(id, "IN-06") || same_id(id, "GA-01") || same_id(id, "GA-02") ||
-           same_id(id, "SK-01");
+           same_id(id, "SK-01") || same_id(id, "SK-02");
 }
 constexpr uint32_t core_patch_rows()
 {
@@ -64,7 +64,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 8, "the CORE PATCH rows are UT-01, the four background rows, GA-01, GA-02 and SK-01");
+static_assert(core_patch_rows() == 9, "the CORE PATCH rows are UT-01, the four background rows, GA-01, GA-02, SK-01 and SK-02");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;

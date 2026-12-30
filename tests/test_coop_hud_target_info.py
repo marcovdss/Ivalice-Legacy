@@ -71,7 +71,7 @@ Status = S('Status', [('attached', u8), ('enabled', u8), ('hi', u8), ('text_read
                       ('reserved', u8 * 3)])
 Unit, Snapshot = tdrv.Unit, tdrv.Snapshot
 WantIn = S('WantIn', [('press', u8), ('native', u8), ('confirmed_action', u16), ('native_aim', u32),
-                      ('current', u32), ('hovered', u32), ('confirmed_target', u32), ('pending_attack', u8),
+                      ('current', u32), ('hovered', u32), ('confirmed_target', u32), ('pending', u8),
                       ('reserved', u8 * 3), ('confirmed_ms', u64)])
 WantState = S('WantState', [('toggle', u32), ('attack', u32), ('hovered', u32), ('native_was', u8), ('matched', u8),
                             ('reserved', u8 * 2)] + [(n, u64) for n in ('toggle_ms', 'hover_ms', 'attack_ms',
@@ -89,7 +89,8 @@ SIGNATURES = {
     'ILCT_TiWantStep': ([P(WantState), P(WantIn), P(Snapshot), u64, P(Want)], None),
     'ILCT_TiLeftPress': ([u32, u32, u32, i32, i32], i32), 'ILCT_TiSelectWants': ([P(Snapshot), P(Want), P(i32)], i32),
     'ILCT_TiBuildWants': ([P(Snapshot), u64, P(Want), P(View)], i32), 'ILCT_TiForceSeats': ([i32], None),
-    'ILCT_TiStockFrontend': ([], i32),
+    'ILCT_TiStockFrontend': ([], i32), 'ILCT_TiStepWants': ([P(Snapshot), u64, P(Want)], None),
+    'ILCT_SubHover': ([u32, u32, u32, u64], None),
     'ILCT_TiGate': ([u32, u32, u32, u32, u32], u32), 'ILCT_TiGhost': ([P(Ghost), u32, u32, u64], u32),
     'ILCT_TiBuildDrops': ([ctypes.c_char_p, ctypes.c_char_p, u16, i32, P(DropLine), u32], u32),
     'ILCT_TiDecode': ([ctypes.c_char_p, u32, ctypes.c_char_p, u32], u32),
@@ -523,7 +524,7 @@ class RulesTest(unittest.TestCase):
         st = WantState()
         w = self.step(st, snap, 0, hovered=a.handle)
         self.assertEqual((w.handle, w.source), (a.handle, WANT_HOVER))
-        self.assertEqual(self.step(st, snap, 10, pending_attack=1).handle, a.handle, 'the Attack is in flight')
+        self.assertEqual(self.step(st, snap, 10, pending=1).handle, a.handle, 'the Attack is in flight')
         acc = dict(confirmed_action=ACTION_ATTACK, confirmed_target=a.handle, confirmed_ms=NOW + 15)
         w = self.step(st, snap, 20, **acc)
         self.assertEqual((w.handle, w.source, w.cut), (a.handle, WANT_ATTACK, 0), 'accepted: the same foe, no cut')
@@ -550,8 +551,14 @@ class RulesTest(unittest.TestCase):
         self.assertEqual((w.handle, w.cut), (0, a.handle), 'cancelled: off at once')
         st = WantState()
         self.step(st, snap, 0, hovered=a.handle)
-        self.assertEqual(self.step(st, snap, 10, pending_attack=1).handle, a.handle)
+        self.assertEqual(self.step(st, snap, 10, pending=1).handle, a.handle)
         self.assertEqual(self.step(st, snap, 20).handle, 0, 'refused (no accept): off')
+        # Another action confirmed on another foe while the attacked one is held.
+        st = WantState()
+        hit = dict(current=a.handle, confirmed_action=ACTION_ATTACK, confirmed_target=a.handle, confirmed_ms=NOW)
+        self.step(st, snap, 0, **hit)
+        self.assertEqual(self.step(st, snap, 10, hovered=b.handle, **hit).handle, b.handle)
+        self.assertEqual(self.step(st, snap, 20, pending=1, **hit).handle, b.handle, 'no flash of the old foe')
         # The foe dies under the attack.
         st = WantState()
         self.step(st, snap, 0, current=a.handle, confirmed_action=ACTION_ATTACK, confirmed_target=a.handle,
@@ -566,6 +573,24 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(self.step(st, snap, 5000, current=b.handle, confirmed_action=ACTION_ATTACK,
                                    confirmed_target=b.handle, confirmed_ms=NOW).handle, 0)
         self.assertEqual(self.step(st, snap, 5010, hovered=a.handle).handle, a.handle)
+
+    def test_aiming_any_action_at_a_foe_shows_it(self):
+        a, b = self.foes()
+        snap = snap_with([a, b], [])
+        wants = (Want * 4)()
+
+        def aim(seat, foe, action, t):
+            self.d.ILCT_SubHover(seat, foe, action, NOW + t)
+            self.d.ILCT_TiStepWants(ctypes.byref(snap), NOW + t, wants)
+            return wants[seat].handle, wants[seat].source, wants[seat].cut
+
+        for seat in (0, 1):
+            t = 1000 * seat
+            for k, action in enumerate((ACTION_ATTACK, 0x12, 0xD6, 0x9E, 0x4B)):   # a magick, a class skill, a technick, an item
+                with self.subTest(seat=seat, action=hex(action)):
+                    self.assertEqual(aim(seat, a.handle, action, t + 100 * k), (a.handle, WANT_HOVER, 0))
+                    self.assertEqual(aim(seat, b.handle, action, t + 100 * k + 20), (b.handle, WANT_HOVER, 0))
+                    self.assertEqual(aim(seat, 0, 0, t + 100 * k + 40), (0, WANT_NONE, b.handle), 'gone when the page closes')
 
     def test_a_seats_hover_wins_then_the_newer_want(self):
         a, b = self.foes()

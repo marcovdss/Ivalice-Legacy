@@ -115,6 +115,17 @@ class BaseJobsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             encode_board(job)
 
+    def test_only_own_license_names_may_be_replaced(self):
+        from ivalice_legacy.base_jobs import own_license_names
+        from ivalice_legacy.class_skill_text import word, word_table
+        names = word_table([word('Essentials'), word('Quickening')])
+        worded = word_table([word('Essentials'), word('Class Skill')])
+        foreign = word_table([word('Essential'), word('Class Skill')])
+        self.assertTrue(own_license_names(names, names, None))
+        self.assertTrue(own_license_names(worded, names, None))
+        self.assertTrue(own_license_names(foreign, names, hashlib.sha256(foreign).hexdigest()))
+        self.assertFalse(own_license_names(foreign, names, None))
+
     def test_resource_paths_cannot_escape(self):
         for value in ('../save.bin', '/absolute.bin', 'C:/save.bin', 'a\\b', 'a/../b'):
             with self.subTest(value=value), self.assertRaises(ValueError):

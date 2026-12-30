@@ -21,6 +21,7 @@ u8, u16, u32, u64, i32 = ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32, ctype
 P = ctypes.POINTER
 PARTY_SRC = Path(__file__).resolve().parents[1] / 'native' / 'coop' / 'src' / 'party'
 NONE = 0xFFFF
+EXECUTION = 1 << 46   # actor flags: an action plays
 
 
 def S(name, fields):
@@ -28,8 +29,7 @@ def S(name, fields):
 
 
 SeatsView = S('SeatsView', [('member', u16 * 4), ('flags', u16 * 4)])
-PartyView = S('PartyView', [('current', u16 * 4), ('ui', u16 * 4), ('leader', u32), ('able', u8 * 4),
-                            ('busy', u8 * 4)])
+PartyView = S('PartyView', [('current', u16 * 4), ('ui', u16 * 4), ('leader', u32), ('able', u8 * 4)])
 ChangePlan = S('ChangePlan', [('kind', u8), ('seat', u8), ('other', u8), ('target_slot', u8), ('target', u16),
                               ('released', u16), ('new_leader', u16), ('reserved', u16), ('mask', u32),
                               ('after', u16 * 4)])
@@ -50,7 +50,8 @@ LAYOUTS = [SeatsView, PartyView, ChangePlan, RemapRecord, Counters, DebugView, A
 
 KIND = {'NONE': 0, 'ALREADY': 1, 'LEADER': 2, 'SWAP_P1': 3, 'SWAP_GUESTS': 4, 'TAKE_FREE': 5}
 OKC = 0
-BAD_SEAT, NOT_REGULAR, NOT_IN_PARTY, UNAVAILABLE, BUSY, BENCHED, P1_UNSTABLE, DUPLICATE = range(-16, -24, -1)
+BAD_SEAT, NOT_REGULAR, NOT_IN_PARTY, UNAVAILABLE = range(-16, -20, -1)
+BENCHED, P1_UNSTABLE, DUPLICATE = range(-21, -24, -1)
 APPLIED, ALREADY = 1, 2
 (NO_WORLD, AREA_PENDING, ROSTER_EDIT, NOT_FIELD, APPLY_PENDING, MODE, LOCATION_MOVED, STALE, UNREADABLE, BAD_ARGS,
  SETTER_FAILED, TOWN_BUSY, TOWN_REBUILD) = range(-32, -45, -1)
@@ -73,7 +74,9 @@ SIGNATURES = {
     'ILCT_PartyBenched': ([P(SeatsView), u32], i32),
     'ILCT_PartyAttach': ([], i32),
     'ILCT_PartyStart': ([u64, u64], None),
-    'ILCT_PartyStep': ([u64], None),
+    'ILCT_PartyStep': ([u64], None), 'ILCT_PartyChangeOpen': ([], i32), 'ILCT_PartyTakeRefused': ([u32, u64], i32),
+    'ILCT_LogCapture': ([i32], None), 'ILCT_LogDrain': ([], u32), 'ILCT_LogReset': ([], None),
+    'ILCT_LogCaptured': ([ctypes.c_char_p, u32, P(u32)], u32),
     'ILCT_PartyStop': ([], None),
     'ILCT_PartyReset': ([], None),
     'ILCT_PartySetImageBase': ([u64], None),
@@ -135,14 +138,13 @@ def seats(*members, flags=None) -> SeatsView:
     return v
 
 
-def party(current, leader, ui=None, able=None, busy=None) -> PartyView:
+def party(current, leader, ui=None, able=None) -> PartyView:
     p = PartyView()
     cur = list(current) + [NONE] * (4 - len(current))
     uiv = cur if ui is None else list(ui) + [NONE] * (4 - len(ui))
     for k in range(4):
         p.current[k], p.ui[k] = cur[k], uiv[k]
         p.able[k] = 1 if able is None else able[k]
-        p.busy[k] = 0 if busy is None else busy[k]
     p.leader = leader
     return p
 
@@ -247,7 +249,6 @@ class RuleTest(unittest.TestCase):
         self.assertEqual(self.plan(s, party((0, 5, 1, 3), 0, ui=(0, 5, 1)), 1, 3)[0], NOT_IN_PARTY,
                          'both layouts')
         self.assertEqual(self.plan(s, party((0, 5, 1, 3), 0, able=(1, 1, 1, 0)), 1, 3)[0], UNAVAILABLE)
-        self.assertEqual(self.plan(s, party((0, 5, 1, 3), 0, busy=(0, 0, 0, 1)), 1, 3)[0], BUSY)
         self.assertEqual(self.plan(s, party((0, 5, 1, 3), 0, able=(1, 0, 1, 1)), 1, 0)[0], UNAVAILABLE,
                          'Player 1 would receive a character that cannot lead')
         self.assertEqual(self.plan(seats(0, NONE, 1), p, 1, 0)[0], BENCHED)
@@ -662,6 +663,77 @@ class OperationTest(TwinCase):
         self.assertIsNone(self.remap(), 'no guest changed hands: nothing to remap')
         self.beat()
         self.assertEqual(self.members(), [3, 5, 1])
+
+    def test_a_character_that_is_acting_is_taken_at_once(self):
+        def acting(actor, on):
+            flags = struct.unpack('<Q', ctypes.string_at(actor.actor, 8))[0]
+            self.img.p64(actor.actor, flags | EXECUTION if on else flags & ~EXECUTION)
+
+        for seat, member, after in ((0, 3, [3, 5, 1]), (0, 5, [5, 3, 1]), (2, 0, [5, 3, 0]), (1, 0, [5, 0, 3])):
+            with self.subTest(seat=seat, member=member):
+                for a in self.actors:
+                    acting(a, True)
+                self.d.ILCT_PartyRequest(seat, member)
+                self.beat()
+                self.beat()
+                self.assertEqual(self.debug().seat[seat].state, REQ['DONE'])
+                self.assertEqual(self.members(), after)
+
+    def test_the_beat_stays_quick_while_a_change_is_open(self):
+        self.assertEqual(self.d.ILCT_PartyChangeOpen(), 0)
+        self.d.ILCT_PartyRequest(0, 3)
+        self.beat(drain=False)
+        self.assertEqual(self.d.ILCT_PartyChangeOpen(), 1, 'its job is in flight')
+        self.d.ILCT_GtqDrain()
+        self.beat()
+        self.assertEqual(self.d.ILCT_PartyChangeOpen(), 0)
+
+    def refused(self, *seats):
+        return [self.d.ILCT_PartyTakeRefused(s, self.now) for s in seats]
+
+    def test_a_refused_pick_is_news_once_and_not_for_long(self):
+        self.d.ILCT_PartyRequest(0, 3)
+        self.beat(3)
+        self.assertEqual(self.refused(0), [0], 'done')
+        self.d.ILCT_PartyRequest(0, 4)
+        self.beat(2)
+        self.assertEqual(self.refused(1, 0, 0), [0, 1, 0])
+        self.d.ILCT_PartyRequest(0, 4)
+        self.beat(20)
+        self.assertEqual(self.refused(0), [0], 'too late to mean anything')
+
+    def test_a_pick_that_ran_out_of_time_is_no_news(self):
+        self.d.ILCT_PartySetStubs(1, self.leader_word, 0)   # the field is not ready
+        self.d.ILCT_PartyRequest(0, 3)
+        self.beat(5100 // 20)
+        self.assertEqual(self.debug().seat[0].state, REQ['TIMED_OUT'])
+        self.assertEqual(self.refused(0), [0])
+
+    def test_only_a_slow_or_failed_change_is_logged(self):
+        def lines():
+            self.d.ILCT_LogDrain()
+            out = ctypes.create_string_buffer(8192)
+            n = self.d.ILCT_LogCaptured(out, 8192, None)
+            return [x for x in out.raw[:n].decode('latin-1').split('\0') if 'character change' in x]
+        self.d.ILCT_LogReset()
+        self.d.ILCT_LogCapture(1)
+        try:
+            self.d.ILCT_PartyRequest(0, 3)
+            self.beat(3)
+            self.assertEqual(lines(), [])
+            self.d.ILCT_PartySetStubs(1, self.leader_word, 0)   # the field is not ready
+            self.d.ILCT_PartyRequest(0, 0)
+            self.beat(20)
+            self.d.ILCT_PartySetStubs(1, self.leader_word, 1)
+            self.beat(3)
+            got = lines()
+            self.assertEqual(len(got), 1)
+            self.assertRegex(got[0], r'Player 1 to member 0 done after 4\d\d ms, tries \d+, waited on -35, result 1$')
+            self.d.ILCT_PartyRequest(0, 4)
+            self.beat(2)
+            self.assertRegex(lines()[-1], r'Player 1 to member 4 not done after \d+ ms, tries 0, waited on 0, result -18$')
+        finally:
+            self.d.ILCT_LogReset()
 
     def test_two_guests_swap_without_a_leader_change(self):
         self.steer_from_session()

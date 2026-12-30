@@ -56,5 +56,7 @@ constexpr uint16_t ESPER_LAST = 39;
 
 constexpr uint32_t ST_KO = 1u << 0;
 constexpr uint32_t ST_STONE = 1u << 1;
+constexpr uint32_t ST_XZONE = 1u << 31;
+constexpr uint32_t ST_NO_LEAD = ST_KO | ST_STONE | ST_XZONE;   // the game's leader select refuses these
 
 }
