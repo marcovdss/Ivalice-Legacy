@@ -65,6 +65,8 @@ GROUP_SUBSYSTEM = {
     'growth': 'CORE',
     # Class skills on the Quickening rows are a battle rule: solo players use them too.
     'skills': 'CORE',
+    # The save lock has to hold with co-op stopped: the host's world stays in memory.
+    'online': 'CORE',
     'hud': 'RENDER',
     'overlay': 'RENDER',
     'retired': 'NONE',
@@ -210,6 +212,8 @@ OPTIONAL_BY_DECISION = {
              'report SKILLS) and nothing else is refused',
     'SK-02': 'if another mod rewrote the stick lock at this point, the leader can still walk during its own class skill '
              'and nothing else is refused',
+    **dict.fromkeys(('SV-01', 'SV-02', 'SV-03'), "if another mod rewrote this point, nobody can enter a host's world (their own saves could not be kept safe) and nothing else is refused"),
+    'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
              'single target circle stays and nothing else is refused',
 }

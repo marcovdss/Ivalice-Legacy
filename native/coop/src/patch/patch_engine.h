@@ -139,6 +139,8 @@ bool set_after(uint32_t row, after_fn after);      // false unless a call row
 bool set_stale_handler(uint32_t row, handler_fn stale);
 // CORE MinHook rows only: the handler runs without a world epoch or heartbeat. It must use nothing but its ctx.
 bool set_beatless(uint32_t row, bool on);
+// CORE rows only: while armed the handler runs whatever happens to co-op (stopped, faulted, no heartbeat), until the hooks go.
+bool set_pinned(uint32_t row, bool on);
 // Gate open, handler set, not faulted; the heartbeat is not looked at. Lock-free.
 bool row_open(uint32_t row);
 bool is_call_row(uint32_t row);

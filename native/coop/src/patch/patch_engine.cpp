@@ -41,6 +41,7 @@ handler_fn volatile g_handlers[SITE_COUNT];
 after_fn volatile g_after[SITE_COUNT];   // call rows only
 handler_fn volatile g_stale[SITE_COUNT];  // CORE rows only: runs when the liveness sample is coherent but stale
 volatile uint8_t g_beatless[SITE_COUNT];  // CORE MinHook rows only
+volatile uint8_t g_pinned[SITE_COUNT];    // CORE rows only
 bool g_site_armed[SITE_COUNT];
 bool g_hooked[SITE_COUNT];   // MH_CreateHook succeeded and the hook is ours
 volatile uint32_t g_subsystems = 0;  // closed until an applied settings record opens them
@@ -282,8 +283,9 @@ void recompute_gates()
         const site& s = SITES[row];
         const bool core = s.subsystem == ILC_SITE_SUBSYS_CORE;
         const bool subsystem = core || (g_subsystems & s.subsystem) != 0;
-        const bool open = armed && g_hooked[row] && g_site_armed[row] && subsystem && g_handlers[row] != nullptr &&
-                          (live || core) && (faulted & fault_bit(s)) == 0;
+        const bool may = g_pinned[row] != 0 ? g_state == STATE_INSTALLED
+                                            : armed && subsystem && (live || core) && (faulted & fault_bit(s)) == 0;
+        const bool open = may && g_hooked[row] && g_site_armed[row] && g_handlers[row] != nullptr;
         ilc_patch_gate[row] = open ? 1 : 0;
         if (island_row(row)) {
             island::sync(row, open);
@@ -754,10 +756,22 @@ bool set_beatless(uint32_t row, bool on)
     return true;
 }
 
+bool set_pinned(uint32_t row, bool on)
+{
+    if (!is_patch(row) || SITES[row].subsystem != ILC_SITE_SUBSYS_CORE) {
+        return false;
+    }
+    lock_guard lock;
+    __atomic_store_n(&g_pinned[row], static_cast<uint8_t>(on ? 1 : 0), __ATOMIC_RELEASE);
+    recompute_gates();
+    return true;
+}
+
 bool row_open(uint32_t row)
 {
     return is_patch(row) && ilc_patch_gate[row] != 0 && __atomic_load_n(&g_handlers[row], __ATOMIC_ACQUIRE) != nullptr &&
-           (__atomic_load_n(&g_faulted, __ATOMIC_ACQUIRE) & fault_bit(SITES[row])) == 0;
+           (__atomic_load_n(&g_pinned[row], __ATOMIC_ACQUIRE) != 0 ||
+            (__atomic_load_n(&g_faulted, __ATOMIC_ACQUIRE) & fault_bit(SITES[row])) == 0);
 }
 
 bool is_call_row(uint32_t row)
@@ -978,6 +992,7 @@ int32_t test_release_all()
         g_after[row] = nullptr;
         g_stale[row] = nullptr;
         g_beatless[row] = 0;
+        g_pinned[row] = 0;
         ilc_patch_tramp[row] = nullptr;
         g_original[row] = nullptr;
         g_stats[row].entered = 0;
@@ -1025,6 +1040,10 @@ namespace {
 bool may_run(uint32_t row, handler_fn handler, uint32_t* epoch, bool* stale = nullptr)
 {
     const site& s = SITES[row];
+    if (__atomic_load_n(&g_pinned[row], __ATOMIC_ACQUIRE) != 0) {
+        *epoch = 0;
+        return ilc_patch_gate[row] != 0 && handler != nullptr;
+    }
     bool live = ilc_patch_gate[row] != 0 && handler != nullptr &&
                 (g_mode == MODE_LIVE || s.subsystem == ILC_SITE_SUBSYS_CORE) &&
                 (__atomic_load_n(&g_faulted, __ATOMIC_ACQUIRE) & fault_bit(s)) == 0;

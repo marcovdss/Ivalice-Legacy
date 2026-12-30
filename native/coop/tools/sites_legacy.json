@@ -2873,6 +2873,74 @@
       "rip_relative_in_displaced": false,
       "signature": {"pattern": "48 b8 00 00 00 00 00 40 00 00 41 8b de 8b cd 0f 44 de 48 85 07 41 0f 45 de e8", "site_offset": 18, "hits_in_text": 1},
       "purpose": "The leader's stick lock 0x23b040, once per tick: rdi = the leader's actor, rax = 1 << 46, the bit of an execution motion that locks stick, menu and turning (ebx = -1). The handler adds bit 13, the actor the held battle waits for, while a class skill runs."
+    },
+    {
+      "id": "SV-01",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x3bb062",
+      "rva": "0x29b062",
+      "length": 5,
+      "expected": "e8 b9 75 4a 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 8b 57 28 44 8b 47 30 e8 ?? ?? ?? ?? 0f 57 c0",
+        "site_offset": 8,
+        "hits_in_text": 1
+      },
+      "purpose": "The save task 0x3baeb0 hands the data over: 0x862620(ecx = result so far, rdx = data, r8d = size). The Lua loader's save handlers, which write the side files, run inside this call (at 0x862634). While the save lock is on the handler skips it and stores the size at 0x2eaf8e0, the result the task compares with the size."
+    },
+    {
+      "id": "SV-02",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x866200",
+      "rva": "0x746200",
+      "length": 5,
+      "expected": "48 89 5c 24 10",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 5c 24 10 48 89 74 24 18 48 89 7c 24 20 55 41 54 41 55 41 56 41 57 48 8d ac 24 f0 fd ff ff",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The only writer of save files, 0x866200(rcx = handle; +4 = mode, 0 writes), called on close. While the save lock is on the handler sets the mode to 1, a read: the function touches no file, frees the handle and returns 0, success."
+    },
+    {
+      "id": "SV-03",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x3ba64c",
+      "rva": "0x29a64c",
+      "length": 5,
+      "expected": "e8 df 7a 4a 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 8d 15 ?? ?? ?? ?? e8 ?? ?? ?? ?? c7 05 ?? ?? ?? ?? 0c 00 00 00 48 83 c4 28",
+        "site_offset": 7,
+        "hits_in_text": 1
+      },
+      "purpose": "The delete task's call of 0x862130(cl = slot kind, rdx = name), the only place a save file is deleted. Skipped while the save lock is on; it returns 0 like the original."
+    },
+    {
+      "id": "SV-04",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x314774",
+      "rva": "0x1f4774",
+      "length": 5,
+      "expected": "e8 87 9d ef ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "44 8b c7 0f bf d0 e8 ?? ?? ?? ?? 85 c0 74 71",
+        "site_offset": 6,
+        "hits_in_text": 1
+      },
+      "purpose": "The map jump 0x3145e0 asks 0x20e500(ecx = location, edx, r8d) whether this change of area autosaves. While the save lock is on the answer is 0, so no autosave starts."
     }
   ]
 }

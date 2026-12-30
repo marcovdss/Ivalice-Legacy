@@ -12,6 +12,7 @@
 #include "input/input_service.h"
 #include "movement/movement.h"
 #include "online/online.h"
+#include "online/save_lock.h"
 #include "patch/patch_engine.h"
 #include "runtime/diag.h"
 #include "runtime/game_thread.h"
@@ -788,6 +789,7 @@ bool run_steps()
     // Not hooked (bytes or SK-V1 differ): STATUS does not report SKILLS and Lua converts no row.
     skills::attach(g_host.image_base);
     skills::attach_use();
+    online::save_lock_attach(g_host.image_base);
     gtq::seal();
     // FIRST_EPOCH until a world exists, a new one at every boundary.
     static ilc_settings applied_now;
