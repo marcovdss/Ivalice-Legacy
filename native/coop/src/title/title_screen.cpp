@@ -11,7 +11,6 @@
 #include "overlay/theme.h"
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
-#include "runtime/probe.h"
 #include "title/title_facts.h"
 #include "title/title_menu.h"
 
@@ -48,7 +47,7 @@ enum mode : uint32_t { OFF = 0, WARM = 1, COVER = 2 };
 volatile uint64_t g_word = 0;
 volatile uint64_t g_word_ms = 0;
 volatile uint64_t g_drawn_ms = 0;
-uintptr_t g_base = facts::IMAGE_VA;
+uintptr_t g_base = 0;        // 0: not attached
 
 struct state {
     uint64_t since;          // the title's pictures came up
@@ -72,17 +71,19 @@ uint32_t g_told = 0;
 bool g_told_art = false;
 
 template <typename T>
-bool peek(uintptr_t va, T* out)
+T global(uintptr_t va)
 {
-    return load_game(out, reinterpret_cast<const void*>(g_base + (va - facts::IMAGE_VA)), sizeof(T));
+    return *reinterpret_cast<const volatile T*>(g_base + (va - facts::IMAGE_VA));
+}
+
+bool at_title()
+{
+    return g_base != 0 && global<uint64_t>(facts::LOGO) != 0 && global<uint32_t>(facts::LOCATION_ID) == facts::TITLE;
 }
 
 bool pictures_up()
 {
-    uint64_t logo = 0;
-    uint16_t painting = 0, name = 0;
-    return peek(facts::LOGO, &logo) && logo != 0 && peek(facts::PICTURE_PAINTING, &painting) && peek(facts::PICTURE_LOGO, &name) &&
-           (painting == facts::PICTURE_PLAYS || name == facts::PICTURE_PLAYS);
+    return global<uint16_t>(facts::PICTURE_PAINTING) == facts::PICTURE_PLAYS || global<uint16_t>(facts::PICTURE_LOGO) == facts::PICTURE_PLAYS;
 }
 
 void say(uint32_t bit)
@@ -207,9 +208,7 @@ void test_base(uintptr_t image_base)
 void step(uint64_t now)
 {
     menu_step();
-    uint64_t logo = 0;
-    uint32_t location = 0;
-    if (!peek(facts::LOGO, &logo) || logo == 0 || !peek(facts::LOCATION_ID, &location) || location != facts::TITLE) {
+    if (!at_title()) {
         if (__atomic_load_n(&g_word, __ATOMIC_RELAXED) != 0 || g_stock) {
             left();
             publish(OFF, 0.0f, 0.0f, now);
