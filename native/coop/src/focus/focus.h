@@ -19,6 +19,7 @@ bool keep_running();            // off until a settings record from Lua was appl
 bool neutral_ready();           // IN-06 is hooked with our handler: FP-01 may act
 bool window_focused();          // unreadable or no window yet = focused
 bool running_unfocused();       // keep_running() and another window has the foreground
+bool other_copy_in_front();     // running_unfocused() and that window is another copy of the game: the pads are its
 
 // Before arming. An unhooked row stays stock; FP-01 needs IN-06. False if a handler could not be registered.
 bool attach();

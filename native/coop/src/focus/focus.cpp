@@ -19,6 +19,7 @@ constexpr uint32_t STATE_ACTIVE = 0x18;              // u8: the state's active b
 constexpr uint64_t WINDOW_HANDLE = 0x2EA5248;        // VA: the game window's HWND (written at WM_CREATE)
 constexpr uint64_t XI_FOCUSED_PATH = 0x7A223C;       // VA: XInput focused path: focus flag 0x2EA5213 = 1, then the real packet interpreted
 constexpr uint64_t DI_PAD_FINALIZE = 0x7A1C9F;       // VA: mov rcx,rbx; call the shared finalizer (pad update)
+constexpr uint32_t XI_STATE_AT_GATE = 0x28;          // XINPUT_STATE on the stack at IN-06: packet number, then 12 bytes of pad
 constexpr uint32_t DI_PAD_BLOCK = 0x414;             // the device platform block, through +0x44E
 constexpr uint32_t DI_PAD_BLOCK_SIZE = 0x3B;
 constexpr uint64_t DI_MOUSE_FINALIZE = 0x7A1A1E;     // VA: mov rcx,rbx; call the shared finalizer (mouse update)
@@ -127,6 +128,18 @@ bool running_unfocused()
     return keep_running() && !window_focused();
 }
 
+bool other_copy_in_front()
+{
+    uint64_t hwnd = 0;
+    if (!running_unfocused() || __atomic_load_n(&g_foreground, __ATOMIC_RELAXED) >= 0 || !read_game(game(WINDOW_HANDLE), &hwnd)) {
+        return false;
+    }
+    wchar_t own[64] = {};
+    wchar_t front[64] = {};
+    const int n = GetClassNameW(reinterpret_cast<HWND>(hwnd), own, 64);
+    return n > 0 && GetClassNameW(GetForegroundWindow(), front, 64) == n && memcmp(own, front, static_cast<size_t>(n) * sizeof(wchar_t)) == 0;
+}
+
 // FP-01, entry 0x7A4150: rcx = the current screen state, dl = its active byte.
 int32_t fp01(patch::ctx* c, uint32_t epoch)
 {
@@ -161,12 +174,17 @@ int32_t fp01(patch::ctx* c, uint32_t epoch)
 }
 
 // IN-06, XInput focus gate 0x7A2236 (jne, ZF clear = another window has the foreground). Stock, 0x7A2410 only clears
-// the focus flag so the last pad stays latched; with the setting on, take 0x7A223C.
+// the focus flag so the last pad stays latched; with the setting on, take 0x7A223C, with a pad at rest for another copy.
 int32_t in06(patch::ctx* c, uint32_t epoch)
 {
     (void)epoch;
     if ((c->rflags & ZERO_FLAG) != 0 || !keep_running()) {
         return patch::RUN_ORIGINAL;  // focused, or the setting off: stock
+    }
+    uint32_t packet = 0;
+    if (static_cast<uint32_t>(c->rdi) == 0 && other_copy_in_front() && read_game(c->rsp + XI_STATE_AT_GATE, &packet)) {
+        const uint32_t rest[4] = {packet ^ 0x80000000u, 0, 0, 0};   // NOTADDR: a number of its own, so the game reads it once
+        write_game(c->rsp + XI_STATE_AT_GATE, rest, sizeof(rest));
     }
     count(g_counters.xinput);
     c->resume = game(XI_FOCUSED_PATH);
