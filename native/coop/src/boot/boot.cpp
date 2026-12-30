@@ -68,6 +68,7 @@
 #include "skills/skills.h"
 #include "skills/use_skill.h"
 #include "submit/submit.h"
+#include "title/title_link.h"
 #include "title/title_screen.h"
 #include "wait/wait.h"
 
@@ -828,6 +829,7 @@ bool run_steps()
     hud::battle_hud::configure_from_settings(applied_now);  // after the elements' own: it sets their switches
     overlay::configure_from_settings(applied_now);
     growth::configure_from_settings(applied_now);
+    title::link::configure_from_settings(applied_now);
     session::start(g_host.image_base, patch::now_ms());
     movement::start(g_host.image_base, patch::now_ms());
     camera::start(g_host.image_base);
@@ -960,6 +962,7 @@ DWORD WINAPI init_main(void*)
             hud::rings::step(now);
             hud::target_circle::step(now);
             overlay::step(now);
+            title::link::step();
             title::screen::log_step();
             interaction::step(now);
             isolation::publish(now);  // after the heartbeat

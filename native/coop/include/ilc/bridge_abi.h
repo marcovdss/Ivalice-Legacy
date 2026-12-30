@@ -661,7 +661,7 @@
 #define ILC_SETTINGS_FIELDS(X)                                                                              \
     X(REC, ilc_header, header, 1, 0, 0, "record_type SETTINGS; generation >= 1, monotonic")                 \
     X(VAL, uint8_t, module_enabled_at_start, 1, 0, 1, "module switch as Lua sees it; native reads coop.json at start") \
-    X(PAD, uint8_t, reserved0, 1, 0, 0, "was all_characters_at_start (nothing read it)")                   \
+    X(VAL, uint8_t, same_network, 1, 0, 1, "Online plays over: 0 Steam, 1 the same network")                \
     X(VAL, uint8_t, kbm_seat, 1, 0, ILC_SEATS, "seat that owns keyboard and mouse; 0 none, 1..ACTIVE_SEATS_MAX")      \
     X(VAL, uint8_t, colour_mode, 1, 0, ILC_ENUM_MAX(ILC_COLOUR_MODES), "colour mode, ilc_colour_mode")               \
     X(VAL, uint8_t, log_level, 1, 0, 1, "hook.log detail: 0 normal (start-up, faults, refusals), 1 verbose (also each applied record, co-op on/off, seat toggles)") \

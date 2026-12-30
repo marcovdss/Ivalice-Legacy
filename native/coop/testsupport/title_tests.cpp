@@ -2,6 +2,7 @@
 #include "overlay/font.h"
 #include "overlay/gpu.h"
 #include "title/title_art.h"
+#include "title/title_link.h"
 #include "title/title_menu.h"
 #include "title/title_screen.h"
 
@@ -17,6 +18,7 @@ int32_t ILCT_TitleRead(const uint8_t* file, uint32_t size) { return tt::art::tes
 void ILCT_TitleBase(uint64_t base) { tt::screen::test_base(static_cast<uintptr_t>(base)); }
 void ILCT_TitleStep(uint64_t now) { tt::screen::step(now); }
 void ILCT_TitleLog(void) { tt::screen::log_step(); }
+uint32_t ILCT_TitleWish(void) { return tt::link::test_wish(); }
 int32_t ILCT_TitleOpen(void) { return tt::menu_open() ? 1 : 0; }
 uint32_t ILCT_TitleNext(uint32_t cursor, uint32_t gone, int32_t down, int32_t repeat)
 {

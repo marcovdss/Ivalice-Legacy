@@ -112,6 +112,17 @@ class TitleScreenTest(to.HookTest):
         self.step(act_pressed=1 << CONFIRM)
         self.assertEqual((self.get(RESULT, '<B'), self.get(MENU, '<Q')), (1, 0), 'Load Game')
 
+    def test_hosting_is_forgotten_when_the_load_list_closes(self):
+        self.title_up()
+        self.script_opens(1)
+        self.step()
+        self.step(act_pressed=1 << MENU_DOWN)
+        self.step(act_pressed=1 << CONFIRM)
+        self.assertEqual((self.get(RESULT, '<B'), self.d.ILCT_TitleWish()), (1, 1), 'the load list opens, with hosting to follow')
+        self.script_opens(1)
+        self.step()
+        self.assertEqual(self.d.ILCT_TitleWish(), 0)
+
     def test_without_saves_load_game_is_passed_over(self):
         self.put(SAVES, '<B', 0)
         self.title_up()

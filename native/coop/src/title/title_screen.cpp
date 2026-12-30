@@ -12,6 +12,7 @@
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
 #include "title/title_facts.h"
+#include "title/title_link.h"
 #include "title/title_menu.h"
 
 namespace ilc::title::screen {
@@ -20,13 +21,15 @@ namespace {
 using namespace overlay;
 namespace di = overlay::diorama_input;
 
+enum row_id : uint32_t { ROW_NEW = 0, ROW_LOAD, ROW_HOST, ROW_TRIAL, ROW_EXIT };
+
 struct row {
     const char* name;
     choice what;
     bool needs_save;
 };
-constexpr row LIST[] = {
-    {"NEW GAME", NEW_GAME, false}, {"LOAD GAME", LOAD_GAME, true}, {"TRIAL MODE", TRIAL_MODE, false}, {"EXIT", EXIT, false}};
+constexpr row LIST[] = {{"NEW GAME", NEW_GAME, false}, {"LOAD GAME", LOAD_GAME, true}, {"HOST GAME", LOAD_GAME, true},
+                        {"TRIAL MODE", TRIAL_MODE, false}, {"EXIT", EXIT, false}};
 static_assert(sizeof(LIST) / sizeof(LIST[0]) == ROWS);
 
 constexpr uint64_t INTRO_MS = 600;
@@ -66,7 +69,7 @@ uint64_t g_woke_ms = 0;      // the game stood still until then
 
 enum said : uint32_t { SAID_TAKEN = 1, SAID_BACK_DRAW = 2, SAID_BACK_INPUT = 4, SAID_STOCK = 8, SAID_LEFT = 16, SAID_BACK_OFF = 32, SAID_WAITS = 64 };
 volatile uint32_t g_said = 0;
-volatile uint32_t g_choice = 0;          // the last choice + 1
+volatile uint32_t g_choice = 0;          // the row last chosen + 1
 uint32_t g_told = 0;
 bool g_told_art = false;
 
@@ -118,8 +121,8 @@ bool usable()
 
 uint32_t row_of(uint32_t games_row, uint32_t gone)
 {
-    const uint32_t row = games_row < 3 ? games_row : 0;
-    return (gone >> row & 1u) != 0 ? 0 : row;
+    const uint32_t row = games_row == 1 ? ROW_LOAD : games_row == 2 ? ROW_TRIAL : ROW_NEW;
+    return (gone >> row & 1u) != 0 ? static_cast<uint32_t>(ROW_NEW) : row;
 }
 
 void open_list(uint64_t now)
@@ -128,7 +131,7 @@ void open_list(uint64_t now)
     for (uint32_t k = 0; k < ROWS; ++k) {
         g_s.gone |= LIST[k].needs_save && !menu_has_saves() ? 1u << k : 0u;
     }
-    g_s.cursor = row_of(menu_first_row(), g_s.gone);
+    g_s.cursor = link::forget_host() ? static_cast<uint32_t>(ROW_HOST) : row_of(menu_first_row(), g_s.gone);
     g_s.list = true;
     g_s.list_since = now;
     g_s.first_list = g_s.first_list == 0 ? now : g_s.first_list;
@@ -149,7 +152,10 @@ void choose(uint64_t now)
     if (!menu_choose(c)) {
         return;
     }
-    __atomic_store_n(&g_choice, static_cast<uint32_t>(c) + 1u, __ATOMIC_RELEASE);
+    if (g_s.cursor == ROW_HOST) {
+        link::host_after_load();
+    }
+    __atomic_store_n(&g_choice, g_s.cursor + 1u, __ATOMIC_RELEASE);
     g_s.list = false;
     g_s.away_since = now;
     g_s.leaving = c == EXIT;
@@ -226,6 +232,7 @@ void step(uint64_t now)
     g_s.heard_ms = hears ? now : g_s.heard_ms;
     const bool deaf = menu_open() && g_s.list && !recent(g_s.heard_ms, now, DEAF_MS);
     if (menu_foreign() && !g_stock) {
+        link::forget_host();
         say(SAID_STOCK);
         g_stock = true;
     }
@@ -317,13 +324,8 @@ void log_step()
     }
     const uint32_t made = __atomic_exchange_n(&g_choice, 0u, __ATOMIC_ACQ_REL);
     if (made != 0) {
-        for (const row& r : LIST) {
-            if (r.what + 1u == made) {
-                log::line l;
-                l.s("title: chosen ").s(r.name);
-                log::post(log::INFO, l);
-            }
-        }
+        log::line l;
+        log::post(log::INFO, l.s("title: chosen ").s(LIST[made - 1].name));
     }
     if ((fresh & SAID_LEFT) != 0) {
         log::post(log::INFO, "title: left");

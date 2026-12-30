@@ -9,7 +9,7 @@
 
 namespace ilc::title::screen {
 
-constexpr uint32_t ROWS = 4;
+constexpr uint32_t ROWS = 5;
 
 struct look {
     float shown;        // the whole picture over the black, 0 to 1

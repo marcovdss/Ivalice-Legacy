@@ -1051,6 +1051,7 @@ class OnlinePageTest(unittest.TestCase):
         self.now = dict(self.OFF)
         self.env.bridge.get_online = self.read
         self.env.bridge.poll = self.env.lua.eval('function() end')
+        self.env.bridge.set_settings = self.env.lua.eval('function() return {accepted_generation = 2} end')
         for name in ('host', 'connect', 'close', 'answer', 'rights', 'kick'):
             self.env.bridge[f'online_{name}'] = lambda *args, name=name: self.sent.append((name, *args)) or self.result
         self.env.S.classify = lambda *_: self.env.lua.table_from({'kind': 'ok', 'text': 'Ready'})
@@ -1084,6 +1085,7 @@ class OnlinePageTest(unittest.TestCase):
         self.P.onChange('IvaliceLegacyCoop', 'onlineRoute', 1)
         self.assertEqual(self.press('onlineHost'), [('host', 'LAN')])
         self.assertEqual(self.press('onlineConnect'), [('connect', 'LAN')])
+        self.assertIs(self.env.store.state.play.sameNetwork, True, 'kept for the title')
         self.show()
         self.assertEqual(self.rows['onlineRoute'].value, 1)
         self.assertEqual(self.show(text='Steam is not running.', notice=1)[0], 'onlineStatus')
