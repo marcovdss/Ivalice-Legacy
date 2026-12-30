@@ -56,8 +56,9 @@ function M.create(deps)
     return handle, why
   end
 
-  function D.notify(text)
-    log('dialog: ' .. tostring(text))
+  -- private: the text can hold another player's name, so the log only says that a window opened.
+  function D.notify(text, private)
+    log('dialog: ' .. (private and 'Online' or tostring(text)))
     show({body = text, choice = {'OK'}, cursor = 0, cancel = 0, closeOnCancel = true, x = M.SCREEN.x,
           y = M.SCREEN.y, align = M.SCREEN.align, dim = true, lockInterface = true})
   end

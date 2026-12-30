@@ -264,6 +264,17 @@ local function member(list, v)
   return false
 end
 
+-- Online: one row set for every moment; P.refresh shows the rows that apply. The Mod Menu cannot rename a row, so names
+-- stand in the status column.
+M.ONLINE_ROUTES = {'STEAM', 'LAN'}
+M.ONLINE_EVERY = 10   -- timer ticks between reads while no session is open (1 s)
+M.ONLINE_FRIENDS = 3
+M.ONLINE_STATE_TEXT = {OFF = 'You play offline.', OPENING = 'Opening your game.', HOSTING = 'Your game is open.',
+                       FINDING = "Looking for your friend's game.", PROVING = 'Checking the party code.',
+                       ASKING = 'Waiting for the host to let you in.'}
+M.ONLINE_JOINED = 'Connected to %s. Sharing the world comes in a later version.'
+M.ONLINE_ERRORS = {NOT_READY = 'Online needs co-op to be on.', BUSY = 'The game is busy. Try again in a moment.'}
+
 -- deps: modmenu, store, bridge, codec, views, flows, dialogs, statusview; optional: after(ms, fn), log(text), logPath,
 -- vision() -> Insurgent's Vision settings table or nil (read only)
 function M.create(deps)
@@ -415,11 +426,120 @@ function M.create(deps)
     if ok == false and why then notify('Theme not changed: ' .. tostring(why)) end
   end
 
+  ---- Online ------------------------------------------------------------------------------------------------------------
+  P.onlineRoute = 0
+  P.onlineRows = {}   -- {id, shown(net)}
+  P.shown = nil       -- what the rows on screen were drawn from; presses act on it
+
+  function P.readOnline()
+    if not bridge.get_online or not bridge.is_ready() then P.net, P.netAt = nil, nil return end
+    local open = P.net and P.net.state ~= 'OFF'
+    if not open and not P.dirty and P.netAt and (P.now or 0) - P.netAt < M.ONLINE_EVERY * M.TICK_MS then return end
+    local r = bridge.get_online()
+    P.netAt = P.now or 0
+    P.net = r and r.available and r or nil
+  end
+
+  function P.onlineText()
+    local n = P.net
+    if not n then return M.ONLINE_STATE_TEXT.OFF end
+    if n.state == 'JOINED' then return M.ONLINE_JOINED:format(n.peers[1] and n.peers[1].name or 'your friend') end
+    return n.text ~= '' and n.text or M.ONLINE_STATE_TEXT[n.state] or M.ONLINE_STATE_TEXT.OFF
+  end
+
+  -- Changes with everything the rows show.
+  function P.onlinePrint()
+    local n = P.net
+    if not n then return '' end
+    local parts = {n.state, n.notice, n.text, n.ready and 1 or 0, n.asks and n.asks.peer or 0}
+    for _, p in ipairs(n.peers) do parts[#parts + 1] = p.peer .. (p.present and '+' or '-') .. (p.extra and '+' or '-') end
+    return table.concat(parts, ',')
+  end
+
+  local function send(name, ...)
+    local ok, why = bridge[name](...)
+    if ok then return true end
+    return false, M.ONLINE_ERRORS[why] or 'That did not work. Try again.'
+  end
+  local function press(name, args)
+    return guard(function()
+      if not P.shown then return end
+      local ok, why = send(name, table.unpack(args and args() or {}))
+      if not ok then notify(why) end
+    end)
+  end
+  local function friend(i) return P.shown and P.shown.peers[i] end
+
+  local function hosting(n) return n.state == 'OPENING' or n.state == 'HOSTING' end
+  local function asked(n) return n.asks ~= nil end
+  local function offline(n) return n.state == 'OFF' and n.ready end
+
+  function P.buildOnline(list)
+    P.onlineRows = {}
+    local function when(row, shown)
+      row.visible = false
+      P.onlineRows[#P.onlineRows + 1] = {id = row.id, shown = shown}
+    end
+    local function button(id, label, call, args, help, shown)
+      local row = {id = id, label = label, type = 'button', help = help, callback = press(call, args)}
+      list[#list + 1] = row
+      when(row, shown)
+    end
+    local function route() return {M.ONLINE_ROUTES[P.onlineRoute + 1]} end
+    local function answer(yes, extra)
+      return function() return {P.shown.asks and P.shown.asks.peer or 0, yes, extra} end
+    end
+
+    statusRow(list, 'onlineStatus', 'Online', P.onlineText, function() D.notify(P.onlineText(), true) end,
+              'What Online does right now. Press to read the whole sentence.')
+    when(statusRow(list, 'onlineAsks', 'A friend asks', function()
+      return P.net and P.net.asks and P.net.asks.name .. ' wants to join' or ''
+    end, nil, 'Let this friend in only if you gave them the party code. The question ends after a minute.'), asked)
+    button('onlineLetPlay', 'Let in: play only', 'online_answer', answer(true, false),
+           'The friend can play a character and fight. You can change this later.', asked)
+    button('onlineLetAll', 'Let in: also shops, equipment and story talks', 'online_answer', answer(true, true),
+           'The friend can also spend your gil, change equipment and talk for the party.', asked)
+    button('onlineNo', 'No', 'online_answer', answer(false, false), 'The friend is told that you said no.', asked)
+    for i = 1, M.ONLINE_FRIENDS do
+      local function there(n) return hosting(n) and n.peers[i] ~= nil end
+      when(statusRow(list, 'onlineFriend' .. i, 'Friend ' .. i, function()
+        local p = P.net and P.net.peers[i]
+        return p and (p.present and p.name or p.name .. ' (connection lost)') or ''
+      end, nil, 'After a lost connection the place is kept for a minute.'), there)
+      when(toggle(list, 'onlineExtra' .. i, 'Shops, equipment and story talks', {'No', 'Yes'},
+                  function() local p = P.net and P.net.peers[i] return p and p.extra and 1 or 0 end, nil,
+                  'Lets this friend also spend your gil, change equipment and talk for the party.',
+                  function(v)
+                    local p = friend(i)
+                    if not p then return true end
+                    local ok, why = send('online_rights', p.peer, v == 1)
+                    if ok then p.extra = v == 1 end   -- the module shows it a frame later
+                    return ok, why
+                  end), there)
+      button('onlineRemove' .. i, 'Remove from the party', 'online_kick',
+             function() return {friend(i) and friend(i).peer or 0} end,
+             'The friend can only come back after you stop hosting and host again.', there)
+    end
+    when(carousel(list, 'onlineRoute', 'Play over', {'Steam', 'This network'}, function() return P.onlineRoute end, nil,
+                  'Steam: friends anywhere. This network: PCs in your home.',
+                  function(v) P.onlineRoute = v return true end), offline)
+    button('onlineHost', 'Host', 'online_host', route,
+           'Opens your game to friends and copies a party code. Paste the code to your friend, for example in Discord.', offline)
+    button('onlineConnect', 'Connect with the copied code', 'online_connect_copied', route,
+           "Copy your friend's party code first. Connect on the title screen, before you load a save.", offline)
+    button('onlineCopy', 'Copy the code again', 'online_copy_code', nil,
+           'Puts the party code on the clipboard again. It stays the same until you stop hosting.', hosting)
+    button('onlineStop', 'Stop hosting', 'online_close', nil,
+           'Closes your game to friends. Everyone who is in is told, and the party code ends.', hosting)
+    button('onlineLeave', 'Leave', 'online_close', nil, 'Ends the connection to your friend.',
+           function(n) return n.state ~= 'OFF' and not hosting(n) end)
+  end
+
   ---- schema of the page ------------------------------------------------------------------------------------------------
   function P.build()
     P.rows, P.order, P.cancelIds = {}, {}, {}
     local main, players, play, hud, elements, logPage, controls, advanced, dev = {}, {}, {}, {}, {}, {}, {}, {}, {}
-    local safety = {}
+    local safety, online = {}, {}
 
     statusRow(main, 'status', 'Status', function() return P.statusText() end, function() P.explain() end,
               'State of co-op. Press for what it means, who plays, and what to do.')
@@ -673,6 +793,8 @@ function M.create(deps)
 
     cancelRow(main, 'opCancel')
     submenu(main, 'players', 'Players', players)
+    P.buildOnline(online)
+    submenu(main, 'online', 'Online', online, false)
     submenu(main, 'play', 'Play', play)
     submenu(main, 'hud', 'HUD', hud)
     submenu(main, 'controls', 'Controls', controls)
@@ -981,9 +1103,11 @@ function M.create(deps)
   -- Value rows usable whatever the module does.
   local ALWAYS_ACTIVE = {moduleOn = true, devMode = true, resistObserve = true, resistClockLog = true}
   -- Value rows that need the module but not a writable settings file.
-  local NEEDS_MODULE_ONLY = {coop = true, classSkills = true, allyAnswers = true}
+  local NEEDS_MODULE_ONLY = {coop = true, classSkills = true, allyAnswers = true, onlineRoute = true, onlineExtra1 = true,
+                             onlineExtra2 = true, onlineExtra3 = true}
 
   function P.refresh()
+    P.shown = P.net
     local ready = bridge.is_ready()
     local active = ready and not store.readOnly
     for _, id in ipairs(P.order) do
@@ -1039,6 +1163,15 @@ function M.create(deps)
       P.cache.logSeat = logSeat
       changes.hudLogSeat = logSeat
     end
+    local net = show and P.net or nil
+    local function shows(id, on)
+      if P.cache[id .. '#shown'] ~= on then
+        P.cache[id .. '#shown'] = on
+        changes[id] = on
+      end
+    end
+    shows('online', net ~= nil)
+    for _, r in ipairs(P.onlineRows) do shows(r.id, net ~= nil and r.shown(net)) end
     if next(changes) ~= nil then modmenu.setVisible(M.MOD_ID, changes) end
   end
 
@@ -1082,13 +1215,14 @@ function M.create(deps)
       P.readManifesto()
     end
     F.tick(P.now)
+    P.readOnline()
     P.view = S.classify(bridge.status, P.native, C)
     store.flush(P.now)
     P.sinceRefresh = (P.sinceRefresh or M.REFRESH_EVERY) + 1
     local v = P.view
     local fp = table.concat({tostring(v.kind), tostring(v.text), tostring(v.detail), tostring(v.advice),
                              tostring(F.player_count and F.player_count()), tostring(store.status_text()),
-                             tostring(store.lastRejection), F.killed and 1 or 0, F.pending and 1 or 0}, '|')
+                             tostring(store.lastRejection), F.killed and 1 or 0, F.pending and 1 or 0, P.onlinePrint()}, '|')
     if P.dirty or F.pending or fp ~= P.lastFingerprint or P.sinceRefresh >= M.REFRESH_EVERY then
       P.dirty, P.lastFingerprint, P.sinceRefresh = false, fp, 0
       P.refresh()

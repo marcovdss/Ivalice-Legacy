@@ -31,6 +31,11 @@ TREE = [
     ('opCancel', 'button'),
     ('players', 'submenu', [('opCancelPlayers', 'button'), player_page(1), player_page(2), player_page(3), player_page(4),
                             ('keyboardSeat', 'carousel')]),
+    ('online', 'submenu', [('onlineStatus', 'statusButton'), ('onlineAsks', 'statusButton'), ('onlineLetPlay', 'button'),
+                           ('onlineLetAll', 'button'), ('onlineNo', 'button')] +
+     [row for i in (1, 2, 3) for row in [(f'onlineFriend{i}', 'statusButton'), (f'onlineExtra{i}', 'toggle'), (f'onlineRemove{i}', 'button')]] +
+     [('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'), ('onlineCopy', 'button'),
+      ('onlineStop', 'button'), ('onlineLeave', 'button')]),
     ('play', 'submenu', [('sharedCamera', 'toggle'), ('guestInteractions', 'toggle'), ('townView', 'carousel'),
                          ('waitPause', 'carousel'), ('guestPause', 'toggle'), ('jobGrowth', 'toggle'),
                          ('classSkills', 'toggle'), ('allyAnswers', 'toggle')]),
@@ -70,6 +75,8 @@ VALUE_ROWS = {
     'seatPark3': ('Player 3 takes part', ['Parked', 'Joined'], 1),
     'seatPark4': ('Player 4 takes part', ['Parked', 'Joined'], 1),
     'keyboardSeat': ('Keyboard and mouse', ['None', 'Player 1', 'Player 2', 'Player 3', 'Player 4'], 2),
+    **{f'onlineExtra{i}': ('Shops, equipment and story talks', ['No', 'Yes'], 0) for i in (1, 2, 3)},
+    'onlineRoute': ('Play over', ['Steam', 'This network'], 0),
     'sharedCamera': ('Shared camera', ['Off', 'On'], 1),
     'guestInteractions': ('Guests use doors, chests, NPCs and shops', ['Off', 'On'], 1),
     'townView': ('Towns show', ['Players only', 'Whole party'], 0),
@@ -124,7 +131,7 @@ class TreeTest(unittest.TestCase):
     def test_the_row_counts(self):
         tree = self.env.tree()
         top = {r[0]: r for r in tree}
-        self.assertEqual([r[0] for r in tree if r[1] == 'submenu'], ['players', 'play', 'hud', 'controls', 'safety', 'advanced'])
+        self.assertEqual([r[0] for r in tree if r[1] == 'submenu'], ['players', 'online', 'play', 'hud', 'controls', 'safety', 'advanced'])
 
         def leaves(rows):
             return [r for r in rows if r[1] not in ('submenu', 'button')]
@@ -134,9 +141,9 @@ class TreeTest(unittest.TestCase):
         self.assertEqual(len(first_level), 2 + 1 + 1 + 11 + 8 + 5 + 3, 'status, co-op, the hidden settings warning; keyboard; P1 two rows and 3 x 3 player rows; 8 rules; 5 HUD rows (status, preset, theme, status icons, colours); 3 guest checks')
         player_facing = [r for r in walk([x for x in tree if x[0] not in ('controls', 'advanced')])
                          if r[1] not in ('submenu', 'button')]
-        self.assertEqual(len(player_facing), 2 + 1 + 1 + 11 + 8 + 5 + 7 + 6 + 3 + 3,
-                         'with the Elements and Battle log pages and the Safety page (three status rows, no button)')
-        for page_id in ('players', 'play', 'hud', 'controls', 'safety', 'advanced'):
+        self.assertEqual(len(player_facing), 2 + 1 + 1 + 11 + 8 + 5 + 7 + 6 + 3 + 3 + 9,
+                         'with the Online page, the Elements and Battle log pages and the Safety page (three status rows, no button)')
+        for page_id in ('players', 'online', 'play', 'hud', 'controls', 'safety', 'advanced'):
             for r in walk(top[page_id][2]):
                 if r[1] == 'submenu':
                     self.assertLessEqual(len(r[2]), 25, r[0] + ' stays a page the Mod Menu takes')
@@ -1025,6 +1032,165 @@ class SafetyPageTest(unittest.TestCase):
         self.assertEqual(mod.json_get('{"a": {"state": false}, "b": {"x": 1, "state": true}}', 'b'), True)
         out, matched, changed = mod.json_set('{"a": {"state": false}, "b": {"state": true}}', 'b', False)
         self.assertEqual((out, matched, changed), ('{"a": {"state": false}, "b": {"state": false}}', 1, 1))
+
+
+FRIENDS_HELP = "Copy your friend's party code first. Connect on the title screen, before you load a save."
+
+
+@unittest.skipIf(LuaRuntime is None, 'requires lupa')
+class OnlinePageTest(unittest.TestCase):
+    """The Online page against a faked module."""
+    OFF = {'state': 'OFF', 'text': '', 'notice': 0, 'ready': True, 'available': True, 'peers': []}
+
+    def setUp(self):
+        self.env = PageEnv()
+        self.P, self.rows = self.env.P, self.env.menu.rows
+        self.env.go_ready()
+        self.sent, self.reads, self.result = [], 0, (True, None)
+        self.now = dict(self.OFF)
+        self.env.bridge.get_online = self.read
+        self.env.bridge.poll = self.env.lua.eval('function() end')
+        for name in ('host', 'connect_copied', 'copy_code', 'close', 'answer', 'rights', 'kick'):
+            self.env.bridge[f'online_{name}'] = lambda *args, name=name: self.sent.append((name, *args)) or self.result
+        self.env.S.classify = lambda *_: self.env.lua.table_from({'kind': 'ok', 'text': 'Ready'})
+
+    def read(self):
+        self.reads += 1
+        return self.env.lt(self.now) if self.now else None
+
+    def show(self, **now) -> list[str]:
+        """The rows of the page the player sees."""
+        self.now = {**self.OFF, **now}
+        for _ in range(10):
+            self.P.tick()
+        self.assertIsNot(self.rows['online'].visible, False)
+        self.assertEqual(list(self.env.calls.refusals.values()), [])
+        return [i for i in self.env.sub_ids('online') if self.rows[i].visible is not False]
+
+    def press(self, row):
+        self.sent.clear()
+        self.env.row(row).callback()
+        return self.sent
+
+    @staticmethod
+    def peer(number, name, present=True, extra=False):
+        return {'peer': number, 'name': name, 'present': present, 'extra': extra}
+
+    def test_offline(self):
+        self.assertEqual(self.show(), ['onlineStatus', 'onlineRoute', 'onlineHost', 'onlineConnect'])
+        self.assertEqual(self.env.calls.status['onlineStatus'], 'You play offline.')
+        self.assertEqual(self.press('onlineHost'), [('host', 'STEAM')], 'Steam unless the player says otherwise')
+        self.P.onChange('IvaliceLegacyCoop', 'onlineRoute', 1)
+        self.assertEqual(self.press('onlineHost'), [('host', 'LAN')])
+        self.assertEqual(self.press('onlineConnect'), [('connect_copied', 'LAN')])
+        self.show()
+        self.assertEqual(self.rows['onlineRoute'].value, 1)
+        self.assertEqual(self.show(text='Steam is not running.', notice=1)[0], 'onlineStatus')
+        self.assertEqual(self.env.calls.status['onlineStatus'], 'Steam is not running.')
+        self.assertEqual(self.show(ready=False, text='Online needs co-op to be on.'), ['onlineStatus'])
+
+    def test_hosting(self):
+        for state in ('OPENING', 'HOSTING'):
+            self.assertEqual(self.show(state=state), ['onlineStatus', 'onlineCopy', 'onlineStop'])
+        self.assertEqual(self.env.calls.status['onlineStatus'], 'Your game is open.')
+        self.assertEqual(self.press('onlineStop'), [('close',)])
+        self.assertEqual(self.press('onlineCopy'), [('copy_code',)])
+
+    def test_somebody_asks(self):
+        shown = self.show(state='HOSTING', asks={'peer': 7, 'name': 'Party One', 'waiting': 1})
+        self.assertEqual(shown, ['onlineStatus', 'onlineAsks', 'onlineLetPlay', 'onlineLetAll', 'onlineNo', 'onlineCopy', 'onlineStop'])
+        self.assertEqual(self.env.calls.status['onlineAsks'], 'Party One wants to join')
+        self.assertEqual(self.press('onlineLetPlay'), [('answer', 7, True, False)])
+        self.assertEqual(self.press('onlineLetAll'), [('answer', 7, True, True)])
+        self.assertEqual(self.press('onlineNo'), [('answer', 7, False, False)])
+        self.P.net = self.env.lt({**self.OFF, 'state': 'HOSTING', 'asks': {'peer': 8, 'name': 'Party Two', 'waiting': 1}})
+        self.assertEqual(self.press('onlineLetPlay'), [('answer', 7, True, False)], 'the friend whose name is on the screen')
+
+    def test_friends(self):
+        peers = [self.peer(4, 'Party One'), self.peer(6, 'Party Two', present=False, extra=True)]
+        shown = self.show(state='HOSTING', peers=peers)
+        self.assertEqual(shown, ['onlineStatus', 'onlineFriend1', 'onlineExtra1', 'onlineRemove1', 'onlineFriend2', 'onlineExtra2',
+                                 'onlineRemove2', 'onlineCopy', 'onlineStop'])
+        self.assertEqual([self.env.calls.status[i] for i in ('onlineFriend1', 'onlineFriend2')], ['Party One', 'Party Two (connection lost)'])
+        self.assertEqual([self.rows[i].value for i in ('onlineExtra1', 'onlineExtra2')], [0, 1])
+        self.assertIs(self.rows['onlineExtra1'].active, True)
+        self.sent.clear()
+        self.P.onChange('IvaliceLegacyCoop', 'onlineExtra1', 1)
+        self.P.onChange('IvaliceLegacyCoop', 'onlineExtra2', 0)
+        self.assertEqual(self.sent, [('rights', 4, True), ('rights', 6, False)])
+        self.assertEqual(self.press('onlineRemove2'), [('kick', 6)])
+        self.assertEqual(self.show(state='HOSTING', peers=peers[1:])[1:4], ['onlineFriend1', 'onlineExtra1', 'onlineRemove1'])
+        self.assertEqual((self.env.calls.status['onlineFriend1'], self.rows['onlineExtra1'].value), ('Party Two (connection lost)', 1))
+
+    def test_joining(self):
+        for state, text in (('FINDING', "Looking for your friend's game."), ('PROVING', 'Checking the party code.'),
+                            ('ASKING', 'Waiting for the host to let you in.')):
+            self.assertEqual(self.show(state=state), ['onlineStatus', 'onlineLeave'])
+            self.assertEqual(self.env.calls.status['onlineStatus'], text)
+        self.assertEqual(self.show(state='JOINED', peers=[self.peer(0, 'Player One')]), ['onlineStatus', 'onlineLeave'])
+        self.assertEqual(self.env.calls.status['onlineStatus'], 'Connected to Player One. Sharing the world comes in a later version.')
+        self.assertEqual(self.press('onlineLeave'), [('close',)])
+
+    def test_only_with_the_network_module(self):
+        self.show()
+        for now in (None, {**self.OFF, 'available': False}):
+            self.now = now
+            for _ in range(11):
+                self.P.tick()
+            self.assertIs(self.rows['online'].visible, False)
+        self.assertIs(PageEnv().menu.rows['online'].visible, False, 'nor before the module answers')
+
+    def test_how_often_the_module_is_asked(self):
+        self.show()
+        self.reads = 0
+        for _ in range(50):
+            self.P.tick()
+        self.assertEqual(self.reads, 5, 'once a second while nothing is open')
+        self.show(state='HOSTING')
+        self.reads = 0
+        for _ in range(50):
+            self.P.tick()
+        self.assertEqual(self.reads, 50)
+        self.now = None
+        for _ in range(11):
+            self.P.tick()
+        self.reads = 0
+        for _ in range(50):
+            self.P.tick()
+        self.assertEqual(self.reads, 5, 'and without the network module')
+
+    def test_what_a_refusal_says(self):
+        self.show()
+        for why, text in (('NOT_READY', 'Online needs co-op to be on.'), ('BUSY', 'The game is busy. Try again in a moment.'),
+                          ('FAULT', 'That did not work. Try again.')):
+            self.result = (None, why)
+            self.press('onlineHost')
+            self.assertEqual(self.env.last_note(), text)
+
+    def test_names_stay_out_of_the_log(self):
+        self.show(state='HOSTING', text='Party One joined.', notice=2, peers=[self.peer(4, 'Party One')])
+        self.press('onlineStatus')
+        self.assertEqual(self.env.last_note(), 'Online')
+        self.assertNotIn('Party One', ' '.join(self.env.notes.values()))
+
+    def test_the_texts(self):
+        env, mod = self.env, self.env.page_mod
+        self.assertEqual(env.row('onlineRoute').help, 'Steam: friends anywhere. This network: PCs in your home.')
+        self.assertEqual(env.row('onlineConnect').help, FRIENDS_HELP)
+        sentences = [*mod.ONLINE_STATE_TEXT.values(), *mod.ONLINE_ERRORS.values(), mod.ONLINE_JOINED % ('n' * 24)]
+        for i in env.sub_ids('online'):
+            row = env.row(i)
+            self.assertLessEqual(len(row.label), 45, i)
+            sentences += re.findall(r'[^.]+\.', row.help)
+            self.assertTrue(row.help.endswith('.'), i)
+            if i != 'onlineRoute':
+                self.assertNotIn(':', row.help, i)
+        native = (LUA.parents[4] / 'native/coop/src/online')
+        for file in ('text.cpp', 'online.cpp'):
+            sentences += re.findall(r'"([A-Z][^"]+\.)"', (native / file).read_text(encoding='utf-8'))
+        self.assertGreater(len(sentences), 50)
+        for text in sentences:
+            self.assertLessEqual(len(text.strip()), 90 if 'Sharing the world' in text else 84, text)
 
 
 if __name__ == '__main__':
