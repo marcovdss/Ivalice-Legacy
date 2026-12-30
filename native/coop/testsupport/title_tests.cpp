@@ -24,7 +24,8 @@ uint32_t ILCT_TitleNext(uint32_t cursor, uint32_t gone, int32_t down, int32_t re
 }
 
 // Returns gpu::result; 99 without the pictures.
-int32_t ILCT_TitleDraw(uint64_t renderer, uint32_t w, uint32_t h, float shown, float list, uint32_t cursor, uint32_t gone)
+int32_t ILCT_TitleDraw(uint64_t renderer, uint32_t w, uint32_t h, float shown, float list, uint32_t cursor, uint32_t gone,
+                       float prompt)
 {
     ov::batch& b = g_title_batch;
     const tt::art::sheet* const s = tt::art::ready();
@@ -36,7 +37,7 @@ int32_t ILCT_TitleDraw(uint64_t renderer, uint32_t w, uint32_t h, float shown, f
     const ov::gpu::picture p = {s->w, s->h, tt::art::LEVELS, s->level};
     ov::gpu::want_picture(&p);
     b.clear();
-    tt::screen::compose(b, {shown, list, cursor, gone}, *s, ov::margins_of(sp));
+    tt::screen::compose(b, {shown, list, cursor, gone, prompt}, *s, ov::margins_of(sp));
     ov::gpu::frame_info info = {};
     return ov::gpu::frame(renderer, b, &info);
 }

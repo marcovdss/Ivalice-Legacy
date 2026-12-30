@@ -16,6 +16,7 @@ struct look {
     float list;         // the list on top of that
     uint32_t cursor;
     uint32_t gone;      // bit per row that cannot be chosen
+    float prompt;       // the line in the list's place while no menu comes
 };
 
 void attach(uintptr_t image_base, const wchar_t* x64_dir);

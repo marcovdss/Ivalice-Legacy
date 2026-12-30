@@ -32,6 +32,7 @@ static_assert(sizeof(LIST) / sizeof(LIST[0]) == ROWS);
 
 constexpr uint64_t INTRO_MS = 600;
 constexpr uint64_t LIST_MS = 200;
+constexpr uint64_t PROMPT_MS = 8000;     // the script reads no button before its menu; one that waits longer gets the line
 constexpr uint64_t DRAWN_MS = 1000;      // no frame of ours for this long: the game's menu comes back
 constexpr uint64_t STATE_MS = 1000;      // the game thread's word is this fresh, or nothing is drawn
 constexpr uint64_t STILL_MS = 500;       // no tick for this long: the game stood still
@@ -43,7 +44,7 @@ constexpr uint32_t SOUND_CONFIRM = 2;    // NOTADDR
 
 enum mode : uint32_t { OFF = 0, WARM = 1, COVER = 2 };
 
-// One word for the render thread: mode 2 bits, shown and list 10 bits each (of 1000), cursor 4, gone 8.
+// One word for the render thread: mode 2 bits, shown and list 10 bits each (of 1000), cursor 4, gone 8, prompt 10.
 volatile uint64_t g_word = 0;
 volatile uint64_t g_word_ms = 0;
 volatile uint64_t g_drawn_ms = 0;
@@ -52,6 +53,7 @@ uintptr_t g_base = facts::IMAGE_VA;
 struct state {
     uint64_t since;          // the title's pictures came up
     uint64_t list_since;
+    uint64_t first_list;
     uint64_t away_since;     // a choice was made; 0 none
     uint64_t heard_ms;
     uint32_t cursor, gone;
@@ -63,7 +65,7 @@ bool g_stock = false;        // the game's own menu ran on this title: its pages
 uint64_t g_step_ms = 0;
 uint64_t g_woke_ms = 0;      // the game stood still until then
 
-enum said : uint32_t { SAID_TAKEN = 1, SAID_BACK_DRAW = 2, SAID_BACK_INPUT = 4, SAID_STOCK = 8, SAID_LEFT = 16, SAID_BACK_OFF = 32 };
+enum said : uint32_t { SAID_TAKEN = 1, SAID_BACK_DRAW = 2, SAID_BACK_INPUT = 4, SAID_STOCK = 8, SAID_LEFT = 16, SAID_BACK_OFF = 32, SAID_WAITS = 64 };
 volatile uint32_t g_said = 0;
 volatile uint32_t g_choice = 0;          // the last choice + 1
 uint32_t g_told = 0;
@@ -98,10 +100,11 @@ float ramp(uint64_t from, uint64_t now, uint64_t length)
     return from == 0 || now <= from ? 0.0f : now - from >= length ? 1.0f : static_cast<float>(now - from) / static_cast<float>(length);
 }
 
-void publish(mode m, float shown, float list, uint64_t now)
+void publish(mode m, float shown, float list, uint64_t now, float prompt = 0.0f)
 {
     const uint64_t w = m | static_cast<uint64_t>(shown * 1000.0f + 0.5f) << 2 | static_cast<uint64_t>(list * 1000.0f + 0.5f) << 12 |
-                       static_cast<uint64_t>(g_s.cursor & 0xFu) << 22 | static_cast<uint64_t>(g_s.gone & 0xFFu) << 26;
+                       static_cast<uint64_t>(g_s.cursor & 0xFu) << 22 | static_cast<uint64_t>(g_s.gone & 0xFFu) << 26 |
+                       static_cast<uint64_t>(prompt * 1000.0f + 0.5f) << 34;
     __atomic_store_n(&g_word, w, __ATOMIC_RELEASE);
     __atomic_store_n(&g_word_ms, now, __ATOMIC_RELEASE);
 }
@@ -127,6 +130,7 @@ void open_list(uint64_t now)
     g_s.cursor = row_of(menu_first_row(), g_s.gone);
     g_s.list = true;
     g_s.list_since = now;
+    g_s.first_list = g_s.first_list == 0 ? now : g_s.first_list;
     g_s.heard_ms = now;
     g_s.away_since = 0;
     g_s.uncovered = false;
@@ -268,7 +272,12 @@ void step(uint64_t now)
         return;
     }
     const float list = g_s.list || g_s.away_since != 0 ? ramp(g_s.list_since, now, LIST_MS) : 0.0f;
-    publish(COVER, ramp(g_s.since, now, INTRO_MS) * (1.0f - dark), list, now);
+    const float prompt = ramp(g_s.since + PROMPT_MS, g_s.first_list != 0 ? g_s.first_list : now, LIST_MS) *
+                         (1.0f - ramp(g_s.first_list, now, LIST_MS));
+    if (prompt > 0.0f) {
+        say(SAID_WAITS);
+    }
+    publish(COVER, ramp(g_s.since, now, INTRO_MS) * (1.0f - dark), list, now, prompt);
 }
 
 void log_step()
@@ -291,6 +300,9 @@ void log_step()
     g_told = now_said;
     if ((fresh & SAID_TAKEN) != 0) {
         log::post(log::INFO, "title: our menu is open in place of the game's");
+    }
+    if ((fresh & SAID_WAITS) != 0) {
+        log::post(log::INFO, "title: no menu 8 seconds after the picture, asking for a button");
     }
     if ((fresh & SAID_STOCK) != 0) {
         log::post(log::INFO, "title: the game opened its own menu, ours was not ready");
@@ -327,7 +339,8 @@ bool begin(uint64_t now, look* out, bool* empty)
         return false;
     }
     *out = {static_cast<float>(w >> 2 & 0x3FFu) / 1000.0f, static_cast<float>(w >> 12 & 0x3FFu) / 1000.0f,
-            static_cast<uint32_t>(w >> 22 & 0xFu), static_cast<uint32_t>(w >> 26 & 0xFFu)};
+            static_cast<uint32_t>(w >> 22 & 0xFu), static_cast<uint32_t>(w >> 26 & 0xFFu),
+            static_cast<float>(w >> 34 & 0x3FFu) / 1000.0f};
     *empty = m == WARM;
     return true;
 }
@@ -380,6 +393,11 @@ void compose(batch& b, const look& l, const art::sheet& s, const margins& edge)
     text(b, font::FACE_TITLE, LOGO_X + logo_w * 0.5f, LOGO_Y + static_cast<float>(s.logo.h) * LOGO_SCALE + 6.0f, NAME_EM, "IVALICE LEGACY", 32,
          name, 0.0f, 2);
     text(b, font::FACE_BODY, 70.0f, 1014.0f, 20.0f, ILC_MOD_VERSION, 48, hud_scene::hud_text(QUIET));
+    const float text_at = (PITCH - font::line_height(font::FACE_TITLE, EM)) * 0.5f;
+    b.alpha = l.shown * l.prompt;
+    if (b.alpha > 0.0f) {
+        text(b, font::FACE_TITLE, LIST_X, LIST_Y + text_at, EM, "PRESS ANY BUTTON", 32, hud_scene::hud_text(REST));
+    }
     b.alpha = l.shown * l.list;
     for (uint32_t k = 0; k < ROWS && b.alpha > 0.0f; ++k) {
         const float y = LIST_Y + static_cast<float>(k) * PITCH;
@@ -388,7 +406,7 @@ void compose(batch& b, const look& l, const art::sheet& s, const margins& edge)
             skewed(b, LIST_X - 28.0f, y + 8.0f, 9.0f, PITCH - 16.0f, T.gold, T.gold, (PITCH - 16.0f) * SLANT);
             skewed(b, LIST_X - 14.0f, y + 2.0f, BAND, PITCH - 4.0f, set_alpha(T.gold, 97), set_alpha(T.gold, 0), (PITCH - 4.0f) * SLANT);
         }
-        text(b, font::FACE_TITLE, LIST_X, y + (PITCH - font::line_height(font::FACE_TITLE, EM)) * 0.5f, EM, LIST[k].name, 32,
+        text(b, font::FACE_TITLE, LIST_X, y + text_at, EM, LIST[k].name, 32,
              hud_scene::hud_text(gone ? GONE : k == l.cursor ? T.core : REST));
     }
     b.alpha = 1.0f;
