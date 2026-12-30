@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import ctypes
 import os
+import struct
 import time
 import unittest
 
+import net_api
 from net_api import C
 from net_support import CAN_BUILD, Line, Stranger
 from test_net_greedy import RoomCase
@@ -302,6 +305,40 @@ class QuestionTest(RoomCase):
         room.host()
         self.ask(1)
         self.assertEqual(len(self.asks()), 3)
+
+
+@unittest.skipUnless(CAN_BUILD, 'needs the pinned compiler')
+class AdapterTest(RoomCase):
+    def test_a_search_reaches_every_adapter(self):
+        def make(real):
+            def control(s, code, given, given_len, out, size, done, *rest):
+                if code != 0x4004747F:
+                    return real(s, code, given, given_len, out, size, done, *rest)
+                if size < len(adapters) * 76:
+                    ctypes.windll.ws2_32.WSASetLastError(10014)
+                    return -1
+                for i, host in enumerate(adapters):
+                    # flags, address, broadcast address, mask
+                    record = struct.pack('<I', 1) + b''.join(struct.pack('<HH4s16x', 2, 0, bytes(part)) for part in
+                                                             ((10, host, 0, 5), (255, 255, 255, 255), (255, 255, 255, 0)))
+                    ctypes.memmove(out + i * 76, record, 76)
+                ctypes.c_uint32.from_address(done).value = len(adapters) * 76
+                return 0
+            return control
+
+        p, u32 = ctypes.c_void_p, ctypes.c_uint32
+        for count in (3, 40, 64):
+            adapters = list(range(1, count + 1))
+            net, sent = self.room.game(), []
+            net_api.stay_on_this_pc(net, self.room.port, sent)
+            net.patch('WSAIoctl', ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_size_t, u32, p, u32, p, u32, p, p, p), make)
+            self.assertEqual(net.connect(C['ILN_ROUTE_LAN'], b'pw', b'name', b'build', None), 0)
+            end = time.time() + 1
+            while time.time() < end:
+                net.events()
+                time.sleep(0.01)
+            self.assertEqual(set(sent), {0xFFFFFFFF, *[10 << 24 | host << 16 | 255 for host in adapters]})
+            net.close()
 
 
 if __name__ == '__main__':

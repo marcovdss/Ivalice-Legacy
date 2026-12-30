@@ -1,5 +1,5 @@
 {
-  "dllSha256": "89dca55863f2bcfdb497a24f70c254af9f081896f62d4f3c7112a10c9910acaa",
+  "dllSha256": "6132cd510b05078e85f69ec3487a0a5c93cc86fa748eec1679e97e3db6121d7e",
   "dllSize": 53760,
   "packages": {
     "mingw-w64-ucrt-x86_64-gcc": "mingw-w64-ucrt-x86_64-gcc 16.2.0-3",

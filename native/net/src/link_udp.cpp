@@ -44,7 +44,8 @@ namespace udp {
 namespace {
 
 constexpr uint32_t LOOPBACK = 0x7F000001;
-constexpr uint32_t TARGETS = 10;
+constexpr uint32_t ADAPTERS = 64;
+constexpr uint32_t TARGETS = ADAPTERS + 2;
 constexpr DWORD CONNRESET = _WSAIOW(IOC_VENDOR, 12);   // SIO_UDP_CONNRESET, missing from the headers
 
 SOCKET g_socket = INVALID_SOCKET;
@@ -64,7 +65,7 @@ void add_target(uint32_t host)
 void add_broadcasts()
 {
     add_target(0xFFFFFFFF);
-    INTERFACE_INFO list[TARGETS];
+    INTERFACE_INFO list[ADAPTERS];
     DWORD bytes = 0;
     if (WSAIoctl(g_socket, SIO_GET_INTERFACE_LIST, nullptr, 0, list, sizeof list, &bytes, nullptr, nullptr) != 0)
         return;
