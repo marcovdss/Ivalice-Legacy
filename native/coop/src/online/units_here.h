@@ -1,0 +1,32 @@
+// The units this game has on the field right now. Read only, game thread.
+#pragma once
+
+#include <stdint.h>
+
+#include "online/stream.h"
+#include "session/reader.h"
+
+namespace ilc::online {
+
+struct unit_here {
+    uint32_t number;        // this game's handle
+    uint8_t slot;           // party slot, above 3 for everybody else
+    uintptr_t actor;
+    uintptr_t battle;
+};
+
+using unit_fn = void (*)(void* self, const unit_here& u);
+
+// The place everybody stands in. False while an area loads.
+bool area_here(session::game_reader& r, uint32_t* location);
+// False when the list cannot be read. Nobody is gone then.
+bool each_unit(session::game_reader& r, unit_fn visit, void* self);
+// Everything but the place. `layout` names the party members.
+bool who_is(session::game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_record* out);
+bool layout_here(session::game_reader& r, uint16_t* out);
+// Status time counts 300 a second, times the timing scale.
+uint32_t time_scale(session::game_reader& r);
+bool read_place(session::game_reader& r, uintptr_t actor, move_entry* out);
+bool read_values(session::game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out);
+
+}

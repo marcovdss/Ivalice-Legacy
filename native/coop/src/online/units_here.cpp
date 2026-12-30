@@ -1,0 +1,115 @@
+#include "online/units_here.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "hud/snapshot_facts.h"
+#include "hud/target_info_facts.h"
+#include "online/unit_facts.h"
+#include "session/game_facts.h"
+#include "targets/targets_facts.h"
+
+namespace ilc::online {
+
+namespace gf = session::facts;
+namespace sf = hud::snapfacts;
+namespace tf = targets::facts;
+using namespace unit_facts;
+using session::game_reader;
+
+bool area_here(game_reader& r, uint32_t* location)
+{
+    uintptr_t place = 0;
+    uint32_t shown = 0;
+    return r.ptr(r.global(gf::LOCATION_PTR), &place) && place != 0 && r.u32(place + gf::LOCATION_CURRENT, location) &&
+           r.u32(place + gf::LOCATION_UI, &shown) && *location == shown && *location != gf::LOCATION_NONE;
+}
+
+bool each_unit(game_reader& r, unit_fn visit, void* self)
+{
+    uintptr_t manager = 0;
+    uint32_t count = 0;
+    if (!r.ptr(r.global(tf::ACTOR_MANAGER_PTR), &manager) || manager == 0 || !r.u32(manager + tf::MANAGER_COUNT, &count) || count == 0 ||
+        count > tf::MANAGER_COUNT_MAX) {
+        return false;
+    }
+    for (uint32_t index = 0; index < count; ++index) {
+        uintptr_t entry = 0;
+        uint64_t flags = 0;
+        unit_here u = {};
+        if (r.ptr(manager + tf::MANAGER_ENTRIES + 8ull * index, &entry) && entry != 0 && r.ptr(entry + tf::ENTRY_ACTOR, &u.actor) && u.actor != 0 &&
+            r.u64(u.actor + tf::ACTOR_FLAGS, &flags) && (flags & tf::ACTOR_ACTIVE) != 0 && (flags & tf::ACTOR_HIDDEN) == 0 &&
+            r.ptr(u.actor + tf::ACTOR_BATTLE, &u.battle) && u.battle != 0 && r.u32(u.actor + tf::ACTOR_HANDLE, &u.number) && u.number != 0 &&
+            (u.number & gf::HANDLE_INDEX_MASK) == index && r.u8(entry + gf::ENTRY_PARTY_SLOT, &u.slot)) {
+            visit(self, u);
+        }
+    }
+    return true;
+}
+
+bool who_is(game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_record* out)
+{
+    uintptr_t unit = 0;
+    uintptr_t cls = 0;
+    uint32_t copy = 0;
+    out->number = u.number;
+    out->member = u.slot < 4 ? layout[u.slot] : NO_MEMBER;
+    out->foe = NO_FOE;
+    if (!r.ptr(u.actor + tf::ACTOR_UNIT, &unit) || unit == 0 || !r.u8(unit + tf::UNIT_TYPE, &out->type) || !r.u32(unit + tf::UNIT_INSTANCE, &copy)) {
+        return false;
+    }
+    out->type &= 0x0F;
+    out->copy = static_cast<uint16_t>(copy);
+    if (u.slot > 3 && r.ptr(u.actor + hud::tifacts::ACTOR_CLASS, &cls) && cls != 0) {
+        r.u16(cls + hud::tifacts::CLASS_BESTIARY, &out->foe);
+    }
+    return true;
+}
+
+bool layout_here(game_reader& r, uint16_t* out)
+{
+    uintptr_t battle = 0;
+    return r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) && battle != 0 &&
+           r.read(battle + gf::LAYOUT_TABLE + gf::LAYOUT_CURRENT * gf::LAYOUT_STRIDE, out, PARTY_LAYOUT * sizeof(*out));
+}
+
+uint32_t time_scale(game_reader& r)
+{
+    uint32_t scale = 0;
+    if (!r.u32(r.global(sf::TICK_SCALE), &scale)) {
+        return 0;
+    }
+    return scale == 0 || scale > 4 ? 1 : scale;
+}
+
+bool read_place(game_reader& r, uintptr_t actor, move_entry* out)
+{
+    float turn[3];
+    static_assert(ACTOR_FACING == ACTOR_SPEED + 8 && ACTOR_HEADING == ACTOR_SPEED + 4, "read together");
+    if (!r.read(actor + tf::ACTOR_POSITION, out->at, sizeof(out->at)) || !r.read(actor + ACTOR_SPEED, turn, sizeof(turn))) {
+        return false;
+    }
+    out->speed = turn[0];
+    out->heading = turn[1];
+    out->facing = turn[2];
+    return isfinite(out->at[0]) && isfinite(out->at[1]) && isfinite(out->at[2]) && isfinite(turn[0]) && isfinite(turn[1]) && isfinite(turn[2]);
+}
+
+bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out)
+{
+    int32_t left[STATUSES];
+    if (!r.u32(battle + sf::REC_HP, &out->hp) || !r.u32(battle + sf::REC_HP_MAX, &out->hp_max) ||
+        !r.u16(battle + REC_MP, reinterpret_cast<uint16_t*>(&out->mp)) || !r.u16(battle + REC_MP_MAX, reinterpret_cast<uint16_t*>(&out->mp_max)) ||
+        !r.u16(battle + REC_MIST, reinterpret_cast<uint16_t*>(&out->mist)) || !r.u32(battle + sf::REC_STATUS_TIMED, &out->timed) ||
+        !r.u8(battle + sf::REC_LEVEL, &out->level) || !r.u32(battle + sf::REC_STATUS_LASTING, &out->lasting) || !r.read(battle + sf::REC_DURATIONS, left, sizeof(left))) {
+        return false;
+    }
+    for (uint32_t i = 0; i < STATUSES; ++i) {
+        // 300 ticks a second, times the timing scale.
+        const bool counts = (out->timed >> i & 1) != 0 && left[i] > 0;
+        out->left_ms[i] = counts ? static_cast<uint32_t>(static_cast<uint64_t>(left[i]) * 10 / (3 * scale)) : 0;
+    }
+    return true;
+}
+
+}

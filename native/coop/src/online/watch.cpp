@@ -3,10 +3,8 @@
 #include <math.h>
 #include <string.h>
 
-#include "hud/snapshot_facts.h"
-#include "hud/target_info_facts.h"
-#include "movement/movement_facts.h"
 #include "online/scene.h"
+#include "online/units_here.h"
 #include "session/game_facts.h"
 #include "targets/targets_facts.h"
 
@@ -14,16 +12,9 @@ namespace ilc::online {
 namespace {
 
 namespace gf = session::facts;
-namespace sf = hud::snapfacts;
 namespace tf = targets::facts;
 using session::game_reader;
 
-constexpr uint32_t REC_MIST = 0x06;          // s16
-constexpr uint32_t REC_MP_MAX = 0x28;        // s16
-constexpr uint32_t REC_MP = 0x4C;            // s16
-constexpr uint32_t ACTOR_SPEED = 0x158;      // float: 0x23A070 pushes these three to the body
-constexpr uint32_t ACTOR_HEADING = 0x15C;    // float
-constexpr uint32_t ACTOR_FACING = 0x160;     // float
 constexpr float MOVED = 0.02f;
 constexpr float TURNED = 0.02f;
 constexpr uint32_t RENEWED_MS = 500;         // a status with this much more time left was cast again
@@ -76,40 +67,10 @@ struct teller {
     }
 };
 
-bool read_place(game_reader& r, uintptr_t actor, move_entry* out)
-{
-    float turn[3];
-    static_assert(ACTOR_FACING == ACTOR_SPEED + 8 && ACTOR_HEADING == ACTOR_SPEED + 4, "read together");
-    if (!r.read(actor + tf::ACTOR_POSITION, out->at, sizeof(out->at)) || !r.read(actor + ACTOR_SPEED, turn, sizeof(turn))) {
-        return false;
-    }
-    out->speed = turn[0];
-    out->heading = turn[1];
-    out->facing = turn[2];
-    return isfinite(out->at[0]) && isfinite(out->at[1]) && isfinite(out->at[2]) && isfinite(turn[0]) && isfinite(turn[1]) && isfinite(turn[2]);
-}
-
 bool same_place(const move_entry& a, const move_entry& b)
 {
     return fabsf(a.at[0] - b.at[0]) < MOVED && fabsf(a.at[1] - b.at[1]) < MOVED && fabsf(a.at[2] - b.at[2]) < MOVED &&
            fabsf(a.heading - b.heading) < TURNED && fabsf(a.facing - b.facing) < TURNED && a.speed == b.speed;
-}
-
-bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out)
-{
-    int32_t left[STATUSES];
-    if (!r.u32(battle + sf::REC_HP, &out->hp) || !r.u32(battle + sf::REC_HP_MAX, &out->hp_max) ||
-        !r.u16(battle + REC_MP, reinterpret_cast<uint16_t*>(&out->mp)) || !r.u16(battle + REC_MP_MAX, reinterpret_cast<uint16_t*>(&out->mp_max)) ||
-        !r.u16(battle + REC_MIST, reinterpret_cast<uint16_t*>(&out->mist)) || !r.u32(battle + sf::REC_STATUS_TIMED, &out->timed) ||
-        !r.u8(battle + sf::REC_LEVEL, &out->level) || !r.u32(battle + sf::REC_STATUS_LASTING, &out->lasting) || !r.read(battle + sf::REC_DURATIONS, left, sizeof(left))) {
-        return false;
-    }
-    for (uint32_t i = 0; i < STATUSES; ++i) {
-        // 300 ticks a second, times the timing scale.
-        const bool counts = (out->timed >> i & 1) != 0 && left[i] > 0;
-        out->left_ms[i] = counts ? static_cast<uint32_t>(static_cast<uint64_t>(left[i]) * 10 / (3 * scale)) : 0;
-    }
-    return true;
 }
 
 bool news(const told_unit& u, const unit_record& now_values, uint64_t now)
@@ -165,7 +126,7 @@ told_unit* free_place()
     return nullptr;
 }
 
-bool introduce(game_reader& r, teller& t, uint8_t slot, uintptr_t actor, uint32_t number, const move_entry& place)
+bool introduce(game_reader& r, teller& t, const unit_here& here, const move_entry& place)
 {
     told_unit* const u = free_place();
     if (u == nullptr) {
@@ -174,75 +135,55 @@ bool introduce(game_reader& r, teller& t, uint8_t slot, uintptr_t actor, uint32_
     }
     record in = {};
     in.kind = REC_UNIT_IN;
-    unit_in_record& who = in.unit_in;
-    uintptr_t unit = 0;
-    uintptr_t cls = 0;
-    uint32_t copy = 0;
-    who.number = number;
-    who.member = slot < 4 ? g_watch.party.layout[slot] : NO_MEMBER;
-    who.foe = NO_FOE;
-    memcpy(who.at, place.at, sizeof(who.at));
-    if (!r.ptr(actor + tf::ACTOR_UNIT, &unit) || unit == 0 || !r.u8(unit + tf::UNIT_TYPE, &who.type) || !r.u32(unit + tf::UNIT_INSTANCE, &copy)) {
+    if (!who_is(r, here, g_watch.party.layout, &in.unit_in)) {
         return false;
     }
-    who.type &= 0x0F;
-    who.copy = static_cast<uint16_t>(copy);
-    if (slot > 3 && r.ptr(actor + hud::tifacts::ACTOR_CLASS, &cls) && cls != 0) {
-        r.u16(cls + hud::tifacts::CLASS_BESTIARY, &who.foe);
-    }
+    memcpy(in.unit_in.at, place.at, sizeof(place.at));
     *u = {};
     u->taken = true;
-    u->party = slot < 4;
-    u->actor = actor;
-    u->values.number = number;
+    u->party = here.slot < 4;
+    u->actor = here.actor;
+    u->values.number = here.number;
     t.tell(t.self, in);
     return true;
 }
 
-// A list that cannot be read changes nothing: nobody is gone.
-void scan(game_reader& r, teller& t)
+struct scanner {
+    game_reader& r;
+    teller& t;
+    uint32_t scale;
+};
+
+void look_at(void* self, const unit_here& here)
 {
-    uintptr_t manager = 0;
-    uint32_t count = 0;
-    uint32_t scale = 0;
-    if (!r.ptr(r.global(tf::ACTOR_MANAGER_PTR), &manager) || manager == 0 || !r.u32(manager + tf::MANAGER_COUNT, &count) || count == 0 ||
-        count > tf::MANAGER_COUNT_MAX || !r.u32(r.global(sf::TICK_SCALE), &scale)) {
+    scanner& s = *static_cast<scanner*>(self);
+    move_entry place = {};
+    unit_record values = {};
+    place.number = values.number = here.number;
+    if (!read_place(s.r, here.actor, &place) || !read_values(s.r, here.battle, s.scale, &values)) {
         return;
     }
-    scale = scale == 0 || scale > 4 ? 1 : scale;
+    told_unit* u = told(here.number);
+    const bool fresh = u == nullptr;
+    if (fresh && (!introduce(s.r, s.t, here, place) || (u = told(here.number)) == nullptr)) {
+        return;
+    }
+    u->seen = true;
+    if (fresh || news(*u, values, s.t.now)) {
+        tell_values(s.t, *u, values);
+    }
+    tell_place(s.t, *u, place);
+}
+
+void scan(game_reader& r, teller& t)
+{
     for (told_unit& u : g_watch.units) {
         u.seen = false;
     }
     g_watch.left_out = 0;
-    for (uint32_t index = 0; index < count; ++index) {
-        uintptr_t entry = 0;
-        uintptr_t actor = 0;
-        uintptr_t battle = 0;
-        uint64_t flags = 0;
-        uint32_t number = 0;
-        uint8_t slot = 0xFF;
-        if (!r.ptr(manager + tf::MANAGER_ENTRIES + 8ull * index, &entry) || entry == 0 || !r.ptr(entry + tf::ENTRY_ACTOR, &actor) || actor == 0 ||
-            !r.u64(actor + tf::ACTOR_FLAGS, &flags) || (flags & tf::ACTOR_ACTIVE) == 0 || (flags & tf::ACTOR_HIDDEN) != 0 ||
-            !r.ptr(actor + tf::ACTOR_BATTLE, &battle) || battle == 0 || !r.u32(actor + tf::ACTOR_HANDLE, &number) || number == 0 ||
-            (number & gf::HANDLE_INDEX_MASK) != index || !r.u8(entry + gf::ENTRY_PARTY_SLOT, &slot)) {
-            continue;
-        }
-        move_entry place = {};
-        unit_record values = {};
-        place.number = values.number = number;
-        if (!read_place(r, actor, &place) || !read_values(r, battle, scale, &values)) {
-            continue;
-        }
-        told_unit* u = told(number);
-        const bool fresh = u == nullptr;
-        if (fresh && (!introduce(r, t, slot, actor, number, place) || (u = told(number)) == nullptr)) {
-            continue;
-        }
-        u->seen = true;
-        if (fresh || news(*u, values, t.now)) {
-            tell_values(t, *u, values);
-        }
-        tell_place(t, *u, place);
+    scanner s = {r, t, time_scale(r)};
+    if (s.scale == 0 || !each_unit(r, look_at, &s)) {
+        return;
     }
     for (told_unit& u : g_watch.units) {
         if (u.taken && !u.seen) {
@@ -273,9 +214,7 @@ bool tell_party(game_reader& r, teller& t, bool always)
     uint32_t leader = 0;
     record p = {};
     p.kind = REC_PARTY;
-    if (!r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || battle == 0 ||
-        !r.read(battle + gf::LAYOUT_TABLE + gf::LAYOUT_CURRENT * gf::LAYOUT_STRIDE, p.party.layout, sizeof(p.party.layout)) ||
-        !r.u32(battle + gf::LEADER_MEMBER, &leader)) {
+    if (!layout_here(r, p.party.layout) || !r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || !r.u32(battle + gf::LEADER_MEMBER, &leader)) {
         return false;
     }
     p.party.leader = static_cast<uint16_t>(leader);
@@ -327,11 +266,8 @@ bool watch_area(uint32_t* location, uint32_t* world)
 
 void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
 {
-    uintptr_t place = 0;
     uint32_t location = 0;
-    uint32_t shown = 0;
-    if (!r.ptr(r.global(gf::LOCATION_PTR), &place) || place == 0 || !r.u32(place + gf::LOCATION_CURRENT, &location) ||
-        !r.u32(place + gf::LOCATION_UI, &shown) || location != shown || location == gf::LOCATION_NONE) {
+    if (!area_here(r, &location)) {
         return;
     }
     static teller t;
