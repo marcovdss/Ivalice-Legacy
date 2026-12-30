@@ -176,6 +176,18 @@ class Game:
         self.dll.ILCT_FocusBench.restype = ctypes.c_uint64
         return self.dll.ILCT_FocusBench(passes) / passes
 
+    def scene(self) -> dict:
+        from coop_online_world import scene
+        return scene(self.dll)
+
+    def world(self, name: str = '', *args, **how):
+        """Without a name: gives this game a world. Else a call to it."""
+        from coop_online_world import World
+        if not name:
+            self.place = World(self.dll, **how)
+            return 0
+        return getattr(self.place, name)(*args, **how)
+
     def log(self) -> str:
         self.dll.ILCT_OnlineLog()
         self.dll.ILCT_LogDrain()

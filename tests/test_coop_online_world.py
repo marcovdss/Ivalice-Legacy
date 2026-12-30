@@ -1,0 +1,213 @@
+"""What the host's world looks like on a friend's side: the records, the table, and two games talking."""
+from __future__ import annotations
+
+import ctypes
+import random
+import shutil
+import struct
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import net_api
+import net_support
+from coop_native_support import native_test
+from coop_online_support import CODE, coop_dll, net_dll
+import test_coop_online as online
+
+AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK = range(1, 8)
+
+
+def rec(kind: int, form: str, *values) -> bytes:
+    body = struct.pack('<' + form, *values)
+    return struct.pack('<BH', kind, len(body)) + body
+
+
+def move(count: int, visit: int = 1, ms: int = 5, at: float = 1.0) -> bytes:
+    return rec(MOVE, 'BBI' + 'I6f' * count, visit, count, ms, *[v for i in range(count) for v in (i + 1, at, 2, 3, 0.5, 0.25, 1)])
+
+
+def unit(number: int, timed: int = 0, *left: int) -> bytes:
+    return rec(UNIT, 'III3hII' + 'I' * len(left), number, 90, 100, -1, 40, 7, timed, 5, *left)
+
+
+GOOD = {
+    'area': rec(AREA, 'IB', 346, 1),
+    'unit in': rec(UNIT_IN, 'I3H2B3f', 0x30000A, 0xFFFF, 100, 2, 1, 9, 1.5, -2.5, 3),
+    'unit out': rec(UNIT_OUT, 'I', 0x30000A),
+    'nobody moves': move(0),
+    'a full move': move(38),
+    'unit': unit(7),
+    'unit with two statuses': unit(7, 0x80000002, 3000, 4000),
+    'unit with every status': unit(7, 0xFFFFFFFF, *range(32)),
+    'party': rec(PARTY, '10H', *range(9), 0),
+    'check': rec(CHECK, 'HI', 4, 0xDEADBEEF),
+}
+
+
+@native_test
+class RecordTest(unittest.TestCase):
+    def setUp(self):
+        self.dll = ctypes.WinDLL(str(coop_dll()))
+
+    def read(self, data: bytes) -> tuple[int, bytes]:
+        again, n = ctypes.create_string_buffer(2048), ctypes.c_uint32()
+        # An exact copy at the end of its own buffer: a read past it would be another record's bytes.
+        used = self.dll.ILCT_OnlineReadRecord(bytes(data), len(data), again, 2048, ctypes.byref(n))
+        return used, again.raw[:n.value]
+
+    def test_there_and_back(self):
+        for name, data in GOOD.items():
+            with self.subTest(name):
+                self.assertEqual(self.read(data), (len(data), data))
+                self.assertEqual(self.read(data + b'next'), (len(data), data))
+                self.assertLessEqual(len(data), 1100)
+
+    def test_damage_is_refused(self):
+        for name, data in GOOD.items():
+            for cut in range(len(data)):
+                self.assertEqual(self.read(data[:cut])[0], 0, (name, cut))
+            longer = data[:1] + struct.pack('<H', len(data) - 2) + data[3:] + b'x'
+            self.assertEqual(self.read(longer)[0], 0, name)
+        bad = {'kind 0': rec(0, ''), 'kind 8': rec(8, 'I', 1), 'too many': move(39), 'no number': move(1, at=float('nan')),
+               'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0, float('inf'), 0, 0)}
+        for name, data in bad.items():
+            self.assertEqual(self.read(data)[0], 0, name)
+
+    def test_garbage(self):
+        r, good, taken = random.Random(7), list(GOOD.values()), 0
+        for _ in range(100_000):
+            data = bytearray(r.choice(good))
+            for _ in range(r.randrange(1, 4)):
+                data[r.randrange(len(data))] = r.randrange(256)
+            used, again = self.read(bytes(data))
+            if used:
+                taken += 1
+                self.assertEqual(again, bytes(data[:used]))
+        self.assertGreater(taken, 1000)
+
+
+@native_test
+class WorldTest(online.OnlineCase):
+    def playing(self, **world):
+        host = self.open()
+        host.do('world', **world)
+        friend, peer = self.join(host)
+        return host, friend, peer
+
+    def same(self, host, friend, timeout: float = 4):
+        """Once the host's world stands still, the friend's table has to become the same."""
+        truth, end = host.do('world', 'truth'), time.time() + timeout
+        while (scene := friend.do('scene'))['units'] != truth and time.time() < end:
+            time.sleep(0.02)
+        self.maxDiff = None
+        self.assertEqual(scene['units'], truth)
+        self.assertEqual(scene['checks_bad'], 0)
+        return scene
+
+    def test_a_fight_looks_the_same_on_both_sides(self):
+        host, friend, _ = self.playing(foes=8)
+        self.same(host, friend)
+        before = host.do('world', 'digest')
+        time.sleep(0.3)
+        self.assertEqual(host.do('world', 'digest'), before, 'the host only reads')
+        for _ in range(60):
+            for _ in range(5):
+                host.do('world', 'fight', 5)
+                time.sleep(0.02)
+            self.same(host, friend)
+        end = time.time() + 6
+        while friend.do('scene')['checks_ok'] == 0 and time.time() < end:
+            time.sleep(0.05)
+        self.assertGreater(friend.do('scene')['checks_ok'], 0)
+        self.assertRegex(friend.do('log'), r"online: the host's area 346, units \d+, comparisons right \d+, wrong 0")
+
+    def test_the_party_its_leader_and_another_area(self):
+        host, friend, _ = self.playing()
+        scene = self.same(host, friend)
+        self.assertEqual((scene['location'], scene['layout'][:4], scene['leader']), (346, [0, 2, 3, 0xFFFF], 0))
+        host.do('world', 'lead', 2, 0, 2, 3, 5)
+        self.wait_scene(friend, lambda s: s['leader'] == 2 and s['layout'][:4] == [0, 2, 3, 5])
+        host.do('world', 'go', 940, loading=True)
+        time.sleep(0.2)
+        self.assertEqual(friend.do('scene')['location'], 346)
+        host.do('world', 'remove', 12)
+        host.do('world', 'go', 940)
+        after = self.wait_scene(friend, lambda s: s['location'] == 940)
+        self.assertEqual(after['visit'], scene['visit'] + 1)
+        self.same(host, friend)
+
+    def wait_scene(self, friend, until, timeout: float = 4) -> dict:
+        end = time.time() + timeout
+        while not until(scene := friend.do('scene')):
+            self.assertLess(time.time(), end, scene)
+            time.sleep(0.02)
+        return scene
+
+    def test_a_status_cast_again_is_told(self):
+        host, friend, _ = self.playing()
+        host.do('world', 'set', 10, timed=1 << 18, left=[3000] * 32)
+        self.same(host, friend)
+        host.do('world', 'set', 10, left=[9000] * 32)
+        number = str(host.do('world', 'truth').popitem()[1]['number'])
+        self.assertTrue(number)
+        self.same(host, friend, timeout=0.6)
+
+    def test_somebody_who_comes_later_sees_everything(self):
+        host, first, _ = self.playing(foes=4)
+        host.do('world', 'fight', 40)
+        self.same(host, first)
+        second, _ = self.join(host, name='Party Two')
+        for friend in (first, second):
+            self.same(host, friend)
+        self.assertEqual(first.status()['state'], 'JOINED')
+
+    def test_more_units_than_the_table_holds(self):
+        host, friend, _ = self.playing(foes=80)
+        scene = self.wait_scene(friend, lambda s: s['count'] == 64)
+        self.assertEqual((scene['checks_bad'], friend.status()['state']), (0, 'JOINED'))
+        self.assertEqual(host.do('call', 'ILCT_OnlineLeftOut'), 3 + 80 - 64)
+
+    def test_a_host_who_sends_damage_is_left(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        area, unknown = GOOD['area'], unit(9)
+        for stream, reliable, data in ((0, 1, area + unknown), (0, 1, b'\x05\xff\xff'), (0, 1, move(1)), (1, 0, area), (0, 1, area + rec(UNIT_OUT, 'I', 9))):
+            with self.subTest(data=data[:12]):
+                self.port = net_support.free_port()
+                host = net_api.Net(shutil.copy(net_dll(), Path(folder.name) / f'{self.port}.dll'))
+                net_api.stay_on_this_pc(host, self.port, [])
+                self.addCleanup(lambda net=host: net.close())   # keeps its patched imports alive
+                self.assertEqual(host.host(1, CODE.encode(), b'Host One', online.OnlineSessionTest.build_id().encode()), 0)
+                friend = self.game()
+                self.assertEqual(friend.connect(self.port), 0)
+                end, inside = time.time() + 8, 0
+                while (state := friend.status())['state'] != 'OFF' or not inside:
+                    self.assertLess(time.time(), end, state)
+                    for e in host.events():
+                        if e['kind'] == 'ASKS':
+                            host.answer(e['peer'], 1, online.PLAY)
+                        elif e['kind'] == 'PEER_IN':
+                            inside = e['peer']
+                    if inside:   # one that may be lost comes again
+                        host.send(inside, stream, data, len(data), reliable)
+                    time.sleep(0.005)
+                self.assertEqual(state['text'], 'The other game sent something wrong. Try again.')
+                self.assertEqual(friend.do('scene')['entered'], 0)
+
+    def test_what_a_scan_costs_the_host(self):
+        from coop_online_world import World
+        dll, worst = ctypes.WinDLL(str(coop_dll())), 0
+        for foes in (0, 20, 60):
+            world, out = World(dll, foes=foes), (ctypes.c_uint64 * 3)()
+            dll.ILCT_OnlineWatchCost(ctypes.c_uint64(world.image.base), 2000, out)
+            print(f'\nA scan of {foes + 3} units, ten a second: mean {out[0] / 1000:.1f} us, worst {out[1] / 1000:.1f} us, {out[2]} records')
+            self.assertGreater(out[2], 200)
+            worst = max(worst, out[0])
+            world.image.close()
+        self.assertLess(worst / 1000, 100)
+
+
+if __name__ == '__main__':
+    unittest.main()
