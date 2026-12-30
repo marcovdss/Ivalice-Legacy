@@ -30,7 +30,7 @@ bool send(const Address& to, const uint8_t* bytes, uint32_t len);
 // Length of the packet, 0 when none waits, -1 for one that is not usable.
 int32_t receive(uint8_t* bytes, uint32_t cap, Address& from);
 // Where a friend's greeting goes: the typed address, or this PC and every broadcast address.
-uint32_t targets(Address* out, uint32_t max);
+bool target(uint32_t index, Address& out);
 }  // namespace udp
 
 namespace steam {
@@ -42,7 +42,7 @@ void poll(int64_t now);
 LinkState state();
 bool send(const Address& to, const uint8_t* bytes, uint32_t len, bool last_words);
 int32_t receive(uint8_t* bytes, uint32_t cap, Address& from);
-uint32_t targets(Address* out, uint32_t max);
+bool target(uint32_t index, Address& out);
 // A user whose session Steam gave up.
 bool failed_user(uint64_t& user);
 void drop(uint64_t user);

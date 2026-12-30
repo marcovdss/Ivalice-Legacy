@@ -101,6 +101,7 @@ class Net:
 SOCKADDR = struct.Struct('>2xHI')
 BIND = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int, use_last_error=True)
 SENDTO = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int)
+RECVFROM = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
 CLOCK = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.POINTER(ctypes.c_int64))
 LOOKUP = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p)
 
@@ -120,6 +121,20 @@ def stay_on_this_pc(net: Net, port: int, sent_to: list, patch_send: bool = True)
     net.patch('bind', BIND, lambda real: lambda s, at, size: real(s, address(at, True), size))
     if patch_send:
         net.patch('sendto', SENDTO, lambda real: lambda s, data, n, flags, at, size: real(s, data, n, flags, address(at), size))
+
+
+def disguise(net: Net, hosts: dict[int, int]):
+    """Packets from these ports seem to come from these addresses. Needs patch_send, which brings the answers back to this PC."""
+    def make(real):
+        def receive(s, data, n, flags, at, size):
+            got = real(s, data, n, flags, at, size)
+            if got > 0:
+                port, _ = SOCKADDR.unpack(ctypes.string_at(at, 8))
+                if port in hosts:
+                    ctypes.memmove(at + 4, struct.pack('>I', hosts[port]), 4)
+            return got
+        return receive
+    net.patch('recvfrom', RECVFROM, make)
 
 
 def run_clock(net: Net, speed: float):

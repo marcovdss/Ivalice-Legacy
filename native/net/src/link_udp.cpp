@@ -171,12 +171,12 @@ int32_t receive(uint8_t* bytes, uint32_t cap, Address& from)
     return got == 0 || WSAGetLastError() != WSAEWOULDBLOCK ? -1 : 0;
 }
 
-uint32_t targets(Address* out, uint32_t max)
+bool target(uint32_t index, Address& out)
 {
-    uint32_t count = 0;
-    for (; count < g_target_count && count < max; ++count)
-        out[count] = g_targets[count];
-    return count;
+    if (index >= g_target_count)
+        return false;
+    out = g_targets[index];
+    return true;
 }
 
 }  // namespace udp

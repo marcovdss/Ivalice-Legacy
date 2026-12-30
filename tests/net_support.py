@@ -22,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-from net_api import ALL, C, NET, Net, kernel32, run_clock, stay_on_this_pc
+from net_api import ALL, C, NET, Net, disguise, kernel32, run_clock, stay_on_this_pc
 
 spec = importlib.util.spec_from_file_location('ivalice_net_build', NET / 'build.py')
 net_build = importlib.util.module_from_spec(spec)
@@ -165,6 +165,7 @@ class Line:
         self.random = random.Random(seed)
         self.packets: list[bytes] = []
         self.cut = False
+        self.passes = lambda data, to_host: True
         self.counts = {'in': 0, 'lost': 0, 'doubled': 0}
         self.front = self.socket()
         self.address = f'127.0.0.1:{self.front.getsockname()[1]}'
@@ -175,10 +176,10 @@ class Line:
         self.thread.start()
 
     @staticmethod
-    def socket(address: str = '127.0.0.1'):
+    def socket():
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 21)
-        s.bind((address, 0))
+        s.bind(('127.0.0.1', 0))
         s.setblocking(False)
         return s
 
@@ -203,7 +204,7 @@ class Line:
                         path = (self.front, next(k for k, v in self.back.items() if v is s))
                     self.packets.append(data)
                     self.counts['in'] += 1
-                    if self.cut or self.random.random() < self.loss:
+                    if self.cut or not self.passes(data, s is self.front) or self.random.random() < self.loss:
                         self.counts['lost'] += 1
                         continue
                     copies = 1 + (self.random.random() < self.double)
@@ -269,9 +270,9 @@ def stretched(password: str) -> tuple[bytes, bytes]:
 class Stranger:
     """A friend written from the packet layout alone, able to send what the module never would."""
 
-    def __init__(self, port: int, password: str = PASSWORD, keys=None, address: str = '127.0.0.1'):
+    def __init__(self, port: int, password: str = PASSWORD, keys=None):
         self.tag, self.key = keys or stretched(password)
-        self.socket = Line.socket(address)
+        self.socket = Line.socket()
         self.target = ('127.0.0.1', port)
         self.nonce = os.urandom(16)
         self.number = 1
@@ -348,11 +349,15 @@ class Room:
         self.log: list[tuple[int, dict]] = []
         self.keys = None
         self.strangers: list[Stranger] = []
+        self.hosts: dict[int, int] = {}
         case.addCleanup(self.close)
 
-    def game(self, speed: float = 0, patch_send: bool = False) -> Net:
+    def game(self, speed: float = 0, patch_send: bool = False, masks: bool = False) -> Net:
+        """masks: strangers of this room can have an address of their own."""
         net = Net(shutil.copy(module_path(), self.folder / f'game{len(self.games)}.dll'))
-        stay_on_this_pc(net, self.port, [], patch_send)
+        stay_on_this_pc(net, self.port, [], patch_send or masks)
+        if masks:
+            disguise(net, self.hosts)
         if speed:
             run_clock(net, speed)
         self.games.append(net)
@@ -392,8 +397,10 @@ class Room:
         assert self.run(lambda i, e: i == game and e['kind'] == 'PEER_IN')
         return asks['peer']
 
-    def stranger(self, address: str = '127.0.0.1') -> 'Stranger':
-        stranger = Stranger(self.port, keys=self.keys, address=address)
+    def stranger(self, address: int = 0) -> 'Stranger':
+        stranger = Stranger(self.port, keys=self.keys)
+        if address:
+            self.hosts[stranger.socket.getsockname()[1]] = 0x0A000000 + address
         self.keys = (stranger.tag, stranger.key)
         self.strangers.append(stranger)
         return stranger
@@ -409,7 +416,7 @@ class Room:
         stranger.send(stranger.proof(stranger.receive(), **intro))
         return True
 
-    def enter(self, address: str = '127.0.0.1', **intro) -> tuple['Stranger', int]:
+    def enter(self, address: int = 0, **intro) -> tuple['Stranger', int]:
         stranger = self.stranger(address)
         assert self.greet(stranger, **intro)
         asks = self.run(lambda i, e: i == 0 and e['kind'] == 'ASKS')

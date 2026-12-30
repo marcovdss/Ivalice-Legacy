@@ -170,17 +170,12 @@ class JoinTest(NetCase):
 
 
 class PasswordTest(NetCase):
-    def test_wrong_password_is_told_three_times_and_then_silence(self):
+    def test_wrong_password_is_told_every_time_and_never_locks_the_right_one_out(self):
         host, friend = self.peer(**FAST), self.peer(**FAST)
         host.host()
-        for _ in range(3):
+        for _ in range(4):
             friend.connect(self.here(), password='something else')
             friend.wait('ERROR', reason=C['ILN_WRONG_PASSWORD'], timeout=3)
-        friend.connect(self.here(), password='something else')
-        friend.wait('ERROR', reason=C['ILN_NOT_FOUND'])
-        friend.connect(self.here())
-        friend.wait('ERROR', reason=C['ILN_NOT_FOUND'])
-        time.sleep(2)
         join(host, friend, self.here())
         self.assertEqual(len([e for e in host.log if e['kind'] == 'ASKS']), 1)
 
@@ -190,25 +185,6 @@ class PasswordTest(NetCase):
         friend.connect(password='something else')
         friend.wait('ERROR', reason=C['ILN_NOT_FOUND'])
 
-    def test_repeated_greeting_is_one_try_and_a_right_tag_alone_does_not_help(self):
-        host = self.peer()
-        host.host()
-        tag, key = Stranger(self.port).tag, bytes(32)
-        for i in range(3):
-            stranger = Stranger(self.port, keys=(tag, key))
-            self.addCleanup(stranger.close)
-            for _ in range(2):
-                stranger.send(stranger.hello())
-                challenge = stranger.receive()
-                self.assertEqual(challenge[:5], b'ILN1\x02')
-            stranger.send(stranger.proof(challenge, check=False))
-            self.assertEqual(stranger.receive(0.3), b'')
-        late = Stranger(self.port)
-        self.addCleanup(late.close)
-        late.send(late.hello())
-        self.assertEqual(late.receive(0.5), b'')
-        self.assertEqual([e for e in host.pull() if e['kind'] == 'ASKS'], [])
-
     def test_a_playing_friend_is_not_hurt_by_someone_guessing(self):
         host, friend = self.peer(), self.peer()
         host.host()
@@ -217,7 +193,7 @@ class PasswordTest(NetCase):
             stranger = Stranger(self.port, keys=(bytes([i]) * 16, bytes(32)))
             self.addCleanup(stranger.close)
             stranger.send(stranger.hello())
-            self.assertEqual(bool(stranger.receive(0.3)), i < 3)
+            self.assertEqual(stranger.receive(0.3)[:5], b'ILN1\x03')
         friend.send(b'still here', peer=0)
         self.assertEqual(host.wait('MESSAGE')['data'], b'still here')
 

@@ -6,6 +6,7 @@
 
 #include "channel.h"
 #include "crypto.h"
+#include "gate.h"
 #include "iln.h"
 #include "lanes.h"
 #include "link.h"
@@ -19,9 +20,8 @@ constexpr int64_t SECOND = 1000 * MS;
 constexpr int64_t SILENCE = 10 * SECOND;        // a line is lost after this long without a packet
 constexpr int64_t KEEP_PLACE = 60 * SECOND;
 constexpr int64_t ANSWER_TIME = 60 * SECOND;
-constexpr int64_t TRY_TIME = 60 * SECOND;
-constexpr uint32_t TRIES = 3;
-constexpr int64_t PENDING_TIME = 10 * SECOND;
+constexpr int64_t CHALLENGE_SLOT = 10 * SECOND; // a challenge is good for this one and the next
+constexpr int64_t PROOF_WAIT = 2 * SECOND;
 constexpr int64_t PING_TIME = 1 * SECOND;
 constexpr int64_t END_TIME = 2 * SECOND;
 constexpr int64_t END_AGAIN = 150 * MS;
@@ -31,7 +31,11 @@ constexpr int64_t STALL = 500 * MS;
 constexpr int64_t SEND_TIME = 100;              // per poll, once every peer had its first packets
 constexpr uint32_t SEND_FIRST = 3;
 constexpr uint32_t SEND_PACKETS = 8;            // per peer and poll
-constexpr uint32_t RECEIVE_PACKETS = 128;       // per poll
+constexpr int64_t RECEIVE_TIME = 75;            // per poll, and the door's share comes on top
+constexpr int64_t DOOR_TIME = 25;
+constexpr int64_t CATCH_UP_MAX = 10 * MS;       // for the one poll after a long pause
+constexpr int64_t CATCH_UP_TIME = 5 * SECOND;
+constexpr uint32_t GREETINGS = 4;               // per poll
 constexpr uint32_t CONFIRM_EVERY = 64;
 // Above what a sender may have waiting, or two honest sides could block each other for good.
 constexpr uint32_t INBOX_MAX = WAITING_MAX + (1u << 20);
@@ -40,8 +44,6 @@ constexpr uint32_t EVENTS_MAX = 1024;           // unread unreliable messages th
 constexpr int64_t STUCK_TIME = 20 * SECOND;
 constexpr int64_t TALKING = 3 * SECOND;
 constexpr uint32_t CONNS = 8;
-constexpr uint32_t PENDINGS = 8;
-constexpr uint32_t LIMITS = 16;
 
 constexpr char SALT_TAG[] = "Ivalice Legacy online, tag 1";
 constexpr char SALT_KEY[] = "Ivalice Legacy online, key 1";
@@ -76,20 +78,6 @@ struct Place {
     char name[ILN_NAME_MAX];
 };
 
-struct Pending {
-    int64_t since;         // 0 = free
-    Address at;
-    uint8_t friend_nonce[NONCE];
-    uint8_t host_nonce[NONCE];
-};
-
-struct Limit {
-    uint64_t host;         // 0 = free
-    int64_t since;
-    uint32_t tries;
-    uint8_t seen[TRIES][NONCE * 2];
-};
-
 struct Net {
     uint32_t state;
     uint32_t route;
@@ -112,8 +100,15 @@ struct Net {
     uint8_t nonce[NONCE];
     uint8_t proof[PROOF_SIZE];
     uint32_t rights;
-    Pending pending[PENDINGS];
-    Limit limits[LIMITS];
+    bool denied;           // friend: the host said no
+    uint32_t find_at;      // next target of this round of greetings
+    bool find_round;       // the round goes on in the next poll
+    int64_t receive_time;
+    int64_t catch_up;      // until then old unreliable messages may be skipped
+    uint8_t secret[crypto::KEY];
+    Door door;
+    UsedProofs used;
+    FailedProofs failed;
     Place places[ILN_FRIENDS];
     Conn conns[CONNS];
 };
@@ -136,7 +131,7 @@ const char* sentence(uint32_t reason)
     case ILN_WRONG_PASSWORD: return "Wrong password.";
     case ILN_VERSION: return "The two games have different versions.";
     case ILN_FULL: return "The party is full.";
-    case ILN_NOT_FOUND: return "No game answered. After three wrong passwords, wait a minute.";
+    case ILN_NOT_FOUND: return "No game answered. Check the password with the host.";
     case ILN_BAD_DATA: return "The other side sent data that makes no sense.";
     case ILN_NO_STEAM: return "Steam is not running.";
     case ILN_STEAM_FAILED: return "Steam could not connect.";
@@ -219,6 +214,11 @@ void set_state(uint32_t state, uint32_t reason = ILN_NONE)
 bool link_send(const Address& to, const uint8_t* bytes, uint32_t len, bool last_words = false)
 {
     return g->route == ILN_ROUTE_STEAM ? steam::send(to, bytes, len, last_words) : udp::send(to, bytes, len);
+}
+
+bool link_target(uint32_t index, Address& out)
+{
+    return g->route == ILN_ROUTE_STEAM ? steam::target(index, out) : udp::target(index, out);
 }
 
 void link_close()
@@ -440,48 +440,15 @@ void arrived(Conn& c, const uint8_t* intro)
     emit(ILN_EV_ASKS, c.peer, ILN_NONE, c.name);
 }
 
-Limit* limit_of(uint64_t host)
+// The host keeps nothing about a greeting: the nonce it hands out can be computed again from the proof.
+bool host_nonce(const Address& from, const uint8_t* friend_nonce, int64_t slot, uint8_t out[NONCE])
 {
-    for (Limit& l : g->limits) {
-        if (l.host && g->now - l.since > TRY_TIME)
-            l.host = 0;
-        if (l.host == host)
-            return &l;
-    }
-    return nullptr;
-}
-
-bool silenced(uint64_t host)
-{
-    const Limit* l = limit_of(host);
-    return l && l->tries >= TRIES;
-}
-
-void wrong_try(uint64_t host, const uint8_t* nonce, const uint8_t* claim)
-{
-    Limit* l = limit_of(host);
-    if (!l) {
-        l = &g->limits[0];
-        for (Limit& other : g->limits) {
-            if (!other.host) {
-                l = &other;
-                break;
-            }
-            if (other.since < l->since)
-                l = &other;
-        }
-        *l = {};
-        l->host = host;
-        l->since = g->now;
-    }
-    // A repeated greeting is the same try.
-    for (uint32_t i = 0; i < l->tries; ++i)
-        if (!memcmp(l->seen[i], nonce, NONCE) && !memcmp(l->seen[i] + NONCE, claim, 16))
-            return;
-    if (l->tries < TRIES) {
-        memcpy(l->seen[l->tries], nonce, NONCE);
-        memcpy(l->seen[l->tries++] + NONCE, claim, 16);
-    }
+    uint8_t digest[32];
+    const crypto::Part parts[] = {{&from.host, sizeof from.host}, {&from.port, sizeof from.port}, {friend_nonce, NONCE}, {&slot, sizeof slot}};
+    if (!crypto::hmac(g->secret, parts, 4, digest))
+        return false;
+    memcpy(out, digest, NONCE);
+    return true;
 }
 
 void begin(uint8_t* bytes, uint8_t kind)
@@ -490,47 +457,29 @@ void begin(uint8_t* bytes, uint8_t kind)
     bytes[4] = kind;
 }
 
+void say_no(const Address& to, const uint8_t* nonce)
+{
+    uint8_t deny[DENY_SIZE];
+    begin(deny, DENY);
+    memcpy(deny + 5, nonce, NONCE);
+    link_send(to, deny, sizeof deny);
+}
+
 bool on_hello(const uint8_t* bytes, uint32_t len, const Address& from)
 {
     if (len != HELLO_SIZE)
         return false;
-    if (silenced(from.host))
-        return true;
-    const uint8_t* tag = bytes + 6;
     const uint8_t* nonce = bytes + 22;
-    if (!crypto::equal(tag, g->tag, 16)) {
-        wrong_try(from.host, nonce, tag);
-        if (bytes[5]) {
-            uint8_t deny[DENY_SIZE];
-            begin(deny, DENY);
-            memcpy(deny + 5, nonce, NONCE);
-            link_send(from, deny, sizeof deny);
-        }
+    if (!crypto::equal(bytes + 6, g->tag, 16)) {
+        if (bytes[5])
+            say_no(from, nonce);
         return true;
-    }
-    Pending* p = nullptr;
-    Pending* spare = &g->pending[0];
-    for (Pending& other : g->pending) {
-        if (other.since && same(other.at, from) && !memcmp(other.friend_nonce, nonce, NONCE))
-            p = &other;
-        if (other.since < spare->since)
-            spare = &other;
-    }
-    if (!p) {
-        p = spare;
-        if (!crypto::random(p->host_nonce, NONCE)) {
-            p->since = 0;
-            return true;
-        }
-        p->since = g->now;
-        p->at = from;
-        memcpy(p->friend_nonce, nonce, NONCE);
     }
     uint8_t reply[CHALLENGE_SIZE];
     begin(reply, CHALLENGE);
-    memcpy(reply + 5, p->friend_nonce, NONCE);
-    memcpy(reply + 5 + NONCE, p->host_nonce, NONCE);
-    if (prove("host proof", p->friend_nonce, p->host_nonce, reply + 5 + NONCE * 2))
+    memcpy(reply + 5, nonce, NONCE);
+    if (host_nonce(from, nonce, g->now / CHALLENGE_SLOT, reply + 5 + NONCE) &&
+        prove("host proof", nonce, reply + 5 + NONCE, reply + 5 + NONCE * 2))
         link_send(from, reply, sizeof reply);
     return true;
 }
@@ -545,29 +494,30 @@ bool on_proof(const uint8_t* bytes, uint32_t len, const Address& from)
             return true;
         }
     }
-    if (silenced(from.host))
-        return true;
-    Pending* p = nullptr;
-    for (Pending& other : g->pending)
-        if (other.since && same(other.at, from) && !memcmp(other.friend_nonce, bytes + 5, NONCE * 2))
-            p = &other;
+    const uint8_t* friend_nonce = bytes + 5;
+    const uint8_t* given = friend_nonce + NONCE;
     uint8_t expected[32];
-    if (!p || !prove("friend proof", p->friend_nonce, p->host_nonce, expected))
+    bool ours = false;
+    for (int64_t back = 0; back < 2 && !ours; ++back)
+        ours = host_nonce(from, friend_nonce, g->now / CHALLENGE_SLOT - back, expected) && crypto::equal(expected, given, NONCE);
+    if (!ours || !prove("friend proof", friend_nonce, given, expected))
         return false;
-    if (!crypto::equal(expected, bytes + 5 + NONCE * 2, 32)) {
-        wrong_try(from.host, bytes + 5, bytes + 5 + NONCE * 2);
-        p->since = 0;
+    if (!crypto::equal(expected, given + NONCE, 32)) {
+        if (proof_failed(g->failed, from.host, g->now))
+            say_no(from, friend_nonce);
         return false;
     }
+    if (proof_used(g->used, friend_nonce))
+        return true;
+    proof_use(g->used, friend_nonce);
     Conn* c = new_conn();
     if (!c)
         return true;
     free_conn(*c);
-    p->since = 0;
     memset(c, 0, offsetof(Conn, channel));
     uint8_t intro[INTRO_SIZE];
     memcpy(intro, bytes + PROOF_HEAD, INTRO_SIZE);
-    if (!open_keys(*c, p->friend_nonce, p->host_nonce) || !crypto::unseal(c->in, 0, bytes, PROOF_HEAD, intro, INTRO_SIZE, bytes + PROOF_HEAD + INTRO_SIZE)) {
+    if (!open_keys(*c, friend_nonce, given) || !crypto::unseal(c->in, 0, bytes, PROOF_HEAD, intro, INTRO_SIZE, bytes + PROOF_HEAD + INTRO_SIZE)) {
         crypto::sealer_close(c->out);
         crypto::sealer_close(c->in);
         return false;
@@ -575,7 +525,7 @@ bool on_proof(const uint8_t* bytes, uint32_t len, const Address& from)
     channel_start(c->channel);
     channel_confirm_now(c->channel);
     c->at = from;
-    memcpy(c->nonce, p->friend_nonce, NONCE);
+    memcpy(c->nonce, friend_nonce, NONCE);
     c->since = c->heard = c->spoke = g->now;
     c->use = Use::PROVING;
     arrived(*c, intro);
@@ -590,8 +540,8 @@ bool on_challenge(const uint8_t* bytes, uint32_t len, const Address& from)
     if (g->state != ILN_FINDING)
         return true;
     uint8_t expected[32];
-    const uint8_t* host_nonce = bytes + 5 + NONCE;
-    if (!prove("host proof", g->nonce, host_nonce, expected) || !crypto::equal(expected, bytes + 5 + NONCE * 2, 32))
+    const uint8_t* given = bytes + 5 + NONCE;
+    if (!prove("host proof", g->nonce, given, expected) || !crypto::equal(expected, bytes + 5 + NONCE * 2, 32))
         return false;
     Conn& c = g->conns[0];
     memset(&c, 0, offsetof(Conn, channel));
@@ -609,7 +559,7 @@ bool on_challenge(const uint8_t* bytes, uint32_t len, const Address& from)
         intro[ILN_NAME_MAX * 2] = 1;
         memcpy(intro + ILN_NAME_MAX * 2 + 1, g_token, ILN_TOKEN_SIZE);
     }
-    if (!open_keys(c, g->nonce, host_nonce) || !prove("friend proof", g->nonce, host_nonce, g->proof + 5 + NONCE * 2) ||
+    if (!open_keys(c, g->nonce, given) || !prove("friend proof", g->nonce, given, g->proof + 5 + NONCE * 2) ||
         !crypto::seal(c.out, 0, g->proof, PROOF_HEAD, intro, INTRO_SIZE, intro + INTRO_SIZE)) {
         crypto::wipe(intro, INTRO_SIZE);
         finish(ILN_CRYPTO);
@@ -628,8 +578,9 @@ bool on_handshake(const uint8_t* bytes, uint32_t len, const Address& from)
         return on_challenge(bytes, len, from);
     if (bytes[4] != DENY || len != DENY_SIZE || memcmp(bytes + 5, g->nonce, NONCE) != 0)
         return false;
-    if (g->state == ILN_FINDING && g->direct)
-        finish(ILN_WRONG_PASSWORD);
+    Address target = {};
+    for (uint32_t i = 0; g->state == ILN_FINDING && link_target(i, target); ++i)
+        g->denied = g->denied || same(target, from);
     return true;
 }
 
@@ -731,6 +682,7 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
             bad_peer(*c);
         return true;
     }
+    c->channel.skip_loose = g->now < g->catch_up && lane.loose > EVENTS_HOLD;
     channel_seen(c->channel, number, g->now);
     if (c->use == Use::ENDING) {
         if (bytes[0] != FRAMES)
@@ -777,23 +729,30 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
     return true;
 }
 
+// By the clock: whoever floods this game takes no more of a frame than this.
 void receive()
 {
     uint8_t bytes[PACKET_MAX + 1];
-    for (uint32_t i = 0; i < RECEIVE_PACKETS && g->state != ILN_IDLE; ++i) {
+    const int64_t start = real_time();
+    for (uint32_t i = 0; g->state != ILN_IDLE && (!i || real_time() - start < g->receive_time); ++i) {
         Address from = {};
         const int32_t len = g->route == ILN_ROUTE_STEAM ? steam::receive(bytes, sizeof bytes, from) : udp::receive(bytes, sizeof bytes, from);
         if (!len)
-            return;
+            break;
         ++g->packets_in;
-        bool good = false;
-        if (len > 0 && static_cast<uint32_t>(len) <= PACKET_MAX) {
-            if (len >= 5 && !memcmp(bytes, MAGIC, 4))
-                good = on_handshake(bytes, static_cast<uint32_t>(len), from);
-            else if (bytes[0] >= FRAMES && bytes[0] <= END_SEEN)
-                good = on_sealed(bytes, static_cast<uint32_t>(len), from);
-        }
-        g->packets_bad += !good;
+        if (len >= 5 && static_cast<uint32_t>(len) <= HANDSHAKE_MAX && !memcmp(bytes, MAGIC, 4))
+            door_add(g->door, bytes, static_cast<uint32_t>(len), from);
+        else if (len < 1 || static_cast<uint32_t>(len) > PACKET_MAX || bytes[0] < FRAMES || bytes[0] > END_SEEN ||
+                 !on_sealed(bytes, static_cast<uint32_t>(len), from))
+            ++g->packets_bad;
+    }
+    g->receive_time = RECEIVE_TIME;
+    const int64_t opened = real_time();
+    Visit visit;
+    while (g->state != ILN_IDLE && door_take(g->door, visit)) {
+        g->packets_bad += !on_handshake(visit.bytes, visit.len, visit.from);
+        if (real_time() - opened >= DOOR_TIME)
+            break;
     }
 }
 
@@ -804,7 +763,7 @@ void lost(Conn& c)
             out(c, ILN_LOST);
         free_conn(c);
     } else {
-        finish(c.use == Use::PROVING && g->state == ILN_PROVING ? ILN_NOT_FOUND : ILN_LOST);
+        finish(ILN_LOST);
     }
 }
 
@@ -822,9 +781,6 @@ void give_up(Conn& c)
 
 void host_timers()
 {
-    for (Pending& p : g->pending)
-        if (p.since && g->now - p.since > PENDING_TIME)
-            p.since = 0;
     for (Place& p : g->places) {
         if (p.used && !p.conn && g->now > p.until) {
             emit(ILN_EV_PLACE_FREE, p.peer, ILN_LOST, p.name);
@@ -853,37 +809,62 @@ void host_timers()
     }
 }
 
+void greet_hosts()
+{
+    if (!g->find_round) {
+        if (g->now < g->find_next)
+            return;
+        g->find_round = true;
+        g->find_at = 0;
+        g->find_next = g->now + (g->now - g->find_since < 2 * SECOND ? 250 * MS : SECOND);
+    }
+    uint8_t hello[HELLO_SIZE] = {};
+    begin(hello, HELLO);
+    hello[5] = g->direct;
+    memcpy(hello + 6, g->tag, 16);
+    memcpy(hello + 22, g->nonce, NONCE);
+    Address target = {};
+    for (uint32_t i = 0; i < GREETINGS && g->find_round; ++i) {
+        g->find_round = link_target(g->find_at++, target);
+        if (g->find_round)
+            link_send(target, hello, sizeof hello);
+    }
+}
+
+// The keys come from both nonces, so every attempt needs a new one.
+bool start_greeting()
+{
+    g->find_next = g->now;
+    g->find_round = false;
+    return crypto::random(g->nonce, NONCE);
+}
+
 void friend_timers()
 {
     if (g->state == ILN_FINDING) {
-        if (g->now - g->find_since > (g->route == ILN_ROUTE_STEAM ? FIND_STEAM : FIND_LAN)) {
-            finish(ILN_NOT_FOUND);
-            return;
-        }
-        if (g->now < g->find_next)
-            return;
-        Address list[16];
-        const uint32_t count = g->route == ILN_ROUTE_STEAM ? steam::targets(list, 16) : udp::targets(list, 16);
-        if (!count)
-            return;
-        uint8_t hello[HELLO_SIZE] = {};
-        begin(hello, HELLO);
-        hello[5] = g->direct;
-        memcpy(hello + 6, g->tag, 16);
-        memcpy(hello + 22, g->nonce, NONCE);
-        for (uint32_t i = 0; i < count; ++i)
-            link_send(list[i], hello, sizeof hello);
-        g->find_next = g->now + (g->now - g->find_since < 2 * SECOND ? 250 * MS : SECOND);
+        // A "no" can be forged, so it only names the reason once the time is up.
+        if (g->now - g->find_since > (g->route == ILN_ROUTE_STEAM ? FIND_STEAM : FIND_LAN))
+            finish(g->denied ? ILN_WRONG_PASSWORD : ILN_NOT_FOUND);
+        else
+            greet_hosts();
         return;
     }
     Conn& c = g->conns[0];
-    if (g->now - c.heard > SILENCE) {
+    if (g->state == ILN_PROVING) {
+        if (g->now - c.since > PROOF_WAIT) {
+            free_conn(c);
+            if (!start_greeting())
+                finish(ILN_CRYPTO);
+            else
+                set_state(ILN_FINDING);
+        } else if (g->now >= g->find_next) {
+            link_send(c.at, g->proof, PROOF_SIZE);
+            g->find_next = g->now + 250 * MS;
+        }
+    } else if (g->now - c.heard > SILENCE) {
         lost(c);
     } else if (channel_stuck(c.channel) > STUCK_TIME) {
         give_up(c);
-    } else if (g->state == ILN_PROVING && g->now >= g->find_next) {
-        link_send(c.at, g->proof, PROOF_SIZE);
-        g->find_next = g->now + 250 * MS;
     }
 }
 
@@ -973,7 +954,8 @@ int32_t start(bool hosting, uint32_t route, const char* password, const char* na
         clean(g->name);
         clean(g->build);
         reason = ILN_CRYPTO;
-        if (crypto::open() && crypto::random(g->nonce, NONCE) && crypto::stretch(password, SALT_TAG, g->tag, sizeof g->tag) &&
+        if (crypto::open() && crypto::random(g->nonce, NONCE) && crypto::random(g->secret, sizeof g->secret) &&
+            crypto::random(&g->door.dice, sizeof g->door.dice) && crypto::stretch(password, SALT_TAG, g->tag, sizeof g->tag) &&
             crypto::stretch(password, SALT_KEY, g->key, sizeof g->key))
             reason = open_link(hosting, route, address);
     }
@@ -987,6 +969,7 @@ int32_t start(bool hosting, uint32_t route, const char* password, const char* na
     g->real = real_time();
     g->skipped = g->real - SECOND;
     g->now = g->find_since = g->find_next = SECOND;
+    g->receive_time = RECEIVE_TIME;
     set_state(hosting ? (route == ILN_ROUTE_STEAM ? ILN_OPENING : ILN_HOSTING) : ILN_FINDING);
     return ILN_OK;
 }
@@ -1070,10 +1053,15 @@ extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
     if (g->state != ILN_IDLE) {
         const int64_t real = real_time();
         // While this game stood still, nobody else is to blame for the silence.
-        if (real - g->real > STALL)
-            g->skipped += real - g->real - 100 * MS;
+        const int64_t pause = real - g->real;
+        if (pause > STALL)
+            g->skipped += pause - 100 * MS;
         g->real = real;
         g->now = real - g->skipped;
+        if (pause > STALL) {
+            g->receive_time = pause / 1000 < CATCH_UP_MAX ? pause / 1000 : CATCH_UP_MAX;
+            g->catch_up = g->now + CATCH_UP_TIME;
+        }
         if (g->route == ILN_ROUTE_STEAM)
             steam_news();
         receive();

@@ -421,12 +421,12 @@ int32_t receive(uint8_t* bytes, uint32_t cap, Address& from)
     return static_cast<int32_t>(got);
 }
 
-uint32_t targets(Address* out, uint32_t max)
+bool target(uint32_t index, Address& out)
 {
-    if (!max || g_link.step != Step::OPEN)
-        return 0;
-    out[0] = {g_link.host, 0};
-    return 1;
+    if (index || g_link.step != Step::OPEN)
+        return false;
+    out = {g_link.host, 0};
+    return true;
 }
 
 bool failed_user(uint64_t& user)

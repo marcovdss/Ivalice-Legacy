@@ -40,7 +40,7 @@ audit_pe = load('audit_pe', COOP / 'audit_pe.py')
 DLL_NAME = 'ivalice-legacy-net.dll'
 GOLDEN = HERE / 'golden.json'
 DEF_FILE = 'net.def'
-SOURCES = ['src/crypto.cpp', 'src/channel.cpp', 'src/lanes.cpp', 'src/link_udp.cpp', 'src/link_steam.cpp', 'src/net.cpp']
+SOURCES = ['src/crypto.cpp', 'src/channel.cpp', 'src/lanes.cpp', 'src/gate.cpp', 'src/link_udp.cpp', 'src/link_steam.cpp', 'src/net.cpp']
 LIBS = ['-lws2_32', '-lbcrypt']
 LDFLAGS = [flag for flag in pin.LDFLAGS if not flag.startswith('-Wl,-Map')]
 # A test file with the flat exports of Steam's library. Never packaged.
