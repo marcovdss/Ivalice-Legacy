@@ -215,15 +215,15 @@ class ImageTwinDrillTest(unittest.TestCase):
         inside = TWIN_BASE + self.twin.rows[row]['rva'] + 3  # the jge after cmp eax,2
         start = self.park(1)[0]
         self.d.ILCT_ParkSetRip(0, inside)
-        private, handles = near_private(), handle_count()
-        report = self.install()
+        private, reports = near_private(), []
+        self.assertEqual(handles_kept(lambda: reports.append(self.install())), 0)
+        report = reports[-1]
         self.assertEqual((report.result, report.site, report.mh_calls, report.state, report.quiesce_retries,
                           report.threads_busy, report.hooked),
                          (QUIESCE_BUSY, row, 0, STATE_IDLE, QUIESCE_ATTEMPTS - 1, 1, 0))
         self.assertEqual(self.twin.image(), self.twin.baseline)
         self.assertEqual(regions(TWIN_BASE, TWIN_BASE + TWIN_SIZE), self.twin.baseline_protections)
         self.assertEqual(near_private(), private)
-        self.assertEqual(handle_count(), handles)
         c = self.counters()
         self.assertEqual((c.heap_alloc, c.heap_create, c.virtual_alloc, c.crt_alloc), (0, 0, 0, 0))
         self.assertEqual(c.suspend_max, report.threads_probed, 'the probe suspends every other thread at once')
