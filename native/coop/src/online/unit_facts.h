@@ -8,7 +8,7 @@ namespace ilc::online::unit_facts {
 constexpr uint32_t REC_MIST = 0x06;          // s16
 constexpr uint32_t REC_MP_MAX = 0x28;        // s16
 constexpr uint32_t REC_MP = 0x4C;            // s16
-constexpr uint32_t ACTOR_SPEED = 0x158;      // float: 0x23A070 pushes these three to the body
+constexpr uint32_t ACTOR_SPEED = 0x158;      // float: 0x23A070 pushes these three to the body; 0 for whoever a stick steers
 constexpr uint32_t ACTOR_HEADING = 0x15C;    // float
 constexpr uint32_t ACTOR_FACING = 0x160;     // float
 

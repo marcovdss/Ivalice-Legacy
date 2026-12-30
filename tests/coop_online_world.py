@@ -127,7 +127,11 @@ class World:
         if 'at' in values:
             img.put(actor.actor + 0xD0, struct.pack('<3f', *values['at']))
         if 'turn' in values:
-            img.put(actor.actor + 0x158, struct.pack('<3f', *values['turn']))
+            # The game leaves the actor's own speed at 0 for whoever is steered by a stick: only the body has it.
+            speed, heading, facing = values['turn']
+            img.put(actor.actor + 0x158, struct.pack('<3f', 0, 0, 0))
+            img.put(actor.phys + 0xA4, struct.pack('<2f', heading, facing))
+            img.put(actor.phys + 0xD0, struct.pack('<f', speed))
 
     def remove(self, index: int, how: str = 'gone'):
         if how == 'hidden':

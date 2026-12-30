@@ -5,6 +5,7 @@
 
 #include "hud/snapshot_facts.h"
 #include "hud/target_info_facts.h"
+#include "movement/movement_facts.h"
 #include "online/unit_facts.h"
 #include "session/game_facts.h"
 #include "targets/targets_facts.h"
@@ -12,6 +13,7 @@
 namespace ilc::online {
 
 namespace gf = session::facts;
+namespace mf = movement::facts;
 namespace sf = hud::snapfacts;
 namespace tf = targets::facts;
 using namespace unit_facts;
@@ -84,15 +86,18 @@ uint32_t time_scale(game_reader& r)
 
 bool read_place(game_reader& r, uintptr_t actor, move_entry* out)
 {
-    float turn[3];
-    static_assert(ACTOR_FACING == ACTOR_SPEED + 8 && ACTOR_HEADING == ACTOR_SPEED + 4, "read together");
-    if (!r.read(actor + tf::ACTOR_POSITION, out->at, sizeof(out->at)) || !r.read(actor + ACTOR_SPEED, turn, sizeof(turn))) {
+    uintptr_t root = 0;
+    uintptr_t body = 0;
+    float turn[2];
+    static_assert(mf::PHYS_VISUAL == mf::PHYS_HEADING + 4, "read together");
+    if (!r.read(actor + tf::ACTOR_POSITION, out->at, sizeof(out->at)) || !r.ptr(actor + gf::ACTOR_ROOT, &root) || root == 0 ||
+        !r.ptr(root + mf::ROOT_PHYSICS, &body) || body == 0 || !r.read(body + mf::PHYS_HEADING, turn, sizeof(turn)) ||
+        !r.read(body + mf::PHYS_MAGNITUDE, &out->speed, sizeof(out->speed))) {
         return false;
     }
-    out->speed = turn[0];
-    out->heading = turn[1];
-    out->facing = turn[2];
-    return isfinite(out->at[0]) && isfinite(out->at[1]) && isfinite(out->at[2]) && isfinite(turn[0]) && isfinite(turn[1]) && isfinite(turn[2]);
+    out->heading = turn[0];
+    out->facing = turn[1];
+    return isfinite(out->at[0]) && isfinite(out->at[1]) && isfinite(out->at[2]) && isfinite(turn[0]) && isfinite(turn[1]) && isfinite(out->speed);
 }
 
 bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out)
