@@ -306,6 +306,15 @@ class QuestionTest(RoomCase):
         self.ask(1)
         self.assertEqual(len(self.asks()), 3)
 
+    def test_a_friend_kicked_while_away_stays_out(self):
+        room = self.room
+        room.game(speed=20, masks=True)
+        room.host()
+        _, peer = room.enter(1)
+        self.assertEqual(room.run(lambda i, e: e['kind'] == 'PEER_OUT', seconds=3)['reason'], C['ILN_LOST'])
+        self.assertEqual(room.games[0].kick(peer), 0)
+        self.assertEqual(self.told(self.ask(1, 0.05)), C['ILN_KICKED'])
+
 
 @unittest.skipUnless(CAN_BUILD, 'needs the pinned compiler')
 class AdapterTest(RoomCase):

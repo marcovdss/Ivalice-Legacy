@@ -59,6 +59,19 @@ class QueueTest(RoomCase):
         self.assertGreater((time.time() - began) * 10, 18)
         self.assertLess((time.time() - began) * 10, 28)
 
+    def test_a_friend_who_stands_still_for_25_seconds_is_not_stuck(self):
+        room = self.room
+        host, _ = room.game(speed=10), room.game(speed=10)
+        room.host()
+        room.join(1)
+        host.send(ALL, 0, b'x' * 5000, 5000, 1)
+        end = time.time() + 2.5
+        while time.time() < end:
+            room.log += [(0, e) for e in host.events()]
+            time.sleep(0.005)
+        self.assertTrue(room.run(lambda i, e: i == 1 and e['kind'] == 'MESSAGE', seconds=2))
+        self.assertEqual(room.of(0, 'PEER_OUT') + room.of(1, 'PEER_OUT'), [])
+
     def test_every_accepted_queue_arrives(self):
         room, most = self.room, 1 << 20
         host, _ = room.game(), room.game()
