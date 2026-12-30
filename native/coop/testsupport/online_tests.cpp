@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "online/foes.h"
 #include "online/friends.h"
 #include "online/hits.h"
 #include "online/leave.h"
@@ -174,6 +175,7 @@ int32_t ILCT_OnlineReleaseWorld(void)
     return 0;
 }
 int32_t ILCT_OnlineWorldHeld(void) { return online::world_held() ? 1 : 0; }
+int32_t ILCT_OnlineFoesHeld(void) { return online::foes_held() ? 1 : 0; }
 int32_t ILCT_OnlineRowOpen(uint32_t row) { return patch::row_open(row) ? 1 : 0; }
 
 uint32_t ILCT_OnlineGather(uint64_t image, uint8_t* out)
@@ -319,6 +321,7 @@ static uint32_t g_shown_bytes = 0;
 void ILCT_MirrorClear(void)
 {
     online::mirror_clear();
+    online::foes_clear();
     online::own_clear();
     online::hits_listen(false);
     g_shown_bytes = 0;
@@ -383,13 +386,30 @@ int32_t ILCT_MirrorStep(uint64_t image, uint32_t out[11])
 {
     online::mirror_counts n = {};
     session::game_reader r(static_cast<uintptr_t>(image));
-    const bool ok = online::mirror_step(r, g_mirror_scene, FAKE_CALLS, g_mirror_ms += 16, &n);
+    const bool ok = online::mirror_step(r, g_mirror_scene, FAKE_CALLS, g_mirror_ms += 16, true, &n);
     out[0] = n.matched;
     out[1] = n.missing;
     out[2] = n.extra;
     memcpy(out + 3, g_status_calls, sizeof(g_status_calls));
     memset(g_status_calls, 0, sizeof(g_status_calls));
     return ok ? 1 : 0;
+}
+
+// After ILCT_MirrorHear. `calls`: a foe_calls.
+void ILCT_FoesStep(uint64_t image, const online::foe_calls* calls, uint64_t now)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::foes_step(r, g_mirror_scene, *calls, now);
+}
+void ILCT_FoesUpdated(uint64_t thread) { online::foe_updated(static_cast<uintptr_t>(thread)); }
+void ILCT_FoesFree(uint32_t scene) { online::foes_free(scene != 0); }
+// Where the last script the world hold asked about is noted.
+uint64_t ILCT_FoesWatched(void)
+{
+    static uint64_t seen;
+    seen = 0;
+    online::world_hold_foes([](uintptr_t thread) { seen = thread; });
+    return reinterpret_cast<uint64_t>(&seen);
 }
 
 void ILCT_MirrorSeat(uint32_t seat, uint32_t member, uint32_t gambits)
@@ -589,7 +609,7 @@ void ILCT_MirrorCost(uint64_t image, uint32_t steps, uint64_t out[2])
         online::mirror_counts n;
         QueryPerformanceCounter(&before);
         session::game_reader r(static_cast<uintptr_t>(image));
-        online::mirror_step(r, g_mirror_scene, FAKE_CALLS, g_mirror_ms += 16, &n);
+        online::mirror_step(r, g_mirror_scene, FAKE_CALLS, g_mirror_ms += 16, true, &n);
         QueryPerformanceCounter(&after);
         const uint64_t ns = static_cast<uint64_t>(after.QuadPart - before.QuadPart) * 1000000000u / static_cast<uint64_t>(rate.QuadPart);
         out[0] += ns;

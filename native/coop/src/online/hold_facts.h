@@ -33,6 +33,8 @@ constexpr uint32_t EVENT_FRAME = 0x50;         // from the one return address to
 constexpr uintptr_t AREA_CHANGE = 0x314440;    // VA: (location, position, flags, u32) -> 0 taken
 constexpr uint32_t TITLE = 12;                 // the location of the title; 0 means it too
 
+constexpr uintptr_t ENTER = 0x2697A0;          // VA: (thread) every spawner's script calls it once it has decided to let its foe in
+
 // Where 0x3DBB60 returns to when the leader comes near, touches or enters something, or leaves it.
 constexpr uintptr_t LEADER_EVENTS[] = {
     0x25B3C8, 0x25BD6A, 0x25C4F9, 0x25C5BE, 0x25C66E, 0x25C7EC, 0x25D00A, 0x25D0BA, 0x25D187, 0x25D2E5, 0x25D3A0,   // VA

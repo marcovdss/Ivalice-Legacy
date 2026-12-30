@@ -68,7 +68,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 31, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..15, WS-01, WK-01, TM-01");
+static_assert(core_patch_rows() == 32, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..16, WS-01, WK-01, TM-01");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;

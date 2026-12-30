@@ -40,7 +40,7 @@ SITE_TABLE = os.environ.get('ILC_SITE_TABLE')
 SITES_INC = COOP / 'src' / 'patch' / 'sites.inc'
 TWIN_BASE, TWIN_SIZE, TIMESTAMP = 0x120000, 0x2F76000, 0x5DCA7FD7
 # PATCH rows in the site table, and those of them that are call-type rows hooked through call islands (the rest by MinHook).
-PATCH_ROWS, CALL_ROWS = 116, 43
+PATCH_ROWS, CALL_ROWS = 117, 43
 STAGE_ROWS = ['LM-12', 'LM-V1', 'LM-V2', 'LM-V3']
 INPUT_ROWS = ['IN-G', 'IN-G2', 'HN-1', *[f'IG-V{k}' for k in range(1, 12)], 'HN-V1', 'HN-V2']
 CHR_GATE_ROWS = ['LM-V9', 'LM-V10', 'LM-V11']
@@ -55,7 +55,7 @@ KO_END_ROWS = ['KH-14', 'KH-15', 'KH-16', 'KH-17', 'KH-18', 'KH-19', 'KH-20', 'K
 GROWTH_ROWS = ['GA-01', 'GA-02', *[f'GA-V{k}' for k in range(1, 7)]]
 SKILL_ROWS = ['SK-01', 'SK-V1', 'SK-02']
 SAVE_LOCK_ROWS = ['SV-01', 'SV-02', 'SV-03', 'SV-04']
-WORLD_HOLD_ROWS = [f'WH-{k:02}' for k in range(1, 16)]
+WORLD_HOLD_ROWS = [f'WH-{k:02}' for k in range(1, 17)]
 WORLD_START_ROWS = ['WS-01']
 WALK_ROWS = ['WK-01']
 TITLE_ROWS = ['TM-01']
@@ -106,8 +106,8 @@ class PatchStaticTest(unittest.TestCase):
         cls.rows = site_rows()
 
     def test_rows_parse(self):
-        self.assertEqual(len(self.rows), 353)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
-        self.assertIn('#define ILC_SITE_COUNT 353', SITES_INC.read_text(encoding='utf-8'))
+        self.assertEqual(len(self.rows), 354)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
+        self.assertIn('#define ILC_SITE_COUNT 354', SITES_INC.read_text(encoding='utf-8'))
 
     def test_the_first_log_windows_own_draw_pin(self):
         rows = [r for r in self.rows if r['id'] == 'HH-V8']
@@ -192,7 +192,7 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_camera_clamp_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-53:-46], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
+        self.assertEqual(ids[-54:-47], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
         self.assertEqual(ids.index('KH-13') + 1, ids.index('SC-01'))
         expect = {'SC-01': (0x262A5C, 41, '488d0d'), 'SC-02': (0x262B01, 20, '89b9d4000000c781d000000001000000'),
                   'SC-03': (0x26222D, 25, '0f1006488d1d'), 'SC-04': (0x2ABD60, 42, '4c8bdc564881ecd0000000'),
@@ -224,8 +224,8 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_ko_end_pose_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-46:-33], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
-        self.assertEqual(ids[-33:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS, 'appended after the KO end rows: no earlier row number moves')
+        self.assertEqual(ids[-47:-34], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
+        self.assertEqual(ids[-34:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS, 'appended after the KO end rows: no earlier row number moves')
         expect = {'KH-14': (0x2F924B, 56, '410fb74518'), 'KH-15': (0x2FA3AF, 31, '410fb74516'),
                   'KH-16': (0x2F87CB, 32, '410fb74018'), 'KH-17': (0x30A93F, 42, '488bcbe8'),
                   'KH-18': (0x303A10, 74, '4053'), 'KH-19': (0x3082F5, 30, 'f7839402000000000100'),

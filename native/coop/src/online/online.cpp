@@ -8,6 +8,7 @@
 #include "control/control.h"
 #include "hud/battle_log.h"
 #include "ilc/version.h"
+#include "online/foes.h"
 #include "online/friends.h"
 #include "online/hits.h"
 #include "online/leave.h"
@@ -48,6 +49,8 @@ constexpr uint64_t WORLD_AGAIN_MS = 500;   // a world that could not be read now
 constexpr uint64_t WORLD_SETTLE_MS = 1000;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
+constexpr uint64_t FOES_TOLD_MS = 30000;
+constexpr uint64_t FOES_WORSE_MS = 3000;
 constexpr uint32_t OUTBOX_BYTES = 16384;
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
 constexpr char LET_IN[] = "Waiting for the host to let you in.";
@@ -194,6 +197,8 @@ struct picture {
     uint32_t world_location;
     uint32_t worlds;
     mirror_counts here;          // the host's units in this game
+    bool shows;                  // `here` counts
+    bool follows;                // this game lets in the host's foes only
     uint8_t visit;
     uint8_t where;               // visit_place
 };
@@ -321,6 +326,8 @@ void close_session()
     scene_clear(g_scene);
     puppets_walk(false);
     mirror_clear();
+    foes_clear();
+    foes_free(false);
     show_skip(g_scene);
     friends_clear();
     own_clear();
@@ -359,6 +366,7 @@ bool opened(int32_t result, uint32_t route)
         session::set_online_seats(0, !g_hosting);
         world_hold_orders(order_to_host);
         world_hold_presses(use_at_host);
+        world_hold_foes(foe_updated);
         world_hold_contacts([](uintptr_t caster, uintptr_t target) { show_blow(caster, target, patch::now_ms()); });
         g_view.route = static_cast<uint8_t>(route);
         g_view.rights = g_hosting ? ALL_RIGHTS : 0;
@@ -800,6 +808,11 @@ void owe_new_world()
     }
 }
 
+bool same(const mirror_counts& a, const mirror_counts& b)
+{
+    return a.matched == b.matched && a.foes == b.foes && a.foes_missing == b.foes_missing && a.foes_extra == b.foes_extra;
+}
+
 bool same(const leave_record& a, const leave_record& b)
 {
     return a.here == b.here && a.of == b.of && a.seconds == b.seconds;
@@ -912,6 +925,7 @@ void go_along(uint64_t now)
     const bool joined = g_open && g_view.state == ILC_ONLINE_STATE_JOINED;
     const visit_place before = visit_where();
     const uint8_t phase = phase_now();
+    foes_free(phase == session::PHASE_CUTSCENE);
     session::game_reader r(g_image);
     visit_wish w = {};
     w.stay = joined || (g_open && g_view.returning != 0);
@@ -960,6 +974,7 @@ void wait_with_host(bool shown, uint64_t now)
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
 void show_world(uint64_t now)
 {
+    const mirror_counts before = g_mirrored;
     g_mirrored = {};
     bool shown = false;
     if (!g_hosting && world_fits() && visit_stands(g_number) && world_held() && save_locked() && world_stands()) {
@@ -968,8 +983,12 @@ void show_world(uint64_t now)
         const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide),
                                     {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
                                      unit_facts::WAIT_COMMAND + slide}};
-        shown = mirror_step(r, g_scene, calls, now, &g_mirrored);
+        const bool follow = foes_held();
+        shown = mirror_step(r, g_scene, calls, now, follow, &g_mirrored);
         if (shown) {
+            if (follow) {
+                foes_step(r, g_scene, foe_calls_at(g_image), now);
+            }
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
@@ -980,6 +999,7 @@ void show_world(uint64_t now)
         show_skip(g_scene);
     }
     g_showing = shown;
+    g_dirty = g_dirty || !same(before, g_mirrored);
     puppets_walk(shown);
     if (!g_hosting) {
         wait_with_host(shown, now);
@@ -1030,7 +1050,7 @@ void publish()
     memcpy(g_questions, g_askers, sizeof(g_questions));
     const world_here world = world_taken();
     g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
-                 world.count, g_mirrored, g_scene.area.visit, static_cast<uint8_t>(visit_where())};
+                 world.count, g_mirrored, g_showing, foes_held(), g_scene.area.visit, static_cast<uint8_t>(visit_where())};
     memcpy(g_lines.name, g_view.peers[0].name, sizeof(g_lines.name));
     g_lines.why = g_still_told ? g_still : static_cast<uint8_t>(STILL_NO);
     g_lines.leave = g_leave;
@@ -1182,6 +1202,38 @@ void shut_down()
     __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
 }
 
+namespace {
+
+// Every FOES_TOLD_MS while the host's world is shown, and as soon as it stays worse for longer than a foe needs to come in.
+void log_foes(const picture& p, uint64_t now)
+{
+    static uint64_t told_at = 0;
+    static uint64_t worse_at = 0;
+    static uint32_t missing = 0;   // the fewest since the last line
+    static uint32_t extra = 0;
+    if (!p.shows) {
+        told_at = now - FOES_TOLD_MS + FOES_WORSE_MS;
+        worse_at = missing = extra = 0;
+        return;
+    }
+    const bool worse = p.here.foes_missing > missing || p.here.foes_extra > extra;
+    worse_at = !worse ? 0 : worse_at != 0 ? worse_at : now;
+    if (now - told_at < FOES_TOLD_MS && (!worse || now - worse_at < FOES_WORSE_MS)) {
+        missing = p.here.foes_missing < missing ? p.here.foes_missing : missing;
+        extra = p.here.foes_extra < extra ? p.here.foes_extra : extra;
+        return;
+    }
+    told_at = now;
+    worse_at = 0;
+    missing = p.here.foes_missing;
+    extra = p.here.foes_extra;
+    log::line l;
+    log::post(worse ? log::WARNING : log::INFO, l.s("online: the host's foes in area ").u(p.location).s(": here ").u(p.here.foes).s(", missing ").u(missing)
+                  .s(", extra ").u(extra).s(p.follows ? "" : ", this game's spawners could not be stopped"));
+}
+
+}
+
 void log_changes()
 {
     static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the password", "asking", "joined"};
@@ -1197,8 +1249,9 @@ void log_changes()
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
     if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
-        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, 0, seen.where};
+        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, false, false, 0, seen.where};
     }
+    log_foes(p, GetTickCount64());
     if (p.worlds != seen.worlds) {
         if (p.world_bytes != 0) {
             log::line l;

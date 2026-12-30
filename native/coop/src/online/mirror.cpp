@@ -86,15 +86,19 @@ local* find_here(uint32_t number)
 }
 
 // Below zero: another kind of unit.
-float distance(const scene_unit& theirs, const local& ours)
+float distance(const scene_unit& theirs, const local& ours, bool by_slot)
 {
     const unit_in_record& a = theirs.who;
     const unit_in_record& b = ours.who;
     if (a.member != b.member || a.foe != b.foe || a.type != b.type) {
         return -1;
     }
-    if (a.member != NO_MEMBER) {
+    const bool slots = a.slot != NO_SLOT && b.slot != NO_SLOT;
+    if (a.member != NO_MEMBER || (slots && a.slot == b.slot)) {
         return 0;
+    }
+    if (slots && by_slot) {
+        return -1;
     }
     const float* const at = theirs.moved ? theirs.move.at : a.at;
     float sum = a.copy == b.copy ? 0 : OTHER_LETTER;
@@ -109,11 +113,11 @@ struct offer {
     float apart;
 };
 
-offer closest(const scene_unit& theirs)
+offer closest(const scene_unit& theirs, bool by_slot)
 {
     offer best = {};
     for (uint32_t k = 0; k < g_here_count; ++k) {
-        const float apart = g_here[k].taken ? -1 : distance(theirs, g_here[k]);
+        const float apart = g_here[k].taken ? -1 : distance(theirs, g_here[k], by_slot);
         if (apart >= 0 && (best.mate == nullptr || apart < best.apart)) {
             best = {&g_here[k], apart};
         }
@@ -122,19 +126,19 @@ offer closest(const scene_unit& theirs)
 }
 
 // The closest pair first, so one far foe does not take the partner of a near one.
-void pair_up(const scene& s)
+void pair_up(const scene& s, bool by_slot)
 {
     offer offers[UNITS_MAX] = {};
     for (uint32_t i = 0; i < UNITS_MAX; ++i) {
         if (s.units[i].taken && g_twins[i].theirs == 0) {
-            offers[i] = closest(s.units[i]);
+            offers[i] = closest(s.units[i], by_slot);
         }
     }
     for (;;) {
         uint32_t best = UNITS_MAX;
         for (uint32_t i = 0; i < UNITS_MAX; ++i) {
             if (offers[i].mate != nullptr && offers[i].mate->taken) {
-                offers[i] = closest(s.units[i]);
+                offers[i] = closest(s.units[i], by_slot);
             }
             if (offers[i].mate != nullptr && (best == UNITS_MAX || offers[i].apart < offers[best].apart)) {
                 best = i;
@@ -276,7 +280,7 @@ uintptr_t mirror_own()
     return g_walking ? g_own : 0;
 }
 
-bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, mirror_counts* out)
+bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, bool by_slot, mirror_counts* out)
 {
     uint32_t location = 0;
     const uint32_t scale = time_scale(r);
@@ -299,7 +303,7 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
             l->taken = true;
         }
     }
-    pair_up(s);
+    pair_up(s, by_slot);
     const uint16_t own = own_member(r, s);
     const uintptr_t last = g_own;
     g_own = 0;
@@ -307,6 +311,7 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
         const local* const l = g_twins[i].theirs != 0 ? find_here(g_twins[i].ours) : nullptr;
         if (l != nullptr) {
             ++out->matched;
+            out->foes += s.units[i].who.member == NO_MEMBER ? 1 : 0;
             values(r, g_twins[i], s.units[i], l->here.battle, scale, calls.status);
             g_twins[i].goes = s.units[i].moved;
             if (own != NO_MEMBER && s.units[i].who.member == own) {
@@ -327,6 +332,14 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
     }
     out->missing = s.count - out->matched;
     out->extra = g_here_count - out->matched;
+    for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+        out->foes_missing += s.units[i].taken && s.units[i].who.member == NO_MEMBER ? 1 : 0;
+    }
+    for (uint32_t k = 0; k < g_here_count; ++k) {
+        out->foes_extra += g_here[k].who.member == NO_MEMBER ? 1 : 0;
+    }
+    out->foes_missing -= out->foes;
+    out->foes_extra -= out->foes;
     g_walking = true;
     return true;
 }
