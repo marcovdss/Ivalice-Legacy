@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -54,6 +55,12 @@ def net_dll() -> Path:
     return _paths['net']
 
 
+def recorder_dll() -> Path:
+    if 'recorder' not in _paths:
+        _paths['recorder'] = net_support.net_build.build_recorder(COMPILER, folder() / 'recorder')
+    return _paths['recorder']
+
+
 def other_abi_dll() -> Path:
     if 'other' not in _paths:
         out = folder() / 'other'
@@ -95,12 +102,13 @@ class Game:
     """A process with the co-op module and, unless net is None, the network module. steam: the name there, None = no Steam."""
     running: list['Game'] = []
 
-    def __init__(self, port: int, net='real', steam: str | None = 'Player One', **options):
-        path = net_dll() if net == 'real' else other_abi_dll() if net == 'other' else None
+    def __init__(self, port: int, net='real', steam: str | None = 'Player One', recording: Path | None = None, **options):
+        path = {'real': net_dll, 'other': other_abi_dll, 'recorder': recorder_dll}[net]() if net else None
         options = {'coop': str(coop_dll()), 'net': str(path) if path else None, 'port': port if net == 'real' else 0,
                    'steam': str(net_support.standin_path()) if steam is not None else None, 'steam_name': steam, **options}
         self.process = subprocess.Popen([sys.executable, '-B', str(Path(__file__).with_name('coop_online_peer.py')), json.dumps(options)],
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+                                        env={**os.environ, 'IVALICE_LEGACY_RECORDING': str(recording)} if recording else None)
         Game.running.append(self)
 
     def order(self, order: str, /, *args, **how):

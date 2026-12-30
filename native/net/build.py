@@ -6,6 +6,7 @@ and the Steam functions it names must be exactly the list there.
   python build.py                  build into native/net/build/
   python build.py --out DIR        build into DIR
   python build.py --repro          build twice in fresh temporary folders and require identical bytes
+  python build.py --recorder DIR   build the development recorder into DIR, never into a package
   python build.py --update-golden  record the DLL hash in golden.json (the golden test compares against it)
 """
 from __future__ import annotations
@@ -46,6 +47,8 @@ LDFLAGS = [flag for flag in pin.LDFLAGS if not flag.startswith('-Wl,-Map')]
 # A test file with the flat exports of Steam's library. Never packaged.
 STANDIN_NAME = 'steam_api64.dll'
 STANDIN = ['testsupport/steam_standin.cpp', 'testsupport/steam_standin.def']
+# Takes the module's place in a development game: records a host, plays it back as a friend. Never packaged.
+RECORDER = ['testsupport/recorder.cpp', DEF_FILE]
 
 
 def source_files() -> list[str]:
@@ -106,6 +109,12 @@ def build_standin(compiler: Path, out: Path) -> Path:
     return out / STANDIN_NAME
 
 
+def build_recorder(compiler: Path, out: Path) -> Path:
+    pin.check_toolchain(compiler)
+    compile_dll(compiler, RECORDER, [], out / DLL_NAME)
+    return out / DLL_NAME
+
+
 def build_bench(compiler: Path, out: Path) -> Path:
     pin.check_toolchain(compiler)
     target = out / 'poll_bench.exe'
@@ -121,8 +130,12 @@ def main(argv=None) -> int:
     parser.add_argument('--out', type=Path, default=HERE / 'build')
     parser.add_argument('--repro', action='store_true', help='build twice in fresh temporary folders and compare the DLL bytes')
     parser.add_argument('--update-golden', action='store_true', help='record this build in golden.json')
+    parser.add_argument('--recorder', type=Path, help='build only the development recorder, into this folder')
     args = parser.parse_args(argv)
     compiler = args.compiler.resolve()
+    if args.recorder:
+        print(build_recorder(compiler, args.recorder.resolve()))
+        return 0
     if args.repro:
         hashes = []
         for _ in range(2):

@@ -7,6 +7,7 @@ import struct
 import time
 import unittest
 
+import coop_online_support as support
 import test_coop_online as online
 import test_coop_patch_engine as pe
 from coop_native_support import native_test
@@ -361,6 +362,42 @@ class BetweenGamesTest(online.OnlineCase):
         self.assertEqual(friend.wait(lambda s: s['state'] == 'OFF')['text'], "You loaded another save, so you left the host's game.")
         self.until(lambda: friend.do('awake') == 0)
         self.assertEqual((len(friend.do('world', 'went')), friend.do('call', 'ILCT_OnlineSaveLocked')), (1, 0))
+
+    def test_one_game_records_itself_and_visits_the_recording(self):
+        """The recorder instead of the network: first as the host, then, in another run, as a friend."""
+        tape = support.folder() / f'{self.id()}.bin'
+        host = self.hosts(net='recorder', recording=tape)
+        host.wait(lambda s: s['peers'])
+        first = host.do('world', 'own')
+        time.sleep(0.3)
+        for hp in (701, 702):
+            host.do('world', 'set', 1, hp=hp)
+            time.sleep(0.4)
+        host.do('world', 'jumps', 940)
+        host.do('world', 'arrives')
+        second = host.do('world', 'own')
+        time.sleep(1.6)
+        host.do('world', 'set', 1, hp=703)
+        time.sleep(1.2)
+        host.do('command', 'CLOSE')
+        host.wait(lambda s: s['state'] == 'OFF')
+        self.assertGreater(tape.stat().st_size, 10_000)
+
+        for friend in (self.game(net='recorder', recording=tape), host):
+            with self.subTest(same_run=friend is host):
+                self.assertEqual(friend.do('hooks'), pe.OK)
+                friend.do('world', foes=4, location=self.OWN)
+                friend.do('world', 'save', 2, self.OWN)
+                friend.do('world', 'visits')
+                own = [self.OWN, friend.do('world', 'own')]
+                self.assertEqual(friend.connect(), 0)
+                self.assertEqual(self.comes(friend, 1), [self.PLACE, first])
+                self.until(lambda: friend.do('world', 'hp', 1) == 702)
+                self.assertEqual(self.comes(friend, 2), [940, second])
+                self.until(lambda: friend.do('world', 'hp', 1) == 703)
+                self.assertEqual(friend.wait(lambda s: s['state'] == 'OFF')['text'], 'The host left.')
+                self.assertEqual(self.comes(friend, 3), own)
+                self.until(lambda: friend.do('awake') == 0)
 
 
 if __name__ == '__main__':
