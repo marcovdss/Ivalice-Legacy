@@ -33,7 +33,7 @@ TREE = [
                             ('keyboardSeat', 'carousel')]),
     ('online', 'submenu', [('onlineStatus', 'statusButton'), ('onlineAsks', 'statusButton'), ('onlineLetPlay', 'button'),
                            ('onlineLetAll', 'button'), ('onlineNo', 'button')] +
-     [row for i in (1, 2, 3) for row in [(f'onlineFriend{i}', 'statusButton'), (f'onlineExtra{i}', 'toggle'), (f'onlineRemove{i}', 'button')]] +
+     [row for i in (1, 2, 3) for row in [(f'onlineFriend{i}', 'statusButton'), (f'onlineExtra{i}', 'toggle'), (f'onlineRemove{i}', 'statusButton')]] +
      [('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'), ('onlineCopy', 'button'),
       ('onlineStop', 'button'), ('onlineLeave', 'button')]),
     ('play', 'submenu', [('sharedCamera', 'toggle'), ('guestInteractions', 'toggle'), ('townView', 'carousel'),
@@ -141,7 +141,7 @@ class TreeTest(unittest.TestCase):
         self.assertEqual(len(first_level), 2 + 1 + 1 + 11 + 8 + 5 + 3, 'status, co-op, the hidden settings warning; keyboard; P1 two rows and 3 x 3 player rows; 8 rules; 5 HUD rows (status, preset, theme, status icons, colours); 3 guest checks')
         player_facing = [r for r in walk([x for x in tree if x[0] not in ('controls', 'advanced')])
                          if r[1] not in ('submenu', 'button')]
-        self.assertEqual(len(player_facing), 2 + 1 + 1 + 11 + 8 + 5 + 7 + 6 + 3 + 3 + 9,
+        self.assertEqual(len(player_facing), 2 + 1 + 1 + 11 + 8 + 5 + 7 + 6 + 3 + 3 + 12,
                          'with the Online page, the Elements and Battle log pages and the Safety page (three status rows, no button)')
         for page_id in ('players', 'online', 'play', 'hud', 'controls', 'safety', 'advanced'):
             for r in walk(top[page_id][2]):
@@ -1118,9 +1118,67 @@ class OnlinePageTest(unittest.TestCase):
         self.P.onChange('IvaliceLegacyCoop', 'onlineExtra1', 1)
         self.P.onChange('IvaliceLegacyCoop', 'onlineExtra2', 0)
         self.assertEqual(self.sent, [('rights', 4, True), ('rights', 6, False)])
-        self.assertEqual(self.press('onlineRemove2'), [('kick', 6)])
         self.assertEqual(self.show(state='HOSTING', peers=peers[1:])[1:4], ['onlineFriend1', 'onlineExtra1', 'onlineRemove1'])
         self.assertEqual((self.env.calls.status['onlineFriend1'], self.rows['onlineExtra1'].value), ('Party Two (connection lost)', 1))
+
+    def tick(self, ms, **now):
+        if now:
+            self.now = {**self.OFF, **now}
+        for _ in range(ms // 100):
+            self.P.tick()
+
+    def test_a_friend_is_removed_by_the_second_press(self):
+        peers = [self.peer(4, 'Party One'), self.peer(6, 'Party Two')]
+        self.show(state='HOSTING', peers=peers)
+        status = self.env.calls.status
+        self.assertEqual((status['onlineRemove2'] or '', self.press('onlineRemove2')), ('', []))
+        self.tick(100)
+        self.assertEqual((status['onlineRemove1'] or '', status['onlineRemove2']), ('', 'Press again to remove Party Two'))
+        self.assertEqual(self.press('onlineRemove2'), [('kick', 6)])
+        self.tick(100)
+        self.assertEqual(status['onlineRemove2'], '')
+        self.assertEqual(self.press('onlineRemove1'), [])
+        self.assertEqual(self.press('onlineRemove2'), [], 'the second press belongs to one friend')
+        self.assertEqual(self.press('onlineRemove1'), [])
+        self.tick(5000)
+        self.assertEqual(status['onlineRemove1'], 'Press again to remove Party One')
+        self.tick(100)
+        self.assertEqual(status['onlineRemove1'], '', 'five seconds')
+        self.assertEqual(self.press('onlineRemove1'), [])
+        self.assertEqual(self.press('onlineRemove1'), [('kick', 4)])
+
+    def test_a_press_never_reaches_the_friend_who_moved_up(self):
+        one, two = self.peer(4, 'Party One'), self.peer(6, 'Party Two')
+        self.show(state='HOSTING', peers=[one, two])
+        self.press('onlineRemove1')
+        self.assertEqual(self.press('onlineRemove1'), [('kick', 4)])
+        self.tick(100, state='HOSTING', peers=[two])
+        for _ in range(4):
+            self.assertEqual(self.press('onlineRemove1'), [])
+            self.sent.clear()
+            self.P.onChange('IvaliceLegacyCoop', 'onlineExtra1', 1)
+            self.assertEqual(self.sent, [])
+            self.tick(100)
+            self.assertEqual(self.env.calls.status['onlineRemove1'], '')
+        self.tick(100)
+        self.sent.clear()
+        self.P.onChange('IvaliceLegacyCoop', 'onlineExtra1', 1)
+        self.assertEqual(self.sent, [('rights', 6, True)])
+        self.assertEqual(self.press('onlineRemove1'), [])
+        self.assertEqual(self.press('onlineRemove1'), [('kick', 6)])
+
+    def test_a_second_answer_does_not_reach_the_next_question(self):
+        def asks(peer, name):
+            return {'state': 'HOSTING', 'asks': {'peer': peer, 'name': name, 'waiting': 1}}
+        self.show(**asks(7, 'Party One'))
+        self.assertEqual(self.press('onlineLetAll'), [('answer', 7, True, True)])
+        self.tick(100, **asks(8, 'Party Two'))
+        for row in ('onlineLetPlay', 'onlineLetAll', 'onlineNo'):
+            self.assertEqual(self.press(row), [])
+        self.tick(400)
+        self.assertEqual(self.press('onlineLetAll'), [])
+        self.tick(100)
+        self.assertEqual(self.press('onlineLetPlay'), [('answer', 8, True, False)])
 
     def test_joining(self):
         for state, text in (('FINDING', "Looking for your friend's game."), ('PROVING', 'Checking the party code.'),

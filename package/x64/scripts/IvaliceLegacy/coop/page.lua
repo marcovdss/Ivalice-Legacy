@@ -269,6 +269,8 @@ end
 M.ONLINE_ROUTES = {'STEAM', 'LAN'}
 M.ONLINE_EVERY = 10   -- timer ticks between reads while no session is open (1 s)
 M.ONLINE_FRIENDS = 3
+M.ONLINE_SETTLE_MS = 500   -- presses on a row do nothing this long after the friend behind it changed
+M.ONLINE_CONFIRM_MS = 5000
 M.ONLINE_STATE_TEXT = {OFF = 'You play offline.', OPENING = 'Opening your game.', HOSTING = 'Your game is open.',
                        FINDING = "Looking for your friend's game.", PROVING = 'Checking the party code.',
                        ASKING = 'Waiting for the host to let you in.'}
@@ -430,6 +432,8 @@ function M.create(deps)
   P.onlineRoute = 0
   P.onlineRows = {}   -- {id, shown(net)}
   P.shown = nil       -- what the rows on screen were drawn from; presses act on it
+  P.behind = {}       -- row -> {peer, at}: the friend drawn there and since when; row 0 is the question
+  P.removing = nil    -- {peer, at} between the two presses
 
   function P.readOnline()
     if not bridge.get_online or not bridge.is_ready() then P.net, P.netAt = nil, nil return end
@@ -451,7 +455,9 @@ function M.create(deps)
   function P.onlinePrint()
     local n = P.net
     if not n then return '' end
-    local parts = {n.state, n.notice, n.text, n.ready and 1 or 0, n.asks and n.asks.peer or 0}
+    local r = P.removing
+    local asking = r and (P.now or 0) - r.at <= M.ONLINE_CONFIRM_MS and r.peer or 0
+    local parts = {n.state, n.notice, n.text, n.ready and 1 or 0, n.asks and n.asks.peer or 0, asking}
     for _, p in ipairs(n.peers) do parts[#parts + 1] = p.peer .. (p.present and '+' or '-') .. (p.extra and '+' or '-') end
     return table.concat(parts, ',')
   end
@@ -464,11 +470,31 @@ function M.create(deps)
   local function press(name, args)
     return guard(function()
       if not P.shown then return end
-      local ok, why = send(name, table.unpack(args and args() or {}))
+      local list = {}
+      if args then list = args() end
+      if not list then return end
+      local ok, why = send(name, table.unpack(list))
       if not ok then notify(why) end
     end)
   end
-  local function friend(i) return P.shown and P.shown.peers[i] end
+  local function settled(row)
+    local b = P.behind[row]
+    return b ~= nil and b.peer ~= nil and (P.now or 0) - b.at >= M.ONLINE_SETTLE_MS
+  end
+  local function friend(i) return P.shown and settled(i) and P.shown.peers[i] or nil end
+  local function removing(p)
+    local r = P.removing
+    return p ~= nil and r ~= nil and r.peer == p.peer and (P.now or 0) - r.at <= M.ONLINE_CONFIRM_MS
+  end
+
+  function P.drawOnline()
+    P.shown = P.net
+    for row = 0, M.ONLINE_FRIENDS do
+      local p = P.net and (row == 0 and P.net.asks or P.net.peers[row]) or nil
+      local peer, b = p and p.peer or nil, P.behind[row]
+      if not b or b.peer ~= peer then P.behind[row] = {peer = peer, at = P.now or 0} end
+    end
+  end
 
   local function hosting(n) return n.state == 'OPENING' or n.state == 'HOSTING' end
   local function asked(n) return n.asks ~= nil end
@@ -487,7 +513,7 @@ function M.create(deps)
     end
     local function route() return {M.ONLINE_ROUTES[P.onlineRoute + 1]} end
     local function answer(yes, extra)
-      return function() return {P.shown.asks and P.shown.asks.peer or 0, yes, extra} end
+      return function() return settled(0) and {P.shown.asks.peer, yes, extra} or false end
     end
 
     statusRow(list, 'onlineStatus', 'Online', P.onlineText, function() D.notify(P.onlineText(), true) end,
@@ -516,9 +542,17 @@ function M.create(deps)
                     if ok then p.extra = v == 1 end   -- the module shows it a frame later
                     return ok, why
                   end), there)
-      button('onlineRemove' .. i, 'Remove from the party', 'online_kick',
-             function() return {friend(i) and friend(i).peer or 0} end,
-             'The friend can only come back after you stop hosting and host again.', there)
+      when(statusRow(list, 'onlineRemove' .. i, 'Remove from the party', function()
+        local p = P.net and P.net.peers[i]
+        return removing(p) and 'Press again to remove ' .. p.name or ''
+      end, function()
+        local p = friend(i)
+        if not p then return end
+        if not removing(p) then P.removing = {peer = p.peer, at = P.now or 0} return end
+        P.removing = nil
+        local ok, why = send('online_kick', p.peer)
+        if not ok then notify(why) end
+      end, 'Press twice. The friend can only come back after you stop hosting and host again.'), there)
     end
     when(carousel(list, 'onlineRoute', 'Play over', {'Steam', 'This network'}, function() return P.onlineRoute end, nil,
                   'Steam: friends anywhere. This network: PCs in your home.',
@@ -1107,7 +1141,7 @@ function M.create(deps)
                              onlineExtra2 = true, onlineExtra3 = true}
 
   function P.refresh()
-    P.shown = P.net
+    P.drawOnline()
     local ready = bridge.is_ready()
     local active = ready and not store.readOnly
     for _, id in ipairs(P.order) do
