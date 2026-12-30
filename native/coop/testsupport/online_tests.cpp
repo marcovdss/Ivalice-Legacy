@@ -13,6 +13,7 @@
 #include "online/watch.h"
 #include "online/world_hold.h"
 #include "online/world_image.h"
+#include "online/world_start.h"
 #include "patch/patch_engine.h"
 #include "session/reader.h"
 
@@ -97,7 +98,7 @@ struct ilct_scene_unit {
 };
 
 struct ilct_scene {
-    uint32_t entered, location, visit, count, checks_ok, checks_bad;
+    uint32_t entered, location, visit, world, count, checks_ok, checks_bad;
     uint16_t layout[9], leader;
     ilct_scene_unit units[online::UNITS_MAX];
 };
@@ -109,6 +110,7 @@ void ILCT_OnlineScene(ilct_scene* out)
     out->entered = s.entered ? 1 : 0;
     out->location = s.area.location;
     out->visit = s.area.visit;
+    out->world = s.area.world;
     out->count = s.count;
     out->checks_ok = s.checks_ok;
     out->checks_bad = s.checks_bad;
@@ -125,7 +127,7 @@ void ILCT_OnlineScene(ilct_scene* out)
         u.foe = from.who.foe;
         u.copy = from.who.copy;
         u.type = from.who.type;
-        u.level = from.who.level;
+        u.level = from.values.level;
         u.hp = from.values.hp;
         u.hp_max = from.values.hp_max;
         u.mp = from.values.mp;
@@ -163,11 +165,11 @@ uint32_t ILCT_OnlineGather(uint64_t image, uint8_t* out)
     return online::gather_world(r, out);
 }
 
-uint32_t ILCT_OnlinePackWorld(uint64_t image, uint32_t location, uint32_t visit, uint8_t* out, uint32_t* len)
+uint32_t ILCT_OnlinePackWorld(uint64_t image, uint32_t location, uint32_t world, uint8_t* out, uint32_t* len)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
     const uint8_t* bytes = nullptr;
-    const uint32_t result = online::pack_world(r, location, visit, &bytes, len);
+    const uint32_t result = online::pack_world(r, location, world, &bytes, len);
     if (result == online::WORLD_OK) {
         memcpy(out, bytes, *len);
     }
@@ -176,18 +178,23 @@ uint32_t ILCT_OnlinePackWorld(uint64_t image, uint32_t location, uint32_t visit,
 
 int32_t ILCT_OnlineTakeWorld(const uint8_t* bytes, uint32_t len) { return online::take_world(bytes, len) ? 1 : 0; }
 
-// Out: location, visit, packed bytes. Returns the image or null.
+// Out: location, world, packed bytes. Returns the image or null.
 const uint8_t* ILCT_OnlineWorld(uint32_t out[3])
 {
     const online::world_here w = online::world_taken();
     out[0] = w.location;
-    out[1] = w.visit;
+    out[1] = w.world;
     out[2] = w.packed;
     return w.image;
 }
 
 uint32_t ILCT_OnlinePackZeros(const uint8_t* from, uint32_t n, uint8_t* out, uint32_t room) { return online::pack_zeros(from, n, out, room); }
 int32_t ILCT_OnlineUnpackZeros(const uint8_t* from, uint32_t len, uint8_t* out, uint32_t n) { return online::unpack_zeros(from, len, out, n) ? 1 : 0; }
+
+void ILCT_OnlineStartAttach(void) { online::world_start_attach(); }
+void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
+uint32_t ILCT_OnlineWorldStarts(void) { return online::world_starts(); }
+void ILCT_OnlineStartWorld(void) { online::test_world_started(); }
 
 uint32_t ILCT_OnlineLeftOut(void) { return online::watch_left_out(); }
 

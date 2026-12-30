@@ -40,6 +40,7 @@ class Game:
         self.dll.ILCT_LogCapture(1)
         self.dll.ILCT_OnlineForceReady(options.get('ready', 1))
         self.dll.ILCT_OnlineForceWorld(options.get('in_a_world', -1))
+        self.dll.ILCT_OnlineForceField(options.get('field', 1))
         if options.get('local'):
             record = bytearray(S.defaults())
             S.encode('ilc_settings', {'header': S.header('SETTINGS', len(record), 1), 'network_mode': 1}, record)

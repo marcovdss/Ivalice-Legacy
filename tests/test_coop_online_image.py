@@ -31,6 +31,14 @@ LOCATION = 568
 ANYWHERE = pe.SCRATCH + 0x10
 
 
+def check_sum(image: bytes) -> int:
+    h = 14695981039346656037
+    for (value,) in struct.iter_unpack('<Q', image):
+        h = (h ^ value) * 1099511628211 & 0xFFFFFFFFFFFFFFFF
+        h ^= h >> 29
+    return (h ^ h >> 32) & 0xFFFFFFFF
+
+
 def native(state: dict, image: Image) -> None:
     party = image.va(WORKING + PARTY_AT)
     for at in (a for a in state if isinstance(a, int)):
@@ -57,9 +65,9 @@ class ImageTest(unittest.TestCase):
         out = ctypes.create_string_buffer(IMAGE_BYTES)
         return self.dll.ILCT_OnlineGather(ctypes.c_uint64(self.image.base), out), out.raw
 
-    def packed(self, visit: int = 3, location: int = LOCATION) -> tuple[int, bytes]:
+    def packed(self, world: int = 3, location: int = LOCATION) -> tuple[int, bytes]:
         out, n = ctypes.create_string_buffer(IMAGE_BYTES + 256), ctypes.c_uint32()
-        result = self.dll.ILCT_OnlinePackWorld(ctypes.c_uint64(self.image.base), location, visit, out, ctypes.byref(n))
+        result = self.dll.ILCT_OnlinePackWorld(ctypes.c_uint64(self.image.base), location, world, out, ctypes.byref(n))
         return result, out.raw[:n.value]
 
     def taken(self):
@@ -120,13 +128,25 @@ class ImageTest(unittest.TestCase):
             if how == 0:
                 bad = bad[:r.randrange(len(bad))]
             elif how == 1:
-                at = r.randrange(16)   # all but the visit
+                at = r.randrange(16)   # all but the world's number
                 bad[at] ^= 1 << r.randrange(8)
             else:
                 at = r.randrange(20, len(bad))
                 bad[at] ^= 1 << r.randrange(8)
             self.assertEqual(self.dll.ILCT_OnlineTakeWorld(bytes(bad), len(bad)), 0)
             self.assertIsNone(self.taken())
+
+    def test_a_sheet_the_game_has_not(self):
+        """0x234ED0 would read far outside the party block."""
+        native(save_state(15, LOCATION), self.image)
+        image = self.gather()[1]
+        for member, sheet in ((0, 3), (17, 0x7FFFFFFF), (39, 0xFFFFFFFF), (39, 2)):
+            forged = bytearray(image)
+            struct.pack_into('<I', forged, PARTY_AT + 0x7370 + 4 * member, sheet)
+            out = ctypes.create_string_buffer(IMAGE_BYTES + 256)
+            n = self.dll.ILCT_OnlinePackZeros(bytes(forged), IMAGE_BYTES, out, IMAGE_BYTES + 256)
+            data = struct.pack('<5I', IMAGE_BYTES, n, check_sum(forged), LOCATION, 1) + out.raw[:n]
+            self.assertEqual(self.dll.ILCT_OnlineTakeWorld(data, len(data)), int(sheet == 2), (member, sheet))
 
     def test_packing(self):
         r = random.Random(6)

@@ -1,0 +1,14 @@
+// Counts how often a world starts: a loaded save or a new game, never a change of area.
+#pragma once
+
+#include <stdint.h>
+
+namespace ilc::online {
+
+void world_start_attach();          // at boot, before the hooks are armed
+void world_start_watch(bool on);    // while hosting
+uint32_t world_starts();
+
+void test_world_started();   // as if WS-01 had run
+
+}

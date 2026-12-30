@@ -58,6 +58,12 @@ bool is_a_world(const uint8_t* image, uint32_t location)
 {
     const uint32_t first = get<uint32_t>(image + sf::AT_CHECK);
     const uint32_t second = get<uint32_t>(image + sf::AT_CHECK + 4);
+    for (uint32_t m = 0; m < sf::MEMBERS; ++m) {
+        // 0x234ED0 uses it as an index without a limit.
+        if (get<uint32_t>(image + sf::AT_PARTY + sf::SHEET_IN_USE + 4 * m) >= sf::SHEETS_A_MEMBER) {
+            return false;
+        }
+    }
     const bool known = (first == 0 && second == 0) || (first == sf::CHECK_FIRST && second == sf::CHECK_SECOND);
     return known && get<uint32_t>(image + sf::AT_PARTY_COPY) == sf::PARTY_MAGIC &&
            get<uint32_t>(image + sf::AT_PARTY) == sf::PARTY_MAGIC &&
@@ -139,11 +145,11 @@ world_result gather_world(session::game_reader& r, uint8_t* out)
     }
     for (uint32_t m = 0; m < sf::MEMBERS; ++m) {
         const int32_t sheet = get<int32_t>(party + sf::SHEET_IN_USE + 4 * m);
-        if (sheet < 0 || sheet > 2) {
+        if (sheet < 0 || sheet >= static_cast<int32_t>(sf::SHEETS_A_MEMBER)) {
             return WORLD_NOT_NOW;
         }
         memcpy(party + sf::MEMBER_BYTES * m + sf::MEMBER_SHEET,
-               party + sf::SHEETS + sf::SHEET_BYTES * (3 * m + static_cast<uint32_t>(sheet)), sf::SHEET_BYTES);
+               party + sf::SHEETS + sf::SHEET_BYTES * (sf::SHEETS_A_MEMBER * m + static_cast<uint32_t>(sheet)), sf::SHEET_BYTES);
     }
     memcpy(out + sf::AT_PARTY_COPY, party, sf::PARTY_COPY_BYTES);
     put(timers, static_cast<int32_t>(kind));
@@ -153,7 +159,7 @@ world_result gather_world(session::game_reader& r, uint8_t* out)
     return is_a_world(out, get<uint32_t>(out + sf::AT_LOCATION)) ? WORLD_OK : WORLD_NOT_NOW;
 }
 
-world_result pack_world(session::game_reader& r, uint32_t location, uint32_t visit, const uint8_t** out, uint32_t* bytes)
+world_result pack_world(session::game_reader& r, uint32_t location, uint32_t world, const uint8_t** out, uint32_t* bytes)
 {
     forget_world();   // the buffer is shared
     const world_result result = gather_world(r, g_image);
@@ -168,7 +174,7 @@ world_result pack_world(session::game_reader& r, uint32_t location, uint32_t vis
     head.packed = pack_zeros(g_image, sf::IMAGE_BYTES, g_packed + sizeof(head), sizeof(g_packed) - sizeof(head));
     head.sum = sum_of(g_image, sf::IMAGE_BYTES);
     head.location = location;
-    head.visit = visit;
+    head.world = world;
     if (head.packed == 0) {
         return WORLD_UNREADABLE;
     }
@@ -191,7 +197,7 @@ bool take_world(const uint8_t* bytes, uint32_t len)
         sum_of(g_image, sf::IMAGE_BYTES) != head.sum || !is_a_world(g_image, head.location)) {
         return false;
     }
-    g_here = {g_image, head.location, head.visit, head.packed};
+    g_here = {g_image, head.location, head.world, head.packed, g_here.count + 1};
     return true;
 }
 
@@ -202,7 +208,7 @@ world_here world_taken()
 
 void forget_world()
 {
-    g_here = {};
+    g_here = {nullptr, 0, 0, 0, g_here.count};
 }
 
 }

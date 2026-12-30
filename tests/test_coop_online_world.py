@@ -29,12 +29,12 @@ def move(count: int, visit: int = 1, ms: int = 5, at: float = 1.0) -> bytes:
 
 
 def unit(number: int, timed: int = 0, *left: int) -> bytes:
-    return rec(UNIT, 'III3hII' + 'I' * len(left), number, 90, 100, -1, 40, 7, timed, 5, *left)
+    return rec(UNIT, 'III3hB2I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, timed, 5, *left)
 
 
 GOOD = {
-    'area': rec(AREA, 'IB', 346, 1),
-    'unit in': rec(UNIT_IN, 'I3H2B3f', 0x30000A, 0xFFFF, 100, 2, 1, 9, 1.5, -2.5, 3),
+    'area': rec(AREA, 'I2B', 346, 1, 4),
+    'unit in': rec(UNIT_IN, 'I3HB3f', 0x30000A, 0xFFFF, 100, 2, 1, 1.5, -2.5, 3),
     'unit out': rec(UNIT_OUT, 'I', 0x30000A),
     'nobody moves': move(0),
     'a full move': move(38),
@@ -183,7 +183,7 @@ class WorldTest(online.OnlineCase):
         want = host.do('world', 'gathered')
         first, _ = self.join(host)
         came = self.wait_world(first, want)
-        self.assertEqual((came['location'], came['visit']), (346, first.do('scene')['visit']))
+        self.assertEqual((came['location'], came['world']), (346, first.do('scene')['world']))
         self.assertRegex(first.do('log'), r"online: the host's world came, area 346, KB \d+")
         host.do('world', 'save', 6)
         later = host.do('world', 'gathered')
@@ -192,6 +192,44 @@ class WorldTest(online.OnlineCase):
         self.wait_world(second, later)
         self.assertEqual(first.do('came')['hash'], want, 'one who is in keeps playing')
         self.assertEqual((first.status()['state'], second.status()['state']), ('JOINED', 'JOINED'))
+
+    def test_the_host_loads_another_save(self):
+        host = self.open()
+        host.do('world', foes=4)
+        host.do('world', 'save', 5)
+        friends = [self.join(host, name=name)[0] for name in ('Party One', 'Party Two')]
+        old = [self.wait_world(f, host.do('world', 'gathered')) for f in friends]
+        came_once = [f.do('log').count("online: the host's world came") for f in friends]
+        self.assertEqual(came_once, [1, 1])
+        host.do('world', 'save', 8)
+        time.sleep(0.6)
+        self.assertEqual([f.do('came') for f in friends], old, 'nothing is sent again while the same world goes on')
+        host.do('call', 'ILCT_OnlineStartWorld')
+        for friend, before in zip(friends, old):
+            came = self.wait_world(friend, host.do('world', 'gathered'))
+            self.assertEqual((came['world'], came['location']), (before['world'] + 1, 346))
+            self.assertEqual(friend.do('scene')['world'], came['world'])
+            self.same(host, friend)
+            self.assertEqual(friend.do('log').count("online: the host's world came"), 2)
+
+    def test_no_world_goes_out_of_a_scene(self):
+        host = self.open()
+        host.do('world', foes=2)
+        host.do('world', 'save', 9)
+        host.do('call', 'ILCT_OnlineForceField', 0)
+        friend, _ = self.join(host)
+        self.same(host, friend)
+        time.sleep(0.6)
+        self.assertIsNone(friend.do('came')['hash'])
+        host.do('call', 'ILCT_OnlineForceField', 1)
+        self.wait_world(friend, host.do('world', 'gathered'))
+
+    def test_a_level_gained(self):
+        host, friend, _ = self.playing()
+        self.same(host, friend)
+        host.do('world', 'set', 1, level=57)
+        self.wait_scene(friend, lambda s: any(u['level'] == 57 for u in s['units'].values()))
+        self.same(host, friend)
 
     def test_a_world_that_cannot_be_read_now_comes_later(self):
         host = self.open()
@@ -209,7 +247,7 @@ class WorldTest(online.OnlineCase):
         self.addCleanup(folder.cleanup)
         area, unknown = GOOD['area'], unit(9)
         for stream, reliable, data in ((0, 1, area + unknown), (0, 1, b'\x05\xff\xff'), (0, 1, move(1)), (1, 0, area), (0, 1, area + rec(UNIT_OUT, 'I', 9)),
-                                       (2, 1, bytes(40))):
+                                       (2, 1, bytes(40)), (0, 1, area + area), (0, 1, area + GOOD['check'] * 2), (0, 1, area + GOOD['party'] * 750)):
             with self.subTest(data=data[:12]):
                 self.port = net_support.free_port()
                 host = net_api.Net(shutil.copy(net_dll(), Path(folder.name) / f'{self.port}.dll'))

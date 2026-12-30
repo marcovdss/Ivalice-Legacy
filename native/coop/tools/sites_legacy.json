@@ -3128,6 +3128,23 @@
         "hits_in_text": 1
       },
       "purpose": "The only call of 0x2350c0(rcx = field object), which removes a unit nobody in the party is near. Left out while the world hold is on."
+    },
+    {
+      "id": "WS-01",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x36fcf2",
+      "rva": "0x24fcf2",
+      "length": 5,
+      "expected": "e8 19 3f ec ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 48 8d 0d ?? ?? ?? ?? e8 ?? ?? ?? ?? 83 c9 ff e8 ?? ?? ?? ?? 48 8d 0d ?? ?? ?? ?? e8 ?? ?? ?? ?? e8 ?? ?? ?? ??",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The only call of 0x233c10 in the routine that starts a world from the save image, 0x36fcc0. It runs for a loaded save and a new game, never for a change of area."
     }
   ]
 }

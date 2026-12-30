@@ -30,6 +30,7 @@ constexpr uint16_t NO_FOE = 0xFFFF;
 struct area_record {
     uint32_t location;
     uint8_t visit;          // counts up with every AREA; MOVE names it because it travels on its own
+    uint8_t world;          // counts up when the host loads a save or starts a new game
 };
 
 // `number` is the host's actor handle. A friend's game has other handles and keeps a table.
@@ -39,7 +40,6 @@ struct unit_in_record {
     uint16_t foe;           // bestiary index, NO_FOE none
     uint16_t copy;          // the game's own letter, 1 = A
     uint8_t type;
-    uint8_t level;
     float at[3];
 };
 
@@ -69,6 +69,7 @@ struct unit_record {
     int16_t mp;
     int16_t mp_max;
     int16_t mist;
+    uint8_t level;
     uint32_t timed;
     uint32_t lasting;
     uint32_t left_ms[STATUSES];   // travels for the bits of `timed` only

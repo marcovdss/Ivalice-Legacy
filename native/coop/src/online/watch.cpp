@@ -51,6 +51,7 @@ struct watch {
     uint64_t check_at;
 };
 watch g_watch;
+uint8_t g_world = 0;
 
 struct teller {
     tell_fn tell;
@@ -100,7 +101,7 @@ bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* 
     if (!r.u32(battle + sf::REC_HP, &out->hp) || !r.u32(battle + sf::REC_HP_MAX, &out->hp_max) ||
         !r.u16(battle + REC_MP, reinterpret_cast<uint16_t*>(&out->mp)) || !r.u16(battle + REC_MP_MAX, reinterpret_cast<uint16_t*>(&out->mp_max)) ||
         !r.u16(battle + REC_MIST, reinterpret_cast<uint16_t*>(&out->mist)) || !r.u32(battle + sf::REC_STATUS_TIMED, &out->timed) ||
-        !r.u32(battle + sf::REC_STATUS_LASTING, &out->lasting) || !r.read(battle + sf::REC_DURATIONS, left, sizeof(left))) {
+        !r.u8(battle + sf::REC_LEVEL, &out->level) || !r.u32(battle + sf::REC_STATUS_LASTING, &out->lasting) || !r.read(battle + sf::REC_DURATIONS, left, sizeof(left))) {
         return false;
     }
     for (uint32_t i = 0; i < STATUSES; ++i) {
@@ -164,7 +165,7 @@ told_unit* free_place()
     return nullptr;
 }
 
-bool introduce(game_reader& r, teller& t, uint8_t slot, uintptr_t actor, uint32_t number, const move_entry& place, uintptr_t battle)
+bool introduce(game_reader& r, teller& t, uint8_t slot, uintptr_t actor, uint32_t number, const move_entry& place)
 {
     told_unit* const u = free_place();
     if (u == nullptr) {
@@ -181,8 +182,7 @@ bool introduce(game_reader& r, teller& t, uint8_t slot, uintptr_t actor, uint32_
     who.member = slot < 4 ? g_watch.party.layout[slot] : NO_MEMBER;
     who.foe = NO_FOE;
     memcpy(who.at, place.at, sizeof(who.at));
-    if (!r.ptr(actor + tf::ACTOR_UNIT, &unit) || unit == 0 || !r.u8(unit + tf::UNIT_TYPE, &who.type) || !r.u32(unit + tf::UNIT_INSTANCE, &copy) ||
-        !r.u8(battle + sf::REC_LEVEL, &who.level)) {
+    if (!r.ptr(actor + tf::ACTOR_UNIT, &unit) || unit == 0 || !r.u8(unit + tf::UNIT_TYPE, &who.type) || !r.u32(unit + tf::UNIT_INSTANCE, &copy)) {
         return false;
     }
     who.type &= 0x0F;
@@ -235,7 +235,7 @@ void scan(game_reader& r, teller& t)
         }
         told_unit* u = told(number);
         const bool fresh = u == nullptr;
-        if (fresh && (!introduce(r, t, slot, actor, number, place, battle) || (u = told(number)) == nullptr)) {
+        if (fresh && (!introduce(r, t, slot, actor, number, place) || (u = told(number)) == nullptr)) {
             continue;
         }
         u->seen = true;
@@ -312,10 +312,16 @@ uint32_t watch_left_out()
     return g_watch.left_out;
 }
 
-bool watch_area(uint32_t* location, uint32_t* visit)
+void watch_new_world()
+{
+    ++g_world;
+    watch_restart();
+}
+
+bool watch_area(uint32_t* location, uint32_t* world)
 {
     *location = g_watch.location;
-    *visit = g_watch.visit;
+    *world = g_world;
     return g_watch.running;
 }
 
@@ -344,6 +350,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         a.kind = REC_AREA;
         a.area.location = location;
         a.area.visit = visit;
+        a.area.world = g_world;
         tell(self, a);
     }
     t.move.kind = REC_MOVE;

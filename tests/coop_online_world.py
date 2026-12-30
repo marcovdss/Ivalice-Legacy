@@ -22,14 +22,14 @@ class Unit(ctypes.Structure):
 
 
 class Scene(ctypes.Structure):
-    _fields_ = [('entered', U32), ('location', U32), ('visit', U32), ('count', U32), ('checks_ok', U32), ('checks_bad', U32),
+    _fields_ = [('entered', U32), ('location', U32), ('visit', U32), ('world', U32), ('count', U32), ('checks_ok', U32), ('checks_bad', U32),
                 ('layout', U16 * 9), ('leader', U16), ('units', Unit * 64)]
 
 
 def scene(dll) -> dict:
     s = Scene()
     dll.ILCT_OnlineScene(ctypes.byref(s))
-    out = {n: getattr(s, n) for n in ('entered', 'location', 'visit', 'count', 'checks_ok', 'checks_bad', 'leader')}
+    out = {n: getattr(s, n) for n in ('entered', 'location', 'visit', 'world', 'count', 'checks_ok', 'checks_bad', 'leader')}
     units = {}
     for u in s.units[:s.count]:
         units[str(u.number)] = {n: list(v) if isinstance(v := getattr(u, n), ctypes.Array) else v for n, _ in Unit._fields_}
@@ -61,7 +61,7 @@ def world(dll) -> dict:
     out = (U32 * 3)()
     dll.ILCT_OnlineWorld.restype = ctypes.c_void_p
     image = dll.ILCT_OnlineWorld(out)
-    return {'location': out[0], 'visit': out[1], 'packed': out[2],
+    return {'location': out[0], 'world': out[1], 'packed': out[2],
             'hash': hashlib.sha256(ctypes.string_at(image, IMAGE_BYTES)).hexdigest() if image else None}
 
 
@@ -98,12 +98,11 @@ class World:
         img.p64(actor.actor, ACTIVE)
         img.p8(actor.root + 0x0E, 0x30 | u['type'])
         img.p32(actor.root + 0x100, u['copy'])
-        img.p8(actor.battle + 0x1C2, u['level'])
         if foe is not None:
             row = img.alloc(0x60)
             img.p16(row + 0x52, foe)
             img.p64(actor.actor + 0xE68, row)
-        self.set(index, hp=1000 + index, hp_max=2000, mp=50, mp_max=120, mist=7, timed=0, lasting=0, left=[0] * 32,
+        self.set(index, level=u['level'], hp=1000 + index, hp_max=2000, mp=50, mp_max=120, mist=7, timed=0, lasting=0, left=[0] * 32,
                  at=[float(index), 1.0, 2.0], turn=[0.0, 0.5, 0.5])
         self.game_list()
         return u['number']
@@ -120,7 +119,7 @@ class World:
         img, actor, u = self.image, self.names[index], self.units[index]
         u.update(values)
         for name, at, form in (('hp', 0x48, '<I'), ('hp_max', 0x24, '<I'), ('mp', 0x4C, '<h'), ('mp_max', 0x28, '<h'), ('mist', 0x06, '<h'),
-                               ('timed', 0x64, '<I'), ('lasting', 0x3C, '<I')):
+                               ('timed', 0x64, '<I'), ('lasting', 0x3C, '<I'), ('level', 0x1C2, '<B')):
             if name in values:
                 img.put(actor.battle + at, struct.pack(form, values[name]))
         if 'left' in values:

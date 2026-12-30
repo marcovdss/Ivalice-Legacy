@@ -932,10 +932,11 @@ class DryArmEquivalenceTest(unittest.TestCase):
         d.ILCT_SkAttach.argtypes, d.ILCT_SkAttach.restype = [ctypes.c_uint64], ctypes.c_int32
         if d.ILCT_SkAttach(TWIN_BASE) != 1:
             raise AssertionError('the SK-01 and SK-02 handlers did not register')
-        # The save lock and the world hold as boot leaves them: prepared and off.
+        # The save lock, the world hold and WS-01 as boot leaves them: prepared and off.
         d.ILCT_OnlineSaveAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_OnlineHoldAttach(ctypes.c_uint64(TWIN_BASE))
-        cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 12)))}
+        d.ILCT_OnlineStartAttach()
+        cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 12)), 'WS-01')}
         for row in set(cls.twin.patch) - cls.online:
             if row != w.ut01 and row not in cls.background | cls.growth | cls.skills:
                 d.ILCT_PatchSetClobber(row)

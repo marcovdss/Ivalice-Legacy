@@ -17,11 +17,13 @@ using tell_fn = void (*)(void* self, const record& r);
 
 // The next step tells everything from the start, for a friend who just came.
 void watch_restart();
+// The host loaded a save or started a new game.
+void watch_new_world();
 // Call it only while there is a world; tells nothing while an area loads.
 void watch_step(session::game_reader& r, uint64_t now, tell_fn tell, void* self);
 // Units beyond UNITS_MAX, which friends never hear of.
 uint32_t watch_left_out();
 // The area friends were told last. False before the first.
-bool watch_area(uint32_t* location, uint32_t* visit);
+bool watch_area(uint32_t* location, uint32_t* world);
 
 }

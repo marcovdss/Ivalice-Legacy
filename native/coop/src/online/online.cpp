@@ -15,6 +15,7 @@
 #include "online/text.h"
 #include "online/watch.h"
 #include "online/world_image.h"
+#include "online/world_start.h"
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
 #include "session/reader.h"
@@ -31,6 +32,8 @@ constexpr uint32_t EVENTS = 128;
 constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran this recently
 constexpr uint64_t PEERS_MS = 250;
 constexpr uint64_t WORLD_AGAIN_MS = 500;   // a world that could not be read now
+constexpr uint64_t WORLD_SETTLE_MS = 1000;
+constexpr uint32_t OUTBOX_BYTES = 16384;
 constexpr uint64_t ERRAND_MS = 2000;      // a program that owns the clipboard can keep its text back for half a minute
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
 constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
@@ -123,7 +126,7 @@ bool g_damaged = false;          // the host sent bytes that make no sense
 
 // Reliable records of one step, sent together.
 struct outbox {
-    uint8_t bytes[16384];
+    uint8_t bytes[OUTBOX_BYTES];
     uint32_t used;
 };
 outbox g_outbox;
@@ -136,12 +139,15 @@ struct picture {
     uint32_t checks_bad;
     uint32_t world_bytes;        // of the last world that came, packed
     uint32_t world_location;
+    uint32_t worlds;
     uint8_t visit;
 };
 picture g_picture;               // under g_lock
 
 uint32_t g_owed[ILC_ONLINE_FRIENDS];   // host: friends the world still has to go to
 uint64_t g_owed_at = 0;
+uint64_t g_settled_at = 0;   // not before this: a world has just started
+uint32_t g_starts = 0;
 
 volatile uint64_t g_loop_at = 0;
 
@@ -233,6 +239,7 @@ void close_session()
     memset(g_owed, 0, sizeof(g_owed));
     scene_clear(g_scene);
     forget_world();
+    world_start_watch(false);
     g_damaged = false;
     g_dirty = true;
 }
@@ -294,6 +301,8 @@ void host(uint32_t route, const char* test_code)
         return say_reason(ILC_ONLINE_REASON_CRYPTO);
     }
     g_hosting = true;
+    g_starts = world_starts();
+    world_start_watch(true);
     const char* const code = test_code[0] != '\0' ? test_code : g_code.text;
     if (opened(g_net->host(route, code, own_name().text(), BUILD_ID.text), route) && test_code[0] == '\0') {
         want_clipboard(COPY);
@@ -476,10 +485,16 @@ void on_friend(const iln_event& e)
 void on_records(const iln_event& e)
 {
     uint32_t at = 0;
+    uint32_t areas = 0;
+    uint32_t checks = 0;
+    // A host sends neither more bytes nor more of these two at once. They are the costly ones.
+    g_damaged = g_damaged || e.len > OUTBOX_BYTES;
     while (at < e.len && !g_damaged) {
         static record r;
         const uint32_t n = read_record(e.data + at, e.len - at, &r);
-        g_damaged = n == 0 || (r.kind == REC_MOVE) != (e.stream == STREAM_MOVE) || !scene_apply(g_scene, r);
+        areas += r.kind == REC_AREA ? 1 : 0;
+        checks += r.kind == REC_CHECK ? 1 : 0;
+        g_damaged = n == 0 || areas > 1 || checks > 1 || (r.kind == REC_MOVE) != (e.stream == STREAM_MOVE) || !scene_apply(g_scene, r);
         at += n;
     }
     g_dirty = g_dirty || e.stream == STREAM_WORLD;
@@ -576,22 +591,33 @@ bool world_stands()
     return session::read(&s) && (s.head.flags & session::GATE_WORLD) != 0;
 }
 
+// The battle log is hidden in menus and gone while an area loads.
+bool in_the_field()
+{
+    const int32_t forced = __atomic_load_n(&g_forced_field, __ATOMIC_RELAXED);
+    if (forced >= 0) {
+        return forced != 0;
+    }
+    session::session_record s;
+    return session::read(&s) && s.phase == session::PHASE_FIELD;
+}
+
 // After the watch, so the AREA the world belongs to is already on its way.
 void send_worlds(session::game_reader& r, uint64_t now)
 {
     uint32_t location = 0;
-    uint32_t visit = 0;
+    uint32_t world = 0;
     bool owed = false;
     for (const uint32_t peer : g_owed) {
         owed = owed || peer != 0;
     }
-    if (!owed || now < g_owed_at || !watch_area(&location, &visit)) {
+    if (!owed || now < g_owed_at || now < g_settled_at || !in_the_field() || !watch_area(&location, &world)) {
         return;
     }
     g_owed_at = now + WORLD_AGAIN_MS;
     const uint8_t* bytes = nullptr;
     uint32_t len = 0;
-    if (pack_world(r, location, visit, &bytes, &len) != WORLD_OK) {
+    if (pack_world(r, location, world, &bytes, &len) != WORLD_OK) {
         return;
     }
     for (uint32_t& peer : g_owed) {
@@ -603,9 +629,20 @@ void send_worlds(session::game_reader& r, uint64_t now)
 
 void tell_world(uint64_t now)
 {
+    const uint32_t starts = world_starts();
+    const bool another = g_hosting && starts != g_starts;
+    if (another) {
+        g_starts = starts;
+        g_settled_at = now + WORLD_SETTLE_MS;
+        watch_new_world();
+    }
     bool somebody = false;
     for (uint32_t i = 0; i < g_view.peer_count; ++i) {
-        somebody = somebody || g_view.peers[i].present != 0;
+        const bool present = g_view.peers[i].present != 0;
+        somebody = somebody || present;
+        if (another && present) {
+            owe_world(g_view.peers[i].peer, true);
+        }
     }
     if (g_hosting && somebody && world_stands()) {
         session::game_reader r(g_image);
@@ -659,7 +696,7 @@ void publish()
     memcpy(g_questions, g_askers, sizeof(g_questions));
     const world_here world = world_taken();
     g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
-                 g_scene.area.visit};
+                 world.count, g_scene.area.visit};
     g_dirty = false;
     if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
@@ -800,7 +837,7 @@ void log_changes()
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
     if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
-        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, 0};
+        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, 0};
     }
     // Once per area when the first comparison is in, and whenever one fails.
     if ((p.visit != seen.visit && p.checks_ok + p.checks_bad != seen.checks_ok + seen.checks_bad) || p.checks_bad > seen.checks_bad) {
@@ -809,13 +846,12 @@ void log_changes()
                       .s(", comparisons right ").u(p.checks_ok).s(", wrong ").u(p.checks_bad));
         seen = p;
     }
-    if (p.world_bytes != seen.world_bytes || p.world_location != seen.world_location) {
+    if (p.worlds != seen.worlds) {
         if (p.world_bytes != 0) {
             log::line l;
             log::post(log::INFO, l.s("online: the host's world came, area ").u(p.world_location).s(", KB ").u((p.world_bytes + 1023) / 1024));
         }
-        seen.world_bytes = p.world_bytes;
-        seen.world_location = p.world_location;
+        seen.worlds = p.worlds;
     }
     if ((new_notice == notice && new_state == state) || new_state >= sizeof(STATES) / sizeof(STATES[0])) {
         return;
@@ -827,17 +863,6 @@ void log_changes()
 }
 
 namespace {
-
-// The battle log is hidden in menus and gone while an area loads.
-bool in_the_field()
-{
-    const int32_t forced = __atomic_load_n(&g_forced_field, __ATOMIC_RELAXED);
-    if (forced >= 0) {
-        return forced != 0;
-    }
-    session::session_record s;
-    return session::read(&s) && s.phase == session::PHASE_FIELD;
-}
 
 }
 

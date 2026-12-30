@@ -14,7 +14,7 @@ struct world_head {
     uint32_t packed;      // bytes that follow
     uint32_t sum;         // of the image
     uint32_t location;
-    uint32_t visit;       // the AREA it belongs to
+    uint32_t world;       // the number AREA gives, another after every loaded save
 };
 static_assert(sizeof(world_head) == 20);
 
@@ -30,13 +30,14 @@ enum world_result : uint32_t {
 world_result gather_world(session::game_reader& r, uint8_t* out);
 
 // Host: gathers and packs the world of area `location`, WORLD_NOT_NOW in any other. The bytes stay valid until the next call of either.
-world_result pack_world(session::game_reader& r, uint32_t location, uint32_t visit, const uint8_t** out, uint32_t* bytes);
+world_result pack_world(session::game_reader& r, uint32_t location, uint32_t world, const uint8_t** out, uint32_t* bytes);
 
 struct world_here {
     const uint8_t* image;   // null: nothing came yet
     uint32_t location;
-    uint32_t visit;
+    uint32_t world;
     uint32_t packed;
+    uint32_t count;         // worlds that came, kept by forget_world
 };
 
 // Friend: false when the bytes are damaged or no world of this game; what was there before is gone then.

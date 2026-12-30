@@ -204,6 +204,23 @@ class WorldHoldTest(unittest.TestCase):
                 open_rows = [r for r in (*ENTRIES, *CALLS) if self.d.ILCT_OnlineRowOpen(self.twin.index[r])]
                 self.assertEqual(open_rows, [])
 
+    def test_a_world_that_starts_is_counted(self):
+        """0x36FCC0 is reached from two script calls only, so a change of area never gets here."""
+        call, party = 0x36FCF2, 0x233C10
+        self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
+        self.d.ILCT_OnlineStartAttach()
+        for watching in (0, 1):
+            self.d.ILCT_OnlineStartWatch(watching)
+            with quiet_faulthandler():
+                self.emu = pe.Emulator(self.twin)
+            out = self.play(call, (call, call + 5))
+            self.assertEqual((out['exit'], out['calls'], out['gpr']['RSP']), (call + 5, [party], STACK_AT), 'the party is still made')
+            for at, value in out['final'].items():
+                self.emu.uc.mem_write(at, bytes([value]))
+            counted = ctypes.cast(self.d.ILCT_OnlineWorldStarts, ctypes.c_void_p).value
+            self.assertEqual(self.play(counted)['gpr']['RAX'], watching)
+        self.d.ILCT_OnlineStartWatch(0)
+
 
 if __name__ == '__main__':
     unittest.main()

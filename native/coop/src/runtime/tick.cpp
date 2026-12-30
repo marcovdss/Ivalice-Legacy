@@ -46,7 +46,7 @@ static_assert(UT01 >= 0 && patch::SITES[UT01].policy == ILC_SITE_POLICY_PATCH &&
                   patch::SITES[UT01].subsystem == ILC_SITE_SUBSYS_CORE && patch::SITES[UT01].kind == ILC_SITE_KIND_CALL,
               "UT-01 is the CORE call site the tick runs on");
 
-// Only the tick, the background rows, job growth, class skills, the save lock and the world hold may be CORE, or a dry-armed boot
+// Only the tick, the background rows, job growth, class skills, the save lock, the world hold and WS-01 may be CORE, or a dry-armed boot
 // would run another subsystem's handler.
 constexpr bool core_allowed(const char* id)
 {
@@ -54,7 +54,7 @@ constexpr bool core_allowed(const char* id)
            same_id(id, "IN-06") || same_id(id, "GA-01") || same_id(id, "GA-02") ||
            same_id(id, "SK-01") || same_id(id, "SK-02") ||
            same_id(id, "SV-01") || same_id(id, "SV-02") || same_id(id, "SV-03") || same_id(id, "SV-04") ||
-           (id[0] == 'W' && id[1] == 'H' && id[2] == '-');
+           (id[0] == 'W' && id[1] == 'H' && id[2] == '-') || same_id(id, "WS-01");
 }
 constexpr uint32_t core_patch_rows()
 {
@@ -66,7 +66,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 24, "the CORE PATCH rows are UT-01, the background rows, GA-01, GA-02, SK-01, SK-02, SV-01..SV-04, WH-01..WH-11");
+static_assert(core_patch_rows() == 25, "the CORE PATCH rows are UT-01, the background rows, GA-01, GA-02, SK-01, SK-02, SV-01..SV-04, WH-01..WH-11, WS-01");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;

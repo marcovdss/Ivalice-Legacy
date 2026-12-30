@@ -52,6 +52,7 @@ void fields(C& c, area_record& r)
 {
     c(r.location);
     c(r.visit);
+    c(r.world);
 }
 
 template <typename C>
@@ -62,7 +63,6 @@ void fields(C& c, unit_in_record& r)
     c(r.foe);
     c(r.copy);
     c(r.type);
-    c(r.level);
     for (float& v : r.at) {
         c(v);
     }
@@ -102,6 +102,7 @@ void fields(C& c, unit_record& r)
     c(r.mp);
     c(r.mp_max);
     c(r.mist);
+    c(r.level);
     c(r.timed);
     c(r.lasting);
     for (uint32_t i = 0; c.ok && i < STATUSES; ++i) {
@@ -200,7 +201,7 @@ uint32_t sum_of(const unit_record& u)
 {
     uint32_t sum = mix(mix(mix(SUM_START, u.number), u.hp), u.hp_max);
     sum = mix(mix(mix(sum, static_cast<uint16_t>(u.mp)), static_cast<uint16_t>(u.mp_max)), static_cast<uint16_t>(u.mist));
-    return mix(mix(sum, u.timed), u.lasting);
+    return mix(mix(mix(sum, u.level), u.timed), u.lasting);
 }
 
 uint32_t sum_of(const party_record& p)
