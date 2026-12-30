@@ -342,7 +342,8 @@ class StaticTest(unittest.TestCase):
         focus = (COOP / 'src' / 'focus' / 'focus.cpp').read_text(encoding='utf-8')
         body = re.search(r'int32_t in06\(patch::ctx\* c, uint32_t epoch\)\n\{(.*?)\n}\n', focus, re.S).group(1)
         self.assertIn('c->resume = game(XI_FOCUSED_PATH);', body)
-        self.assertNotIn('write_game', body, 'IN-06 passes the real pad: nothing written')
+        self.assertEqual(body.count('write_game'), 1)
+        self.assertLess(body.index('other_copy_in_front()'), body.index('write_game'), 'the real pad, unless another copy is in front')
         self.assertIn('constexpr uint64_t XI_FOCUSED_PATH = 0x7A223C;', focus)
 
     def test_the_old_layer_and_its_test_draw_stay_off(self):

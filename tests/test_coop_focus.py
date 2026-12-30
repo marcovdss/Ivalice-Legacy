@@ -233,6 +233,18 @@ class HandlerTest(unittest.TestCase):
                 self.assertEqual((result, c.resume), (RESUME, XI_FOCUSED_PATH))
         self.assertEqual(self.f.stats().xinput, 1)
 
+    def test_in06_gives_a_pad_at_rest_while_another_copy_is_in_front(self):
+        self.d.ILCT_FocusSetKeep(1)
+        self.d.ILCT_FocusSetForeground(2)
+        for connected in (True, False):
+            with self.subTest(connected=connected):
+                frame, c = self.xinput_frame(), iso.Ctx()
+                c.rsp, c.rflags, c.rdi = frame.addr, 0x202, 0 if connected else 1167
+                self.assertEqual((self.f.call(6, c), c.resume), (RESUME, XI_FOCUSED_PATH))
+                rest = struct.pack('<I', 0x80001234) + bytes(12)
+                self.assertEqual(frame.get(0x28, 16), rest if connected else struct.pack('<I', 0x1234) + bytes(range(1, 13)))
+                self.assertEqual((frame.get(0x20, 8), frame.get(0x38, 8)), (bytes(8), b'\xEE' * 8), 'nothing beside it')
+
     def device_case(self, which, area, size, finalize):
         dev = Buffer(0x470)
         dev.put(0, b'\xCC' * 0x470)
@@ -689,7 +701,7 @@ class LuaSettingTest(unittest.TestCase):
             encoding='utf-8')
         self.assertIn("toggle(advanced, 'keepRunning', 'Keep running in background', {'Off', 'On'},", page)
         help_text = page.split("'keepRunning', 'Keep running in background'", 1)[1].split('cancelRow', 1)[0]
-        for phrase in ('controller and mouse are ignored', 'Co-op switch Off too', 'not when co-op is Off at start',
+        for phrase in ('controller keeps working', 'Co-op switch Off too', 'not when co-op is Off at start',
                        'Windowed and borderless only'):
             self.assertIn(phrase, help_text)
         self.assertIn("'keepRunning'", page.split('M.SETTINGS_ROWS = ', 1)[1].split('\n', 1)[0])

@@ -34,7 +34,7 @@ TREE = [
     ('online', 'submenu', [('onlineStatus', 'statusButton'), ('onlineAsks', 'statusButton'), ('onlineLetPlay', 'button'),
                            ('onlineLetAll', 'button'), ('onlineNo', 'button')] +
      [row for i in (1, 2, 3) for row in [(f'onlineFriend{i}', 'statusButton'), (f'onlineExtra{i}', 'toggle'), (f'onlineRemove{i}', 'statusButton')]] +
-     [('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'), ('onlineCopy', 'button'),
+     [('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'),
       ('onlineStop', 'button'), ('onlineLeave', 'button')]),
     ('play', 'submenu', [('sharedCamera', 'toggle'), ('guestInteractions', 'toggle'), ('townView', 'carousel'),
                          ('waitPause', 'carousel'), ('guestPause', 'toggle'), ('jobGrowth', 'toggle'),
@@ -207,7 +207,7 @@ class TreeTest(unittest.TestCase):
         self.assertIn('restart the game', texts['moduleOn'])
         self.assertIn('not when co-op is Off at start', texts['keepRunning'])
         self.assertIn('Windowed and borderless only', texts['keepRunning'])
-        self.assertIn('controller and mouse are ignored', texts['keepRunning'])
+        self.assertIn('controller keeps working', texts['keepRunning'])
         self.assertIn('no restart', texts['coop'])
         self.assertIn('F8', texts['coop'])
         self.assertIn('hook.log', texts['logPath'])
@@ -1034,7 +1034,8 @@ class SafetyPageTest(unittest.TestCase):
         self.assertEqual((out, matched, changed), ('{"a": {"state": false}, "b": {"state": false}}', 1, 1))
 
 
-FRIENDS_HELP = "Load one of your saves and copy your friend's party code first. You come back to your save when you leave."
+FRIENDS_HELP = ('Joins the host with the same password in IvaliceLegacy-Password.txt. Load one of your saves first. '
+                'You come back to it when you leave.')
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires lupa')
@@ -1050,7 +1051,7 @@ class OnlinePageTest(unittest.TestCase):
         self.now = dict(self.OFF)
         self.env.bridge.get_online = self.read
         self.env.bridge.poll = self.env.lua.eval('function() end')
-        for name in ('host', 'connect_copied', 'copy_code', 'close', 'answer', 'rights', 'kick'):
+        for name in ('host', 'connect', 'close', 'answer', 'rights', 'kick'):
             self.env.bridge[f'online_{name}'] = lambda *args, name=name: self.sent.append((name, *args)) or self.result
         self.env.S.classify = lambda *_: self.env.lua.table_from({'kind': 'ok', 'text': 'Ready'})
 
@@ -1082,7 +1083,7 @@ class OnlinePageTest(unittest.TestCase):
         self.assertEqual(self.press('onlineHost'), [('host', 'STEAM')], 'Steam unless the player says otherwise')
         self.P.onChange('IvaliceLegacyCoop', 'onlineRoute', 1)
         self.assertEqual(self.press('onlineHost'), [('host', 'LAN')])
-        self.assertEqual(self.press('onlineConnect'), [('connect_copied', 'LAN')])
+        self.assertEqual(self.press('onlineConnect'), [('connect', 'LAN')])
         self.show()
         self.assertEqual(self.rows['onlineRoute'].value, 1)
         self.assertEqual(self.show(text='Steam is not running.', notice=1)[0], 'onlineStatus')
@@ -1091,14 +1092,13 @@ class OnlinePageTest(unittest.TestCase):
 
     def test_hosting(self):
         for state in ('OPENING', 'HOSTING'):
-            self.assertEqual(self.show(state=state), ['onlineStatus', 'onlineCopy', 'onlineStop'])
+            self.assertEqual(self.show(state=state), ['onlineStatus', 'onlineStop'])
         self.assertEqual(self.env.calls.status['onlineStatus'], 'Your game is open.')
         self.assertEqual(self.press('onlineStop'), [('close',)])
-        self.assertEqual(self.press('onlineCopy'), [('copy_code',)])
 
     def test_somebody_asks(self):
         shown = self.show(state='HOSTING', asks={'peer': 7, 'name': 'Party One', 'waiting': 1})
-        self.assertEqual(shown, ['onlineStatus', 'onlineAsks', 'onlineLetPlay', 'onlineLetAll', 'onlineNo', 'onlineCopy', 'onlineStop'])
+        self.assertEqual(shown, ['onlineStatus', 'onlineAsks', 'onlineLetPlay', 'onlineLetAll', 'onlineNo', 'onlineStop'])
         self.assertEqual(self.env.calls.status['onlineAsks'], 'Party One wants to join')
         self.assertEqual(self.press('onlineLetPlay'), [('answer', 7, True, False)])
         self.assertEqual(self.press('onlineLetAll'), [('answer', 7, True, True)])
@@ -1110,7 +1110,7 @@ class OnlinePageTest(unittest.TestCase):
         peers = [self.peer(4, 'Party One'), self.peer(6, 'Party Two', present=False, extra=True)]
         shown = self.show(state='HOSTING', peers=peers)
         self.assertEqual(shown, ['onlineStatus', 'onlineFriend1', 'onlineExtra1', 'onlineRemove1', 'onlineFriend2', 'onlineExtra2',
-                                 'onlineRemove2', 'onlineCopy', 'onlineStop'])
+                                 'onlineRemove2', 'onlineStop'])
         self.assertEqual([self.env.calls.status[i] for i in ('onlineFriend1', 'onlineFriend2')], ['Party One', 'Party Two (connection lost)'])
         self.assertEqual([self.rows[i].value for i in ('onlineExtra1', 'onlineExtra2')], [0, 1])
         self.assertIs(self.rows['onlineExtra1'].active, True)
@@ -1181,7 +1181,7 @@ class OnlinePageTest(unittest.TestCase):
         self.assertEqual(self.press('onlineLetPlay'), [('answer', 8, True, False)])
 
     def test_joining(self):
-        for state, text in (('FINDING', "Looking for your friend's game."), ('PROVING', 'Checking the party code.'),
+        for state, text in (('FINDING', "Looking for your friend's game."), ('PROVING', 'Checking the password.'),
                             ('ASKING', 'Waiting for the host to let you in.')):
             self.assertEqual(self.show(state=state), ['onlineStatus', 'onlineLeave'])
             self.assertEqual(self.env.calls.status['onlineStatus'], text)

@@ -12,6 +12,7 @@
 #include "input/input_service.h"
 #include "movement/movement.h"
 #include "online/online.h"
+#include "online/password_file.h"
 #include "online/save_lock.h"
 #include "online/world_hold.h"
 #include "online/puppets.h"
@@ -769,6 +770,7 @@ bool run_steps()
     }
     // Player themes are scanned later on the co-op thread.
     overlay::theme::attach(g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr);
+    online::attach_password_file(g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr);
     overlay::backdrop::attach_files(g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr);
     overlay::icons::attach(g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr, g_host.image_base);
     overlay::attach(g_host.image_base);

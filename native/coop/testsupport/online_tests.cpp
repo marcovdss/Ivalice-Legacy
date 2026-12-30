@@ -14,7 +14,7 @@
 #include "online/roster.h"
 #include "online/puppets.h"
 #include "online/online.h"
-#include "online/party_code.h"
+#include "online/password_file.h"
 #include "online/scene.h"
 #include "online/show.h"
 #include "online/still.h"
@@ -37,7 +37,7 @@ extern "C" {
 void ILCT_OnlineForceReady(int32_t forced) { online::test_force_ready(forced); }
 void ILCT_OnlineForceWorld(int32_t forced) { online::test_force_world(forced); }
 
-// HOST or CONNECT with a given code and address instead of the clipboard's.
+// HOST or CONNECT with a given password and address instead of the file's.
 int32_t ILCT_OnlineOpen(uint32_t action, uint32_t route, const char* code, const char* address)
 {
     ilc_online_command c = {};
@@ -46,26 +46,7 @@ int32_t ILCT_OnlineOpen(uint32_t action, uint32_t route, const char* code, const
     return online::test_open(c, code, address);
 }
 
-int32_t ILCT_OnlineNewCode(char* out)
-{
-    online::party_code code;
-    if (!online::new_code(&code)) {
-        return 0;
-    }
-    memcpy(out, code.text, sizeof(code.text));
-    return 1;
-}
-
-int32_t ILCT_OnlineReadCode(const wchar_t* text, uint32_t n, char* out)
-{
-    online::party_code code;
-    if (!online::read_code(text, n, &code)) {
-        return 0;
-    }
-    memcpy(out, code.text, sizeof(code.text));
-    return 1;
-}
-
+void ILCT_OnlinePasswordFolder(const wchar_t* x64_dir) { online::attach_password_file(x64_dir); }
 int32_t ILCT_OnlineAwake(void) { return online::g_awake != 0 ? 1 : 0; }
 uint32_t ILCT_OnlinePolls(void) { return online::test_polls(); }
 void ILCT_OnlineForceField(int32_t forced) { online::test_force_field(forced); }

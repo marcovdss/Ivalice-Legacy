@@ -10,9 +10,6 @@
     "ILC_Bridge"
   ],
   "imports": {
-    "bcrypt.dll": [
-      "BCryptGenRandom"
-    ],
     "KERNEL32.dll": [
       "GetCurrentThreadId",
       "AcquireSRWLockExclusive",
@@ -110,12 +107,7 @@
       "SetLastError",
       "FindFirstFileExW",
       "FindNextFileW",
-      "FindClose",
-      "GlobalAlloc",
-      "GlobalFree",
-      "GlobalLock",
-      "GlobalUnlock",
-      "GlobalSize"
+      "FindClose"
     ],
     "api-ms-win-crt-private-l1-1-0.dll": [
       "memcmp",
@@ -256,6 +248,7 @@
       "DestroyWindow",
       "DispatchMessageW",
       "GetAsyncKeyState",
+      "GetClassNameW",
       "GetDoubleClickTime",
       "GetForegroundWindow",
       "GetMessageW",
@@ -270,13 +263,7 @@
       "TranslateMessage",
       "UnregisterClassA",
       "UnregisterClassW",
-      "UnregisterDeviceNotification",
-      "OpenClipboard",
-      "CloseClipboard",
-      "EmptyClipboard",
-      "GetClipboardData",
-      "SetClipboardData",
-      "RegisterClipboardFormatW"
+      "UnregisterDeviceNotification"
     ],
     "WINMM.dll": [
       "timeBeginPeriod",
@@ -297,7 +284,7 @@
     "KERNEL32.dll!GetSystemDirectoryW, LoadLibraryExW, GetProcAddress, FreeLibrary": "input service: System32 xinput1_4.dll by full path (XInputGetState), and hid.dll/cfgmgr32.dll preloaded from System32 so SDL's base-name loads resolve to System32 modules",
     "KERNEL32.dll!CreateSemaphoreW, ReleaseSemaphore, WaitForSingleObjectEx, *CriticalSection*, Tls*, SetThreadPriority, GetCurrentThread, ResetEvent": "SDL2 threads and synchronisation (thread/windows); SDL TLS is TlsAlloc-based, no TLS directory; SetThreadPriority also puts the backdrop pack worker below normal",
     "KERNEL32.dll!RaiseException, IsDebuggerPresent": "SDL2 names its threads for an attached debugger (exception 0x406D1388 only when a debugger is present)",
-    "KERNEL32.dll!CreateFileA, CreateFileW, ReadFile, WriteFile, DeviceIoControl, GetOverlappedResult, CancelIo": "SDL2 HIDAPI opens and reads HID game controllers (\\\\?\\hid# device paths); RWops file code is linked whole-object but not reached by the input path. Our own code: CreateFileW (GENERIC_READ, OPEN_EXISTING) and ReadFile read the co-op settings file at boot (src/boot/settings_file.cpp) and the HUD theme files (theme.json, atlas/theme.atlas, icons.json) on the co-op thread (src/overlay/theme_read.cpp); neither writes a file; the menu backdrop pack (x64/scripts/config/IvaliceLegacy/backdrops/<map>.bdpk, CreateFileW GENERIC_READ OPEN_EXISTING) on its worker thread (src/overlay/backdrop_pack.cpp)",
+    "KERNEL32.dll!CreateFileA, CreateFileW, ReadFile, WriteFile, DeviceIoControl, GetOverlappedResult, CancelIo": "SDL2 HIDAPI opens and reads HID game controllers (\\\\?\\hid# device paths); RWops file code is linked whole-object but not reached by the input path. Our own code: CreateFileW (GENERIC_READ, OPEN_EXISTING) and ReadFile read the co-op settings file at boot (src/boot/settings_file.cpp) and the HUD theme files (theme.json, atlas/theme.atlas, icons.json) on the co-op thread (src/overlay/theme_read.cpp); neither writes a file; the menu backdrop pack (x64/scripts/config/IvaliceLegacy/backdrops/<map>.bdpk, CreateFileW GENERIC_READ OPEN_EXISTING) on its worker thread (src/overlay/backdrop_pack.cpp); the online password file in the game folder (src/online/password_file.cpp): read once per Host or Connect, and created empty with CREATE_NEW and WriteFile when there is none, never changed after that",
     "KERNEL32.dll!GetFileSizeEx, GetFileTime, SetFilePointer, SetFilePointerEx": "SDL2 RWops/HIDAPI file helpers, linked whole-object (x64 mingw keeps .pdata, so --gc-sections cannot drop unused functions); not reached by the input path. Our own code: GetFileSizeEx sizes the settings file (src/boot/settings_file.cpp) and each HUD theme file before it is read (src/overlay/theme_read.cpp: refused above its cap); the menu backdrop pack before it is read (refused above 48 MiB)",
     "KERNEL32.dll!LoadLibraryA, LoadLibraryW, GetModuleHandleW, SetErrorMode": "SDL2 loadso and HIDAPI/XInput loaders (hid.dll, cfgmgr32.dll, XInput1_4.dll by base name: already loaded from System32 by the input service before SDL_Init)",
     "KERNEL32.dll!FormatMessageW, LocalFree, OutputDebugStringW": "SDL2 error strings and SDL_Log output to an attached debugger",
@@ -321,6 +308,7 @@
     "KERNEL32.dll!VirtualProtect, FlushInstructionCache, GetCurrentProcess": "MinHook: makes the 5 bytes at a site writable for the jump (or its restore), restores the protection and flushes the instruction cache",
     "KERNEL32.dll!HeapCreate, HeapDestroy, HeapAlloc, HeapReAlloc, HeapFree": "MinHook: its private heap for the hook records and the thread list. The list is allocated before any thread is suspended and freed after they resume, and it is not the process heap, so a suspended thread holding the process heap lock cannot deadlock the install",
     "KERNEL32.dll!GetCurrentProcessId, GetCurrentThreadId, CloseHandle, GetLastError, Sleep, GetModuleHandleW, GetProcAddress": "MinHook: thread enumeration filters on this process and skips the calling thread; Sleep(0/1) backs off its spin lock; GetModuleHandleW/GetProcAddress belong to MH_CreateHookApi, which the patch layer never calls (hook.c is one object)",
+    "USER32.dll!GetClassNameW": "focus (src/focus/focus.cpp): whether the window in front is another copy of the game, by its window class",
     "USER32.dll!GetAsyncKeyState, GetForegroundWindow, GetWindowThreadProcessId": "input service keyboard reader (src/input/keyboard_live.cpp): whether this process owns the foreground window, then the state of single virtual keys named by the keyboard seat's bindings (all keys only during a capture); no hook, no raw input",
     "USER32.dll!PeekMessageW, DispatchMessageW": "input service thread (src/input/input_service.cpp): drains its own thread's message queue without blocking, at most 64 messages per tick, so SDL's message-only device-notification windows (joystick and HIDAPI hot-plug with video off) receive their messages",
     "KERNEL32.dll!AcquireSRWLockShared, ReleaseSRWLockShared": "boot status (src/boot/boot.cpp): bridge calls read the four status words under a shared lock; writers hold it to copy them",
@@ -329,11 +317,7 @@
     "KERNEL32.dll!GetFileAttributesW": "Ivalice Together detection (src/boot/together_detect.cpp): whether the other mod's files exist in the game's x64 folder; nothing is opened",
     "KERNEL32.dll!GetModuleFileNameW": "boot (src/boot/boot.cpp): the game executable's folder, for the Together file markers and the read-only settings file",
     "KERNEL32.dll!GetProcAddress, GetModuleHandleW": "diagnostic lines (src/runtime/log.cpp): simpleLog.dll, the FF12 module loader's logger, is looked up among the modules already loaded (never loaded, never imported) and its _log export taken by name, so the co-op thread can write the module's lines into hook.log",
-    "KERNEL32.dll!FindFirstFileExW, FindNextFileW, FindClose": "HUD themes (Phase 8): the co-op thread lists the folder names under x64/scripts/config/IvaliceLegacy/themes (directories only, FindExSearchLimitToDirectories) to offer player themes in the Mod Menu; nothing else is enumerated",
-    "bcrypt.dll!BCryptGenRandom": "Online party code (src/online/party_code.cpp): 20 random bytes per code from the system generator",
-    "USER32.dll!OpenClipboard, CloseClipboard, EmptyClipboard, GetClipboardData, SetClipboardData, RegisterClipboardFormatW": "Online party code (src/online/clipboard.cpp): written once per Host or Copy the code again, read once per Connect with the copied code, on a worker thread that tries for at most a second and can stay longer only while Windows waits for the program that owns the text; never watched, and text that is not a party code is dropped. The registered formats keep the code out of the clipboard history and the cloud clipboard",
-    "KERNEL32.dll!GlobalAlloc, GlobalFree, GlobalLock, GlobalUnlock, GlobalSize": "the memory block the clipboard takes and gives (src/online/clipboard.cpp)",
-    "USER32.dll!CreateWindowExW, DestroyWindow": "the message-only owner window Windows wants for new clipboard data (src/online/clipboard.cpp), gone right after; also SDL2"
+    "KERNEL32.dll!FindFirstFileExW, FindNextFileW, FindClose": "HUD themes (Phase 8): the co-op thread lists the folder names under x64/scripts/config/IvaliceLegacy/themes (directories only, FindExSearchLimitToDirectories) to offer player themes in the Mod Menu; nothing else is enumerated"
   },
   "deniedDlls": [
     "ws2_32.dll",

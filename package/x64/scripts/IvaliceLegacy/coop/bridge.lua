@@ -349,11 +349,10 @@ function M.create(opts)
     return online(action, {route = id})
   end
 
-  -- The party code never comes through here: the module copies and reads it itself.
+  -- The password never comes through here: the module reads the players' file itself.
   -- route: 'LAN' or 'STEAM' ('LOCAL' only with the diagnostics.localRoute setting).
   function B.online_host(route) return opening('HOST', route) end
-  function B.online_connect_copied(route) return opening('CONNECT', route) end
-  function B.online_copy_code() return online('COPY_CODE', {}) end
+  function B.online_connect(route) return opening('CONNECT', route) end
   function B.online_close() return online('CLOSE', {}) end
 
   local function rights(extra) return E.online_right.PLAY | (extra and E.online_right.EXTRA or 0) end

@@ -62,17 +62,17 @@ nothing on error. The main ops are `HELLO`, `SET_SETTINGS`, `COMMAND` (seat move
 
 ## Online
 
-`ONLINE_COMMAND` hosts, joins, copies the party code, leaves, answers a friend who asks to join, changes rights and
+`ONLINE_COMMAND` hosts, joins, leaves, answers a friend who asks to join, changes rights and
 removes a friend. `GET_ONLINE` returns the state, one sentence for the player, the open question and up to three
 players. In Lua these are the `online_*` functions and `get_online` in `bridge.lua`; the Online page uses them.
 
 The session lives on the game thread: FP-01 polls it once per main loop pass, in the field and in every menu, and
 UT-01 does when FP-01 is not armed.
 
-Every session gets a new party code, `ILC-` and 20 random letters and digits. The host's game puts it on the
-clipboard, and the friend's game reads the clipboard once when they connect. The code never reaches Lua, a log or a
-file, and it is wiped when the session ends. Clipboard text that is not a party code is dropped. The copied code is
-marked to stay out of the clipboard history, the cloud clipboard and clipboard managers.
+The password is whatever the players write in `IvaliceLegacy-Password.txt` in the game folder, after `password =`. The
+module creates the file when there is none and reads it once per Host or Connect. Up to 63 bytes of UTF-8 count, and
+both games need the same text, letter case included. The password never reaches Lua, a log or a status record. On Steam
+a common password can be guessed, so the host still answers for each friend.
 
 A friend who asks to join gets two lines in the host's battle log, and again after 30 seconds without an answer.
 

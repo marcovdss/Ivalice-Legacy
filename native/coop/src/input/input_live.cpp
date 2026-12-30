@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "SDL.h"
+#include "focus/focus.h"
 #include "input/input_live.h"
 #include "input/input_service.h"
 
@@ -34,6 +35,10 @@ public:
         const DWORD rc = g_xinput_get_state(slot, &state);
         out->packet = state.packet;
         out->pad = state.pad;
+        if (focus::other_copy_in_front()) {
+            out->packet ^= 0x80000000u;   // NOTADDR: a number of its own, so it is read as news
+            out->pad = {};
+        }
         return rc;
     }
 };
@@ -133,6 +138,10 @@ public:
         }
         for (uint32_t a = 0; a < SDLA_COUNT; ++a) {
             out->axes[a] = SDL_GameControllerGetAxis(controller, static_cast<SDL_GameControllerAxis>(a));
+        }
+        if (focus::other_copy_in_front()) {
+            out->buttons = 0;
+            memset(out->axes, 0, sizeof(out->axes));
         }
         return true;
     }

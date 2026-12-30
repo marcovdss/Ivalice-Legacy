@@ -134,13 +134,13 @@ class OnlineSessionTest(OnlineCase):
         self.assertEqual(friend.connect(self.port, password='blue-moon-7431'), 0)
         self.assertEqual(friend.wait(lambda s: s['state'] == 'FINDING')['peers'], [])
         s = friend.wait(lambda s: s['state'] == 'OFF', 10)
-        self.assertEqual((s['reason'], s['text']), ('WRONG_PASSWORD', 'The code is wrong. Copy it from your friend again.'))
+        self.assertEqual((s['reason'], s['text']), ('WRONG_PASSWORD', 'Your password is not the same as the host\'s.'))
 
     def test_nobody_there(self):
         friend = self.game(speed=6)
         friend.connect(self.port)
         s = friend.wait(lambda s: s['state'] == 'OFF', 10)
-        self.assertEqual((s['reason'], s['text']), ('NOT_FOUND', 'No game answered. Check that the host is open and the code is the same.'))
+        self.assertEqual((s['reason'], s['text']), ('NOT_FOUND', 'No game answered. Check that the host is open and the password is the same.'))
 
     def test_another_build_is_refused(self):
         host = self.open()
@@ -333,7 +333,6 @@ class OnlineRequestTest(OnlineCase):
     def test_hosts_and_friends_that_cannot_start(self):
         game, nowhere = self.game(), self.game(in_a_world=0)
         cases = [(game, 'CONNECT', {'route': 'LOCAL'}, 'LOCAL_OFF', 'This way to join is only for tests.'),
-                 (game, 'COPY_CODE', {'route': 'NONE'}, 'NOT_HOSTING', 'Host a game first.'),
                  (nowhere, 'CONNECT', {}, 'NO_WORLD', 'Load one of your saves first, then connect. You come back to it when you leave.')]
         for who, action, how, reason, text in cases:
             with self.subTest(reason=reason):
@@ -384,13 +383,13 @@ class OnlineRequestTest(OnlineCase):
     def test_records_that_break_the_format(self):
         bridge = Bridge(fresh_dll())
         host, close = {'action': 1, 'route': 1}, {'action': 3, 'route': 0}
-        bad = [{**host, 'action': 0}, {**host, 'action': 8}, {**host, 'route': 4}, {**host, 'route': 0}, {**host, 'accept': 2},
+        bad = [{**host, 'action': 0}, {**host, 'action': 7}, {**host, 'route': 4}, {**host, 'route': 0}, {**host, 'accept': 2},
                {**host, 'accept': 1}, {**host, 'rights': 1}, {**host, 'rights': 4}, {**host, 'peer': 1}, {**close, 'route': 1},
-               {**close, 'peer': 1}, {**close, 'action': 4}, {**close, 'action': 7, 'peer': 1}]
+               {**close, 'peer': 1}, {**close, 'action': 4}]
         for fields in bad:
             with self.subTest(**{k: str(v) for k, v in fields.items()}):
                 self.assertEqual(self.send(bridge, fields), E['BAD_FIELD'])
-        for fields in (host, close, {**close, 'action': 4, 'peer': 1, 'accept': 1, 'rights': 3}, {**close, 'action': 7}):
+        for fields in (host, close, {**close, 'action': 4, 'peer': 1, 'accept': 1, 'rights': 3}):
             self.assertEqual(self.send(bridge, fields), E['NOT_READY'], 'well formed')
 
     def send(self, bridge: Bridge, fields: dict) -> int:
@@ -422,184 +421,51 @@ class OnlineRequestTest(OnlineCase):
         self.assertFalse(off.do('module_data_holds', CODE))
 
 
-CODE_SHAPE = r'ILC(-[0-9A-HJKMNP-TV-Z]{5}){4}'
-
-
 @native_test
-class PartyCodeTest(unittest.TestCase):
+class PasswordFileTest(OnlineCase):
     def setUp(self):
-        self.dll = ctypes.WinDLL(str(coop_dll()))
+        super().setUp()
+        self.root = Path(tempfile.mkdtemp(prefix='ilc-password-'))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.file = self.root / 'IvaliceLegacy-Password.txt'
 
-    def new(self) -> str:
-        out = ctypes.create_string_buffer(28)
-        self.assertEqual(self.dll.ILCT_OnlineNewCode(out), 1)
-        return out.value.decode()
+    def at(self, game: Game) -> Game:
+        game.do('call', 'ILCT_OnlinePasswordFolder', str(self.root / 'x64'))
+        return game
 
-    def read(self, text: str) -> str | None:
-        out = ctypes.create_string_buffer(28)
-        return out.value.decode() if self.dll.ILCT_OnlineReadCode(ctypes.c_wchar_p(text), len(text), out) else None
-
-    def test_new_codes(self):
-        codes = [self.new() for _ in range(2000)]
-        self.assertEqual(len(set(codes)), 2000)
-        for code in codes[:50]:
-            self.assertRegex(code, f'^{CODE_SHAPE}$')
-            self.assertEqual(self.read(code), code)
-        letters = ''.join(c[3:].replace('-', '') for c in codes)
-        for letter in '0123456789ABCDEFGHJKMNPQRSTVWXYZ':
-            self.assertTrue(1050 < letters.count(letter) < 1450, f'{letter}: {letters.count(letter)} of 1250 expected')
-
-    def test_what_counts_as_a_code(self):
-        code = 'ILC-7K3QX-01ABC-ZZZZZ-9Y8WV'
-        plain = code.replace('-', '')
-        for text in (code, code.lower(), plain, plain.lower(), f'  \t{code}\r\n', f'\u200b{code}\xa0', 'ilc-7k3qx-OiABC-zzzzz-9y8wv',
-                     'ilc-7k3qx-olabc-zzzzz-9y8wv'):
-            self.assertEqual(self.read(text), code, repr(text))
-        for text in ('', '   ', 'ILC', 'ILC-', code[:-1], code + '1', plain[3:], code.replace('Z', 'U'), 'my code: ' + code, code + ' thanks',
-                     code.replace('-', ' '), code.replace('7', '\uff17'), code.replace('Z', '\u017d'), 'ILC' + '-' * 5000 + plain[3:],
-                     'https://example.com', 'XLC' + code[3:], code + code):
-            self.assertIsNone(self.read(text), repr(text[:60]))
-
-
-@native_test
-class ClipboardTest(OnlineCase):
-    def hosting(self) -> tuple[Game, str]:
-        host = self.game()
-        self.assertEqual(host.do('command', 'HOST', route='LAN'), 0)
-        s = host.wait(lambda s: s['text'] and s['state'] == 'HOSTING')
-        self.assertEqual((s['reason'], s['text']), ('NONE', 'The party code is copied. Paste it to your friend.'))
-        return host, host.do('read')
-
-    def test_the_code_goes_from_one_clipboard_to_the_other(self):
-        host, code = self.hosting()
-        self.assertRegex(code, f'^{CODE_SHAPE}$')
-        friend = self.game()
-        friend.do('write', f'  {code.lower().replace("-", "")}\r\n')
-        self.assertEqual(friend.do('command', 'CONNECT', route='LAN'), 0)
-        asks = host.wait(lambda s: s['asks'])
-        self.assertEqual(asks['asks_name'], 'Player One')
-        host.do('command', 'ANSWER', peer=asks['asks'], accept=1)
+    def test_two_games_with_the_same_password_meet(self):
+        host = self.at(self.game())
+        self.assertRegex(self.file.read_text(encoding='utf-8'), r'^; .*\n+password = \n+$')
+        self.file.write_text('password = Lua cheia 7 \u00e7\u00e3o\n', encoding='utf-8')
+        friend = self.at(self.game())
+        self.assertIn('Lua cheia', self.file.read_text(encoding='utf-8'), 'a file that exists stays as it is')
+        host.do('command', 'HOST', route='LAN')
+        host.wait(lambda s: s['state'] == 'HOSTING')
+        friend.do('command', 'CONNECT', route='LAN')
+        host.do('command', 'ANSWER', peer=host.wait(lambda s: s['asks'])['asks'], accept=1)
         friend.wait(lambda s: s['state'] == 'JOINED')
         for game in (host, friend):
-            log = game.do('log')
-            self.assertIn('online:', log)
-            for form in (code, code.replace('-', ''), code[4:9]):
-                self.assertNotIn(form, str(game.status()))
-                self.assertNotIn(form.lower(), log.lower())
-        self.assertFalse(friend.do('module_data_holds', code), 'the friend needs it no longer')
-        self.assertTrue(host.do('module_data_holds', code), 'the host can copy it again')
-        host.do('write', 'something else')
-        self.assertEqual(host.do('command', 'COPY_CODE'), 0)
-        before = host.status()['notice']
-        host.wait(lambda s: s['notice'] > before or s['text'].startswith('The party code'))
-        self.assertEqual(host.do('read'), code)
-        host.do('command', 'CLOSE')
-        host.wait(lambda s: s['state'] == 'OFF')
-        self.assertFalse(host.do('module_data_holds', code), 'wiped on close')
-        self.assertEqual(friend.wait(lambda s: s['state'] == 'OFF')['text'], 'The host left.')
+            self.assertFalse(game.do('module_data_holds', 'Lua cheia'))
+            self.assertNotIn('Lua cheia', game.do('log') + str(game.status()))
 
-    def test_every_session_has_its_own_code(self):
-        host, first = self.hosting()
-        host.do('command', 'CLOSE')
-        host.wait(lambda s: s['state'] == 'OFF' and not host.do('awake'))
-        host.do('command', 'HOST', route='LAN')
-        host.wait(lambda s: s['text'].startswith('The party code'))
-        self.assertNotEqual(host.do('read'), first)
-
-    def test_a_clipboard_without_a_code(self):
-        friend = self.game()
-        secret = 'my bank password 4711'
-        for text in (secret, '', None, 'ILC-12345', 'x' * 200_000):
-            with self.subTest(text=str(text)[:30]):
-                friend.do('write', text)
-                before = friend.status()['notice']
-                self.assertEqual(friend.do('command', 'CONNECT', route='LAN'), 0)
-                s = friend.wait(lambda s: s['notice'] > before)
-                self.assertEqual((s['state'], s['reason'], s['route'], s['text']), ('OFF', 'NO_CODE', 'NONE', "Copy your friend's party code first."))
-        self.assertFalse(friend.do('module_data_holds', secret))
-        self.assertNotIn(secret, friend.do('log'))
-        self.assertEqual(friend.do('awake'), 0)
-
-    def test_a_clipboard_another_program_holds(self):
-        host = self.game()
-        host.do('hold', 1.6)
-        began = time.monotonic()
-        host.do('command', 'HOST', route='LAN')
-        s = host.wait(lambda s: s['text'])
-        self.assertEqual((s['state'], s['reason'], s['text']),
-                         ('HOSTING', 'CLIPBOARD_HELD', 'Another program is using the clipboard. Press Copy the code again.'))
-        self.assertGreater(time.monotonic() - began, 0.9)
-        self.assertLess(host.do('worst_tick'), 0.5, 'no frame waits for the clipboard')
-        time.sleep(1)
-        host.do('command', 'COPY_CODE')
-        host.wait(lambda s: s['text'].startswith('The party code'))
-        self.assertRegex(host.do('read'), CODE_SHAPE)
-        friend = self.game()
-        friend.do('hold', 1.6)
-        friend.do('command', 'CONNECT', route='LAN')
-        self.assertEqual(friend.wait(lambda s: s['state'] != 'OFF')['state'], 'FINDING')
-        s = friend.wait(lambda s: s['state'] == 'OFF')
-        self.assertEqual(s['text'], 'Another program is using the clipboard. Try again.')
-
-    def test_the_code_stays_out_of_clipboard_histories(self):
-        host, _ = self.hosting()
-        self.assertEqual(host.do('private_marks'), {'ExcludeClipboardContentFromMonitorProcessing': 0, 'CanIncludeInClipboardHistory': 0,
-                                                    'CanUploadToCloudClipboard': 0})
-        host.do('write', 'something else')
-        self.assertEqual(set(host.do('private_marks').values()), {None})
-
-    def test_a_program_that_never_hands_its_text_over(self):
-        host, code = self.hosting()
-        host.do('command', 'CLOSE')
-        host.wait(lambda s: s['state'] == 'OFF')
-        friend = self.game()
-        friend.do('promise', 5, code)
-        began = time.monotonic()
-        friend.do('command', 'CONNECT', route='LAN')
-        self.assertEqual(friend.wait(lambda s: s['state'] != 'OFF')['state'], 'FINDING')
-        friend.do('command', 'HOST', route='LAN')
-        s = friend.wait(lambda s: s['text'])
-        self.assertEqual((s['state'], s['text']), ('FINDING', 'Leave the current session first.'))
-        s = friend.wait(lambda s: s['state'] == 'OFF', 4)
-        self.assertEqual((s['reason'], s['text']), ('CLIPBOARD_HELD', 'Another program is using the clipboard. Try again.'))
-        self.assertTrue(1.9 < time.monotonic() - began < 2.8, time.monotonic() - began)
-        before = s['notice']
-        self.assertEqual(friend.do('command', 'HOST', route='LAN'), 0, 'while the clipboard thread is still waiting')
-        s = friend.wait(lambda s: s['notice'] > before, 4)
-        self.assertEqual((s['state'], s['reason'], s['text']),
-                         ('HOSTING', 'CLIPBOARD_HELD', 'Another program is using the clipboard. Press Copy the code again.'))
-        friend.do('command', 'CLOSE')
-        friend.wait(lambda s: s['state'] == 'OFF')
-        time.sleep(max(0, 5.6 - (time.monotonic() - began)))
-        s = friend.status()
-        self.assertEqual((s['state'], s['text'], friend.do('awake'), friend.do('module_data_holds', code)), ('OFF', '', 0, False), 'the late text is dropped')
-        self.assertLess(friend.do('worst_tick'), 0.5)
-        friend.do('write', code)
-        friend.do('command', 'CONNECT', route='LAN')
-        friend.wait(lambda s: s['state'] == 'FINDING' and not s['text'])
-
-    def test_a_second_request_during_a_copy(self):
-        host = self.game()
-        host.do('hold', 0.5)
-        host.do('command', 'HOST', route='LAN')
-        host.do('command', 'HOST', route='LAN')
-        self.assertEqual(host.wait(lambda s: s['text'])['text'], 'Leave the current session first.')
-        host.do('command', 'CONNECT', route='LAN')
-        self.assertEqual(host.wait(lambda s: s['text'].startswith('The party code'))['state'], 'HOSTING')
-        self.assertRegex(host.do('read'), CODE_SHAPE)
-
-    def test_giving_up_while_the_clipboard_is_held(self):
-        host, code = self.hosting()
-        friend = self.game()
-        friend.do('write', code)
-        friend.do('hold', 0.5)
-        friend.do('command', 'CONNECT', route='LAN')
-        friend.wait(lambda s: s['state'] == 'FINDING')
-        friend.do('command', 'CLOSE')
-        friend.wait(lambda s: s['state'] == 'OFF')
-        time.sleep(1.2)
-        self.assertEqual((friend.status()['state'], friend.do('awake'), friend.do('module_data_holds', code)), ('OFF', 0, False))
-        self.assertEqual(host.status()['asks'], 0)
+    def test_what_the_file_may_hold(self):
+        game, key = self.at(self.game()), 'password = '
+        cases = {'NONE': [f'{key}a', '\ufeffPASSWORD=a b\r\n', f'; note\n\n  {key}{"x" * 63}  ', 'just-this', '# x\npassword =\t\u00e9\n'],
+                 'NO_PASSWORD': ['', key, f'; {key}a', '\n \n', None],
+                 'BAD_PASSWORD': [key + 'x' * 64, f'{key}a\x01', f'{key}\u00e9'.encode('latin-1'), f'{key}a'.encode('utf-16')]}
+        for reason, texts in cases.items():
+            for text in texts:
+                with self.subTest(reason=reason, text=str(text)[:40]):
+                    self.file.unlink(missing_ok=True)
+                    if text is not None:
+                        self.file.write_bytes(text if isinstance(text, bytes) else text.encode('utf-8'))
+                    before = game.status()['notice']
+                    game.do('command', 'HOST', route='LAN')
+                    s = game.wait(lambda s: s['state'] == 'HOSTING' or s['notice'] > before)
+                    self.assertEqual((s['state'], s['reason']), ('HOSTING' if reason == 'NONE' else 'OFF', reason))
+                    game.do('command', 'CLOSE')
+                    game.wait(lambda s: s['state'] == 'OFF')
+        self.assertTrue(self.file.exists())
 
     def test_the_names_of_the_player_and_the_pc_are_never_read(self):
         text = ''.join(p.read_text(encoding='utf-8') for p in (COOP / 'src/online').glob('*.*'))

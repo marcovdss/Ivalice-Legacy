@@ -173,22 +173,22 @@ class BridgeLuaTest(unittest.TestCase):
             out[#out + 1] = tostring(ok) .. '|' .. tostring(why) .. '|' .. hex(WRITES[1] or '') .. '|' .. #WRITES
             WRITES = {}
           end
-          run(B.online_host('LAN')); run(B.online_connect_copied('STEAM')); run(B.online_copy_code())
+          run(B.online_host('LAN')); run(B.online_connect('STEAM'))
           run(B.online_answer(5, true, true)); run(B.online_answer(5, false, true)); run(B.online_rights(5, false))
           run(B.online_kick(5)); run(B.online_close())
           RESULT = C.enums.error.NOT_READY
-          run(B.online_host('LAN')); run(B.online_host('PIGEON')); run(B.online_connect_copied('NONE'))
+          run(B.online_host('LAN')); run(B.online_host('PIGEON')); run(B.online_connect('NONE'))
           return table.concat(out, ' ')
         ''')
         rows = [row.split('|') for row in got.split(' ') if row.count('|') == 3]
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len(rows), 8)
         records = [S.decode('ilc_online_command', bytes.fromhex(row[2])) for row in rows]
         action = {v: k for k, v in S.enums['online_action'].items()}
         self.assertEqual([(action[r['action']], r['route'], r['peer'], r['accept'], r['rights']) for r in records],
-                         [('HOST', 1, 0, 0, 0), ('CONNECT', 2, 0, 0, 0), ('COPY_CODE', 0, 0, 0, 0), ('ANSWER', 0, 5, 1, 3), ('ANSWER', 0, 5, 0, 0),
+                         [('HOST', 1, 0, 0, 0), ('CONNECT', 2, 0, 0, 0), ('ANSWER', 0, 5, 1, 3), ('ANSWER', 0, 5, 0, 0),
                           ('RIGHTS', 0, 5, 0, 1), ('KICK', 0, 5, 0, 0), ('CLOSE', 0, 0, 0, 0), ('HOST', 1, 0, 0, 0)])
-        self.assertEqual([row[0] for row in rows], ['true'] * 8 + ['nil'])
-        self.assertEqual(rows[8][1], 'NOT_READY')
+        self.assertEqual([row[0] for row in rows], ['true'] * 7 + ['nil'])
+        self.assertEqual(rows[7][1], 'NOT_READY')
         self.assertIn('nil|unknown route PIGEON|', got)
         self.assertIn('nil|unknown route NONE|', got)
 
