@@ -11,9 +11,12 @@
 #include "online/clipboard.h"
 #include "online/net_module.h"
 #include "online/party_code.h"
+#include "online/mirror.h"
+#include "online/save_lock.h"
 #include "online/scene.h"
 #include "online/text.h"
 #include "online/watch.h"
+#include "online/world_hold.h"
 #include "online/world_image.h"
 #include "online/world_start.h"
 #include "patch/patch_engine.h"
@@ -121,6 +124,7 @@ uint32_t g_steps = 0;
 uint32_t g_polls = 0;
 bool g_opening_again = false;    // the text on the page is OPENING_AGAIN
 uintptr_t g_image = session::facts::IMAGE_VA;
+mirror_counts g_mirrored;
 scene g_scene;                   // a friend's: what the host told
 bool g_damaged = false;          // the host sent bytes that make no sense
 
@@ -140,6 +144,7 @@ struct picture {
     uint32_t world_bytes;        // of the last world that came, packed
     uint32_t world_location;
     uint32_t worlds;
+    mirror_counts here;          // the host's units in this game
     uint8_t visit;
 };
 picture g_picture;               // under g_lock
@@ -238,6 +243,8 @@ void close_session()
     memset(g_askers, 0, sizeof(g_askers));
     memset(g_owed, 0, sizeof(g_owed));
     scene_clear(g_scene);
+    mirror_clear();
+    g_mirrored = {};
     forget_world();
     world_start_watch(false);
     g_damaged = false;
@@ -652,6 +659,16 @@ void tell_world(uint64_t now)
     }
 }
 
+// A friend's game takes the host's values only while it decides nothing itself and cannot save.
+void show_world()
+{
+    g_mirrored = {};
+    if (!g_hosting && g_scene.entered && world_held() && save_locked() && world_stands()) {
+        session::game_reader r(g_image);
+        mirror_step(r, g_scene, reinterpret_cast<status_fn>(g_image + (STATUS_CHANGE - session::facts::IMAGE_VA)), &g_mirrored);
+    }
+}
+
 // One poll per frame: it sends what waits, reads what came and keeps to its own time limit.
 void pump(uint64_t now)
 {
@@ -696,7 +713,7 @@ void publish()
     memcpy(g_questions, g_askers, sizeof(g_questions));
     const world_here world = world_taken();
     g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
-                 world.count, g_scene.area.visit};
+                 world.count, g_mirrored, g_scene.area.visit};
     g_dirty = false;
     if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
@@ -742,6 +759,7 @@ void step_awake(source from)
         if (g_open) {
             tell_world(now);
             pump(now);
+            show_world();
         }
         publish();
     }
@@ -837,14 +855,7 @@ void log_changes()
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
     if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
-        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, 0};
-    }
-    // Once per area when the first comparison is in, and whenever one fails.
-    if ((p.visit != seen.visit && p.checks_ok + p.checks_bad != seen.checks_ok + seen.checks_bad) || p.checks_bad > seen.checks_bad) {
-        log::line l;
-        log::post(p.checks_bad > seen.checks_bad ? log::WARNING : log::INFO, l.s("online: the host's area ").u(p.location).s(", units ").u(p.units)
-                      .s(", comparisons right ").u(p.checks_ok).s(", wrong ").u(p.checks_bad));
-        seen = p;
+        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, 0};
     }
     if (p.worlds != seen.worlds) {
         if (p.world_bytes != 0) {
@@ -852,6 +863,14 @@ void log_changes()
             log::post(log::INFO, l.s("online: the host's world came, area ").u(p.world_location).s(", KB ").u((p.world_bytes + 1023) / 1024));
         }
         seen.worlds = p.worlds;
+    }
+    // Once per area when the first comparison is in, and whenever one fails.
+    if ((p.visit != seen.visit && p.checks_ok + p.checks_bad != seen.checks_ok + seen.checks_bad) || p.checks_bad > seen.checks_bad) {
+        log::line l;
+        log::post(p.checks_bad > seen.checks_bad ? log::WARNING : log::INFO, l.s("online: the host's area ").u(p.location).s(", units ").u(p.units)
+                      .s(", comparisons right ").u(p.checks_ok).s(", wrong ").u(p.checks_bad).s(", found here ").u(p.here.matched).s(", not here ").u(p.here.missing)
+                      .s(", only here ").u(p.here.extra));
+        seen = p;
     }
     if ((new_notice == notice && new_state == state) || new_state >= sizeof(STATES) / sizeof(STATES[0])) {
         return;

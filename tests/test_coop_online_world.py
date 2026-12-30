@@ -121,7 +121,7 @@ class WorldTest(online.OnlineCase):
         while friend.do('scene')['checks_ok'] == 0 and time.time() < end:
             time.sleep(0.05)
         self.assertGreater(friend.do('scene')['checks_ok'], 0)
-        self.assertRegex(friend.do('log'), r"online: the host's area 346, units \d+, comparisons right \d+, wrong 0")
+        self.assertRegex(friend.do('log'), r"online: the host's area 346, units \d+, comparisons right \d+, wrong 0, found here 0, not here 0, only here 0")
 
     def test_the_party_its_leader_and_another_area(self):
         host, friend, _ = self.playing()
