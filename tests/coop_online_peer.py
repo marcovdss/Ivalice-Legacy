@@ -39,7 +39,7 @@ class Game:
         self.bridge = Bridge(self.dll)
         self.dll.ILCT_LogCapture(1)
         self.dll.ILCT_OnlineForceReady(options.get('ready', 1))
-        self.dll.ILCT_OnlineForceWorld(options.get('in_a_world', -1))
+        self.dll.ILCT_OnlineForceWorld(options.get('in_a_world', 1))
         self.dll.ILCT_OnlineForceField(options.get('field', 1))
         if options.get('local'):
             record = bytearray(S.defaults())
@@ -207,6 +207,10 @@ class Game:
             self.place = World(self.dll, **how)
             return 0
         return getattr(self.place, name)(*args, **how)
+
+    def hooks(self) -> int:
+        from coop_online_world import open_hooks
+        return open_hooks(self.dll)
 
     def log(self) -> str:
         self.dll.ILCT_OnlineLog()

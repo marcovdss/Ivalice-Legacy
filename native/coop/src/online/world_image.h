@@ -14,7 +14,7 @@ struct world_head {
     uint32_t packed;      // bytes that follow
     uint32_t sum;         // of the image
     uint32_t location;
-    uint32_t world;       // the number AREA gives, another after every loaded save
+    uint32_t world;       // the number AREA gives
 };
 static_assert(sizeof(world_head) == 20);
 

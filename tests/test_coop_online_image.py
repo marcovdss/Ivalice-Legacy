@@ -23,6 +23,12 @@ GATHER, GATHER_MORE, SCATTER, STAGING = 0x229B40, 0x584580, 0x5843E0, 0x21BA940
 CODE = ((0x229B40, 0x229D15), (0x584580, 0x58460F), (0x5843E0, 0x58448E), (0x2EF620, 0x2EF628), (0x2EF640, 0x2EF648), (0x16D6A0, 0x16D6A3),
         (0x234ED0, 0x2350B9), (0x25D8E0, 0x25D944), (0x233440, 0x233544), (0x2EF540, 0x2EF56C), (0x2EF3C0, 0x2EF401), (0x236760, 0x236771),
         (0x394450, 0x394458), (0x2EF410, 0x2EF499), (0x269A20, 0x269A84), (0x233550, 0x2335CF))
+# The start of a world from the image: what it changes in memory. Fades, sound, loader and unit code are left out.
+SETTLE, START, END_SCRIPTS = 0x584210, 0x36FCC0, 0x26B8E0
+START_CODE = (*CODE, (0x584210, 0x5843DE), (0x36FCC0, 0x36FD42), (0x2678C0, 0x267923), (0x233C10, 0x233CE6), (0x235AF0, 0x235DB1), (0x268320, 0x268378),
+              (0x267C90, 0x267C95), (0x314530, 0x3145DD), (0x2EF2B0, 0x2EF2C4), (0x26B8E0, 0x26B940), (0x238B00, 0x238B1D))
+TAILS = (0x379CF0, 0x2DE050, 0x182D80, 0x2E1690, 0x226280)   # left out too, but jumped to
+FROM_A_SAVE, NEXT_AREA, JUMP_LOCK, STARTED = 0x209AC10, 0x1EED064, 0x2099DA7, 0x1E0C3EC
 MEMSET = 0x861EC0
 SECOND, TIMERS, PARTY_AT = 0x2E450, 0x4E660, 0x4E68C
 PARTY, VARIABLES, MORE = 0x2EBF190, 0x208E698, 0x208E690
@@ -198,7 +204,7 @@ class GameCodeTest(ImageTest):
             uc.mem_write(at, state.get(name, bytes(0x9400)))
             uc.mem_write(pointer, struct.pack('<Q', at if name in state else 0))
 
-    def play(self, start: int, rcx: int = 0) -> list[int]:
+    def play(self, start: int, rcx: int = 0, code=CODE) -> list[int]:
         uc, calls = self.emu.uc, []
 
         def callee(_uc, at):
@@ -211,7 +217,7 @@ class GameCodeTest(ImageTest):
         gpr = {n: 0 for n in pe.GPRS}
         gpr.update(RSP=pe.STACK + 0x80000, RCX=rcx)
         uc.mem_write(pe.STACK + 0x80000, struct.pack('<Q', ANYWHERE))
-        out = self.emu.run(start, lambda x: any(a <= x < b for a, b in CODE), {'gpr': gpr, 'xmm': [0] * 16, 'rflags': 0x202}, on_callee=callee)
+        out = self.emu.run(start, lambda x: any(a <= x < b for a, b in code), {'gpr': gpr, 'xmm': [0] * 16, 'rflags': 0x202}, on_callee=callee)
         self.assertEqual(out['exit'], ANYWHERE)
         for at, value in out['final'].items():
             uc.mem_write(at, bytes([value]))
@@ -246,6 +252,30 @@ class GameCodeTest(ImageTest):
         self.assertEqual(bytes(read(0x208D455, 1)), host[0x208D455])
         self.assertEqual(bytes(read(BLOCKS, 0x9400)), host['variables'])
         self.assertEqual(bytes(read(BLOCKS + 0x10000, 0x9400)), own['more'], 'saved, but no load of the game reads it')
+
+
+    def test_the_game_starts_the_world_it_was_given(self):
+        host = save_state(31, LOCATION)
+        native(host, self.image)
+        image = self.gather()[1]
+        self.load(save_state(32, 12))
+        uc = self.emu.uc
+        uc.mem_write(WORKING, image)
+        uc.mem_write(PARTY, struct.pack('<Q', WORKING + PARTY_AT))
+        for at, value in ((FROM_A_SAVE, 1), (NEXT_AREA, 0xFFFFFFFF), (STARTED, 1)):
+            uc.mem_write(at, struct.pack('<I', value))
+        uc.mem_write(JUMP_LOCK, b'\0')
+        for at in TAILS:
+            self.emu.write_code(at, b'\xC3')
+        ours = (self.emu.dll, *((page, page + pe.PAGE) for page in self.emu.buffers))
+        for at, rcx in ((SCATTER, 0), (SETTLE, 0), (START, 0), *((END_SCRIPTS, k) for k in range(4))):
+            self.play(at, rcx, (*START_CODE, *((at, at + 1) for at in TAILS), *ours))
+        now = lambda at, n: bytes(uc.mem_read(at, n))
+        self.assertEqual(struct.unpack('<iI', now(NEXT_AREA, 4) + now(FROM_A_SAVE, 4)), (LOCATION, 1))
+        self.assertEqual(now(JUMP_LOCK, 1), b'\1', 'until the new area starts')
+        self.assertEqual(now(0x2099FF0, 0x200), host[0x2099FF0], 'the script flags are kept')
+        self.assertEqual(now(BLOCKS, 0x9400), host['variables'])
+        self.assertEqual(now(WORKING + PARTY_AT, 0x8000), image[PARTY_AT:PARTY_AT + 0x8000], 'the party of the host, byte for byte')
 
 
 if __name__ == '__main__':

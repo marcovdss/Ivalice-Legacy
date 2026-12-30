@@ -1034,7 +1034,7 @@ class SafetyPageTest(unittest.TestCase):
         self.assertEqual((out, matched, changed), ('{"a": {"state": false}, "b": {"state": false}}', 1, 1))
 
 
-FRIENDS_HELP = "Copy your friend's party code first. Connect on the title screen, before you load a save."
+FRIENDS_HELP = "Load one of your saves and copy your friend's party code first. You come back to your save when you leave."
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires lupa')

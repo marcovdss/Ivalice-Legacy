@@ -39,6 +39,7 @@ const char* build_id();
 
 void test_set_image_base(uintptr_t image_base);
 const struct scene& test_scene();
+void test_visit_calls(const struct visit_calls* calls);   // null = the game's own
 void test_force_ready(int32_t forced);   // < 0 = the live switch
 void test_force_world(int32_t forced);   // < 0 = the session's world
 int32_t test_open(const ilc_online_command& command, const char* code, const char* address);

@@ -560,7 +560,7 @@ function M.create(deps)
     button('onlineHost', 'Host', 'online_host', route,
            'Opens your game to friends and copies a party code. Paste the code to your friend, for example in Discord.', offline)
     button('onlineConnect', 'Connect with the copied code', 'online_connect_copied', route,
-           "Copy your friend's party code first. Connect on the title screen, before you load a save.", offline)
+           "Load one of your saves and copy your friend's party code first. You come back to your save when you leave.", offline)
     button('onlineCopy', 'Copy the code again', 'online_copy_code', nil,
            'Puts the party code on the clipboard again. It stays the same until you stop hosting.', hosting)
     button('onlineStop', 'Stop hosting', 'online_close', nil,

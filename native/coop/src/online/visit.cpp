@@ -1,0 +1,208 @@
+// See visit.h.
+#include "online/visit.h"
+
+#include <string.h>
+
+#include "online/save_facts.h"
+#include "online/save_lock.h"
+#include "online/unit_facts.h"
+#include "online/units_here.h"
+#include "online/world_hold.h"
+#include "online/world_image.h"
+#include "online/world_start.h"
+#include "session/game_facts.h"
+
+namespace ilc::online {
+namespace {
+
+using session::game_reader;
+namespace sf = save_facts;
+
+constexpr uint32_t PARTY_SLOTS = 4;
+constexpr uint64_t KEEP_AGAIN_MS = 500;   // the own world could not be kept
+
+enum state : uint32_t { AT_HOME, AWAY, GOING_HOME };
+
+struct place {
+    uint8_t slot;
+    float at[3];
+};
+
+alignas(16) uint8_t g_own[sf::IMAGE_BYTES];   // this player's world
+uint32_t g_own_location = 0;
+place g_places[PARTY_SLOTS];
+uint32_t g_place_count = 0;
+
+state g_state = AT_HOME;
+bool g_unlock = false;       // the memory is the player's own again, the files not yet
+uint32_t g_number = 0;
+uint32_t g_location = 0;
+uint32_t g_starts = 0;
+bool g_there = false;
+visit_wait g_waits = VISIT_WAITS_FOR_NOTHING;
+uint64_t g_keep_at = 0;
+
+uint32_t word(game_reader& r, uintptr_t va, uint32_t otherwise)
+{
+    uint32_t v = otherwise;
+    return r.u32(r.global(va), &v) ? v : otherwise;
+}
+
+// No area change and no file task waits or runs.
+bool quiet(game_reader& r)
+{
+    uint8_t jumps = 1;
+    return static_cast<int32_t>(word(r, sf::NEXT_AREA, 0)) < 0 && word(r, sf::FILE_TASK, 1) == 0 && r.u8(r.global(sf::JUMP_LOCK), &jumps) && jumps == 0;
+}
+
+void note_place(void* self, const unit_here& u)
+{
+    move_entry m = {};
+    if (u.slot < PARTY_SLOTS && g_place_count < PARTY_SLOTS && read_place(*static_cast<game_reader*>(self), u.actor, &m)) {
+        place& p = g_places[g_place_count++];
+        p.slot = u.slot;
+        memcpy(p.at, m.at, sizeof(p.at));
+    }
+}
+
+void to_its_place(void* self, const unit_here& u)
+{
+    for (uint32_t i = 0; i < g_place_count; ++i) {
+        if (g_places[i].slot == u.slot) {
+            alignas(16) float at[4] = {g_places[i].at[0], g_places[i].at[1], g_places[i].at[2], 1};
+            static_cast<const visit_calls*>(self)->put_there(u.actor, at, 0, 1);
+        }
+    }
+}
+
+bool keep_own(game_reader& r)
+{
+    if (!area_here(r, &g_own_location) || gather_world(r, g_own) != WORLD_OK) {
+        return false;
+    }
+    g_place_count = 0;
+    return each_unit(r, note_place, &r);
+}
+
+// The player's camera, sound and display settings stay theirs in every world.
+void go(game_reader& r, const uint8_t* image, uint32_t location, const visit_calls& calls)
+{
+    uint8_t* const world = reinterpret_cast<uint8_t*>(r.global(sf::WORKING));
+    uint8_t settings[sf::SETTINGS_BYTES];
+    memcpy(settings, world + sf::AT_SETTINGS, sizeof(settings));
+    memcpy(world, image, sf::IMAGE_BYTES);
+    memcpy(world + sf::AT_SETTINGS, settings, sizeof(settings));
+    *reinterpret_cast<volatile uint32_t*>(r.global(sf::FROM_A_SAVE)) = 1;
+    calls.scripts_from_image();
+    calls.settle_image();
+    calls.start_world();
+    for (int32_t group = 0; group < 4; ++group) {
+        calls.end_scripts(group);
+    }
+    g_starts = world_starts();
+    g_location = location;
+    g_there = false;
+}
+
+visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
+{
+    g_waits = VISIT_WAITS_FOR_NOTHING;
+    if (!w.stay || w.image == nullptr || g_unlock) {
+        return VISIT_NOTHING;
+    }
+    if (!w.in_field || w.party_down || !quiet(r)) {
+        g_waits = VISIT_WAITS_FOR_FIELD;
+        return VISIT_NOTHING;
+    }
+    if (w.now < g_keep_at || !keep_own(r)) {
+        g_waits = VISIT_WAITS_FOR_OWN;
+        g_keep_at = w.now < g_keep_at ? g_keep_at : w.now + KEEP_AGAIN_MS;
+        return VISIT_NOTHING;
+    }
+    if (!world_starts_seen() || !save_lock()) {
+        return VISIT_CANNOT;
+    }
+    if (!hold_world()) {
+        g_unlock = true;
+        return VISIT_CANNOT;
+    }
+    g_state = AWAY;
+    g_number = w.number;
+    go(r, w.image, w.location, calls);
+    return VISIT_BEGAN;
+}
+
+}
+
+visit_calls visit_calls_at(uintptr_t image_base)
+{
+    const uintptr_t slide = image_base - sf::IMAGE_VA;
+    visit_calls c = {};
+    c.scripts_from_image = reinterpret_cast<decltype(c.scripts_from_image)>(sf::SCRIPTS_FROM_IMAGE + slide);
+    c.settle_image = reinterpret_cast<decltype(c.settle_image)>(sf::SETTLE_IMAGE + slide);
+    c.start_world = reinterpret_cast<decltype(c.start_world)>(sf::START_WORLD + slide);
+    c.end_scripts = reinterpret_cast<decltype(c.end_scripts)>(sf::END_SCRIPTS + slide);
+    c.put_there = reinterpret_cast<decltype(c.put_there)>(unit_facts::PUT_THERE + slide);
+    return c;
+}
+
+visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& calls)
+{
+    if (g_unlock) {
+        g_unlock = !save_unlock();
+    }
+    if (g_state == AT_HOME) {
+        return begin(r, w, calls);
+    }
+    if (world_starts() != g_starts) {
+        g_state = AT_HOME;
+        release_world();
+        g_unlock = true;
+        return VISIT_LEFT;
+    }
+    // A menu or a scene can open later; it does not end the visit, but no other world starts under it.
+    uint32_t location = 0;
+    const bool free = (w.in_field || w.party_down) && quiet(r);
+    g_there = g_there || (free && area_here(r, &location) && location == g_location);
+    if (!g_there || !free) {
+        return VISIT_NOTHING;
+    }
+    if (g_state == GOING_HOME) {
+        visit_calls back = calls;
+        each_unit(r, to_its_place, &back);
+        g_state = AT_HOME;
+        release_world();
+        g_unlock = true;
+        return VISIT_OVER;
+    }
+    if (!w.stay) {
+        g_state = GOING_HOME;
+        go(r, g_own, g_own_location, calls);
+    } else if (w.image != nullptr && w.number != g_number) {
+        g_number = w.number;
+        go(r, w.image, w.location, calls);
+    }
+    return VISIT_NOTHING;
+}
+
+visit_place visit_where()
+{
+    return g_state == AT_HOME ? VISIT_HOME : g_state == GOING_HOME ? VISIT_GOING_HOME : g_there ? VISIT_THERE : VISIT_ON_THE_WAY;
+}
+
+bool visit_busy() { return g_state != AT_HOME || g_unlock; }
+
+visit_wait visit_waits() { return g_waits; }
+
+bool visit_stands(uint32_t number) { return g_state == AWAY && g_there && g_number == number; }
+
+void test_visit_clear()
+{
+    release_world();
+    save_unlock();
+    g_state = AT_HOME;
+    g_unlock = false;
+    g_keep_at = 0;
+}
+
+}

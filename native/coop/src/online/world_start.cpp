@@ -49,6 +49,11 @@ void world_start_watch(bool on)
     patch::set_site_armed(START, on);
 }
 
+bool world_starts_seen()
+{
+    return patch::row_open(START);
+}
+
 void test_world_started()
 {
     on_start(nullptr, 0);

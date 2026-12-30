@@ -1,0 +1,327 @@
+"""A friend's way into the host's world and home again: step by step with a small copy of the game's start, then between games."""
+from __future__ import annotations
+
+import ctypes
+import random
+import struct
+import time
+import unittest
+
+import test_coop_online as online
+import test_coop_patch_engine as pe
+from coop_native_support import native_test
+from coop_online_world import FILE_TASK, IMAGE_BYTES, JUMP_LOCK, NEXT_AREA, SETTINGS, WORKING, World, save_state
+
+NOTHING, CANNOT, BEGAN, OVER, LEFT = range(5)
+HOME, ON_THE_WAY, THERE, GOING_HOME = range(4)
+NOT_WAITING, FIELD, OWN = range(3)
+START = [('scripts',), ('settle',), ('start', 1, 1, 1), ('end', 0), ('end', 1), ('end', 2), ('end', 3)]
+OURS, THEIRS, NEXT = 346, 940, 512
+
+
+def theirs(seed: int = 9, location: int = THEIRS) -> bytes:
+    return save_state(seed, location)[WORKING]
+
+
+@unittest.skipUnless(pe.NATIVE and pe.GAME, 'requires the pinned MSYS2 g++ and IVALICE_LEGACY_GAME')
+class VisitTest(unittest.TestCase):
+    def setUp(self):
+        self.twin = pe.Twin.get()
+        self.d = self.twin.dll
+        self.reset()
+
+    def reset(self, *owned: str):
+        """`owned`: rows another mod has already changed."""
+        self.d.ILCT_VisitClear()
+        self.twin.reset()
+        self.addCleanup(self.twin.reset)
+        for row in owned:
+            self.twin.poke(pe.TWIN_BASE + self.twin.rows[self.twin.index[row]]['rva'], b'\xE9\x01\x02\x03\x00')
+        self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
+        self.addCleanup(self.d.ILCT_VisitCalls, *[None] * 5)
+        self.addCleanup(self.d.ILCT_VisitClear)
+        self.new_world()
+
+    def new_world(self):
+        self.d.ILCT_VisitClear()
+        self.world = World(self.d)
+        self.world.save(3, OURS)
+        self.world.visits()
+        self.d.ILCT_OnlineStartWatch(1)
+        self.now = 10_000
+        self.wish = dict(world=theirs(), location=THEIRS, number=1, stay=1, field=1, down=0)
+
+    def step(self, **wish) -> int:
+        self.wish.update(wish)
+        self.now += 16
+        w = self.wish
+        return self.d.ILCT_VisitStep(ctypes.c_uint64(self.world.image.base), w['world'], w['location'], w['number'], w['stay'], w['field'], w['down'],
+                                     ctypes.c_uint64(self.now))
+
+    def state(self) -> tuple:
+        """Where, the files locked, the world held."""
+        return self.d.ILCT_VisitWhere(), self.d.ILCT_OnlineSaveLocked(), self.d.ILCT_OnlineWorldHeld()
+
+    def put(self, at: int, value: int):
+        self.world.image.put_global(at, struct.pack('<i', value))
+
+    def test_in_and_home(self):
+        w, own = self.world, self.world.own()
+        at, n = SETTINGS
+        mine = ctypes.string_at(w.image.va(WORKING + at), n)
+        self.assertEqual((self.step(), w.calls), (BEGAN, START), 'the files are locked and the world is held before it starts')
+        self.assertEqual(w.begun[0], self.wish['world'][:at] + mine + self.wish['world'][at + n:], "the host's world with this player's settings")
+        self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitStands(1)), (NOTHING, (ON_THE_WAY, 1, 1), 0))
+        w.arrives()
+        self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitStands(1), self.d.ILCT_VisitStands(2)), (NOTHING, (THERE, 1, 1), 1, 0))
+        changed = bytes(range(n))
+        w.image.put_global(WORKING + at, changed)
+        spots = [w.units[i]['at'] for i in (1, 2, 3)]
+        w.calls.clear()
+        self.assertEqual((self.step(stay=0), self.state(), w.calls), (NOTHING, (GOING_HOME, 1, 1), START))
+        self.assertEqual((w.went()[1], w.begun[1][at:at + n]), ([OURS, own], changed), 'the settings of now, everything else as it was')
+        self.assertEqual((self.step(), self.state()), (NOTHING, (GOING_HOME, 1, 1)))
+        w.arrives()
+        self.assertEqual((self.step(), self.state()), (OVER, (HOME, 1, 0)))
+        self.assertEqual(w.put_there, [(w.names[i].actor, spot, 0, 1) for i, spot in zip((1, 2, 3), spots)], 'the party where it stood')
+        self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitBusy()), (NOTHING, (HOME, 0, 0), 0))
+
+    def test_the_way_in_waits(self):
+        cases = {'no world yet': (dict(world=None), None, NOT_WAITING), 'a menu': (dict(field=0), None, FIELD), 'everybody is down': (dict(down=1), None, FIELD),
+                 'an area change': ({}, (NEXT_AREA, 5), FIELD), 'the area loads': ({}, (JUMP_LOCK, 1), FIELD), 'the game saves': ({}, (FILE_TASK, 2), FIELD),
+                 'the scripts are between two sets': ({}, 'party', OWN), 'the Trial Mode': ({}, 'trial', OWN)}
+        for name, (wish, memory, waits) in cases.items():
+            with self.subTest(name):
+                self.reset()
+                w = self.world
+                flags = w.game.battle + 4
+                if memory == 'party':
+                    w.second_set(True)
+                elif memory == 'trial':
+                    w.image.put_global(WORKING + 0x57, b'\1')
+                elif memory:
+                    w.image.put_global(memory[0], struct.pack('<i', memory[1]))
+                before = w.working()
+                for _ in range(3):
+                    self.assertEqual((self.step(**wish), self.d.ILCT_VisitWaits(), self.state()), (NOTHING, waits, (HOME, 0, 0)))
+                self.assertEqual((w.calls, w.working() == before), ([], True))
+                if memory == 'party':
+                    w.image.p32(flags, 0)
+                elif memory == 'trial':
+                    w.image.put_global(WORKING + 0x57, b'\0')
+                elif memory:
+                    w.image.put_global(memory[0], struct.pack('<i', -1 if memory[0] == NEXT_AREA else 0))
+                self.now += 500
+                self.assertEqual(self.step(world=theirs(), field=1, down=0), BEGAN)
+
+    def test_a_part_another_mod_owns(self):
+        for row in ('WS-01', 'SV-01', 'SV-02', 'WH-01', 'WH-06', 'WH-12'):
+            with self.subTest(row):
+                self.reset(row)
+                before = self.world.working()
+                self.assertEqual((self.step(), self.world.calls, self.world.working() == before), (CANNOT, [], True))
+                self.step(stay=0)
+                self.assertEqual((self.state(), self.d.ILCT_VisitBusy()), ((HOME, 0, 0), 0))
+
+    def go_in(self):
+        self.assertEqual(self.step(), BEGAN)
+        self.world.arrives()
+        self.step()
+        self.assertEqual(self.state(), (THERE, 1, 1))
+
+    def test_from_area_to_area(self):
+        self.go_in()
+        w = self.world
+        self.step(field=0)
+        self.assertEqual((self.state(), self.d.ILCT_VisitStands(1)), ((THERE, 1, 1), 1), 'a menu ends nothing')
+        self.step(world=theirs(10, NEXT), location=NEXT, number=2)
+        self.assertEqual((len(w.begun), self.d.ILCT_VisitStands(1), self.d.ILCT_VisitStands(2)), (1, 1, 0), 'not under an open menu')
+        self.step(field=1)
+        self.assertEqual((w.went()[1][0], self.state(), self.d.ILCT_VisitStands(2)), (NEXT, (ON_THE_WAY, 1, 1), 0))
+        self.step(world=theirs(11, THEIRS), location=THEIRS, number=3)
+        self.assertEqual(len(w.begun), 2, 'one area at a time')
+        w.arrives()
+        self.step()
+        w.arrives()
+        self.step()
+        self.assertEqual(([p for p, _ in w.went()], self.state(), self.d.ILCT_VisitStands(3)), ([THEIRS, NEXT, THEIRS], (THERE, 1, 1), 1))
+        self.step(world=None)
+        self.step(world=theirs(11, THEIRS))
+        self.assertEqual(len(w.begun), 3, 'the same number is the same world')
+
+    def test_the_host_ends_it_while_the_area_loads(self):
+        own = self.world.own()
+        self.assertEqual(self.step(), BEGAN)
+        for _ in range(5):
+            self.assertEqual(self.step(stay=0, world=None), NOTHING)
+        self.assertEqual(len(self.world.begun), 1)
+        self.world.arrives()
+        self.step()
+        self.assertEqual((self.world.went()[1], self.state()), ([OURS, own], (GOING_HOME, 1, 1)))
+
+    def test_home_from_a_party_that_is_down(self):
+        self.go_in()
+        self.step(stay=0, field=0)
+        self.assertEqual(len(self.world.begun), 1)
+        self.step(down=1)
+        self.assertEqual(len(self.world.begun), 2)
+
+    def test_the_player_loads_a_save_of_their_own(self):
+        self.go_in()
+        self.d.ILCT_OnlineStartWorld()
+        self.put(FILE_TASK, 3)
+        self.assertEqual((self.step(), self.state()), (LEFT, (HOME, 1, 0)))
+        for _ in range(3):
+            self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitBusy()), (NOTHING, (HOME, 1, 0), 1), 'the load is not over')
+        self.put(FILE_TASK, 0)
+        self.step(stay=0)
+        self.assertEqual((self.state(), self.d.ILCT_VisitBusy(), len(self.world.begun)), ((HOME, 0, 0), 0, 1))
+
+    def test_any_order_ends_at_home_with_the_own_world(self):
+        for seed in range(60):
+            r = random.Random(seed)
+            self.new_world()
+            own, w = self.world.own(), self.world
+            for _ in range(80):
+                if r.random() < 0.3:
+                    w.arrives()
+                number = r.randrange(1, 4)
+                end = self.step(stay=int(r.random() < 0.8), field=int(r.random() < 0.8), down=int(r.random() < 0.1), number=number,
+                                location=(THEIRS, NEXT, OURS)[number - 1], world=theirs(20 + number, (THEIRS, NEXT, OURS)[number - 1]))
+                where, locked, held = self.state()
+                self.assertEqual((held, locked or where == HOME), (int(where != HOME), 1), (seed, end))
+            for _ in range(8):
+                w.arrives()
+                self.step(stay=0, field=1, down=0)
+            self.assertEqual((self.state(), self.d.ILCT_VisitBusy()), ((HOME, 0, 0), 0), seed)
+            if w.begun:
+                self.assertEqual(w.went()[-1], [OURS, own], seed)
+
+
+@unittest.skipUnless(pe.NATIVE and pe.GAME, 'requires the pinned MSYS2 g++ and IVALICE_LEGACY_GAME')
+class BetweenGamesTest(online.OnlineCase):
+    PLACE, OWN = 346, 500
+
+    def hosts(self):
+        host = self.open()
+        host.do('world', foes=4)
+        host.do('world', 'save', 5, self.PLACE)
+        return host
+
+    def visitor(self, host, name: str = 'Party One', hooks: bool = True, **options):
+        friend = self.game(**options)
+        if hooks:
+            self.assertEqual(friend.do('hooks'), pe.OK)
+        friend.do('world', foes=4, location=self.OWN)
+        friend.do('world', 'save', 2, self.OWN)
+        friend.do('world', 'visits')
+        friend.own = [self.OWN, friend.do('world', 'own')]
+        self.let_in(host, friend, name)
+        return friend
+
+    def let_in(self, host, friend, name: str):
+        self.assertEqual(friend.connect(self.port, name=name), 0)
+        asks = host.wait(lambda s: s['asks_name'] == name)
+        host.do('command', 'ANSWER', peer=asks['asks'], accept=1)
+        friend.wait(lambda s: s['state'] != 'ASKING')
+
+    def until(self, what, timeout: float = 6):
+        end = time.time() + timeout
+        while not (value := what()):
+            self.assertLess(time.time(), end)
+            time.sleep(0.01)
+        return value
+
+    def comes(self, friend, times: int) -> list:
+        """The game started its next world, and its area has loaded."""
+        self.until(lambda: len(friend.do('world', 'went')) == times and friend.do('world', 'loads'))
+        self.assertEqual(friend.do('call', 'ILCT_OnlineSaveLocked'), 1)
+        friend.do('world', 'arrives')
+        return friend.do('world', 'went')[-1]
+
+    def shows(self, host, friend, hp: int):
+        host.do('world', 'set', 1, hp=hp)
+        self.until(lambda: friend.do('world', 'hp', 1) == hp)
+
+    def test_in_along_and_home(self):
+        host = self.hosts()
+        friend = self.visitor(host)
+        self.assertEqual(self.comes(friend, 1), [self.PLACE, host.do('world', 'own')])
+        self.shows(host, friend, 777)
+        self.assertIn("online: in the host's world", friend.do('log'))
+        host.do('world', 'jumps', 940)
+        time.sleep(0.3)
+        self.assertEqual((friend.do('scene')['location'], len(friend.do('world', 'went'))), (self.PLACE, 1), 'the new name alone says nothing')
+        host.do('world', 'arrives')
+        self.assertEqual(self.comes(friend, 2), [940, host.do('world', 'own')])
+        self.shows(host, friend, 778)
+        host.do('world', 'jumps', 940)
+        time.sleep(0.05)
+        host.do('world', 'arrives')
+        self.assertEqual(self.comes(friend, 3)[0], 940, 'the same place, entered again')
+        self.shows(host, friend, 779)
+        host.do('command', 'CLOSE')
+        self.assertEqual(friend.wait(lambda s: s['state'] == 'OFF')['text'], 'The host left.')
+        self.assertEqual(friend.do('open', 'HOST', 'LAN', online.CODE), 0)
+        self.assertEqual(friend.wait(lambda s: s['reason'] == 'NOT_HOME')['text'], 'Wait until you are back in your own game.')
+        self.assertEqual(self.comes(friend, 4), friend.own)
+        self.until(lambda: friend.do('awake') == 0)
+        self.assertEqual([friend.do('call', f'ILCT_{n}') for n in ('VisitWhere', 'VisitBusy', 'OnlineSaveLocked', 'OnlineWorldHeld')], [0, 0, 0, 0])
+        self.assertIn('online: in the own world', friend.do('log'))
+
+    def test_a_second_friend_disturbs_nobody(self):
+        host = self.hosts()
+        first = self.visitor(host)
+        self.comes(first, 1)
+        self.shows(host, first, 801)
+        second = self.visitor(host, 'Party Two')
+        self.comes(second, 1)
+        for hp in (802, 803):
+            self.shows(host, first, hp)
+            self.shows(host, second, hp)
+        self.assertEqual((len(first.do('world', 'went')), len(second.do('world', 'went'))), (1, 1))
+        second.do('command', 'CLOSE')
+        self.assertEqual(self.comes(second, 2), second.own)
+        self.shows(host, first, 804)
+        self.assertEqual(len(first.do('world', 'went')), 1)
+
+    def test_in_again_from_home(self):
+        host = self.hosts()
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        friend.do('command', 'CLOSE')
+        self.comes(friend, 2)
+        host.wait(lambda s: not s['peers'])
+        self.let_in(host, friend, 'Party One')
+        self.assertEqual(self.comes(friend, 3)[0], self.PLACE)
+        self.shows(host, friend, 640)
+
+    def test_what_the_way_in_waits_for(self):
+        host = self.hosts()
+        friend = self.visitor(host, field=0)
+        self.assertTrue(friend.wait(lambda s: s['text'] == 'You go in as soon as no menu or scene is open.'))
+        friend.do('call', 'ILCT_OnlineForceField', 1)
+        self.comes(friend, 1)
+        self.assertEqual(friend.status()['text'], '')
+
+    def test_a_game_that_cannot_be_held_stays_out(self):
+        host = self.hosts()
+        friend = self.visitor(host, hooks=False)
+        s = friend.wait(lambda s: s['state'] == 'OFF')
+        self.assertEqual((s['reason'], s['text']), ('BLOCKED', 'Another mod changes a part of the game that this needs.'))
+        self.assertEqual((friend.do('world', 'went'), friend.do('world', 'own')), ([], friend.own[1]))
+        host.wait(lambda s: not s['peers'])
+
+    def test_a_save_of_their_own_ends_it(self):
+        host = self.hosts()
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        self.shows(host, friend, 555)
+        friend.do('call', 'ILCT_OnlineStartWorld')
+        self.assertEqual(friend.wait(lambda s: s['state'] == 'OFF')['text'], "You loaded another save, so you left the host's game.")
+        self.until(lambda: friend.do('awake') == 0)
+        self.assertEqual((len(friend.do('world', 'went')), friend.do('call', 'ILCT_OnlineSaveLocked')), (1, 0))
+
+
+if __name__ == '__main__':
+    unittest.main()

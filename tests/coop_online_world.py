@@ -59,6 +59,7 @@ def save_state(seed: int, location: int, party: bytes | None = None) -> dict:
     image, block = sparse(IMAGE_BYTES), bytearray(party or sparse(PARTY_BYTES))
     struct.pack_into('<II', image, 0x68, 0x131F3EA, 0x4818)
     struct.pack_into('<I', image, 0x1244, location)
+    image[0x57] &= 0xFE
     struct.pack_into('<II', block, 0, PARTY_MAGIC, r.getrandbits(32) & ~SECOND_SET)
     struct.pack_into('<40i', block, 0x7370, *[r.randrange(3) for _ in range(40)])
     return {WORKING: bytes(image), 0x2099FF0: bytes(sparse(0x200)), 0x2089370: r.randbytes(4), 0x208D455: bytes([r.choice((0, 3, 0xFF))]),
@@ -72,6 +73,21 @@ def world(dll) -> dict:
     image = dll.ILCT_OnlineWorld(out)
     return {'location': out[0], 'world': out[1], 'packed': out[2],
             'hash': hashlib.sha256(ctypes.string_at(image, IMAGE_BYTES)).hexdigest() if image else None}
+
+
+def open_hooks(dll) -> int:
+    """The real hook rows, installed on a copy of the game that nothing runs."""
+    import test_coop_patch_engine as pe
+    file = (pe.Path(pe.GAME) / 'x64' / 'FFXII_TZA.exe').read_bytes()
+    dll.ILCT_PatchTwinMap.argtypes, dll.ILCT_PatchTwinMap.restype = [ctypes.c_char_p, ctypes.c_uint64], ctypes.c_uint64
+    dll.ILCT_PatchInstall.argtypes = [ctypes.c_uint64, ctypes.c_void_p]
+    assert dll.ILCT_PatchTwinMap(file, len(file)) == pe.TWIN_BASE
+    return dll.ILCT_PatchInstall(pe.TWIN_BASE, ctypes.byref(pe.Report()))
+
+
+# What a friend's game calls to show the host's world: status, order, start, gambits, sound, effects, word, number, flinch, gear, strokes.
+SHOWN = (0x30E360, 0x311CF0, 0x30F760, 0x311AF0, 0x249C60, 0x30AD90, 0x2EACD0, 0x328480, 0x3283D0, 0x312170, 0x329F70, 0x28E920)
+FLAGS, SETTINGS, NEXT_AREA, JUMP_LOCK, FILE_TASK, FROM_A_SAVE = 0x2099FF0, (0x8208, 0x28), 0x1EED064, 0x2099DA7, 0x2B40E10, 0x209AC10
 
 
 class World:
@@ -185,6 +201,71 @@ class World:
             block = img.alloc(0x9400)
             img.put(block, state[name])
             img.put_global(pointer, struct.pack('<Q', block))
+
+    def visits(self):
+        """This game can go into other worlds: the hook rows find it, and a small copy of the game's start of a world runs on it."""
+        img, d = self.image, self.dll
+        for at, value in ((NEXT_AREA, -1), (FILE_TASK, 0), (FROM_A_SAVE, 0)):
+            img.put_global(at, struct.pack('<i', value))
+        img.put_global(JUMP_LOCK, b'\0')
+        img.put_global(0x305CB4, b'\xC3')
+        for at in SHOWN:
+            img.put_global(at, b'\x31\xC0\xC3')
+            img.protect(img.va(at), 3, 0x40)
+        for attach in (d.ILCT_OnlineSaveAttach, d.ILCT_OnlineHoldAttach):
+            attach(ctypes.c_uint64(img.base))
+        d.ILCT_OnlineStartAttach()
+        self.calls, self.begun, self.put_there = [], [], []
+        note = lambda name: lambda *args: self.calls.append((name, *args))
+        self.fakes = (ctypes.CFUNCTYPE(None)(note('scripts')), ctypes.CFUNCTYPE(None)(note('settle')), ctypes.CFUNCTYPE(None)(self.begins),
+                      ctypes.CFUNCTYPE(None, ctypes.c_int32)(note('end')),
+                      ctypes.CFUNCTYPE(None, ctypes.c_uint64, ctypes.POINTER(F * 3), ctypes.c_int32, ctypes.c_int32)(self.puts))
+        d.ILCT_VisitCalls(*self.fakes)
+
+    def working(self) -> bytes:
+        return ctypes.string_at(self.image.va(WORKING), IMAGE_BYTES)
+
+    def begins(self):
+        """0x36FCC0: the new place has its name at once, and the area loads from then on."""
+        world = self.working()
+        self.calls.append(('start', self.dll.ILCT_OnlineSaveLocked(), self.dll.ILCT_OnlineWorldHeld(), self.word(FROM_A_SAVE)))
+        self.begun.append(world)
+        self.dll.ILCT_OnlineStartWorld()
+        self.game.place(struct.unpack_from('<I', world, 0x1244)[0])
+        self.image.put_global(JUMP_LOCK, b'\1')
+
+    def puts(self, actor: int, at, home: int, always: int):
+        self.put_there.append((actor, list(at.contents), home, always))
+
+    def word(self, at: int) -> int:
+        return struct.unpack('<i', ctypes.string_at(self.image.va(at), 4))[0]
+
+    def loads(self) -> bool:
+        return ctypes.string_at(self.image.va(JUMP_LOCK), 1) != b'\0'
+
+    def hp(self, index: int) -> int:
+        return struct.unpack('<I', ctypes.string_at(self.names[index].battle + 0x48, 4))[0]
+
+    def arrives(self):
+        self.image.put_global(JUMP_LOCK, b'\0')
+
+    def went(self) -> list:
+        """Every world this game started: its place, and the image without the player's settings."""
+        at, n = SETTINGS
+        return [[struct.unpack_from('<I', w, 0x1244)[0], hashlib.sha256(w[:at] + w[at + n:]).hexdigest()] for w in self.begun]
+
+    def own(self) -> str:
+        """What would be kept of this world now, without the player's settings."""
+        out, (at, n) = ctypes.create_string_buffer(IMAGE_BYTES), SETTINGS
+        assert self.dll.ILCT_OnlineGather(ctypes.c_uint64(self.image.base), out) == 0
+        return hashlib.sha256(out.raw[:at] + out.raw[at + n:]).hexdigest()
+
+    def jumps(self, location: int):
+        """The host's area change, in two calls: the name at once, the new units with arrives()."""
+        self.game.place(location)
+        self.image.put_global(WORKING + 0x1244, struct.pack('<I', location))
+        self.image.put_global(0x21B28E4, struct.pack('<I', location))
+        self.image.put_global(JUMP_LOCK, b'\1')
 
     def hook(self, which: int, **regs):
         from test_coop_hud_battle_log_hits import ALL_ROWS, ctx

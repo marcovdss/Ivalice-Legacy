@@ -17,6 +17,7 @@
 #include "online/show.h"
 #include "online/stream.h"
 #include "online/text.h"
+#include "online/visit.h"
 #include "online/save_lock.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
@@ -217,6 +218,33 @@ void ILCT_Walk(online::walk_state* state, const online::move_entry* host, const 
 
 void ILCT_OnlineStartAttach(void) { online::world_start_attach(); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
+// The game's start of a world as the test's own functions; null = the game's.
+static online::visit_calls g_visit_calls;
+void ILCT_VisitCalls(void (*scripts)(), void (*settle)(), void (*start)(), void (*end)(int32_t), void (*put)(uintptr_t, const float*, int32_t, int32_t))
+{
+    g_visit_calls = {scripts, settle, start, end, put};
+    online::test_visit_calls(start != nullptr ? &g_visit_calls : nullptr);
+}
+
+uint32_t ILCT_VisitStep(uint64_t image_base, const uint8_t* world, uint32_t location, uint32_t number, uint32_t stay, uint32_t field, uint32_t down, uint64_t now)
+{
+    session::game_reader r(static_cast<uintptr_t>(image_base));
+    online::visit_wish w = {};
+    w.stay = stay != 0;
+    w.image = world;
+    w.location = location;
+    w.number = number;
+    w.in_field = field != 0;
+    w.party_down = down != 0;
+    w.now = now;
+    return online::visit_step(r, w, g_visit_calls);
+}
+uint32_t ILCT_VisitWhere(void) { return online::visit_where(); }
+uint32_t ILCT_VisitWaits(void) { return online::visit_waits(); }
+int32_t ILCT_VisitBusy(void) { return online::visit_busy() ? 1 : 0; }
+int32_t ILCT_VisitStands(uint32_t number) { return online::visit_stands(number) ? 1 : 0; }
+void ILCT_VisitClear(void) { online::test_visit_clear(); }
+
 uint32_t ILCT_OnlineWorldStarts(void) { return online::world_starts(); }
 void ILCT_OnlineStartWorld(void) { online::test_world_started(); }
 

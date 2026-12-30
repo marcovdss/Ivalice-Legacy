@@ -17,6 +17,8 @@ struct unit_here {
 
 using unit_fn = void (*)(void* self, const unit_here& u);
 
+// From the start of an area change until the new area starts. The game names the new place at once, with the old units still there.
+bool area_loads(session::game_reader& r);
 // The place everybody stands in. False while an area loads.
 bool area_here(session::game_reader& r, uint32_t* location);
 // False when the list cannot be read. Nobody is gone then.

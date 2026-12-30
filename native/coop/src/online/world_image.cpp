@@ -3,6 +3,8 @@
 
 #include <string.h>
 
+#include "online/units_here.h"
+
 namespace ilc::online {
 namespace {
 
@@ -65,7 +67,7 @@ bool is_a_world(const uint8_t* image, uint32_t location)
         }
     }
     const bool known = (first == 0 && second == 0) || (first == sf::CHECK_FIRST && second == sf::CHECK_SECOND);
-    return known && get<uint32_t>(image + sf::AT_PARTY_COPY) == sf::PARTY_MAGIC &&
+    return known && (image[sf::AT_TRIAL] & 1) == 0 && get<uint32_t>(image + sf::AT_PARTY_COPY) == sf::PARTY_MAGIC &&
            get<uint32_t>(image + sf::AT_PARTY) == sf::PARTY_MAGIC &&
            (get<uint32_t>(image + sf::AT_PARTY + sf::PARTY_FLAGS) & sf::PARTY_SECOND_SET) == 0 &&
            get<uint32_t>(image + sf::AT_LOCATION) == location && location != 0xFFFFFFFFu;   // NOTADDR
@@ -136,6 +138,9 @@ world_result gather_world(session::game_reader& r, uint8_t* out)
     uint8_t* const timers = out + sf::AT_TIMERS;
     uintptr_t block = 0;
     int8_t kind = 0;
+    if (area_loads(r)) {
+        return WORLD_NOT_NOW;
+    }
     if (!r.ptr(r.global(sf::PARTY), &block) || block == 0 || !r.read(r.global(sf::WORKING), out, sf::IMAGE_HEAD) ||
         !r.read(block, party, sf::PARTY_BYTES) || !r.read(r.global(sf::FLAGS), out + sf::AT_FLAGS, sf::FLAGS_BYTES) ||
         !variables(r, sf::VARIABLES, out + sf::AT_VARIABLES) || !variables(r, sf::MORE_VARIABLES, out + sf::AT_MORE_VARIABLES) ||

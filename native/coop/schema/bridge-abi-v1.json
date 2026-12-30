@@ -2321,14 +2321,24 @@
           "doc": "no such peer, or this game is not the host"
         },
         {
-          "name": "IN_GAME",
+          "name": "NO_WORLD",
           "value": 39,
-          "doc": "CONNECT with a save loaded"
+          "doc": "CONNECT without a save loaded"
         },
         {
           "name": "NOT_HOSTING",
           "value": 40,
           "doc": "COPY_CODE"
+        },
+        {
+          "name": "NOT_HOME",
+          "value": 41,
+          "doc": "HOST before the own world is back"
+        },
+        {
+          "name": "BLOCKED",
+          "value": 42,
+          "doc": "another mod owns a hook the visit needs"
         }
       ]
     },

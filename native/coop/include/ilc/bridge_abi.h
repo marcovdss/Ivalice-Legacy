@@ -546,8 +546,10 @@
     X(ILC_ONLINE_REASON_, IN_SESSION, 36, "HOST or CONNECT while a session is open")                      \
     X(ILC_ONLINE_REASON_, LOCAL_OFF, 37, "LOCAL without settings.network_mode")                           \
     X(ILC_ONLINE_REASON_, NO_PLAYER, 38, "no such peer, or this game is not the host")                    \
-    X(ILC_ONLINE_REASON_, IN_GAME, 39, "CONNECT with a save loaded")                                      \
-    X(ILC_ONLINE_REASON_, NOT_HOSTING, 40, "COPY_CODE")
+    X(ILC_ONLINE_REASON_, NO_WORLD, 39, "CONNECT without a save loaded")                                  \
+    X(ILC_ONLINE_REASON_, NOT_HOSTING, 40, "COPY_CODE")                                                   \
+    X(ILC_ONLINE_REASON_, NOT_HOME, 41, "HOST before the own world is back")                              \
+    X(ILC_ONLINE_REASON_, BLOCKED, 42, "another mod owns a hook the visit needs")
 
 #define ILC_ONLINE_RIGHTS_ENUM(X)                                                                         \
     X(ILC_ONLINE_RIGHT_, PLAY, 1, "always given")                                                         \

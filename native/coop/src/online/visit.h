@@ -1,0 +1,62 @@
+// A friend's way into the host's world, on with the host from area to area, and back into their own. Game thread only.
+#pragma once
+
+#include <stdint.h>
+
+#include "session/reader.h"
+
+namespace ilc::online {
+
+// The game's own functions, in the order of the game's load.
+struct visit_calls {
+    void (*scripts_from_image)();                                            // 0x5843E0
+    void (*settle_image)();                                                  // 0x584210
+    void (*start_world)();                                                   // 0x36FCC0: locks the field, takes the image, goes to its area
+    void (*end_scripts)(int32_t group);                                      // 0x26B8E0, 0 to 3
+    void (*put_there)(uintptr_t actor, const float* at, int32_t home, int32_t always);
+};
+visit_calls visit_calls_at(uintptr_t image_base);
+
+struct visit_wish {
+    bool stay;              // false: back home
+    const uint8_t* image;   // the host's world, null while none is ready
+    uint32_t location;
+    uint32_t number;        // another one for every world to go into
+    bool in_field;          // this game stands in a field, no menu or scene
+    bool party_down;        // everybody is down: no way in, but a way out
+    uint64_t now;
+};
+
+enum visit_event : uint32_t {
+    VISIT_NOTHING = 0,
+    VISIT_CANNOT = 1,       // another mod owns a part this needs: nothing was changed
+    VISIT_BEGAN = 2,
+    VISIT_OVER = 3,         // home again
+    VISIT_LEFT = 4,         // the player loaded a save or began a new game
+};
+visit_event visit_step(session::game_reader& r, const visit_wish& w, const visit_calls& calls);
+
+enum visit_place : uint32_t {
+    VISIT_HOME = 0,
+    VISIT_ON_THE_WAY = 1,   // the area loads
+    VISIT_THERE = 2,
+    VISIT_GOING_HOME = 3,
+};
+visit_place visit_where();
+// Not at home, or the files are still locked.
+bool visit_busy();
+
+// Why the way in is not open yet.
+enum visit_wait : uint32_t {
+    VISIT_WAITS_FOR_NOTHING = 0,
+    VISIT_WAITS_FOR_FIELD = 1,
+    VISIT_WAITS_FOR_OWN = 2,   // this player's own world cannot be kept at this point
+};
+visit_wait visit_waits();
+
+// This game stands in the world that came with `number`.
+bool visit_stands(uint32_t number);
+
+void test_visit_clear();
+
+}

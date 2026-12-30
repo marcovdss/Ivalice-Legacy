@@ -331,10 +331,10 @@ class OnlineRequestTest(OnlineCase):
         self.assertEqual(game.wait(lambda s: s['reason'] != 'NONE')['text'], MISSING)
 
     def test_hosts_and_friends_that_cannot_start(self):
-        game, playing = self.game(), self.game(in_a_world=1)
+        game, nowhere = self.game(), self.game(in_a_world=0)
         cases = [(game, 'CONNECT', {'route': 'LOCAL'}, 'LOCAL_OFF', 'This way to join is only for tests.'),
                  (game, 'COPY_CODE', {'route': 'NONE'}, 'NOT_HOSTING', 'Host a game first.'),
-                 (playing, 'CONNECT', {}, 'IN_GAME', 'Connect on the title screen, before you load a save.')]
+                 (nowhere, 'CONNECT', {}, 'NO_WORLD', 'Load one of your saves first, then connect. You come back to it when you leave.')]
         for who, action, how, reason, text in cases:
             with self.subTest(reason=reason):
                 before = who.status()['notice']
@@ -349,18 +349,16 @@ class OnlineRequestTest(OnlineCase):
         game.do('call', 'ILCT_PatchSetArmed', 1)
         self.assertEqual(game.status()['ready'], 1)
         self.assertEqual(game.connect(self.port), 0)
-        host.wait(lambda s: s['asks'])
-        game.do('command', 'CLOSE')
-        game.wait(lambda s: s['state'] == 'OFF')
+        self.assertEqual(game.wait(lambda s: s['reason'] != 'NONE')['reason'], 'NO_WORLD', 'no session yet')
         game.do('call', 'ILCT_SesStart', 0, 0)
-        phases = {1: 'FINDING', 2: 'OFF', 4: 'OFF', 5: 'OFF'}
+        phases = {1: 'OFF', 2: 'FINDING', 4: 'FINDING', 5: 'FINDING'}
         for phase, state in phases.items():
             with self.subTest(phase=phase):
                 game.do('phase', phase)
                 before = game.status()['notice']
                 self.assertEqual(game.connect(self.port), 0)
                 s = game.wait(lambda s: s['state'] != 'OFF' or s['notice'] > before)
-                self.assertEqual((s['state'] != 'OFF', s['reason']), (state != 'OFF', 'NONE' if state != 'OFF' else 'IN_GAME'))
+                self.assertEqual((s['state'] != 'OFF', s['reason']), (state != 'OFF', 'NONE' if state != 'OFF' else 'NO_WORLD'))
                 game.do('command', 'CLOSE')
                 game.wait(lambda s: s['state'] == 'OFF')
         host.do('command', 'CLOSE')

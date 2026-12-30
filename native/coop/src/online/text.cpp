@@ -143,8 +143,10 @@ const char* sentence(uint32_t reason)
     case ILC_ONLINE_REASON_IN_SESSION: return "Leave the current session first.";
     case ILC_ONLINE_REASON_LOCAL_OFF: return "This way to join is only for tests.";
     case ILC_ONLINE_REASON_NO_PLAYER: return "That player is no longer there.";
-    case ILC_ONLINE_REASON_IN_GAME: return "Connect on the title screen, before you load a save.";
+    case ILC_ONLINE_REASON_NO_WORLD: return "Load one of your saves first, then connect. You come back to it when you leave.";
     case ILC_ONLINE_REASON_NOT_HOSTING: return "Host a game first.";
+    case ILC_ONLINE_REASON_NOT_HOME: return "Wait until you are back in your own game.";
+    case ILC_ONLINE_REASON_BLOCKED: return "Another mod changes a part of the game that this needs.";
     default: return "";
     }
 }

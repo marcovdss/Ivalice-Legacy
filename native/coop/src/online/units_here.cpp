@@ -7,6 +7,7 @@
 #include "hud/target_info_facts.h"
 #include "menu/menu_facts.h"
 #include "movement/movement_facts.h"
+#include "online/save_facts.h"
 #include "online/unit_facts.h"
 #include "session/game_facts.h"
 #include "targets/targets_facts.h"
@@ -20,11 +21,17 @@ namespace tf = targets::facts;
 using namespace unit_facts;
 using session::game_reader;
 
+bool area_loads(game_reader& r)
+{
+    uint8_t lock = 0;
+    return r.u8(r.global(save_facts::JUMP_LOCK), &lock) && lock != 0;
+}
+
 bool area_here(game_reader& r, uint32_t* location)
 {
     uintptr_t place = 0;
     uint32_t shown = 0;
-    return r.ptr(r.global(gf::LOCATION_PTR), &place) && place != 0 && r.u32(place + gf::LOCATION_CURRENT, location) &&
+    return !area_loads(r) && r.ptr(r.global(gf::LOCATION_PTR), &place) && place != 0 && r.u32(place + gf::LOCATION_CURRENT, location) &&
            r.u32(place + gf::LOCATION_UI, &shown) && *location == shown && *location != gf::LOCATION_NONE;
 }
 

@@ -22,6 +22,7 @@ using session::game_reader;
 
 constexpr float MOVED = 0.02f;
 constexpr float TURNED = 0.02f;
+constexpr uint32_t NO_LOCATION = 0xFFFFFFFFu; // NOTADDR
 constexpr uint32_t RENEWED_MS = 500;         // a status with this much more time left was cast again
 
 struct told_unit {
@@ -51,6 +52,8 @@ struct watch {
 };
 watch g_watch;
 uint8_t g_world = 0;
+uint32_t g_location = NO_LOCATION;
+bool g_jumped = false;
 
 struct teller {
     tell_fn tell;
@@ -329,6 +332,11 @@ void watch_new_world()
     watch_restart();
 }
 
+void watch_jumps(game_reader& r)
+{
+    g_jumped = g_jumped || area_loads(r);
+}
+
 bool watch_area(uint32_t* location, uint32_t* world)
 {
     *location = g_watch.location;
@@ -342,11 +350,16 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     if (!area_here(r, &location)) {
         return;
     }
+    if (g_jumped || (g_location != NO_LOCATION && location != g_location)) {
+        watch_new_world();
+    }
+    g_jumped = false;
+    g_location = location;
     static teller t;
     t.tell = tell;
     t.self = self;
     t.now = now;
-    const bool entered = !g_watch.running || location != g_watch.location;
+    const bool entered = !g_watch.running;
     if (entered) {
         const uint8_t visit = static_cast<uint8_t>(g_watch.visit + 1);
         g_watch = {};

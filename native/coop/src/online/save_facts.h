@@ -20,9 +20,12 @@ constexpr uint32_t IMAGE_HEAD = 0xE240;        // bytes the game keeps up to dat
 constexpr uint32_t AT_CHECK = 0x68;            // u32[2]: 0x255260 starts a new game for any other pair
 constexpr uint32_t CHECK_FIRST = 0x131F3EA;    // NOTADDR
 constexpr uint32_t CHECK_SECOND = 0x4818;
+constexpr uint32_t AT_TRIAL = 0x57;            // u8, bit 0: the save belongs to the Trial Mode
 constexpr uint32_t AT_LOCATION = 0x1244;       // u32
 constexpr uint32_t AT_PARTY_COPY = 0x2200;     // the first PARTY_COPY_BYTES of the party block, expanded on load
 constexpr uint32_t PARTY_COPY_BYTES = 0x6000;
+constexpr uint32_t AT_SETTINGS = 0x8208;       // the config menu's; the game keeps them too when it starts over (0x394234)
+constexpr uint32_t SETTINGS_BYTES = 0x28;
 constexpr uint32_t AT_FLAGS = 0xE240;
 constexpr uint32_t AT_SCRIPT = 0xE440;         // u16[2], then two blocks of variables
 constexpr uint32_t AT_VARIABLES = AT_SCRIPT + 0x10;
@@ -55,6 +58,15 @@ constexpr uint32_t SHEETS = 0x5B10;
 constexpr uint32_t SHEETS_A_MEMBER = 3;
 constexpr uint32_t SHEET_BYTES = 0x34;
 constexpr uint32_t SHEET_IN_USE = 0x7370;      // s32 a member
+
+// How a world starts from the image in use while another one runs: the game's load (0x582E93), then its script call 0x50D9A0.
+constexpr uintptr_t SCRIPTS_FROM_IMAGE = 0x5843E0;   // VA
+constexpr uintptr_t SETTLE_IMAGE = 0x584210;   // VA
+constexpr uintptr_t START_WORLD = 0x36FCC0;    // VA
+constexpr uintptr_t END_SCRIPTS = 0x26B8E0;    // VA
+constexpr uintptr_t FROM_A_SAVE = 0x209AC10;   // VA: u32, 1 keeps the script flags (0x268320)
+constexpr uintptr_t NEXT_AREA = 0x1EED064;     // VA: s32, not below 0 until the field tick takes it
+constexpr uintptr_t JUMP_LOCK = 0x2099DA7;     // VA: u8, 1 from the start of an area change until the new area starts (0x25DE5B)
 
 constexpr uintptr_t FILE_TASK = 0x2B40E10;     // VA: u32, not 0 while the game saves, loads or deletes (0x3BB430)
 constexpr uintptr_t RESULT = 0x2EAF8E0;        // VA: s32, how the last file call ended

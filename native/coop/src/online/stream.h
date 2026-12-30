@@ -36,7 +36,7 @@ constexpr uint16_t NO_FOE = 0xFFFF;
 struct area_record {
     uint32_t location;
     uint8_t visit;          // counts up with every AREA; MOVE names it because it travels on its own
-    uint8_t world;          // counts up when the host loads a save or starts a new game
+    uint8_t world;          // counts up with every area the host enters, loads or starts in: friends go in anew
 };
 
 // `number` is the host's actor handle. A friend's game has other handles and keeps a table.

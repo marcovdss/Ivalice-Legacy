@@ -21,6 +21,7 @@
 #include "online/scene.h"
 #include "online/unit_facts.h"
 #include "online/text.h"
+#include "online/visit.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
 #include "online/world_image.h"
@@ -42,6 +43,8 @@ constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran thi
 constexpr uint64_t PEERS_MS = 250;
 constexpr uint64_t WORLD_AGAIN_MS = 500;   // a world that could not be read now
 constexpr uint64_t WORLD_SETTLE_MS = 1000;
+constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
+constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint32_t OUTBOX_BYTES = 16384;
 constexpr uint64_t ERRAND_MS = 2000;      // a program that owns the clipboard can keep its text back for half a minute
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
@@ -49,6 +52,10 @@ constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
 constexpr char NOT_COPIED[] = "Another program is using the clipboard. Press Copy the code again.";
 constexpr char LET_IN[] = "Waiting for the host to let you in.";
 constexpr char OPENING_AGAIN[] = "The way in for new friends is being opened again.";
+constexpr char WAIT_FOR_HOST[] = "Waiting for the host's world.";
+constexpr char WAIT_FOR_FIELD[] = "You go in as soon as no menu or scene is open.";
+constexpr char WAIT_FOR_OWN[] = "Your own game cannot be left here. Go to another area or load another save.";
+constexpr char LOADED_OWN[] = "You loaded another save, so you left the host's game.";
 constexpr char OTHER_VERSION[] = " has another version.";   // the network module's own words after the name
 
 static_assert(static_cast<uint32_t>(ILC_ONLINE_ROUTE_LAN) == ILN_ROUTE_LAN && static_cast<uint32_t>(ILC_ONLINE_ROUTE_STEAM) == ILN_ROUTE_STEAM &&
@@ -133,6 +140,17 @@ uintptr_t g_image = session::facts::IMAGE_VA;
 bool g_showing = false;          // the last step showed the host's world
 mirror_counts g_mirrored;
 scene g_scene;                   // a friend's: what the host told
+uint32_t g_told_world = NO_NUMBER;   // host: the number of the world everybody was told to go into
+struct {
+    bool any;
+    uint32_t location;
+    uint32_t world;
+} g_came;                        // a friend's: the last world of this session
+uint32_t g_number = 0;           // of that world, another one for every world to go into
+const char* g_wait = nullptr;    // what the way in waits for
+uint64_t g_wait_at = 0;
+bool g_wait_told = false;
+const visit_calls* g_test_calls = nullptr;
 bool g_listens = false;          // to what the host's game shows
 bool g_damaged = false;          // the host sent bytes that make no sense
 uint32_t g_nonsense_from = 0;    // the friend who did, until the module says they are out
@@ -155,6 +173,7 @@ struct picture {
     uint32_t worlds;
     mirror_counts here;          // the host's units in this game
     uint8_t visit;
+    uint8_t where;               // visit_place
 };
 picture g_picture;               // under g_lock
 
@@ -271,7 +290,11 @@ void close_session()
     listen(false);
     g_mirrored = {};
     forget_world();
-    world_start_watch(false);
+    g_came = {};
+    g_wait = nullptr;
+    if (!visit_busy()) {
+        world_start_watch(false);
+    }
     g_damaged = false;
     g_nonsense_from = 0;
     g_dirty = true;
@@ -338,6 +361,7 @@ void host(uint32_t route, const char* test_code)
     }
     g_hosting = true;
     g_starts = world_starts();
+    g_told_world = NO_NUMBER;
     world_start_watch(true);
     const char* const code = test_code[0] != '\0' ? test_code : g_code.text;
     if (opened(g_net->host(route, code, own_name().text(), BUILD_ID.text), route) && test_code[0] == '\0') {
@@ -348,6 +372,7 @@ void host(uint32_t route, const char* test_code)
 void join(uint32_t route, const char* code, const char* address)
 {
     g_hosting = false;
+    world_start_watch(true);
     opened(g_net->connect(route, code, own_name().text(), BUILD_ID.text, address), route);
 }
 
@@ -357,8 +382,11 @@ void start(const waiting_request& r)
     if (g_open || g_errand == JOIN) {
         return say_reason(ILC_ONLINE_REASON_IN_SESSION);
     }
-    if (c.action == ILC_ONLINE_CONNECT && in_a_world()) {
-        return say_reason(ILC_ONLINE_REASON_IN_GAME);
+    if (c.action == ILC_ONLINE_CONNECT && !in_a_world()) {
+        return say_reason(ILC_ONLINE_REASON_NO_WORLD);
+    }
+    if (c.action == ILC_ONLINE_HOST && visit_busy()) {
+        return say_reason(ILC_ONLINE_REASON_NOT_HOME);
     }
     if (c.route == ILC_ONLINE_ROUTE_LOCAL && !r.local_route) {
         return say_reason(ILC_ONLINE_REASON_LOCAL_OFF);
@@ -563,13 +591,27 @@ void on_friend_record(const iln_event& e, uint64_t now)
     }
 }
 
+// The same world comes again after a lost connection. Whoever stands in it stays.
+void on_world(const iln_event& e)
+{
+    g_dirty = true;
+    if (!take_world(e.data, e.len)) {
+        g_damaged = true;
+        return;
+    }
+    const world_here w = world_taken();
+    if (!g_came.any || g_came.location != w.location || g_came.world != w.world) {
+        ++g_number;
+    }
+    g_came = {true, w.location, w.world};
+}
+
 void on_event(const iln_event& e, uint64_t now)
 {
     switch (e.kind) {
     case ILN_EV_MESSAGE:
         if (!g_hosting && e.stream == STREAM_IMAGE) {
-            g_damaged = g_damaged || !take_world(e.data, e.len);
-            g_dirty = true;
+            on_world(e);
         } else if (!g_hosting) {
             on_records(e);
         } else {
@@ -689,15 +731,20 @@ bool world_stands()
     return session::read(&s) && (s.head.flags & session::GATE_WORLD) != 0;
 }
 
-// The battle log is hidden in menus and gone while an area loads.
-bool in_the_field()
+uint8_t phase_now()
 {
     const int32_t forced = __atomic_load_n(&g_forced_field, __ATOMIC_RELAXED);
     if (forced >= 0) {
-        return forced != 0;
+        return static_cast<uint8_t>(forced != 0 ? session::PHASE_FIELD : session::PHASE_MENU);
     }
     session::session_record s;
-    return session::read(&s) && s.phase == session::PHASE_FIELD;
+    return session::read(&s) ? s.phase : static_cast<uint8_t>(session::PHASE_STOPPED);
+}
+
+// The battle log is hidden in menus and gone while an area loads.
+bool in_the_field()
+{
+    return phase_now() == session::PHASE_FIELD;
 }
 
 // After the watch, so the AREA the world belongs to is already on its way.
@@ -725,6 +772,22 @@ void send_worlds(session::game_reader& r, uint64_t now)
     }
 }
 
+// Friends come along into every area.
+void owe_new_world()
+{
+    uint32_t location = 0;
+    uint32_t world = 0;
+    if (!watch_area(&location, &world) || world == g_told_world) {
+        return;
+    }
+    g_told_world = world;
+    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
+        if (g_view.peers[i].present != 0) {
+            owe_world(g_view.peers[i].peer, true);
+        }
+    }
+}
+
 void tell_world(uint64_t now)
 {
     const uint32_t starts = world_starts();
@@ -738,12 +801,10 @@ void tell_world(uint64_t now)
     for (uint32_t i = 0; i < g_view.peer_count; ++i) {
         const bool present = g_view.peers[i].present != 0;
         somebody = somebody || present;
-        if (another && present) {
-            owe_world(g_view.peers[i].peer, true);
-        }
     }
     session::game_reader r(g_image);
     if (g_hosting) {
+        watch_jumps(r);
         friends_step(r, now, tell_friend, nullptr);
     }
     const bool watched = g_hosting && somebody && world_stands();
@@ -751,8 +812,74 @@ void tell_world(uint64_t now)
     if (watched) {
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
+        owe_new_world();
         send_worlds(r, now);
     }
+}
+
+// The world that came is the one the host is in now.
+bool world_fits()
+{
+    const world_here w = world_taken();
+    return g_scene.entered && w.image != nullptr && w.location == g_scene.area.location && w.world == g_scene.area.world;
+}
+
+const char* what_waits()
+{
+    switch (visit_waits()) {
+    case VISIT_WAITS_FOR_FIELD: return WAIT_FOR_FIELD;
+    case VISIT_WAITS_FOR_OWN: return WAIT_FOR_OWN;
+    default: return WAIT_FOR_HOST;
+    }
+}
+
+// Tells once what keeps the way in closed.
+void tell_wait(bool joined, uint64_t now)
+{
+    const char* const why = joined && visit_where() == VISIT_HOME ? what_waits() : nullptr;
+    if (why != g_wait) {
+        g_wait = why;
+        g_wait_at = now;
+        g_wait_told = false;
+    } else if (why != nullptr && !g_wait_told && now - g_wait_at >= WAIT_TOLD_MS) {
+        g_wait_told = true;
+        say(ILC_ONLINE_REASON_NONE, why);
+    }
+}
+
+// Goes on after the session too, until this player is home.
+void go_along(uint64_t now)
+{
+    if (g_hosting || (!g_open && !visit_busy())) {
+        return;
+    }
+    const bool joined = g_open && g_view.state == ILC_ONLINE_STATE_JOINED;
+    const visit_place before = visit_where();
+    const uint8_t phase = phase_now();
+    session::game_reader r(g_image);
+    visit_wish w = {};
+    w.stay = joined || (g_open && g_view.returning != 0);
+    w.image = w.stay && world_fits() ? world_taken().image : nullptr;
+    w.location = g_scene.area.location;
+    w.number = g_number;
+    w.in_field = phase == session::PHASE_FIELD;
+    w.party_down = phase == session::PHASE_PARTY_DOWN;
+    w.now = now;
+    const visit_event end = visit_step(r, w, g_test_calls != nullptr ? *g_test_calls : visit_calls_at(g_image));
+    if (end == VISIT_BEGAN) {
+        clear_text();
+    } else if (end == VISIT_CANNOT) {
+        say_reason(ILC_ONLINE_REASON_BLOCKED);
+        close_session();
+    } else if (end == VISIT_LEFT && g_open) {
+        say(ILC_ONLINE_REASON_NONE, LOADED_OWN);
+        close_session();
+    }
+    tell_wait(joined && g_open, now);
+    if (!g_open && !visit_busy()) {
+        world_start_watch(false);
+    }
+    g_dirty = g_dirty || visit_where() != before;
 }
 
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
@@ -760,7 +887,7 @@ void show_world(uint64_t now)
 {
     g_mirrored = {};
     bool shown = false;
-    if (!g_hosting && g_scene.entered && world_held() && save_locked() && world_stands()) {
+    if (!g_hosting && world_fits() && visit_stands(g_number) && world_held() && save_locked() && world_stands()) {
         session::game_reader r(g_image);
         const uintptr_t slide = g_image - session::facts::IMAGE_VA;
         const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide),
@@ -824,9 +951,9 @@ void publish()
     memcpy(g_questions, g_askers, sizeof(g_questions));
     const world_here world = world_taken();
     g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
-                 world.count, g_mirrored, g_scene.area.visit};
+                 world.count, g_mirrored, g_scene.area.visit, static_cast<uint8_t>(visit_where())};
     g_dirty = false;
-    if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
+    if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy() && !visit_busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
     }
     ReleaseSRWLockExclusive(&g_lock);
@@ -870,6 +997,9 @@ void step_awake(source from)
         if (g_open) {
             tell_world(now);
             pump(now);
+        }
+        go_along(now);
+        if (g_open) {
             show_world(now);
         }
         publish();
@@ -966,7 +1096,7 @@ void log_changes()
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
     if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
-        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, 0};
+        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, 0, seen.where};
     }
     if (p.worlds != seen.worlds) {
         if (p.world_bytes != 0) {
@@ -974,6 +1104,12 @@ void log_changes()
             log::post(log::INFO, l.s("online: the host's world came, area ").u(p.world_location).s(", KB ").u((p.world_bytes + 1023) / 1024));
         }
         seen.worlds = p.worlds;
+    }
+    if (p.where != seen.where) {
+        static const char* const PLACES[] = {"in the own world", "on the way into the host's world", "in the host's world", "on the way home"};
+        log::line l;
+        log::post(log::INFO, l.s("online: ").s(PLACES[p.where & 3]));
+        seen.where = p.where;
     }
     // Once per area when the first comparison is in, and whenever one fails.
     if ((p.visit != seen.visit && p.checks_ok + p.checks_bad != seen.checks_ok + seen.checks_bad) || p.checks_bad > seen.checks_bad) {
@@ -1038,6 +1174,11 @@ void test_set_image_base(uintptr_t image_base)
 const scene& test_scene()
 {
     return g_scene;
+}
+
+void test_visit_calls(const visit_calls* calls)
+{
+    g_test_calls = calls;
 }
 
 void test_force_ready(int32_t forced)
