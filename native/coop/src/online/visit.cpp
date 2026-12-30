@@ -41,6 +41,9 @@ uint32_t g_starts = 0;
 bool g_there = false;
 visit_wait g_waits = VISIT_WAITS_FOR_NOTHING;
 uint64_t g_keep_at = 0;
+volatile uint32_t g_words[2];
+
+void say_away(bool away) { __atomic_store_n(&g_words[0], away ? 1u : 0u, __ATOMIC_RELEASE); }
 
 uint32_t word(game_reader& r, uintptr_t va, uint32_t otherwise)
 {
@@ -93,6 +96,7 @@ void go(game_reader& r, const uint8_t* image, uint32_t location, const visit_cal
     memcpy(world, image, sf::IMAGE_BYTES);
     memcpy(world + sf::AT_SETTINGS, settings, sizeof(settings));
     *reinterpret_cast<volatile uint32_t*>(r.global(sf::FROM_A_SAVE)) = 1;
+    __atomic_add_fetch(&g_words[1], 1u, __ATOMIC_RELEASE);
     calls.scripts_from_image();
     calls.settle_image();
     calls.start_world();
@@ -127,6 +131,7 @@ visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
         return VISIT_CANNOT;
     }
     g_state = AWAY;
+    say_away(true);
     g_number = w.number;
     go(r, w.image, w.location, calls);
     return VISIT_BEGAN;
@@ -156,6 +161,7 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     }
     if (world_starts() != g_starts) {
         g_state = AT_HOME;
+        say_away(false);
         release_world();
         g_unlock = true;
         return VISIT_LEFT;
@@ -171,6 +177,7 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
         visit_calls back = calls;
         each_unit(r, to_its_place, &back);
         g_state = AT_HOME;
+        say_away(false);
         release_world();
         g_unlock = true;
         return VISIT_OVER;
@@ -194,13 +201,20 @@ bool visit_busy() { return g_state != AT_HOME || g_unlock; }
 
 visit_wait visit_waits() { return g_waits; }
 
+const volatile uint32_t* visit_words() { return g_words; }
+
+bool visit_away() { return __atomic_load_n(&g_words[0], __ATOMIC_ACQUIRE) != 0; }
+
 bool visit_stands(uint32_t number) { return g_state == AWAY && g_there && g_number == number; }
+
+void test_visit_away(bool away) { say_away(away); }
 
 void test_visit_clear()
 {
     release_world();
     save_unlock();
     g_state = AT_HOME;
+    say_away(false);
     g_unlock = false;
     g_keep_at = 0;
 }

@@ -86,6 +86,31 @@ class VisitTest(unittest.TestCase):
         self.assertEqual(w.put_there, [(w.names[i].actor, spot, 0, 1) for i, spot in zip((1, 2, 3), spots)], 'the party where it stood')
         self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitBusy()), (NOTHING, (HOME, 0, 0), 0))
 
+    def test_scripts_can_tell_whose_world_this_is(self):
+        w, d = self.world, self.d
+        shown = lambda: (d.ILCT_VisitWord(0), d.ILCT_VisitWord(1) - first)
+        first = d.ILCT_VisitWord(1)
+        self.step(field=0)
+        self.assertEqual(shown(), (0, 0), 'still at home')
+        self.step(field=1)
+        self.assertEqual((w.told, shown()), ([(1, first + 1)], (1, 1)), "said before the host's world starts")
+        w.arrives()
+        self.step()
+        self.step(number=2)
+        self.assertEqual(shown(), (1, 2), 'another world of the host')
+        w.arrives()
+        self.step()
+        self.step(stay=0)
+        self.assertEqual(shown(), (1, 3), 'on the way home')
+        w.arrives()
+        self.step()
+        self.assertEqual(shown(), (0, 3))
+        self.step()
+        self.step(stay=1, number=3)
+        self.assertEqual(shown(), (1, 4))
+        d.ILCT_OnlineStartWorld()
+        self.assertEqual((self.step(), shown()), (LEFT, (0, 4)), 'the player loaded another save')
+
     def test_the_way_in_waits(self):
         cases = {'no world yet': (dict(world=None), None, NOT_WAITING), 'a menu': (dict(field=0), None, FIELD), 'everybody is down': (dict(down=1), None, FIELD),
                  'an area change': ({}, (NEXT_AREA, 5), FIELD), 'the area loads': ({}, (JUMP_LOCK, 1), FIELD), 'the game saves': ({}, (FILE_TASK, 2), FIELD),

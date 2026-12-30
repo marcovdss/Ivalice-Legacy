@@ -1080,7 +1080,8 @@
     X(VAL, uint32_t, asks_peer, 1, 0, 0xFFFFFFFFu, "who has waited longest, for ANSWER; 0 = nobody")      \
     X(VAL, uint32_t, notice, 1, 0, 0xFFFFFFFFu, "changes with every new text")                            \
     X(VAL, uint8_t, available, 1, 0, 1, "1 = the network module is there and fits")                       \
-    X(PAD, uint8_t, reserved, 3, 0, 0, "")                                                                \
+    X(PAD, uint8_t, reserved, 7, 0, 0, "")                                                                \
+    X(VAL, uint64_t, world_words, 1, 0, 0xFFFFFFFFFFFFFFFFull, "address of two u32 for scripts: 1 while another host's world runs here, and a count of the worlds started for that") \
     X(BYTES, uint8_t, asks_name, ILC_ONLINE_NAME_MAX, 0, 255, "printable ASCII")                          \
     X(BYTES, uint8_t, text, ILC_ONLINE_TEXT_MAX, 0, 255, "one sentence for the player, empty = nothing to say") \
     X(RECS, ilc_online_peer, peers, ILC_ONLINE_FRIENDS, 0, 0, "")
@@ -1262,7 +1263,7 @@ static_assert(sizeof(ilc_themes_reply) <= ILC_OUT_CAP_RECOMMENDED, "the theme li
 static_assert(ILC_THEMES_MAX > 3, "the theme list holds the three built-ins and player themes");
 static_assert(sizeof(ilc_online_command) == 24, "ilc_online_command");
 static_assert(sizeof(ilc_online_peer) == 48, "ilc_online_peer");
-static_assert(sizeof(ilc_online) == 340, "ilc_online");
+static_assert(sizeof(ilc_online) == 352, "ilc_online");
 static_assert(ILC_SEAT_BINDINGS == ILC_ACTIONS * ILC_BINDINGS_PER_ACTION, "binding table");
 static_assert(sizeof(ilc_settings) <= ILC_OUT_CAP_RECOMMENDED, "recommended output size");
 static_assert(sizeof(ilc_devices_reply) <= ILC_OUT_CAP_RECOMMENDED, "recommended output size");

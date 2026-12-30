@@ -1285,6 +1285,35 @@ class TickTest(Base):
                          (21, 25, 311, 802, (KNIGHT, WHITE_MAGE)))
         self.assertEqual(self.stats().adopted, 6)
 
+    def test_a_visit_to_a_hosts_world_leaves_the_history_alone(self):
+        w = self.world()
+        self.addCleanup(self.d.ILCT_VisitAway, 0)
+        w.publish('FIELD', world=1)
+        self.d.ILCT_GaTick(1)
+        h = self.history(5)
+        h.jobs[25][0], h.jobs[25][1] = KNIGHT, WHITE_MAGE
+        h.tracked_from, h.c.hp = 24, 311
+        self.d.ILCT_GaSetHistory(5, h)
+        self.d.ILCT_GaTick(1)
+        own = [ctypes.string_at(w.at(m), KEEP_STRIDE) for m in range(MEMBERS)]
+        before = [bytes(self.history(m)) for m in range(MEMBERS)]
+        self.d.ILCT_VisitAway(1)
+        for m in range(MEMBERS):
+            w.set_member(m, 40 + m, native_accs(m, 40 + m))
+        w.publish('FIELD', world=2)
+        self.d.ILCT_GaTick(1)
+        tpl = ctypes.create_string_buffer(template_bytes(5), TEMPLATE_STRIDE)
+        self._keep.append(tpl)
+        self.replay_step(w, 5, tpl, live=True)
+        self.d.ILCT_GaTick(1)
+        for m in range(MEMBERS):
+            ctypes.memmove(w.at(m), own[m], KEEP_STRIDE)
+        w.publish('FIELD', world=3)
+        self.d.ILCT_VisitAway(0)
+        self.d.ILCT_GaTick(1)
+        self.assertEqual([bytes(self.history(m)) for m in range(MEMBERS)], before)
+        self.assertEqual((self.stats().mismatches, self.stats().steps), (0, 0))
+
 
 # ---- the bridge ops --------------------------------------------------------------------------------------------
 @native_test

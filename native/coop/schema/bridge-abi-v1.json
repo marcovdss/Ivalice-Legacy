@@ -7737,8 +7737,8 @@
     },
     "ilc_online": {
       "id": 31,
-      "size": 340,
-      "align": 4,
+      "size": 352,
+      "align": 8,
       "doc": "GET_ONLINE out",
       "fields": [
         {
@@ -7901,9 +7901,9 @@
           "name": "reserved",
           "kind": "PAD",
           "type": "uint8_t",
-          "count": 3,
+          "count": 7,
           "offset": 33,
-          "size": 3,
+          "size": 7,
           "elemSize": 1,
           "min": 0,
           "max": 0,
@@ -7911,16 +7911,29 @@
           "doc": ""
         },
         {
+          "name": "world_words",
+          "kind": "VAL",
+          "type": "uint64_t",
+          "count": 1,
+          "offset": 40,
+          "size": 8,
+          "elemSize": 8,
+          "min": 0,
+          "max": 18446744073709551615,
+          "fieldId": 7949,
+          "doc": "address of two u32 for scripts: 1 while another host's world runs here, and a count of the worlds started for that"
+        },
+        {
           "name": "asks_name",
           "kind": "BYTES",
           "type": "uint8_t",
           "count": 32,
-          "offset": 36,
+          "offset": 48,
           "size": 32,
           "elemSize": 1,
           "min": 0,
           "max": 255,
-          "fieldId": 7949,
+          "fieldId": 7950,
           "doc": "printable ASCII"
         },
         {
@@ -7928,12 +7941,12 @@
           "kind": "BYTES",
           "type": "uint8_t",
           "count": 128,
-          "offset": 68,
+          "offset": 80,
           "size": 128,
           "elemSize": 1,
           "min": 0,
           "max": 255,
-          "fieldId": 7950,
+          "fieldId": 7951,
           "doc": "one sentence for the player, empty = nothing to say"
         },
         {
@@ -7941,12 +7954,12 @@
           "kind": "RECS",
           "type": "ilc_online_peer",
           "count": 3,
-          "offset": 196,
+          "offset": 208,
           "size": 144,
           "elemSize": 48,
           "min": 0,
           "max": 0,
-          "fieldId": 7951,
+          "fieldId": 7952,
           "doc": ""
         }
       ]

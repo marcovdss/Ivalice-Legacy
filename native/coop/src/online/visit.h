@@ -57,6 +57,11 @@ visit_wait visit_waits();
 // This game stands in the world that came with `number`.
 bool visit_stands(uint32_t number);
 
+// Any thread. [0]: 1 while the memory is another host's world and not this player's; [1]: rises with every world started for a visit.
+const volatile uint32_t* visit_words();
+bool visit_away();
+
+void test_visit_away(bool away);
 void test_visit_clear();
 
 }

@@ -2,6 +2,7 @@
 #include "growth/growth.h"
 
 #include "growth/growth_facts.h"
+#include "online/visit.h"
 #include "patch/call_island.h"
 #include "runtime/log.h"
 #include "runtime/probe.h"
@@ -690,7 +691,7 @@ void export_member(const history& h, ilc_growth_member* out)
 int32_t ga01(ctx* c, uint32_t epoch)
 {
     (void)epoch;
-    if (load(g_attached) == 0) {
+    if (load(g_attached) == 0 || online::visit_away()) {
         return RUN_ORIGINAL;
     }
     const uintptr_t keep = c->rdi;
@@ -723,7 +724,7 @@ int32_t ga01(ctx* c, uint32_t epoch)
 int32_t ga02(ctx* c, uint32_t epoch)
 {
     (void)epoch;
-    if (load(g_attached) == 0) {
+    if (load(g_attached) == 0 || online::visit_away()) {
         return RUN_ORIGINAL;
     }
     const uintptr_t keep = c->rdi;
@@ -850,7 +851,8 @@ void configure_from_settings(const ilc_settings& s)
 void tick(uint32_t epoch)
 {
     (void)epoch;
-    if (load(g_attached) == 0 || !try_take()) {
+    // The history belongs to this player's save, not to the characters of a host's world.
+    if (load(g_attached) == 0 || online::visit_away() || !try_take()) {
         return;
     }
     take_set();

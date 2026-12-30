@@ -244,6 +244,8 @@ uint32_t ILCT_VisitWaits(void) { return online::visit_waits(); }
 int32_t ILCT_VisitBusy(void) { return online::visit_busy() ? 1 : 0; }
 int32_t ILCT_VisitStands(uint32_t number) { return online::visit_stands(number) ? 1 : 0; }
 void ILCT_VisitClear(void) { online::test_visit_clear(); }
+void ILCT_VisitAway(int32_t away) { online::test_visit_away(away != 0); }
+uint32_t ILCT_VisitWord(uint32_t i) { return online::visit_words()[i & 1u]; }
 
 uint32_t ILCT_OnlineWorldStarts(void) { return online::world_starts(); }
 void ILCT_OnlineStartWorld(void) { online::test_world_started(); }

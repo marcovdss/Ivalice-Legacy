@@ -215,7 +215,7 @@ class World:
         for attach in (d.ILCT_OnlineSaveAttach, d.ILCT_OnlineHoldAttach):
             attach(ctypes.c_uint64(img.base))
         d.ILCT_OnlineStartAttach()
-        self.calls, self.begun, self.put_there = [], [], []
+        self.calls, self.begun, self.put_there, self.told = [], [], [], []
         note = lambda name: lambda *args: self.calls.append((name, *args))
         self.fakes = (ctypes.CFUNCTYPE(None)(note('scripts')), ctypes.CFUNCTYPE(None)(note('settle')), ctypes.CFUNCTYPE(None)(self.begins),
                       ctypes.CFUNCTYPE(None, ctypes.c_int32)(note('end')),
@@ -230,6 +230,7 @@ class World:
         world = self.working()
         self.calls.append(('start', self.dll.ILCT_OnlineSaveLocked(), self.dll.ILCT_OnlineWorldHeld(), self.word(FROM_A_SAVE)))
         self.begun.append(world)
+        self.told.append((self.dll.ILCT_VisitWord(0), self.dll.ILCT_VisitWord(1)))
         self.dll.ILCT_OnlineStartWorld()
         self.game.place(struct.unpack_from('<I', world, 0x1244)[0])
         self.image.put_global(JUMP_LOCK, b'\1')

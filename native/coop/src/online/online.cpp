@@ -1044,6 +1044,7 @@ void get(ilc_online* out)
     ReleaseSRWLockExclusive(&g_lock);
     out->ready = ready() ? 1 : 0;
     out->available = find_net() != nullptr ? 1 : 0;
+    out->world_words = reinterpret_cast<uintptr_t>(visit_words());
     if (out->state != ILC_ONLINE_STATE_OFF) {
         return;
     }
