@@ -122,16 +122,19 @@ def reword_lines(raw, words, whole=None):
     offsets = struct.unpack_from(f'<{count + 1}I', raw, sub + 4)
     require(struct.unpack_from('<I', raw, sub)[0] == count and offsets[0] == 8 + 4 * count, 'Unexpected text records')
     lines, at, changed = bytearray(), {}, 0
-    for o in offsets[:-1]:
-        if o in at:
-            continue
-        line = raw[sub + o:raw.index(b'\0', sub + o)]
-        new = reword(line, words)
-        if new != line:
+    bounds = sorted(set(offsets))
+    require(bounds[-1] == offsets[-1], 'Unexpected text records')
+    for o, following in zip(bounds, bounds[1:]):
+        # A record can be "ex00" plus UTF-16 text, which has zero bytes inside.
+        record = raw[sub + o:sub + following]
+        require(not any(old.encode('utf-16-le') in record for old, _ in words), 'The old word is in a wide text')
+        new = reword(record, words)
+        if new != record:
             changed += 1
-            new = encode(whole) if whole and line.count(b'\x02') else new
+            require(record.index(b'\0') == len(record) - 1, 'A line with the old word has bytes after its end')
+            new = encode(whole) + b'\0' if whole and record.count(b'\x02') else new
         at[o] = 8 + 4 * count + len(lines)
-        lines += new + b'\0'
+        lines += new
     require(changed, 'No line carries the old word')
     end = 8 + 4 * count + len(lines)
     out = raw[:body] + struct.pack('<3I', 1, 12, 12 + end) + struct.pack(f'<{count + 2}I', count, *(at[o] for o in offsets[:-1]), end)

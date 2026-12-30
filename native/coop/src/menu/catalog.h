@@ -162,6 +162,9 @@ uint64_t catalog_signature(const catalog_tables& t, const shared_state& sh, cons
 // On failure `out` is left invalid.
 int32_t build_catalog(const catalog_tables& t, const shared_state& sh, const seat_state& s, catalog* out);
 
+// 0: not one of the six regular characters.
+uint16_t first_quickening(uint32_t member);
+
 inline const entry* page_entries(const catalog& c, uint32_t page)
 {
     return page < PG_COUNT && c.pages[page].present ? &c.entries[c.pages[page].first] : nullptr;

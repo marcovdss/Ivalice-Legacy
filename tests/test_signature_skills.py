@@ -360,16 +360,21 @@ class DamageTest(SkillWorld):
             if at == S.NUMBERS then return 0x600000 end
             return wide[at]
           end})
-          memory.u16[0x600000 + 3 * 0x50 + 0x38] = 7
+          local age = 0x600000 + 3 * 0x50 + 0x38
+          memory.u16[age] = 7
           BLOCK[S.NUMBER_ALPHA] = 0x3F800000
           use(knight, foe)
-          for _ = 1, 20 do sit() end
+          for i = 1, 20 do
+            if i == 3 then memory.u16[age] = 9 end
+            if i == 6 then BLOCK[S.NUMBER_ALPHA] = 0 end
+            sit()
+          end
           print = old
           local n, line = 0, nil
-          for _, s in ipairs(said) do if s:find('number ages', 1, true) then n, line = n + 1, s end end
+          for _, s in ipairs(said) do if s:find('number', 1, true) then n, line = n + 1, s end end
           return n .. ' ' .. tostring(line)
         ''')
-        self.assertEqual(lines, '12 Legacy class skills: number ages [7] alpha 3F800000')
+        self.assertEqual(lines, '1 Legacy class skills: number over the foe: 7@3F800000 x2, 9@3F800000 x3, 9@00000000 x7')
 
     def test_the_blow_is_the_share_of_an_ordinary_hit(self):
         want = {1: 200, 3: 150, 4: 175, 6: 150, 7: 200, 8: 150, 10: 200, 11: 150, 0: 100}

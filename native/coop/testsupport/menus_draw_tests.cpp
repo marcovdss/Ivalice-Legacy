@@ -30,7 +30,10 @@ void put(char* out, uint32_t cap, const char* text)
 int32_t g_test_skills = 0;
 int32_t g_test_help = 0;
 
-bool test_skill(void*, uint32_t) { return g_test_skills != 0; }
+bool test_skill(void*, uint32_t action)
+{
+    return g_test_skills == 1 || (g_test_skills != 0 && static_cast<uint32_t>(g_test_skills) == action);
+}
 
 bool test_help(void*, uint32_t, char* out, uint32_t cap)
 {
@@ -187,7 +190,7 @@ uint32_t ILCT_HmDecode(const uint8_t* in, uint32_t len, char* out, uint32_t cap)
     return menus_draw::decode_game_text(in, len, out, cap);
 }
 
-// Whether Quickening rows count as class skills, and whether every action has a help line.
+// The Quickening rows that count as class skills (0: none, 1: all, else that one), and whether every action has a help line.
 void ILCT_HmTestRows(int32_t skills, int32_t help)
 {
     g_test_skills = skills;

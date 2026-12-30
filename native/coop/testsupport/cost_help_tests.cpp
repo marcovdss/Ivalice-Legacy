@@ -210,6 +210,15 @@ int32_t ILCT_HelpViewLine(uint64_t image_base, uint32_t action, char* out, uint3
     return ok ? 1 : 0;
 }
 
+int32_t ILCT_HmLiveSkill(uint64_t image_base, uint32_t action)
+{
+    hud::menus_draw::test_set_image_base(static_cast<uintptr_t>(image_base));
+    const hud::menus_draw::names& n = hud::menus_draw::test_live_names();
+    const bool ok = n.skill != nullptr && n.skill(n.ctx, action);
+    hud::menus_draw::test_set_image_base(0);
+    return ok ? 1 : 0;
+}
+
 // As the HUD reads them, caches included.
 int32_t ILCT_CachedName(uint64_t image_base, uint32_t kind, uint32_t id, uint64_t now_ms, char* out, uint32_t cap)
 {
