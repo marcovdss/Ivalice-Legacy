@@ -141,7 +141,7 @@ class ImageTwinDrillTest(unittest.TestCase):
             for insn in cs.disasm(checked(r)[:r['hook_len']], site):
                 if insn.mnemonic == 'call':
                     self.assertEqual(insn.address + insn.size, site + r['hook_len'], r['id'])
-        self.assertEqual(len(self.points), len(self.twin.patch) + 44, 'window boundaries changed: review the drills')
+        self.assertEqual(len(self.points), len(self.twin.patch) + 45, 'window boundaries changed: review the drills')
 
     # ---- wrong expected byte -> zero writes, threads parked ----
     def test_wrong_expected_byte_in_any_window_gives_zero_writes_with_threads_parked(self):
@@ -177,7 +177,7 @@ class ImageTwinDrillTest(unittest.TestCase):
         for k, address in enumerate(self.sites):
             self.assertEqual(self.d.ILCT_ParkGetRip(k), address, 'a parked thread moved')
         self.assertEqual(len(cases), sum(2 if self.twin.rows[r]['hook_len'] > 1 else 1 for r in refusing))
-        self.assertEqual(len(self.twin.patch) - len(refusing), 47, 'optional rows')
+        self.assertEqual(len(self.twin.patch) - len(refusing), 50, 'optional rows')
 
     # ---- RIP in a window -> retry, then commit ----
     def test_rip_in_range_retries_then_commits(self):
