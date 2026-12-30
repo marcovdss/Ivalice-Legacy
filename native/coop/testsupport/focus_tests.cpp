@@ -1,4 +1,6 @@
 // Host tests only: the background setting.
+#include <windows.h>
+
 #include <string.h>
 
 #include "focus/focus.h"
@@ -51,5 +53,19 @@ void ILCT_FocusStats(focus::counters* out)
 }
 
 void ILCT_FocusStatus(focus::status_view* out) { *out = focus::status(); }
+
+// Nanoseconds for this many main loop passes through FP-01's handler.
+uint64_t ILCT_FocusBench(uint32_t passes)
+{
+    patch::ctx c = {};
+    LARGE_INTEGER from, to, rate;
+    QueryPerformanceFrequency(&rate);
+    QueryPerformanceCounter(&from);
+    for (uint32_t i = 0; i < passes; ++i) {
+        focus::fp01(&c, 1);
+    }
+    QueryPerformanceCounter(&to);
+    return static_cast<uint64_t>(to.QuadPart - from.QuadPart) * 1000000000ull / static_cast<uint64_t>(rate.QuadPart);
+}
 
 }  // extern "C"
