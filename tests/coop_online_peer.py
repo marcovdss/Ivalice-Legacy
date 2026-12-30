@@ -61,9 +61,11 @@ class Game:
         return self.worst
 
     def open(self, action, route, code, address='') -> int:
-        """HOST or CONNECT with a code of the test's, without the clipboard."""
-        return self.dll.ILCT_OnlineOpen(S.e('online_action', action), S.e('online_route', route), code.encode('latin-1'),
-                                        address.encode('latin-1'))
+        """HOST or CONNECT with a code of the test's, without the clipboard. A frame runs before the answer."""
+        result = self.dll.ILCT_OnlineOpen(S.e('online_action', action), S.e('online_route', route), code.encode('latin-1'),
+                                          address.encode('latin-1'))
+        self.tick()
+        return result
 
     def command(self, action, route='NONE', peer=0, accept=0, rights=0) -> int:
         size = S.size('ilc_online_command')
