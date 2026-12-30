@@ -2941,6 +2941,193 @@
         "hits_in_text": 1
       },
       "purpose": "The map jump 0x3145e0 asks 0x20e500(ecx = location, edx, r8d) whether this change of area autosaves. While the save lock is on the answer is 0, so no autosave starts."
+    },
+    {
+      "id": "WH-01",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x305cc0",
+      "rva": "0x1e5cc0",
+      "length": 5,
+      "expected": "40 55 57 41 55",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 55 57 41 55 48 83 ec 50",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "What a unit does next, chosen from one of its programs: 0x305cc0(rcx = actor, rdx = program), foes and gambits alike. While the world hold is on it returns 0, nothing chosen; orders that wait are still taken by its caller 0x305ab0."
+    },
+    {
+      "id": "WH-02",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x30b770",
+      "rva": "0x1eb770",
+      "length": 6,
+      "expected": "40 55 48 83 ec 50",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 55 48 83 ec 50 48 8d 6c 24 40",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x30b770() asks whether hits and ticks have an effect at all. While the world hold is on the answer is 1: HP, MP, Mist and statuses stay, unless the writer forces it with flag bit 0."
+    },
+    {
+      "id": "WH-03",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x305640",
+      "rva": "0x1e5640",
+      "length": 5,
+      "expected": "48 89 5c 24 08",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 5c 24 08 48 89 6c 24 10 48 89 74 24 18 48 89 7c 24 20 41 54 41 56 41 57 48 83 ec 20 48 8b 05 ?? ?? ?? ??",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x305640(rcx = caster, rdx = action row, r8d = force) pays MP, Mist, gil and items. Left out while the world hold is on."
+    },
+    {
+      "id": "WH-04",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x25b600",
+      "rva": "0x13b600",
+      "length": 6,
+      "expected": "40 53 48 83 ec 30",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 53 48 83 ec 30 e8 ?? ?? ?? ?? 8b c8",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The exit test 0x25b600(), once per tick. Left out while the world hold is on: the host says when an area changes."
+    },
+    {
+      "id": "WH-05",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x303830",
+      "rva": "0x1e3830",
+      "length": 5,
+      "expected": "4c 8b dc 53 55",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "4c 8b dc 53 55 56 57 41 54 41 56",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The hit and evade roll 0x303830(rcx = actor, rdx = action row, r8 = targets) when an action starts, both callers. Left out while the world hold is on; the outcomes of the targets are set to a hit."
+    },
+    {
+      "id": "WH-06",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x319340",
+      "rva": "0x1f9340",
+      "length": 5,
+      "expected": "e8 1b 67 fe ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 85 c0 74 1e 44 89 74 24 28",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x2ffa60(cx = action, rdx = target) right before the only call of the hit 0x307300: 0 goes around the hit. While the world hold is on the answer is 0; the swing, its effects and the end of the action do not depend on the hit. Here rbx = caster, rdi = target, rsi = target slot, bp = action."
+    },
+    {
+      "id": "WH-07",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x304962",
+      "rva": "0x1e4962",
+      "length": 5,
+      "expected": "e8 b9 a5 00 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 48 b8 ff cf ff 5f f7 bf ff ff 45 89 34 24 48 21 07 48 8b cf 81 67 04 7f ff df ff e8 ?? ?? ?? ?? 8b 06",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "An action takes its item and gil through 0x30ef20 when it starts. Left out while the world hold is on."
+    },
+    {
+      "id": "WH-08",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x305b09",
+      "rva": "0x1e5b09",
+      "length": 5,
+      "expected": "e8 e2 a1 ff ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 85 c0 75 2a 44 8b 8b b8 0b 00 00",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The check 0x2ffcf0(cx = action, rdx = actor) of an order that starts. While the world hold is on the answer is 0, allowed: the host has checked it."
+    },
+    {
+      "id": "WH-09",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x2ffc7c",
+      "rva": "0x1dfc7c",
+      "length": 5,
+      "expected": "e8 6f 00 00 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 85 c0 74 20 b8 06 00 00 00",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The same check while an action is prepared, once per tick. While the world hold is on the answer is 0."
+    },
+    {
+      "id": "WH-10",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x30e884",
+      "rva": "0x1ee884",
+      "length": 5,
+      "expected": "e8 f7 39 00 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? eb 8b 90",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The only call of 0x312280(rcx = killer record, rdx = victim), which gives EXP, LP, gil and loot. Left out while the world hold is on."
+    },
+    {
+      "id": "WH-11",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x234022",
+      "rva": "0x114022",
+      "length": 5,
+      "expected": "e8 99 10 00 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 48 8b cb 48 8b 5c 24 30 48 83 c4 20 5f e9 ?? ?? ?? ?? f6 03 02",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The only call of 0x2350c0(rcx = field object), which removes a unit nobody in the party is near. Left out while the world hold is on."
     }
   ]
 }

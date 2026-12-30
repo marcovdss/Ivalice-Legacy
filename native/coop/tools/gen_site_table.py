@@ -213,6 +213,7 @@ OPTIONAL_BY_DECISION = {
     'SK-02': 'if another mod rewrote the stick lock at this point, the leader can still walk during its own class skill '
              'and nothing else is refused',
     **dict.fromkeys(('SV-01', 'SV-02', 'SV-03'), "if another mod rewrote this point, nobody can enter a host's world (their own saves could not be kept safe) and nothing else is refused"),
+    **dict.fromkeys([f'WH-{k:02}' for k in range(1, 12)], "if another mod rewrote this point, nobody can enter a host's world (their own game would decide beside the host's) and nothing else is refused"),
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
              'single target circle stays and nothing else is refused',
@@ -220,7 +221,12 @@ OPTIONAL_BY_DECISION = {
 # Reviewed as harmless, with the reason.
 INTERIOR_WAIVED: dict[str, str] = {
     'SK-02': 'the dword at .text+0xb2a45 is the opcode and rel32 of the jmp at VA 0x1D3A45, not a reference',
+    'WH-05': 'the 83 values in .rdata are the last digits of numbers kept as text ("4180" and a zero), not pointers',
+    'WH-11': 'the dwords at .text+0x248c38 and .text+0x317898 are the operand [rsp + 0x1140] of two moves',
 }
+
+# Every value found that points inside a site, for --notes.
+NOTES: list[str] = []
 
 FLAG_INTERIOR = 0x01
 FLAG_DROPPED = 0x02
@@ -553,21 +559,8 @@ def render(table: dict, image: Image) -> str:
         lines.append(f'    X("{r["id"]}", 0x{r["rva"]:06X}u, {r["length"]}, ILC_SITE_KIND_{r["kind"]}, '
                      f'ILC_SITE_POLICY_{r["policy"]}, ILC_SITE_SUBSYS_{r["subsystem"]}, 0x{flags:02X}, {gate}, '
                      f'{c_bytes(r["expected"])}, {r["hook_len"]}, {c_bytes(r["hook_tail"])}, "{purpose}") \\')
-    lines.append('')
-    lines.append('// Interior references found by the generator (sites flagged INTERIOR):')
-    if not interior_notes:
-        lines.append('//   none')
-    for sid, hits in interior_notes:
-        for h in hits[:6]:
-            lines.append(f'//   {sid}: {h}')
-        if len(hits) > 6:
-            lines.append(f'//   {sid}: ... {len(hits) - 6} more')
-    lines.append('// Interior values inside the operand bytes of decoded instructions (not flagged):')
-    noted = [(sid, note) for sid, notes in operand_notes.items() for note in notes]
-    if not noted:
-        lines.append('//   none')
-    for sid, note in noted:
-        lines.append(f'//   {sid}: {note}')
+    NOTES[:] = [f'{sid}: {hit} (flagged INTERIOR)' for sid, hits in interior_notes for hit in hits]
+    NOTES.extend(f'{sid}: {note} (not flagged)' for sid, notes in operand_notes.items() for note in notes)
     return '\n'.join(lines) + '\n'
 
 
@@ -603,9 +596,13 @@ def main(argv=None) -> int:
     parser.add_argument('--game', type=Path)
     parser.add_argument('--check', action='store_true', help='fail if the committed sites.inc is stale')
     parser.add_argument('--out', type=Path, default=OUTPUT)
+    parser.add_argument('--notes', action='store_true', help='print every value that points inside a site, write nothing')
     args = parser.parse_args(argv)
     table_path, exe_path = resolve_inputs(args)
     text = generate(table_path, exe_path)
+    if args.notes:
+        print('\n'.join(NOTES))
+        return 0
     if args.check:
         current = args.out.read_bytes().decode('utf-8').replace('\r\n', '\n') if args.out.is_file() else None
         if current != text:

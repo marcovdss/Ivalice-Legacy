@@ -13,6 +13,7 @@
 #include "movement/movement.h"
 #include "online/online.h"
 #include "online/save_lock.h"
+#include "online/world_hold.h"
 #include "patch/patch_engine.h"
 #include "runtime/diag.h"
 #include "runtime/game_thread.h"
@@ -790,6 +791,7 @@ bool run_steps()
     skills::attach(g_host.image_base);
     skills::attach_use();
     online::save_lock_attach(g_host.image_base);
+    online::world_hold_attach(g_host.image_base);
     gtq::seal();
     // FIRST_EPOCH until a world exists, a new one at every boundary.
     static ilc_settings applied_now;

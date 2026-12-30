@@ -11,7 +11,9 @@
 #include "online/text.h"
 #include "online/save_lock.h"
 #include "online/watch.h"
+#include "online/world_hold.h"
 #include "online/world_image.h"
+#include "patch/patch_engine.h"
 #include "session/reader.h"
 
 using namespace ilc;
@@ -144,6 +146,16 @@ void ILCT_OnlineSaveAttach(uint64_t image_base) { online::save_lock_attach(stati
 int32_t ILCT_OnlineSaveLock(void) { return online::save_lock() ? 1 : 0; }
 void ILCT_OnlineSaveUnlock(void) { online::save_unlock(); }
 int32_t ILCT_OnlineSaveLocked(void) { return online::save_locked() ? 1 : 0; }
+
+void ILCT_OnlineHoldAttach(uint64_t image_base) { online::world_hold_attach(static_cast<uintptr_t>(image_base)); }
+int32_t ILCT_OnlineHoldWorld(void) { return online::hold_world() ? 1 : 0; }
+int32_t ILCT_OnlineReleaseWorld(void)
+{
+    online::release_world();
+    return 0;
+}
+int32_t ILCT_OnlineWorldHeld(void) { return online::world_held() ? 1 : 0; }
+int32_t ILCT_OnlineRowOpen(uint32_t row) { return patch::row_open(row) ? 1 : 0; }
 
 uint32_t ILCT_OnlineGather(uint64_t image, uint8_t* out)
 {

@@ -1,0 +1,209 @@
+"""The world hold (WH-01..WH-11): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
+from __future__ import annotations
+
+import ctypes
+import struct
+import unittest
+
+import test_coop_patch_engine as pe
+from coop_native_support import quiet_faulthandler
+
+try:
+    import unicorn
+    from unicorn import x86_const as X
+except ImportError:
+    unicorn = None
+
+STACK_AT, BACK = pe.STACK + 0x80000, pe.SCRATCH + 0x10
+ACTOR, RECORD, TARGETS, BODY = pe.SCRATCH + 0x130000, pe.SCRATCH + 0x140000, pe.SCRATCH + 0x150000, pe.SCRATCH + 0x160000
+ENTRIES = {'WH-01': (0x305CC0, 0), 'WH-02': (0x30B770, 1), 'WH-03': (0x305640, 0), 'WH-04': (0x25B600, 0), 'WH-05': (0x303830, 0)}
+CALLS = {'WH-06': (0x319340, 0x2FFA60), 'WH-07': (0x304962, 0x30EF20), 'WH-08': (0x305B09, 0x2FFCF0), 'WH-09': (0x2FFC7C, 0x2FFCF0),
+         'WH-10': (0x30E884, 0x312280), 'WH-11': (0x234022, 0x2350C0)}
+NEXT_ACTION, START_ACTION, DECIDE, RESTING = (0x305AB0, 0x305CB5), 0x30F760, 0x305CC0, 0x377C20
+STRIKE, NO_EFFECT, NO_EFFECT_ON, HIT, PAY, OBJECT_OF, KNOWN_ACTION = (0x3191B0, 0x31939C), 0x30B770, 0x30B9B0, 0x307300, 0x305640, 0x263E30, 0x2FFA60
+CAN_GO_ON, WAIT = (0x2FFB60, 0x2FFCE0), 0x4021
+KEPT = ('RBX', 'RBP', 'RSI', 'RDI', 'R12', 'R13', 'R14', 'R15')
+
+
+def emu_stats(test, row):
+    return test.emu.stats(test.twin.index[row])
+
+
+class WorldHoldCodeTest(unittest.TestCase):
+    def test_boot_prepares_it_and_never_holds(self):
+        boot = (pe.COOP / 'src' / 'boot' / 'boot.cpp').read_text(encoding='utf-8')
+        self.assertEqual((boot.count('online::world_hold_attach(g_host.image_base);'), boot.count('hold_world()')), (1, 0))
+
+
+@unittest.skipUnless(pe.NATIVE and pe.GAME and unicorn is not None and pe.capstone is not None,
+                     'requires the pinned MSYS2 g++, IVALICE_LEGACY_GAME, unicorn and capstone')
+class WorldHoldTest(unittest.TestCase):
+    def setUp(self):
+        self.twin = pe.Twin.get()
+        self.twin.reset()
+        self.addCleanup(self.twin.reset)
+        self.d = self.twin.dll
+        self.addCleanup(self.d.ILCT_OnlineReleaseWorld)
+
+    def install(self):
+        self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
+        self.d.ILCT_OnlineHoldAttach(ctypes.c_uint64(pe.TWIN_BASE))
+
+    def emulator(self, held: bool):
+        self.assertEqual((self.d.ILCT_OnlineHoldWorld() if held else self.d.ILCT_OnlineReleaseWorld() and 0, self.d.ILCT_OnlineWorldHeld()),
+                         (int(held), int(held)))
+        with quiet_faulthandler():
+            self.emu = pe.Emulator(self.twin)
+
+    def play(self, start, *inside, answers=None, probe=None, **registers):
+        """Runs game code. `answers`: what a callee outside returns in rax."""
+        emu, uc = self.emu, self.emu.uc
+        ours = [emu.dll, *((p, p + pe.PAGE) for p in emu.buffers), *inside]
+        gpr = {n: 0x1100 + 0x11 * k for k, n in enumerate(pe.GPRS)}
+        gpr.update(RSP=STACK_AT, **registers)
+        uc.mem_write(STACK_AT, struct.pack('<Q', BACK))
+        self.given = gpr
+        seen = []
+
+        def callee(_uc, at):
+            seen.append((at, uc.reg_read(X.UC_X86_REG_R8) & 0xFFFF))
+            uc.reg_write(X.UC_X86_REG_RAX, (answers or {}).get(at, 0))
+
+        out = emu.run(start, lambda x: any(a <= x < b for a, b in ours), {'gpr': gpr, 'xmm': [k * 7 for k in range(16)], 'rflags': 0x202},
+                      on_callee=callee, probe=probe)
+        out['seen'] = seen
+        out['changed'] = {a for a in out['final'] if not pe.STACK <= a < pe.STACK + 0x100000 and not emu.dll[0] <= a < emu.dll[1]}
+        return out
+
+    def unit(self, flags=0x11, order=None):
+        uc = self.emu.uc
+        uc.mem_write(ACTOR, bytes(0x1200))
+        uc.mem_write(RECORD, bytes(0x400))
+        uc.mem_write(ACTOR, struct.pack('<Q', flags | (0x4000 if order else 0)))
+        uc.mem_write(ACTOR + 0x698, struct.pack('<Q', RECORD))
+        if order:
+            uc.mem_write(ACTOR + 0xBA0, struct.pack('<H', order))
+            uc.mem_write(ACTOR + 0xBB8, struct.pack('<I', 0x00200013))
+
+    def test_held_functions_return_at_once(self):
+        self.install()
+        self.emulator(True)
+        for row, (at, value) in ENTRIES.items():
+            with self.subTest(row):
+                out = self.play(at, (at, at + 16), (0x305CB4, 0x305CB5), R8=0)
+                self.assertEqual((out['exit'], out['calls'], out['gpr']['RAX'], out['gpr']['RSP']), (BACK, [], value, STACK_AT + 8))
+                self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+                self.assertEqual((out['changed'], out['xmm'][6:]), (set(), [k * 7 for k in range(6, 16)]))
+
+    def test_held_calls_do_not_happen(self):
+        self.install()
+        self.emulator(True)
+        for row, (at, _) in CALLS.items():
+            with self.subTest(row):
+                out = self.play(at, (at, at + 5))
+                self.assertEqual((out['exit'], out['calls'], out['gpr']['RAX'], out['gpr']['RSP']), (at + 5, [], 0, STACK_AT))
+                self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+                self.assertEqual(out['changed'], set())
+
+    def test_released_it_is_the_game(self):
+        self.install()
+        for before in ('never held', 'held before'):
+            if before == 'held before':
+                self.emulator(True)
+            self.d.ILCT_OnlineReleaseWorld()
+            self.emulator(False)
+            for row, (at, _) in ENTRIES.items():
+                with self.subTest(row, when=before):
+                    out = self.play(at, (at, at + 5))
+                    self.assertTrue(at + 5 <= out['exit'] < at + 16, hex(out['exit']))
+                    self.assertEqual(out['calls'], [])
+            for row, (at, callee) in CALLS.items():
+                with self.subTest(row, when=before):
+                    out = self.play(at, (at, at + 5))
+                    self.assertEqual((out['exit'], out['calls'], out['changed']), (at + 5, [callee], set()))
+
+    def test_an_order_starts_and_nothing_is_chosen(self):
+        self.install()
+        self.emulator(True)
+        inside = (NEXT_ACTION, (DECIDE, DECIDE + 16))
+        self.unit(order=5)
+        out = self.play(NEXT_ACTION[0], *inside, RCX=ACTOR, RDX=0, answers={START_ACTION: 1})
+        self.assertEqual((out['exit'], out['seen']), (BACK, [(START_ACTION, 5)]), 'the order that waits is started, without a local check')
+        self.unit()
+        out = self.play(NEXT_ACTION[0], *inside, RCX=ACTOR, RDX=0, answers={START_ACTION: 1}, probe=emu_stats(self, 'WH-01'))
+        self.assertEqual(out['probe'], (2, 0, 2), 'asked for both programs, and nothing came of it')
+        self.assertEqual((out['exit'], out['seen'][-1], {at for at, _ in out['seen']}), (BACK, (START_ACTION, WAIT), {START_ACTION, RESTING}))
+        self.emulator(False)
+        self.unit()
+        out = self.play(NEXT_ACTION[0], NEXT_ACTION, (DECIDE, DECIDE + 5), RCX=ACTOR, RDX=0, answers={START_ACTION: 1})
+        self.assertTrue(DECIDE < out['exit'] < DECIDE + 16, 'released, the unit is asked')
+
+    def test_a_blow_lands_without_cost_or_harm(self):
+        self.install()
+        for held, calls in ((True, [OBJECT_OF, NO_EFFECT_ON, KNOWN_ACTION]), (False, [OBJECT_OF, NO_EFFECT_ON, KNOWN_ACTION])):
+            self.emulator(held)
+            self.unit()
+            uc = self.emu.uc
+            uc.mem_write(TARGETS, struct.pack('<QI', 0x1234, 0))
+            uc.mem_write(0x2EBF138, bytes(8))
+            out = self.play(STRIKE[0], STRIKE, (PAY, PAY + (16 if held else 5)), (0x305CB4, 0x305CB5), RCX=ACTOR, RDX=TARGETS, R8=0,
+                            answers={OBJECT_OF: BODY, KNOWN_ACTION: 1, NO_EFFECT_ON: 0})
+            self.assertEqual(out['calls'], calls, held)
+            self.assertTrue(out['exit'] == BACK if held else PAY < out['exit'] < PAY + 16)
+            self.assertNotIn(HIT, out['calls'])
+
+    def test_a_running_action_is_not_taken_back(self):
+        self.install()
+        for held, asked, result in ((True, [], 6), (False, [0x2FFCF0], 6)):
+            self.emulator(held)
+            self.unit(flags=0)
+            uc = self.emu.uc
+            uc.mem_write(ACTOR + 0x77C, struct.pack('<I', 1))
+            uc.mem_write(ACTOR + 0x714, struct.pack('<H', 7))
+            uc.mem_write(0x2089340, bytes(4))
+            out = self.play(CAN_GO_ON[0], CAN_GO_ON, RCX=ACTOR, answers={0x31B7E0: BODY, KNOWN_ACTION: 1, 0x2FFCF0: 1})
+            self.assertEqual([c for c in out['calls'] if c == 0x2FFCF0], asked)
+            (self.assertNotEqual if held else self.assertEqual)(out['gpr']['RAX'], result)
+
+    def test_a_roll_left_out_leaves_no_old_outcome(self):
+        self.install()
+        self.emulator(True)
+        uc = self.emu.uc
+        at = ENTRIES['WH-05'][0]
+        for count, cleared in ((0, 0), (3, 3), (32, 32), (33, 32), (0x7FFFFFFF, 32), (-1, 0)):
+            with self.subTest(count=count):
+                old = struct.pack('<Ii', 9, count) + b''.join(struct.pack('<QII', 0x70 + k, 8, 0x55) for k in range(40))
+                uc.mem_write(TARGETS, old)
+                out = self.play(at, (at, at + 16), (0x305CB4, 0x305CB5), RCX=ACTOR, R8=TARGETS)
+                want = struct.pack('<Ii', 9, count) + b''.join(struct.pack('<QII', 0x70 + k, 0 if k < cleared else 8, 0x55) for k in range(40))
+                now = bytearray(old)
+                for a in out['changed']:
+                    now[a - TARGETS] = out['final'][a]
+                self.assertEqual(bytes(now), want)
+
+    def test_it_outlives_co_op(self):
+        d = self.d
+        self.install()
+        self.assertEqual(d.ILCT_OnlineHoldWorld(), 1)
+        for name, step in (('started', lambda: d.ILCT_PatchSetArmed(1)), ('a mode', lambda: d.ILCT_PatchSetMode(1)),
+                           ('settings', lambda: d.ILCT_PatchApplySubsystems(0)), ('a fault', lambda: d.ILCT_PatchFault(0xFFFFFFFF)),
+                           ('stopped', lambda: d.ILCT_PatchSetArmed(0))):
+            step()
+            self.assertEqual(d.ILCT_OnlineWorldHeld(), 1, name)
+        d.ILCT_OnlineReleaseWorld()
+        d.ILCT_PatchSetArmed(1)
+        self.assertEqual(d.ILCT_OnlineWorldHeld(), 0)
+
+    def test_all_or_none(self):
+        for row in (*ENTRIES, *CALLS):
+            with self.subTest(row):
+                self.twin.reset()
+                self.twin.poke(pe.TWIN_BASE + self.twin.rows[self.twin.index[row]]['rva'], b'\xE9\x01\x02\x03\x00')
+                self.install()
+                self.assertEqual((self.d.ILCT_OnlineHoldWorld(), self.d.ILCT_OnlineWorldHeld()), (0, 0))
+                open_rows = [r for r in (*ENTRIES, *CALLS) if self.d.ILCT_OnlineRowOpen(self.twin.index[r])]
+                self.assertEqual(open_rows, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

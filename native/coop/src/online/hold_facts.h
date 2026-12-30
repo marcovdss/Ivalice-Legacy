@@ -1,0 +1,34 @@
+// Where the game decides something by itself, for a friend's game that shows another host's world. Image VAs.
+#pragma once
+
+#include <stdint.h>
+
+namespace ilc::online::hold_facts {
+
+constexpr uintptr_t IMAGE_VA = 0x120000;       // VA
+constexpr uint32_t CALL_BYTES = 5;
+
+constexpr uintptr_t DECIDE = 0x305CC0;         // VA: (actor, program, u32, u32) -> 0 nothing chosen. Foes and gambits alike.
+constexpr uintptr_t NO_EFFECT = 0x30B770;      // VA: () -> 1 or 2: HP, MP, Mist and statuses stay. Other values cancel actions.
+constexpr uintptr_t PAY = 0x305640;            // VA: (caster, action row, u32 force)
+constexpr uintptr_t EXIT_TEST = 0x25B600;      // VA: ()
+constexpr uintptr_t ROLL = 0x303830;           // VA: (actor, action row, targets)
+
+constexpr uintptr_t HIT_TEST_CALL = 0x319340;  // VA: 0x2FFA60(action, target) -> 0 goes around the hit 0x307300
+constexpr uintptr_t ITEM_CALL = 0x304962;      // VA: 0x30EF20 takes the item and the gil of an action
+constexpr uintptr_t ADMIT_ORDER_CALL = 0x305B09;  // VA: 0x2FFCF0(action, actor) -> 0 allowed. Its menu callers stay as they are.
+constexpr uintptr_t ADMIT_TICK_CALL = 0x2FFC7C;   // VA
+constexpr uintptr_t REWARD_CALL = 0x30E884;    // VA: 0x312280(killer record, victim)
+constexpr uintptr_t FAR_AWAY_CALL = 0x234022;  // VA: 0x2350C0(field object) removes units nobody is near
+
+constexpr uintptr_t RETURN = 0x305CB4;         // VA: a `ret`
+constexpr uint8_t RETURN_BYTE = 0xC3;
+
+// The roll's third argument: s32 count at +4, then 16 bytes a target with the outcome at +8 of each.
+constexpr uint32_t TARGET_COUNT = 0x04;
+constexpr uint32_t TARGET_OUTCOME = 0x10;
+constexpr uint32_t TARGET_BYTES = 0x10;
+constexpr uint32_t TARGETS_MAX = 32;
+constexpr uint32_t OUTCOME_HIT = 0;
+
+}
