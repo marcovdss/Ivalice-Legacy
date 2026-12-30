@@ -222,9 +222,17 @@ void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
 static online::visit_calls g_visit_calls;
 void ILCT_VisitCalls(void (*scripts)(), void (*settle)(), void (*start)(), void (*end)(int32_t), void (*put)(uintptr_t, const float*, int32_t, int32_t))
 {
-    g_visit_calls = {scripts, settle, start, end, put};
+    g_visit_calls = {scripts, settle, start, end, put, {}, {}, {}, {}, {}, {}, {}};
     online::test_visit_calls(start != nullptr ? &g_visit_calls : nullptr);
 }
+
+void ILCT_VisitTitleCalls(void (*party)(), void (*menus)(), void (*close)(), void (*ready)(), void (*area)(), void (*settings)(), void (*title)())
+{
+    online::visit_calls& c = g_visit_calls;
+    c = {c.scripts_from_image, c.settle_image, c.start_world, c.end_scripts, c.put_there, party, menus, close, ready, area, settings, title};
+}
+static uint32_t g_visit_title;   // bit 0: the title waits for the world, bit 1: it is up
+void ILCT_VisitTitle(uint32_t bits) { g_visit_title = bits; }
 
 uint32_t ILCT_VisitStep(uint64_t image_base, const uint8_t* world, uint32_t location, uint32_t number, uint32_t stay, uint32_t field, uint32_t down, uint64_t now)
 {
@@ -237,6 +245,8 @@ uint32_t ILCT_VisitStep(uint64_t image_base, const uint8_t* world, uint32_t loca
     w.in_field = field != 0;
     w.party_down = down != 0;
     w.now = now;
+    w.from_title = (g_visit_title & 1) != 0;
+    w.at_title = (g_visit_title & 2) != 0;
     return online::visit_step(r, w, g_visit_calls);
 }
 uint32_t ILCT_VisitWhere(void) { return online::visit_where(); }

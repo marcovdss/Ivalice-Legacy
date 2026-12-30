@@ -32,6 +32,8 @@
 #include "runtime/log.h"
 #include "session/reader.h"
 #include "session/session.h"
+#include "title/title_link.h"
+#include "title/title_screen.h"
 #include "wait/wait.h"
 
 namespace ilc::online {
@@ -56,6 +58,7 @@ constexpr char WAIT_FOR_HOST[] = "Waiting for the host's world.";
 constexpr char WAIT_FOR_FIELD[] = "You go in as soon as no menu or scene is open.";
 constexpr char WAIT_FOR_OWN[] = "Your own game cannot be left here. Go to another area or load another save.";
 constexpr char LOADED_OWN[] = "You loaded another save, so you left the host's game.";
+constexpr char WENT_TO_TITLE[] = "You went back to the title, so you left the host's game.";
 constexpr char OTHER_VERSION[] = " has another version.";   // the network module's own words after the name
 
 static_assert(static_cast<uint32_t>(ILC_ONLINE_ROUTE_LAN) == ILN_ROUTE_LAN && static_cast<uint32_t>(ILC_ONLINE_ROUTE_STEAM) == ILN_ROUTE_STEAM &&
@@ -414,7 +417,7 @@ void start(const waiting_request& r)
     if (g_open) {
         return say_reason(ILC_ONLINE_REASON_IN_SESSION);
     }
-    if (c.action == ILC_ONLINE_CONNECT && !in_a_world()) {
+    if (c.action == ILC_ONLINE_CONNECT && !in_a_world() && !title::link::joining()) {
         return say_reason(ILC_ONLINE_REASON_NO_WORLD);
     }
     if (c.action == ILC_ONLINE_HOST && visit_busy()) {
@@ -920,6 +923,8 @@ void go_along(uint64_t now)
     w.number = g_number;
     w.in_field = phase == session::PHASE_FIELD;
     w.party_down = phase == session::PHASE_PARTY_DOWN;
+    w.from_title = title::screen::waits_for_world();
+    w.at_title = title::screen::up();
     w.now = now;
     const visit_event end = visit_step(r, w, g_test_calls != nullptr ? *g_test_calls : visit_calls_at(g_image));
     if (end == VISIT_BEGAN) {
@@ -928,7 +933,7 @@ void go_along(uint64_t now)
         say_reason(ILC_ONLINE_REASON_BLOCKED);
         close_session();
     } else if (end == VISIT_LEFT && g_open) {
-        say(ILC_ONLINE_REASON_NONE, LOADED_OWN);
+        say(ILC_ONLINE_REASON_NONE, w.at_title ? WENT_TO_TITLE : LOADED_OWN);
         close_session();
     }
     tell_wait(joined && g_open, now);

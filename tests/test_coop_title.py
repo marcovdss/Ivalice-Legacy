@@ -16,7 +16,7 @@ OPEN, NEW_PROCESS, FADE, FADE_DROP, SOUND = 0x394530, 0x244F50, 0x2EFA70, 0x2EF8
 MENU, LOGO, RESULT, SAVES = 0x2AEE4C8, 0x2AEE4C0, 0x1EFAC12, 0x1EFAC10
 PAINTING, FADE_SLOT, LOCATION = 0x22D94B4, 0x22BDD60, 0x21654C4
 STOCK_MENU = 0x1234
-MENU_DOWN, CONFIRM = tbh.ACT['MENU_DOWN'], tbh.ACT['CONFIRM']
+MENU_DOWN, CONFIRM, CANCEL = (tbh.ACT[n] for n in ('MENU_DOWN', 'CONFIRM', 'CANCEL'))
 
 
 def art_file(pixels=b'\x10\x20\x30\xff' * 1024, w=32, h=32, version=1, crc=None):
@@ -123,11 +123,27 @@ class TitleScreenTest(to.HookTest):
         self.step()
         self.assertEqual(self.d.ILCT_TitleWish(), 0)
 
+    def test_joining_keeps_our_list_open_until_it_is_stopped(self):
+        self.title_up()
+        self.script_opens(1)
+        self.step()
+        for _ in range(2):
+            self.step(act_pressed=1 << MENU_DOWN)
+        self.step(act_pressed=1 << CONFIRM)
+        joins = lambda: (self.d.ILCT_TitleWaits(), self.d.ILCT_TitleOpen(), self.get(RESULT, '<B'))
+        self.assertEqual(joins(), (1, 1, 2), 'the script waits')
+        self.step(act_pressed=1 << MENU_DOWN)
+        self.step(act_pressed=1 << CONFIRM)
+        self.assertEqual(joins(), (1, 1, 2), 'nothing else can be chosen')
+        self.step(act_pressed=1 << CANCEL)
+        self.assertEqual(joins(), (0, 1, 2))
+
     def test_without_saves_load_game_is_passed_over(self):
         self.put(SAVES, '<B', 0)
         self.title_up()
         self.script_opens(1)
         self.step()
+        self.step(act_pressed=1 << MENU_DOWN)
         self.step(act_pressed=1 << MENU_DOWN)
         self.step(act_pressed=1 << CONFIRM)
         self.assertEqual(self.get(RESULT, '<B'), 5, 'Trial Mode')

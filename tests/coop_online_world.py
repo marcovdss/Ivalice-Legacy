@@ -227,6 +227,9 @@ class World:
                       ctypes.CFUNCTYPE(None, ctypes.c_int32)(note('end')),
                       ctypes.CFUNCTYPE(None, ctypes.c_uint64, ctypes.POINTER(F * 3), ctypes.c_int32, ctypes.c_int32)(self.puts))
         d.ILCT_VisitCalls(*self.fakes)
+        self.title_fakes = [ctypes.CFUNCTYPE(None)(note(n)) for n in ('party', 'menus', 'close', 'ready')]
+        self.title_fakes += [ctypes.CFUNCTYPE(None)(f) for f in (self.goes, note('settings'), note('title'))]
+        d.ILCT_VisitTitleCalls(*self.title_fakes)
 
     def working(self) -> bytes:
         return ctypes.string_at(self.image.va(WORKING), IMAGE_BYTES)
@@ -240,6 +243,13 @@ class World:
         self.dll.ILCT_OnlineStartWorld()
         self.game.place(struct.unpack_from('<I', world, 0x1244)[0])
         self.image.put_global(JUMP_LOCK, b'\1')
+
+    def goes(self):
+        """0x314530 from the title: the area is queued and nothing is locked."""
+        self.calls.append(('area', self.dll.ILCT_OnlineSaveLocked(), self.dll.ILCT_OnlineWorldHeld(), self.word(FROM_A_SAVE)))
+        self.begun.append(self.working())
+        self.told.append((self.dll.ILCT_VisitWord(0), self.dll.ILCT_VisitWord(1)))
+        self.game.place(struct.unpack_from('<I', self.begun[-1], 0x1244)[0])
 
     def puts(self, actor: int, at, home: int, always: int):
         self.put_there.append((actor, list(at.contents), home, always))

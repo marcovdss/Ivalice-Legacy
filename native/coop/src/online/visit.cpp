@@ -39,6 +39,8 @@ uint32_t g_number = 0;
 uint32_t g_location = 0;
 uint32_t g_starts = 0;
 bool g_there = false;
+bool g_from_title = false;
+bool g_title_gone = false;   // since the visit began
 visit_wait g_waits = VISIT_WAITS_FOR_NOTHING;
 uint64_t g_keep_at = 0;
 volatile uint32_t g_words[2];
@@ -88,7 +90,7 @@ bool keep_own(game_reader& r)
 }
 
 // The player's camera, sound and display settings stay theirs in every world.
-void go(game_reader& r, const uint8_t* image, uint32_t location, const visit_calls& calls)
+void put_image(game_reader& r, const uint8_t* image)
 {
     uint8_t* const world = reinterpret_cast<uint8_t*>(r.global(sf::WORKING));
     uint8_t settings[sf::SETTINGS_BYTES];
@@ -97,15 +99,56 @@ void go(game_reader& r, const uint8_t* image, uint32_t location, const visit_cal
     memcpy(world + sf::AT_SETTINGS, settings, sizeof(settings));
     *reinterpret_cast<volatile uint32_t*>(r.global(sf::FROM_A_SAVE)) = 1;
     __atomic_add_fetch(&g_words[1], 1u, __ATOMIC_RELEASE);
+}
+
+void started(uint32_t location)
+{
+    g_starts = world_starts();
+    g_location = location;
+    g_there = false;
+}
+
+void go(game_reader& r, const uint8_t* image, uint32_t location, const visit_calls& calls)
+{
+    put_image(r, image);
     calls.scripts_from_image();
     calls.settle_image();
     calls.start_world();
     for (int32_t group = 0; group < 4; ++group) {
         calls.end_scripts(group);
     }
-    g_starts = world_starts();
-    g_location = location;
-    g_there = false;
+    started(location);
+}
+
+void go_from_title(game_reader& r, const uint8_t* image, uint32_t location, const visit_calls& calls)
+{
+    put_image(r, image);
+    *reinterpret_cast<volatile uint8_t*>(r.global(sf::TITLE_KIND)) = sf::KIND_SAVE;
+    __atomic_and_fetch(reinterpret_cast<uint32_t*>(r.global(sf::PARTY_LOAD)), ~sf::PARTY_LOAD_SECOND, __ATOMIC_RELAXED);
+    calls.start_party();
+    calls.reset_menus();
+    calls.scripts_from_image();
+    calls.close_title();
+    calls.settle_image();
+    calls.ready_field();
+    calls.go_to_area();
+    calls.use_settings();
+    started(location);
+}
+
+void arrive_home()
+{
+    g_state = AT_HOME;
+    say_away(false);
+    release_world();
+    g_unlock = true;
+}
+
+// The title has read its save files and nothing else is on the way.
+bool title_quiet(game_reader& r)
+{
+    uint64_t party = 0;
+    return static_cast<int32_t>(word(r, sf::NEXT_AREA, 0)) < 0 && word(r, sf::FILE_TASK, 1) == 0 && r.u64(r.global(sf::PARTY), &party) && party != 0;
 }
 
 visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
@@ -114,11 +157,13 @@ visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
     if (!w.stay || w.image == nullptr || g_unlock) {
         return VISIT_NOTHING;
     }
-    if (!w.in_field || w.party_down || !quiet(r)) {
+    if (w.from_title ? !title_quiet(r) : !w.in_field || w.party_down || !quiet(r)) {
         g_waits = VISIT_WAITS_FOR_FIELD;
         return VISIT_NOTHING;
     }
-    if (w.now < g_keep_at || !keep_own(r)) {
+    if (w.from_title) {
+        g_place_count = 0;
+    } else if (w.now < g_keep_at || !keep_own(r)) {
         g_waits = VISIT_WAITS_FOR_OWN;
         g_keep_at = w.now < g_keep_at ? g_keep_at : w.now + KEEP_AGAIN_MS;
         return VISIT_NOTHING;
@@ -133,7 +178,9 @@ visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
     g_state = AWAY;
     say_away(true);
     g_number = w.number;
-    go(r, w.image, w.location, calls);
+    g_from_title = w.from_title;
+    g_title_gone = false;
+    (w.from_title ? go_from_title : go)(r, w.image, w.location, calls);
     return VISIT_BEGAN;
 }
 
@@ -148,6 +195,13 @@ visit_calls visit_calls_at(uintptr_t image_base)
     c.start_world = reinterpret_cast<decltype(c.start_world)>(sf::START_WORLD + slide);
     c.end_scripts = reinterpret_cast<decltype(c.end_scripts)>(sf::END_SCRIPTS + slide);
     c.put_there = reinterpret_cast<decltype(c.put_there)>(unit_facts::PUT_THERE + slide);
+    c.start_party = reinterpret_cast<decltype(c.start_party)>(sf::START_PARTY + slide);
+    c.reset_menus = reinterpret_cast<decltype(c.reset_menus)>(sf::RESET_MENUS + slide);
+    c.close_title = reinterpret_cast<decltype(c.close_title)>(sf::CLOSE_TITLE + slide);
+    c.ready_field = reinterpret_cast<decltype(c.ready_field)>(sf::READY_FIELD + slide);
+    c.go_to_area = reinterpret_cast<decltype(c.go_to_area)>(sf::GO_TO_AREA + slide);
+    c.use_settings = reinterpret_cast<decltype(c.use_settings)>(sf::USE_SETTINGS + slide);
+    c.to_title = reinterpret_cast<decltype(c.to_title)>(sf::TO_TITLE + slide);
     return c;
 }
 
@@ -159,12 +213,14 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     if (g_state == AT_HOME) {
         return begin(r, w, calls);
     }
-    if (world_starts() != g_starts) {
-        g_state = AT_HOME;
-        say_away(false);
-        release_world();
-        g_unlock = true;
-        return VISIT_LEFT;
+    g_title_gone = g_title_gone || !w.at_title;
+    if (world_starts() != g_starts || (w.at_title && g_title_gone)) {
+        const visit_event end = w.at_title && g_state == GOING_HOME ? VISIT_OVER : VISIT_LEFT;
+        arrive_home();
+        return end;
+    }
+    if (g_state == GOING_HOME && g_from_title) {
+        return VISIT_NOTHING;
     }
     // A menu or a scene can open later; it does not end the visit, but no other world starts under it.
     uint32_t location = 0;
@@ -176,15 +232,16 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     if (g_state == GOING_HOME) {
         visit_calls back = calls;
         each_unit(r, to_its_place, &back);
-        g_state = AT_HOME;
-        say_away(false);
-        release_world();
-        g_unlock = true;
+        arrive_home();
         return VISIT_OVER;
     }
     if (!w.stay) {
         g_state = GOING_HOME;
-        go(r, g_own, g_own_location, calls);
+        if (g_from_title) {
+            calls.to_title();
+        } else {
+            go(r, g_own, g_own_location, calls);
+        }
     } else if (w.image != nullptr && w.number != g_number) {
         g_number = w.number;
         go(r, w.image, w.location, calls);

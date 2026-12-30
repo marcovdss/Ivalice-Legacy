@@ -416,6 +416,7 @@ uint32_t arrows_held()
 
 // The keys any player has, whatever player 1's own device is: arrows, W, S, Enter and Space.
 constexpr uint32_t KEY_CONFIRM = 0x10;
+constexpr uint32_t KEY_BACK = 0x20;
 uint32_t g_keys = 0;
 
 uint32_t plain_keys()
@@ -424,9 +425,9 @@ uint32_t plain_keys()
     if (k == nullptr || !k->focused()) {
         return 0;
     }
-    constexpr uint8_t VK_ENTER = 0x0D, VK_SPACEBAR = 0x20, VK_UP_ARROW = 0x26, VK_DOWN_ARROW = 0x28;   // NOTADDR
+    constexpr uint8_t VK_ENTER = 0x0D, VK_ESC = 0x1B, VK_SPACEBAR = 0x20, VK_UP_ARROW = 0x26, VK_DOWN_ARROW = 0x28;   // NOTADDR
     return (k->down(VK_UP_ARROW) || k->down('W') ? DIR_UP : 0u) | (k->down(VK_DOWN_ARROW) || k->down('S') ? DIR_DOWN : 0u) |
-           (k->down(VK_ENTER) || k->down(VK_SPACEBAR) ? KEY_CONFIRM : 0u);
+           (k->down(VK_ENTER) || k->down(VK_SPACEBAR) ? KEY_CONFIRM : 0u) | (k->down(VK_ESC) ? KEY_BACK : 0u);
 }
 
 uint32_t poll(uint64_t now, uint8_t out[3], bool any_keyboard = false)
@@ -470,6 +471,7 @@ uint32_t poll(uint64_t now, uint8_t out[3], bool any_keyboard = false)
     in.pad_pressed = d.pad_pressed;
     in.keys_held = any_keyboard ? keys & (DIR_UP | DIR_DOWN) : arrows_held();
     in.act_pressed |= (keys_pressed & KEY_CONFIRM) != 0 ? 1u << ILC_ACTION_CONFIRM : 0u;
+    in.act_pressed |= (keys_pressed & KEY_BACK) != 0 ? 1u << ILC_ACTION_CANCEL : 0u;
     return commands_of(in, g_hold, now, out);
 }
 
