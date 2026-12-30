@@ -132,6 +132,7 @@ bool g_showing = false;          // the last step showed the host's world
 mirror_counts g_mirrored;
 scene g_scene;                   // a friend's: what the host told
 bool g_damaged = false;          // the host sent bytes that make no sense
+uint32_t g_nonsense_from = 0;    // the friend who did, until the module says they are out
 
 // Reliable records of one step, sent together.
 struct outbox {
@@ -259,6 +260,7 @@ void close_session()
     forget_world();
     world_start_watch(false);
     g_damaged = false;
+    g_nonsense_from = 0;
     g_dirty = true;
 }
 
@@ -504,8 +506,13 @@ void on_friend(const iln_event& e)
         say(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
     } else if (e.kind == ILN_EV_PLACE_FREE) {
         say(ILC_ONLINE_REASON_LOST, shown, " did not come back.");
-    } else if (about_friend(e.reason) != nullptr) {
-        say(e.reason, shown, about_friend(e.reason));
+    } else {
+        const bool nonsense = e.reason == ILN_KICKED && e.peer == g_nonsense_from;
+        const uint32_t reason = nonsense ? static_cast<uint32_t>(ILN_BAD_DATA) : e.reason;
+        g_nonsense_from = nonsense ? 0 : g_nonsense_from;
+        if (about_friend(reason) != nullptr) {
+            say(reason, shown, about_friend(reason));
+        }
     }
 }
 
@@ -537,6 +544,7 @@ void on_friend_record(const iln_event& e, uint64_t now)
     } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
         friend_wishes(e.peer, r.wish, watch_visit(), now);
     } else {
+        g_nonsense_from = e.peer;
         g_net->kick(e.peer);
     }
 }

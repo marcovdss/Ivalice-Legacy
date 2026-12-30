@@ -281,7 +281,7 @@ class HostTest(online.OnlineCase):
                     net.send(0, stream, data, len(data), reliable)
                     self.hear(net, told)
                     time.sleep(0.01)
-                self.assertEqual(host.status()['text'], 'Party One was removed.')
+                self.assertEqual(host.status()['text'], 'Party One was removed: that game sent something wrong.')
                 self.assertFalse(host.do('seat', 1)['remote'])
 
 

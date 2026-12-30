@@ -5,6 +5,7 @@ import ctypes
 import json
 import re
 import shutil
+import struct
 import tempfile
 import time
 import unittest
@@ -624,14 +625,16 @@ class OnlineStuckTest(unittest.TestCase):
 class OnlineCostTest(OnlineCase):
     def test_a_friend_who_floods_the_host(self):
         gone = 'Party One was removed: that game sent something wrong.'
-        for messages, pause, size, ends in ((40, 0.016, 1, {'Party One joined.'}), (20, 0, 1000, {'Party One joined.', gone}), (200, 0, 1, {gone})):
-            with self.subTest(messages=messages):
+        walks = struct.pack('<BHBI6f', 10, 29, 1, 1, *[1.0] * 6)  # one record of the kind STEER
+        for messages, pause, what, ends in ((40, 0.016, walks, {'Party One joined.'}), (20, 0, walks, {'Party One joined.', gone}), (200, 0, walks, {gone}),
+                                            (1, 0, b'x' * 1000, {gone}), (1, 0, walks + walks, {gone})):
+            with self.subTest(messages=messages, size=len(what)):
                 self.port = net_support.free_port()
                 host = self.open()
-                sender = flood(self.port, OnlineSessionTest.build_id(), 6, messages, pause, size)
+                sender = flood(self.port, OnlineSessionTest.build_id(), 6, messages, pause, what)
                 used = host.do('frames', 5)
                 sender.wait(10)
-                print(f'\nA friend who sends {messages} x {size} bytes at a time, ms per frame: {used}')
+                print(f'\nA friend who sends {messages} x {len(what)} bytes at a time, ms per frame: {used}')
                 self.assertEqual((used['polls'], used['state'], used['inside']), (1, 'HOSTING', used['text'] != gone))
                 self.assertIn(used['text'], ends)
                 self.assertGreater(used['frames'], 100)
