@@ -932,7 +932,10 @@ class DryArmEquivalenceTest(unittest.TestCase):
         d.ILCT_SkAttach.argtypes, d.ILCT_SkAttach.restype = [ctypes.c_uint64], ctypes.c_int32
         if d.ILCT_SkAttach(TWIN_BASE) != 1:
             raise AssertionError('the SK-01 and SK-02 handlers did not register')
-        for row in cls.twin.patch:
+        # The save lock as boot leaves it: prepared and off.
+        d.ILCT_OnlineSaveAttach(ctypes.c_uint64(TWIN_BASE))
+        cls.save_lock = {cls.twin.index[f'SV-0{k}'] for k in range(1, 5)}
+        for row in set(cls.twin.patch) - cls.save_lock:
             if row != w.ut01 and row not in cls.background | cls.growth | cls.skills:
                 d.ILCT_PatchSetClobber(row)
             d.ILCT_PatchSetSiteArmed(row, 1)
@@ -981,7 +984,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
                         try:
                             compare(self, emu, r['id'], a, b, baseline, state['gpr']['RSP'])
                             delta = tuple(x - y for x, y in zip(b['probe'], before))[:3]
-                            if core:
+                            if core or (forced and row in self.save_lock):
                                 self.assertEqual(delta, (1, 0, 1))
                             elif forced:
                                 self.assertEqual(delta, (1, 1, 0), 'DRY: the dispatcher must send it to stock')
