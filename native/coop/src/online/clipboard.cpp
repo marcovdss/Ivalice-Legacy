@@ -3,6 +3,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <string.h>
+
 #include "online/online.h"
 
 namespace ilc::online::clipboard {
@@ -23,6 +25,28 @@ bool open(HWND owner)
     return false;
 }
 
+void put_number(const wchar_t* format, DWORD number)
+{
+    const UINT id = RegisterClipboardFormatW(format);
+    const HGLOBAL data = id != 0 ? GlobalAlloc(GMEM_MOVEABLE, sizeof(number)) : nullptr;
+    void* const to = data != nullptr ? GlobalLock(data) : nullptr;
+    if (to != nullptr) {
+        memcpy(to, &number, sizeof(number));
+        GlobalUnlock(data);
+    }
+    if (data != nullptr && (to == nullptr || SetClipboardData(id, data) == nullptr)) {
+        GlobalFree(data);
+    }
+}
+
+// Keeps the code out of the clipboard history, the cloud clipboard and clipboard managers.
+void mark_private()
+{
+    put_number(L"ExcludeClipboardContentFromMonitorProcessing", 0);
+    put_number(L"CanIncludeInClipboardHistory", 0);
+    put_number(L"CanUploadToCloudClipboard", 0);
+}
+
 outcome put()
 {
     // Windows refuses new data from a clipboard without an owner window.
@@ -39,7 +63,10 @@ outcome put()
             to[i] = static_cast<wchar_t>(g_code.text[i]);
         }
         GlobalUnlock(data);
-        done = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, data) != nullptr;
+        if (EmptyClipboard()) {
+            mark_private();
+            done = SetClipboardData(CF_UNICODETEXT, data) != nullptr;
+        }
     }
     if (!done && data != nullptr) {
         GlobalFree(data);

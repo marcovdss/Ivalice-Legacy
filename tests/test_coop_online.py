@@ -490,6 +490,13 @@ class ClipboardTest(OnlineCase):
         s = friend.wait(lambda s: s['state'] == 'OFF')
         self.assertEqual(s['text'], 'Another program is using the clipboard. Try again.')
 
+    def test_the_code_stays_out_of_clipboard_histories(self):
+        host, _ = self.hosting()
+        self.assertEqual(host.do('private_marks'), {'ExcludeClipboardContentFromMonitorProcessing': 0, 'CanIncludeInClipboardHistory': 0,
+                                                    'CanUploadToCloudClipboard': 0})
+        host.do('write', 'something else')
+        self.assertEqual(set(host.do('private_marks').values()), {None})
+
     def test_a_second_request_during_a_copy(self):
         host = self.game()
         host.do('hold', 0.5)

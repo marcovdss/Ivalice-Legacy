@@ -182,7 +182,7 @@ def main() -> None:
                 start = time.perf_counter()
                 game.dll.ILCT_OnlineShutDown()
                 answer = time.perf_counter() - start
-            elif name in ('write', 'read', 'hold'):
+            elif name in ('write', 'read', 'hold', 'promise', 'private_marks'):
                 answer = getattr(own_clipboard, name)(*args)
             else:
                 answer = getattr(game, name)(*args, **how)

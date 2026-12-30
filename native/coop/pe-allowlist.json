@@ -275,7 +275,8 @@
       "CloseClipboard",
       "EmptyClipboard",
       "GetClipboardData",
-      "SetClipboardData"
+      "SetClipboardData",
+      "RegisterClipboardFormatW"
     ],
     "WINMM.dll": [
       "timeBeginPeriod",
@@ -330,7 +331,7 @@
     "KERNEL32.dll!GetProcAddress, GetModuleHandleW": "diagnostic lines (src/runtime/log.cpp): simpleLog.dll, the FF12 module loader's logger, is looked up among the modules already loaded (never loaded, never imported) and its _log export taken by name, so the co-op thread can write the module's lines into hook.log",
     "KERNEL32.dll!FindFirstFileExW, FindNextFileW, FindClose": "HUD themes (Phase 8): the co-op thread lists the folder names under x64/scripts/config/IvaliceLegacy/themes (directories only, FindExSearchLimitToDirectories) to offer player themes in the Mod Menu; nothing else is enumerated",
     "bcrypt.dll!BCryptGenRandom": "Online party code (src/online/party_code.cpp): 20 random bytes per code from the system generator",
-    "USER32.dll!OpenClipboard, CloseClipboard, EmptyClipboard, GetClipboardData, SetClipboardData": "Online party code (src/online/clipboard.cpp): written once per Host or Copy the code again, read once per Connect with the copied code, on a worker thread that ends after at most a second; never watched, and text that is not a party code is dropped",
+    "USER32.dll!OpenClipboard, CloseClipboard, EmptyClipboard, GetClipboardData, SetClipboardData, RegisterClipboardFormatW": "Online party code (src/online/clipboard.cpp): written once per Host or Copy the code again, read once per Connect with the copied code, on a worker thread that tries for at most a second and can stay longer only while Windows waits for the program that owns the text; never watched, and text that is not a party code is dropped. The registered formats keep the code out of the clipboard history and the cloud clipboard",
     "KERNEL32.dll!GlobalAlloc, GlobalFree, GlobalLock, GlobalUnlock, GlobalSize": "the memory block the clipboard takes and gives (src/online/clipboard.cpp)",
     "USER32.dll!CreateWindowExW, DestroyWindow": "the message-only owner window Windows wants for new clipboard data (src/online/clipboard.cpp), gone right after; also SDL2"
   },

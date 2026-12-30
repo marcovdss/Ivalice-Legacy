@@ -6,8 +6,9 @@ import threading
 import time
 from ctypes import wintypes
 
-UOI_NAME, CF_UNICODETEXT, GMEM_MOVEABLE = 2, 13, 2
+UOI_NAME, CF_UNICODETEXT, GMEM_MOVEABLE, WM_RENDERFORMAT = 2, 13, 2, 0x305
 P = ctypes.c_void_p
+WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, P, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 u, k = ctypes.WinDLL('user32'), ctypes.WinDLL('kernel32')
 for dll, name, result, arguments in (
         (u, 'CreateWindowStationW', P, [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, P]),
@@ -17,7 +18,10 @@ for dll, name, result, arguments in (
         (u, 'OpenClipboard', wintypes.BOOL, [P]), (u, 'GetClipboardData', P, [wintypes.UINT]),
         (u, 'SetClipboardData', P, [wintypes.UINT, P]),
         (u, 'CreateWindowExW', P, [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD] + [ctypes.c_int] * 4 + [P] * 4),
-        (u, 'DestroyWindow', wintypes.BOOL, [P]),
+        (u, 'DestroyWindow', wintypes.BOOL, [P]), (u, 'RegisterClipboardFormatW', wintypes.UINT, [wintypes.LPCWSTR]),
+        (u, 'SetWindowLongPtrW', P, [P, ctypes.c_int, P]),
+        (u, 'DefWindowProcW', ctypes.c_ssize_t, [P, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]),
+        (u, 'PeekMessageW', wintypes.BOOL, [P, P, wintypes.UINT, wintypes.UINT, wintypes.UINT]), (u, 'DispatchMessageW', ctypes.c_ssize_t, [P]),
         (k, 'GlobalAlloc', P, [wintypes.UINT, ctypes.c_size_t]), (k, 'GlobalLock', P, [P]), (k, 'GlobalUnlock', wintypes.BOOL, [P])):
     function = getattr(dll, name)
     function.restype, function.argtypes = result, arguments
@@ -86,6 +90,55 @@ def read() -> str | None:
         k.GlobalUnlock(handle)
         return text
     return _in_a_thread(work)
+
+
+def private_marks() -> dict[str, int | None]:
+    """The formats that keep a copied text out of histories, the cloud and clipboard managers."""
+    names = ('ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard')
+
+    def work():
+        out = {}
+        for name in names:
+            handle = u.GetClipboardData(u.RegisterClipboardFormatW(name))
+            out[name] = ctypes.c_uint32.from_address(k.GlobalLock(handle)).value if handle else None
+            if handle:
+                k.GlobalUnlock(handle)
+        return out
+    return _in_a_thread(work)
+
+
+def promise(seconds: float, text: str) -> None:
+    """Another program puts text there that it hands over only when asked, and does not answer for a while."""
+    check()
+    ready = threading.Event()
+
+    def owner():
+        def answers(window, message, w, l):
+            if message == WM_RENDERFORMAT:
+                data = text.encode('utf-16-le') + b'\0\0'
+                handle = k.GlobalAlloc(GMEM_MOVEABLE, len(data))
+                ctypes.memmove(k.GlobalLock(handle), data, len(data))
+                k.GlobalUnlock(handle)
+                u.SetClipboardData(CF_UNICODETEXT, handle)
+                return 0
+            return u.DefWindowProcW(window, message, w, l)
+        window = u.CreateWindowExW(0, 'STATIC', '', 0, 0, 0, 0, 0, P(-3), None, None, None)
+        procedure = WNDPROC(answers)
+        u.SetWindowLongPtrW(window, -4, ctypes.cast(procedure, P))
+        u.OpenClipboard(window)
+        u.EmptyClipboard()
+        u.SetClipboardData(CF_UNICODETEXT, None)
+        u.CloseClipboard()
+        ready.set()
+        time.sleep(seconds)
+        message, end = wintypes.MSG(), time.time() + 5
+        while time.time() < end:
+            while u.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
+                u.DispatchMessageW(ctypes.byref(message))
+            time.sleep(0.01)
+    threading.Thread(target=owner, daemon=True).start()
+    if not ready.wait(5):
+        raise AssertionError('no owner')
 
 
 def hold(seconds: float) -> None:

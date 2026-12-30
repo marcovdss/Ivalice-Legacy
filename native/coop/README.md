@@ -71,7 +71,9 @@ UT-01 does when FP-01 is not armed.
 
 Every session gets a new party code, `ILC-` and 20 random letters and digits. The host's game puts it on the
 clipboard, and the friend's game reads the clipboard once when they connect. The code never reaches Lua, a log or a
-file, and it is wiped when the session ends. Clipboard text that is not a party code is dropped.
+file, and it is wiped when the session ends. Clipboard text that is not a party code is dropped. The copied code is
+marked to stay out of the clipboard history, the cloud clipboard and clipboard managers.
+
 
 Friends see the player's Steam name, or "Player" without one. The Windows user name and the PC's name are never read.
 Names are cut to 24 characters, and anything outside plain ASCII becomes "?".
