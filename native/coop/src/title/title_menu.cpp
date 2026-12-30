@@ -33,6 +33,7 @@ static_assert(OPEN < patch::SITE_COUNT && patch::SITES[OPEN].subsystem == ILC_SI
 uintptr_t g_base = facts::IMAGE_VA;
 uint32_t g_first_row = 0;
 bool g_open = false;
+bool g_own = false;
 // The script reads and writes only the state in it.
 alignas(16) uint8_t g_menu[facts::MENU_BYTES];
 
@@ -59,10 +60,12 @@ void close(uint8_t result)
     g_open = false;
 }
 
+using fade_fn = void (*)(int32_t slot, int32_t frames, int32_t in, int32_t);
+
 int32_t on_open(patch::ctx* c, uint32_t)
 {
     const uintptr_t open = global<uintptr_t>(facts::MENU);
-    if (global<uintptr_t>(facts::LOGO) == 0 || (open != 0 && !g_open)) {
+    if (!g_own || global<uintptr_t>(facts::LOGO) == 0 || (open != 0 && !g_open)) {
         return patch::RUN_ORIGINAL;
     }
     if (open == 0) {
@@ -79,12 +82,11 @@ int32_t on_open(patch::ctx* c, uint32_t)
 
 void leave_the_game()
 {
-    using fade_fn = void (*)(int32_t kind, int32_t frames, int32_t, int32_t);
     using music_fn = void (*)(uint32_t track, int32_t frames, int32_t);
     using one_fn = void (*)(int32_t);
     const int32_t frames =
         facts::FADE_FRAMES * (global<uint32_t>(facts::FAST_FRAMES) != 0 ? global<int32_t>(facts::FRAME_SCALE) : 1);
-    reinterpret_cast<fade_fn>(at(facts::FADE_OUT))(3, frames, 0, 0);
+    reinterpret_cast<fade_fn>(at(facts::FADE))(facts::EXIT_FADE_SLOT, frames, 0, 0);
     reinterpret_cast<music_fn>(at(facts::MUSIC_OUT))(global<uint32_t>(facts::TRACK), frames, 0);
     reinterpret_cast<one_fn>(at(facts::QUIT_AFTER))(frames * 2);
     reinterpret_cast<one_fn>(at(facts::INPUT_OFF))(0);
@@ -102,10 +104,27 @@ void menu_attach(uintptr_t image_base)
 
 void menu_own(bool on)
 {
-    patch::set_site_armed(OPEN, on);
-    if (!on && g_open) {
-        close(facts::RESULT_CLOSED);
+    if (on != g_own) {
+        g_own = on;
+        patch::set_site_armed(OPEN, on);
     }
+    if (!on && g_open) {
+        const uint8_t row = static_cast<uint8_t>(g_first_row);
+        close(facts::RESULT_OPEN);
+        if (global<uintptr_t>(facts::LOGO) != 0) {
+            reinterpret_cast<void (*)(uint8_t)>(at(facts::OPEN_MENU))(row);
+        }
+    }
+}
+
+bool menu_ready()
+{
+    return patch::trampoline(OPEN) != nullptr;
+}
+
+bool menu_foreign()
+{
+    return !g_open && global<uintptr_t>(facts::MENU) != 0;
 }
 
 void menu_step()
@@ -140,6 +159,61 @@ bool menu_choose(choice c)
     }
     close(c);
     return true;
+}
+
+uint32_t fade_id()
+{
+    return global<uint32_t>(facts::FADE_SLOT);
+}
+
+float black(uint32_t slot)
+{
+    const uintptr_t at_slot = facts::FADE_SLOT + slot * facts::FADE_SLOT_BYTES;
+    const uint32_t id = global<uint32_t>(at_slot);
+    if (id == 0) {
+        return 0.0f;
+    }
+    const bool in = global<uint8_t>(at_slot + facts::FADE_IN) == 1;
+    if (global<uint8_t>(at_slot + facts::FADE_STATE) == 2) {
+        return 1.0f;
+    }
+    for (uint32_t k = 0; k < facts::EFFECT_COUNT; ++k) {
+        const uintptr_t effect = facts::EFFECTS + k * facts::EFFECT_BYTES;
+        const uint32_t held = global<uint32_t>(effect + facts::EFFECT_ID);
+        if (held == 0) {
+            break;
+        }
+        if (held == id) {
+            const int32_t length = global<int32_t>(effect + facts::EFFECT_LENGTH);
+            const int32_t age = global<int32_t>(effect + facts::EFFECT_AGE);
+            const float t = length <= 0 || age >= length ? 1.0f : age <= 0 ? 0.0f
+                                                                            : static_cast<float>(age) / static_cast<float>(length);
+            return in ? 1.0f - t : t;
+        }
+    }
+    return in ? 0.0f : 1.0f;
+}
+
+bool fading_in()
+{
+    return fade_id() != 0 && global<uint8_t>(facts::FADE_SLOT + facts::FADE_IN) == 1 &&
+           global<int32_t>(facts::FADE_SLOT + facts::FADE_LENGTH) >= facts::MENU_FADE_FRAMES * 2;
+}
+
+void fade(bool in)
+{
+    global<uint32_t>(facts::FADE_LAYER) = facts::SCRIPT_LAYER;
+    reinterpret_cast<fade_fn>(at(facts::FADE))(0, facts::MENU_FADE_FRAMES, in ? 1 : 0, 0);
+}
+
+void drop_fade()
+{
+    reinterpret_cast<void (*)(int32_t)>(at(facts::FADE_DROP))(0);
+}
+
+void sound(int32_t id)
+{
+    reinterpret_cast<int32_t (*)(int32_t)>(at(facts::UI_SOUND))(id);
 }
 
 }

@@ -144,7 +144,7 @@ SOURCES += ['src/overlay/menu_aa.cpp']
 # Job-tied stat growth (GA-01, GA-02) and its per-save history.
 SOURCES += ['src/growth/growth.cpp']
 # The title screen's menu (TM-01).
-SOURCES += ['src/title/title_menu.cpp']
+SOURCES += ['src/title/title_menu.cpp', 'src/title/title_art.cpp', 'src/title/title_screen.cpp']
 # Class skills on the Quickening rows (SK-01).
 SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
 # Online: the session kept by the network module, which this DLL only looks up.
@@ -198,7 +198,7 @@ TEST_SOURCES += ['testsupport/battle_log_tests.cpp']
 TEST_SOURCES += ['testsupport/world_marks_tests.cpp']
 TEST_SOURCES += ['testsupport/battle_hud_tests.cpp', 'testsupport/layout_tests.cpp']
 TEST_SOURCES += ['testsupport/options_tests.cpp']
-TEST_SOURCES += ['testsupport/overlay_tests.cpp']
+TEST_SOURCES += ['testsupport/overlay_tests.cpp', 'testsupport/title_tests.cpp']
 TEST_SOURCES += ['testsupport/treasure_log_tests.cpp']
 TEST_SOURCES += ['testsupport/overlay_hud_tests.cpp']
 TEST_SOURCES += ['testsupport/theme_tests.cpp']

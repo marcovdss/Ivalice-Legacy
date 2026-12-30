@@ -68,7 +68,7 @@
 #include "skills/skills.h"
 #include "skills/use_skill.h"
 #include "submit/submit.h"
-#include "title/title_menu.h"
+#include "title/title_screen.h"
 #include "wait/wait.h"
 
 namespace ilc::boot {
@@ -799,7 +799,7 @@ bool run_steps()
     online::world_hold_attach(g_host.image_base);
     online::world_start_attach();
     online::puppets_attach(g_host.image_base);
-    title::menu_attach(g_host.image_base);
+    title::screen::attach(g_host.image_base, g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr);
     gtq::seal();
     // FIRST_EPOCH until a world exists, a new one at every boundary.
     static ilc_settings applied_now;
@@ -954,6 +954,7 @@ DWORD WINAPI init_main(void*)
             hud::rings::step(now);
             hud::target_circle::step(now);
             overlay::step(now);
+            title::screen::log_step();
             interaction::step(now);
             isolation::publish(now);  // after the heartbeat
             firewall::step(now);      // after isolation and interaction

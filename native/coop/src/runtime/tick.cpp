@@ -17,7 +17,7 @@
 #include "overlay/overlay.h"
 #include "party/party.h"
 #include "runtime/game_thread.h"
-#include "title/title_menu.h"
+#include "title/title_screen.h"
 #include "wait/wait.h"
 
 namespace ilc::tick {
@@ -186,7 +186,7 @@ int32_t ut01(patch::ctx* c, uint32_t epoch)
     // A gameplay rule: any mode, any co-op state.
     growth::tick(epoch);
     online::step(online::UI_TICK);
-    title::menu_step();
+    title::screen::step(patch::now_ms());
     const int32_t decision = party::after_wanted() ? patch::CALL_AROUND : patch::RUN_ORIGINAL;
     note_cost(started);
     __atomic_store_n(&g_in_tick, 0u, __ATOMIC_RELEASE);
@@ -211,7 +211,7 @@ int32_t ut01_stale(patch::ctx* c, uint32_t epoch)
     hud::target_circle::stale_tick();
     hud::target_info::giveback::tick(patch::now_ms(), epoch);
     online::step(online::UI_TICK);
-    title::menu_step();
+    title::screen::step(patch::now_ms());
     __atomic_store_n(&g_in_tick, 0u, __ATOMIC_RELEASE);
     return patch::RUN_ORIGINAL;
 }

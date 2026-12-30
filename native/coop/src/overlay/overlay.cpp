@@ -38,6 +38,7 @@
 #include "runtime/guard.h"
 #include "runtime/log.h"
 #include "runtime/probe.h"
+#include "title/title_screen.h"
 
 namespace ilc::overlay {
 namespace {
@@ -382,6 +383,63 @@ bool diorama_frame(patch::ctx* c, uint64_t now)
     if (j.result == gpu::DRAWN || j.result == gpu::READY) {
         diorama::note_drawn(now);
     }
+    return true;
+}
+
+// ---- the title screen (render thread) ----
+struct title_job {
+    uint64_t renderer;
+    title::screen::look look;
+    bool empty;
+    bool ready;
+    int32_t result;
+    uint32_t finished;
+    gpu::frame_info info;
+};
+
+void run_title_job(void* arg)
+{
+    title_job& j = *static_cast<title_job*>(arg);
+    theme::take_pending();
+    const gpu::status_view gs = gpu::status();
+    const space sp = make_space(gs.last_w, gs.last_h);
+    font::set_pixel_scale(sp.scale > 0.0f ? sp.scale : 1.0f);
+    const title::art::sheet& s = *title::art::ready();
+    const gpu::picture p = {s.w, s.h, title::art::LEVELS, s.level};
+    gpu::want_picture(&p);
+    g_batch.clear();
+    if (!j.empty) {
+        title::screen::compose(g_batch, j.look, s, margins_of(sp));
+    }
+    j.result = gpu::frame(j.renderer, g_batch, &j.info);
+    j.ready = gpu::picture_ready();
+    j.finished = 1;
+}
+
+// True when the frame was the title's (drawn or refused).
+bool title_frame(patch::ctx* c, uint64_t now)
+{
+    title_job j = {};
+    if (!title::screen::begin(now, &j.look, &j.empty)) {
+        return false;
+    }
+    frontend::presenter::break_run();
+    j.renderer = c->rcx;
+    const int32_t r = guard::call(run_title_job, &j);
+    if (r == guard::FAULTED) {
+        guard::call(run_restore, nullptr);
+        bump(g_counters.faults);
+        event(EV_FAULT);
+        __atomic_store_n(&g_dead, 1u, __ATOMIC_RELEASE);
+        patch::fault_subsystem(ILC_SUBSYS_RENDER);
+        return true;
+    }
+    if (r != guard::RETURNED || j.finished == 0) {
+        bump(g_counters.busy);
+        return true;
+    }
+    note_result(j.result, j.info);
+    title::screen::drawn((j.result == gpu::DRAWN || j.result == gpu::READY) && j.ready, now);
     return true;
 }
 
@@ -1144,6 +1202,9 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
     }
     const uint64_t now = patch::now_ms();
     backdrop_frame(c->rcx);
+    if (title_frame(c, now)) {
+        return patch::RUN_ORIGINAL;
+    }
     if (diorama_frame(c, now)) {
         return patch::RUN_ORIGINAL;   // the main menu is the diorama's this frame
     }

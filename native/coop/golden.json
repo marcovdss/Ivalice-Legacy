@@ -1,7 +1,7 @@
 {
-  "dllSha256": "b4fbc9fc5b091aca60045c5427f11e9fee109d85619811541da4e61cfdc93886",
-  "dllSize": 3344384,
-  "sourceId": "b9c53d5f6ec3cabaf14e95d44122836e00ddc03eff11fe0b7d7fba45b06ecdcd",
+  "dllSha256": "d73f1335c22967aef1cae8ef38f9fabd06842138630d2c6e470f826af70eb156",
+  "dllSize": 3359744,
+  "sourceId": "5d85ced423a9ef888147f1e99bc4ab58f821c758e8155ae15de1c9a6432d5fa3",
   "schemaSha256": "f34239644cfec2021333a301b1b7abb0fddb33d723a253361d3781687dc425bc",
   "packages": {
     "mingw-w64-ucrt-x86_64-gcc": "mingw-w64-ucrt-x86_64-gcc 16.2.0-3",
