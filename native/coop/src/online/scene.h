@@ -22,6 +22,11 @@ struct scene_unit {
     uint32_t acts;          // another number for every action, 0 none yet
 };
 
+struct scene_gear {
+    uint32_t told;          // another number for every GEAR, 0 none yet
+    uint16_t worn[GEAR_SLOTS];
+};
+
 struct scene {
     bool entered;           // nothing counts before the first AREA
     area_record area;
@@ -40,6 +45,8 @@ struct scene {
     uint32_t acts;
     hit_record hits[HITS_KEPT];   // hit n is in place n % HITS_KEPT
     uint32_t hit_count;
+    scene_gear gear[GEAR_MEMBERS];
+    uint32_t gears;
 };
 
 void scene_clear(scene& s);

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "online/friends.h"
+#include "online/gear.h"
 #include "online/hits.h"
 #include "online/leave.h"
 #include "online/mirror.h"
@@ -520,6 +521,42 @@ uint32_t ILCT_MirrorRoster(uint64_t image, uint64_t now, int32_t* out)
     return g_party_sets;
 }
 
+void ILCT_GearClear(void) { online::gear_clear(); }
+void ILCT_GearSkip(void) { online::gear_skip(); }
+
+// One step of a friend's game. Returns the bytes of the last wish it told.
+uint32_t ILCT_GearFollow(uint64_t image, const online::gear_calls* calls, uint64_t now, uint8_t* out)
+{
+    static uint32_t len;
+    static uint8_t* bytes;
+    len = 0;
+    bytes = out;
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::gear_follow(r, g_mirror_scene, *calls, now, [](void*, const online::record& rec) { len = online::write_record(rec, bytes, online::RECORD_MAX); }, nullptr);
+    return len;
+}
+
+// By the rules for that friend, or with peer 0 as a wish of that seat that already passed them.
+int32_t ILCT_GearWish(uint32_t peer, uint32_t seat, const uint8_t* bytes, uint32_t len)
+{
+    online::record r;
+    if (online::read_record(bytes, len, &r) != len || r.kind != online::REC_GEAR) {
+        return 0;
+    }
+    if (peer != 0) {
+        online::friend_dresses(peer, r.gear);
+    } else {
+        online::gear_wished(static_cast<uint8_t>(seat), r.gear);
+    }
+    return 1;
+}
+
+void ILCT_GearGrant(uint64_t image, const online::gear_calls* calls)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::gear_grant(r, *calls);
+}
+
 // 0 nothing, 1 it walks, 2 it is put there, 3 the player walks it and it is put there.
 uint32_t ILCT_MirrorWay(uint64_t actor)
 {
@@ -544,6 +581,7 @@ int32_t ILCT_FriendWay(uint32_t seat, const float* here, uint64_t now, online::w
 void ILCT_FriendsClear(void) { online::friends_clear(); }
 void ILCT_FriendIn(uint32_t peer) { online::friend_in(peer); }
 void ILCT_FriendAway(uint32_t peer) { online::friend_away(peer); }
+void ILCT_FriendMay(uint32_t peer, uint32_t talk) { online::friend_may(peer, talk != 0); }
 int32_t ILCT_FriendWish(uint32_t peer, const uint8_t* bytes, uint32_t len, uint32_t visit, uint64_t now)
 {
     online::record r;

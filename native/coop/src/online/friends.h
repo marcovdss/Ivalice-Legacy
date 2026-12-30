@@ -23,6 +23,8 @@ void friend_away(uint32_t peer);           // the character goes to its gambits,
 void friend_out(uint32_t peer);
 void friend_may(uint32_t peer, bool talk);  // else chests only
 void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t now);
+// Their own character's gear, and with the second right everybody's.
+void friend_dresses(uint32_t peer, const gear_record& r);
 void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now);
 void friends_step(session::game_reader& r, uint64_t now, tell_peer_fn tell, void* self);
 

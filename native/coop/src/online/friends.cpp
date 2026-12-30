@@ -7,7 +7,9 @@
 #include <string.h>
 
 #include "input/input_service.h"
+#include "online/gear.h"
 #include "online/units_here.h"
+#include "online/watch.h"
 #include "session/session.h"
 
 namespace ilc::online {
@@ -311,6 +313,19 @@ void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t 
     g_wishes[f->seat][r.kind - 1] = {true, now, r};
     ReleaseSRWLockExclusive(&g_lock);
     g_wishes_until = now + WISH_KEPT_MS;
+}
+
+void friend_dresses(uint32_t peer, const gear_record& r)
+{
+    const one_friend* const f = find(peer);
+    if (f != nullptr && !f->away && f->seat != NO_SEAT && (f->talks || (f->told && f->last.member == r.member))) {
+        gear_wished(f->seat, r);
+        return;
+    }
+    if (f != nullptr && f->seat != NO_SEAT) {
+        refuse_wish(f->seat);
+    }
+    watch_gear_again(r.member);
 }
 
 void friends_step(session::game_reader& reader, uint64_t now, tell_peer_fn tell, void* self)

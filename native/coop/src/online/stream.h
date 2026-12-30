@@ -23,6 +23,7 @@ enum record_kind : uint8_t {
     REC_HIT = 13,
     REC_STILL = 14,     // why the host's world stands still
     REC_LEAVE = 15,     // who waits at an exit
+    REC_GEAR = 16,      // from a friend: what they chose
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2 };   // IMAGE: world_image.h
@@ -34,6 +35,8 @@ constexpr uint32_t RECORD_HEAD = 3;
 constexpr uint32_t RECORD_MAX = 1100;
 constexpr uint16_t NO_MEMBER = 0xFFFF;
 constexpr uint16_t NO_FOE = 0xFFFF;
+constexpr uint32_t GEAR_SLOTS = 5;
+constexpr uint32_t GEAR_MEMBERS = 40;
 
 struct area_record {
     uint32_t location;
@@ -87,6 +90,12 @@ struct party_record {
     uint16_t layout[PARTY_LAYOUT];   // who has a body
     uint16_t leader;
     uint16_t roster[PARTY_LAYOUT];   // four in front, then who waits behind
+};
+
+// Weapon, off hand, head, body, accessory: content ids as the game keeps them, 0xFFFF empty.
+struct gear_record {
+    uint16_t member;
+    uint16_t worn[GEAR_SLOTS];
 };
 
 struct check_record {
@@ -187,6 +196,7 @@ struct record {
         still_record still;
         leave_record leave;
         hit_record hit;
+        gear_record gear;
     };
 };
 

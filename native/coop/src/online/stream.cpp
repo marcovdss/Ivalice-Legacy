@@ -127,6 +127,16 @@ void fields(C& c, party_record& r)
 }
 
 template <typename C>
+void fields(C& c, gear_record& r)
+{
+    c(r.member);
+    for (uint16_t& v : r.worn) {
+        c(v);
+    }
+    c.ok = c.ok && r.member < GEAR_MEMBERS;
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -243,6 +253,8 @@ void body(C& c, record& r)
         return fields(c, r.still);
     case REC_LEAVE:
         return fields(c, r.leave);
+    case REC_GEAR:
+        return fields(c, r.gear);
     default:
         c.ok = false;
     }

@@ -10,12 +10,13 @@ import test_coop_menu as tm
 import test_coop_submit as ts
 import test_coop_targets as tg
 from coop_native_support import native_test
+from coop_online_gear import CAP, FISTS, Gear, between_frames
 from coop_online_world import World
 from coop_online_support import coop_dll
 from coop_session_support import FACT, GATE, PHASE, SEATF, GameWorld, Record
 from test_coop_online_world import SEAT, STEER, WISH, rec
 
-REFUSED = 12
+REFUSED, GEAR = 12, 16
 PEER, OTHER, VISIT = 7, 8, 3
 CHARACTER, GAMBITS, ORDER = 1, 2, 3
 CURE, RAISE = 0x00, 0x04
@@ -179,6 +180,24 @@ class HostTest(fe.LayerCase):
         self.assertEqual(self.wishes(wish(GAMBITS, 0)), [], 'they are off')
         self.assertEqual(self.wishes(wish(GAMBITS, 1)), [('set', 1, 1)])
         self.assertEqual(self.told(), [(PEER, SEAT, 1, 1, 1)])
+
+    def test_whose_gear_a_friend_may_change(self):
+        between_frames(self.img, self.gw.battle)
+        gear = Gear(self.img, self.gw.battle, {}, {CAP: 3})
+        for m in range(3):
+            gear.wears(m, FISTS, *[NOBODY] * 4)
+        self.d.ILCT_GearClear()
+        self.addCleanup(self.d.ILCT_GearClear)
+        self.d.ILCT_GearGrant.argtypes = [ctypes.c_uint64, ctypes.c_void_p]
+        for member, right, peer, want in ((1, 0, PEER, CAP), (0, 0, PEER, NOBODY), (0, 0, OTHER, NOBODY), (0, 1, PEER, CAP)):
+            with self.subTest(member=member, right=right, peer=peer):
+                self.d.ILCT_FriendMay(PEER, right)
+                bytes_ = rec(GEAR, '6H', member, FISTS, NOBODY, CAP, NOBODY, NOBODY)
+                self.assertEqual(self.d.ILCT_GearWish(peer, 0, bytes_, len(bytes_)), 1)
+                self.d.ILCT_GearGrant(self.img.base, ctypes.byref(gear.fns))
+                gear.loaded()
+                self.assertEqual(gear.wears(member)[2], want)
+                self.assertEqual(self.told(), [(PEER, REFUSED)] if want == NOBODY and peer == PEER else [])
 
     def test_the_last_order_counts(self):
         a, b = (self.handle(f) for f in self.foes)

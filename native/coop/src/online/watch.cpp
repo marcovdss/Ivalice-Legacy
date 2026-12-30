@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "online/gear.h"
 #include "online/hits.h"
 #include "online/scene.h"
 #include "online/unit_facts.h"
@@ -45,6 +46,8 @@ struct watch {
     uint32_t location;
     uint8_t visit;
     party_record party;
+    bool gear_told[GEAR_MEMBERS];
+    uint16_t gear[GEAR_MEMBERS][GEAR_SLOTS];
     told_unit units[UNITS_MAX];
     uint32_t left_out;
     uint64_t scan_at;
@@ -312,6 +315,23 @@ bool tell_party(game_reader& r, teller& t, bool always)
     return true;
 }
 
+void tell_gear(game_reader& r, teller& t)
+{
+    for (const uint16_t member : g_watch.party.roster) {
+        record g = {};
+        if (member >= GEAR_MEMBERS || !gear_here(r, member, g.gear.worn)) {
+            continue;
+        }
+        if (!g_watch.gear_told[member] || memcmp(g_watch.gear[member], g.gear.worn, sizeof(g.gear.worn)) != 0) {
+            g.kind = REC_GEAR;
+            g.gear.member = member;
+            g_watch.gear_told[member] = true;
+            memcpy(g_watch.gear[member], g.gear.worn, sizeof(g.gear.worn));
+            t.tell(t.self, g);
+        }
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -331,6 +351,13 @@ void tell_check(teller& t)
 void watch_restart()
 {
     g_watch.running = false;
+}
+
+void watch_gear_again(uint16_t member)
+{
+    if (member < GEAR_MEMBERS) {
+        g_watch.gear_told[member] = false;
+    }
 }
 
 uint32_t watch_left_out()
@@ -394,6 +421,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         g_watch.scan_at = g_watch.party_at = now;
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
+            tell_gear(r, t);
             scan(r, t);
         }
     } else if (now - g_watch.party_at >= WATCH_PARTY_MS) {

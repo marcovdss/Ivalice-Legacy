@@ -19,6 +19,9 @@ using set_party_fn = void (*)(const int32_t* members, uint32_t flags);
 
 void roster_step(session::game_reader& r, const scene& s, set_party_fn set, uint64_t now);
 void roster_clear();
+// Between two frames of play, with no menu, area change or party change going on.
+bool party_may_change(session::game_reader& r);
+bool party_loads(session::game_reader& r);   // bodies of the party are on their way
 // Bit n for each member with a body in the host's game, 0 before it told any.
 uint64_t roster_bodies(const scene& s);
 

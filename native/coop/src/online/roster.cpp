@@ -37,24 +37,24 @@ members closed(const uint16_t* from)
     return out;
 }
 
-bool loading(session::game_reader& r)
+}
+
+bool party_loads(session::game_reader& r)
 {
     uintptr_t task = 0;
     return !r.ptr(r.global(towns::facts::PARTY_TASK_PTR), &task) || task != 0;
 }
 
-bool may_change(session::game_reader& r)
+bool party_may_change(session::game_reader& r)
 {
     uintptr_t block = 0;
     uint32_t mode = 0;
     uint32_t locks = 0;
     uint32_t menu = 0;
     uint32_t area = 0;
-    return !loading(r) && r.ptr(r.global(pf::PARTY_BLOCK_PTR), &block) && block != 0 && r.u32(block + pf::MODE_BITS, &mode) &&
+    return !party_loads(r) && r.ptr(r.global(pf::PARTY_BLOCK_PTR), &block) && block != 0 && r.u32(block + pf::MODE_BITS, &mode) &&
            (mode & pf::MODE_BLOCKING) == 0 && r.u32(r.global(pf::LOCK_MASK), &locks) && (locks & (pf::LOCK_TRANSITION | pf::LOCK_ROSTER_EDIT)) == 0 &&
            r.u32(r.global(pf::FRONTEND_OPEN), &menu) && menu == 0 && r.u32(r.global(pf::PENDING_AREA), &area) && static_cast<int32_t>(area) == -1;
-}
-
 }
 
 void roster_clear()
@@ -86,7 +86,7 @@ void roster_step(session::game_reader& r, const scene& s, set_party_fn set, uint
         g_tries = 0;
         g_next = now;
     }
-    if (memcmp(&wanted, &here, sizeof(wanted)) == 0 || g_tries >= ROSTER_TRIES || now < g_next || !may_change(r)) {
+    if (memcmp(&wanted, &here, sizeof(wanted)) == 0 || g_tries >= ROSTER_TRIES || now < g_next || !party_may_change(r)) {
         return;
     }
     ++g_tries;
@@ -96,7 +96,7 @@ void roster_step(session::game_reader& r, const scene& s, set_party_fn set, uint
         list[i] = wanted.at[i] == NO_MEMBER ? NOBODY_THERE : wanted.at[i];
     }
     set(list, 0);
-    if (!loading(r)) {
+    if (!party_loads(r)) {
         set(list, 1);   // no room for the task: it only wrote the names
     }
 }

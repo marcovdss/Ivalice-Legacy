@@ -9,6 +9,7 @@
 #include "hud/battle_log.h"
 #include "ilc/version.h"
 #include "online/friends.h"
+#include "online/gear.h"
 #include "online/hits.h"
 #include "online/leave.h"
 #include "online/net_module.h"
@@ -325,6 +326,7 @@ void close_session()
     friends_clear();
     own_clear();
     roster_clear();
+    gear_clear();
     listen(false);
     g_mirrored = {};
     forget_world();
@@ -582,6 +584,8 @@ void on_friend_record(const iln_event& e, uint64_t now)
         friend_steers(e.peer, r.steer, watch_visit(), now);
     } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
         friend_wishes(e.peer, r.wish, watch_visit(), now);
+    } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
+        friend_dresses(e.peer, r.gear);
     } else {
         g_nonsense_from = e.peer;
         g_net->kick(e.peer);
@@ -858,6 +862,7 @@ void tell_world(uint64_t now)
     const bool watched = g_hosting && somebody && world_stands();
     listen(watched);
     if (watched) {
+        gear_grant(r, gear_calls_at(g_image));
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
         owe_new_world();
@@ -973,11 +978,13 @@ void show_world(uint64_t now)
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
+            gear_follow(r, g_scene, gear_calls_at(g_image), now, tell_host, nullptr);
             show_step(r, g_scene, show_calls_at(g_image), now);
         }
     }
     if (!shown) {
         show_skip(g_scene);
+        gear_skip();
     }
     g_showing = shown;
     puppets_walk(shown);
