@@ -236,7 +236,8 @@ function M.create(opts)
       st.aliases[i] = {slot = a[N.alias('slot')], sdl = identityFromRecord(a[N.alias('sdl')])}
     end
     -- disarm[k] = true keeps that subsystem off; native honours it only while developer is on
-    st.diagnostics = {disarm = {}, hudTestDraw = rec[N.settings('hudTestDraw')] == 1,
+    -- localRoute lets two games on one PC meet; no page shows it.
+    st.diagnostics = {disarm = {}, hudTestDraw = rec[N.settings('hudTestDraw')] == 1, localRoute = rec[N.settings('networkMode')] == 1,
                       developer = rec[N.settings('developer')] == 1}
     local mask = rec[N.settings('subsystemsDisarm')]
     for _, k in ipairs(M.SUBSYSTEMS) do st.diagnostics.disarm[k] = (mask & E.subsystem[M.SUBSYSTEM_BIT[k]]) ~= 0 end
@@ -275,7 +276,7 @@ function M.create(opts)
     rec[N.settings('keyboardSeat')] = st.keyboardSeat
     rec[N.settings('colourMode')] = enumVal('colour_mode', st.colours.mode)
     rec[N.settings('logLevel')] = st.logLevel == 'VERBOSE' and 1 or 0
-    rec[N.settings('networkMode')] = 0
+    rec[N.settings('networkMode')] = st.diagnostics.localRoute and 1 or 0
     rec[N.settings('subsystemsDisarm')] = 0
     rec[N.settings('sharedCamera')] = st.play.sharedCamera and 1 or 0
     rec[N.settings('guestInteractions')] = st.play.guestInteractions and 1 or 0
@@ -500,6 +501,10 @@ function M.create(opts)
     if type(loaded.diagnostics) == 'table' and present(loaded.diagnostics.hudTestDraw) then
       local v = loaded.diagnostics.hudTestDraw
       take(isBool(v), function() st.diagnostics.hudTestDraw = v end)
+    end
+    if type(loaded.diagnostics) == 'table' and present(loaded.diagnostics.localRoute) then
+      local v = loaded.diagnostics.localRoute
+      take(isBool(v), function() st.diagnostics.localRoute = v end)
     end
     if type(loaded.diagnostics) == 'table' and present(loaded.diagnostics.developer) then
       local v = loaded.diagnostics.developer
