@@ -11,6 +11,7 @@ M.AGAIN = {ACTING = true, NO_FIELD = true, EXPIRED = true}
 M.LOG_LIMIT = 40
 M.SITE = 'IvaliceLegacy.skills.site'
 M.SHARE_SYMBOL = 'ilc_skill_share'
+M.LOOK_EVERY = 5000000   -- microseconds: the loader logs a line for each name it does not know yet
 -- The layout signature_skills.lua writes.
 M.SHARE = {MAGIC = 0x31414C49, SEQ = 4, COUNT = 8, LIST = 16, ENTRY = 16, MAX = 4, ASKED = 80, ASKED_AT = 88}
 
@@ -19,6 +20,7 @@ function M.create(opts)
   local mem, L = opts.memory, M.SHARE
   local READY = opts.codec.enums.ready_bit.SKILLS or 0   -- a module without class skills has no such bit
   local P = {orders = 0, refused = 0}
+  local looked
   local base, site, humans, ticks, armed, told, lines = nil, nil, 0, 0, false, false, 0
   -- The link being answered, in its own age, which stops with the battle: {key, age, moving, free = {[member] = when}, hold}
   local link
@@ -42,6 +44,9 @@ function M.create(opts)
   -- The answers on offer: {member, step, action, handle, age_ms}, or nil while there is nothing to read.
   function P.offers()
     if not base then
+      local now = opts.clock()
+      if looked and now - looked < M.LOOK_EVERY then return nil end
+      looked = now
       local ok, at = pcall(mem.getSymbol, M.SHARE_SYMBOL)
       if not ok or type(at) ~= 'number' or at == 0 or mem.u32[at] ~= L.MAGIC then return nil end
       base = at
