@@ -12,7 +12,8 @@ thread, and `iln_poll` runs once per frame, also while an area loads. In a frame
 it: the poll is what sends.
 
 Reliable messages arrive once and in order within their stream, up to 1 MB. Unreliable ones hold up to 1100 bytes, may be
-lost, and never arrive after a newer one of the same stream.
+lost, and never arrive after a newer one of the same stream. A caller that reads slowly keeps the newest 512 unreliable
+messages of each peer. A peer that sends thousands more before the caller catches up is dropped.
 
 ## Routes
 

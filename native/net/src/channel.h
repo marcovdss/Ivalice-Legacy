@@ -20,6 +20,7 @@ constexpr uint32_t PACKET_MESSAGES = 64;
 
 struct Node {
     Node* next;
+    uint64_t arrival;      // order between the two queues of a lane
     iln_event event;
     uint8_t* bytes() { return reinterpret_cast<uint8_t*>(this + 1); }
 };
@@ -115,7 +116,6 @@ struct Channel {
     Node* ready_head;
     Node* ready_tail;
     uint32_t partial;      // bytes held for messages that are not complete
-    bool skip_loose;       // read past unreliable messages
     int64_t ticked;
 };
 

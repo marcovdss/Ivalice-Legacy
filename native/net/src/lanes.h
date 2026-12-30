@@ -8,21 +8,28 @@
 namespace iln {
 
 constexpr uint32_t LANES = 32;
+constexpr uint32_t LOOSE_UNREAD = 512;   // unread unreliable messages of a peer; a newer one replaces the oldest
+
+struct Queue {
+    Node* head;
+    Node* tail;
+    uint32_t count;
+};
 
 struct Lane {
     bool taken;
     bool open;             // more may come for this peer
     uint32_t peer;
-    Node* head;
-    Node* tail;
-    uint32_t count;
-    uint32_t loose;        // unreliable messages among them
+    Queue kept;            // everything but unreliable messages
+    Queue loose;
+    uint32_t skipped;      // unreliable messages replaced since the caller last caught up
     uint32_t bytes;
 };
 
 struct Lanes {
     Lane lane[LANES];
     uint32_t turn;
+    uint64_t arrivals;
     Node* given;           // handed to the caller, freed by the next poll
 };
 

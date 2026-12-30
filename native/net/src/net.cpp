@@ -38,13 +38,12 @@ constexpr uint32_t SEND_PACKETS = 8;            // per peer and poll
 constexpr int64_t RECEIVE_TIME = 75;            // per poll, and the door's share comes on top
 constexpr int64_t DOOR_TIME = 25;
 constexpr int64_t CATCH_UP_MAX = 10 * MS;       // for the one poll after a long pause
-constexpr int64_t CATCH_UP_TIME = 5 * SECOND;
 constexpr uint32_t GREETINGS = 4;               // per poll
 constexpr uint32_t CONFIRM_EVERY = 64;
 // Above what a sender may have waiting, or two honest sides could block each other for good.
 constexpr uint32_t INBOX_MAX = WAITING_MAX + (1u << 20);
+constexpr uint32_t SKIPPED_MAX = 4096;          // a pause of 30 seconds leaves about 900
 constexpr uint32_t EVENTS_HOLD = 512;           // unread events that stop reliable messages of a peer
-constexpr uint32_t EVENTS_MAX = 1024;           // unread unreliable messages that end a peer
 constexpr int64_t STUCK_TIME = 20 * SECOND;
 constexpr int64_t TALKING = 3 * SECOND;
 constexpr uint32_t CONNS = 8;
@@ -110,7 +109,6 @@ struct Net {
     bool returning;        // friend: on the way back into a party it lost
     int64_t doubt;
     int64_t receive_time;
-    int64_t catch_up;      // until then old unreliable messages may be skipped
     uint8_t secret[crypto::KEY];
     Door door;
     UsedProofs used;
@@ -802,14 +800,13 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
         return false;
     c->heard = g->now;
     const Lane& lane = lane_of(g->lanes, g->hosting ? c->peer : ILN_PEER_HOST);
-    const bool full = lane.count > EVENTS_HOLD || lane.bytes + c->channel.partial > INBOX_MAX;
+    const bool full = lane.kept.count > EVENTS_HOLD || lane.bytes + c->channel.partial > INBOX_MAX;
     if (full && c->use == Use::INSIDE && bytes[0] == FRAMES && channel_holds_reliable(body, size)) {
         // Not marked as seen: to the sender it looks lost, so it slows down and tries again.
         if (!channel_read_acks(c->channel, body, size, g->now))
             bad_peer(*c);
         return true;
     }
-    c->channel.skip_loose = g->now < g->catch_up && lane.loose > EVENTS_HOLD;
     channel_seen(c->channel, number, g->now);
     if (c->use == Use::ENDING) {
         if (bytes[0] != FRAMES)
@@ -843,7 +840,7 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
         node->event.state = g->state;
         lane_add(g->lanes, node);
     }
-    if (lane.loose > EVENTS_MAX) {
+    if (lane.skipped > SKIPPED_MAX) {
         bad_peer(*c);
         return true;
     }
@@ -1190,7 +1187,6 @@ extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
         g->now = real - g->skipped;
         if (pause > STALL) {
             g->receive_time = pause / 1000 < CATCH_UP_MAX ? pause / 1000 : CATCH_UP_MAX;
-            g->catch_up = g->now + CATCH_UP_TIME;
             if (pause > LONG_PAUSE)
                 g->doubt = g->now + DOUBT;
         }

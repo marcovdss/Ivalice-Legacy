@@ -218,8 +218,6 @@ bool read_loose(Channel& c, uint32_t stream, uint32_t order, const uint8_t* at, 
     if (static_cast<int32_t>(order - s.order) <= 0)
         return true;
     s.order = order;
-    if (c.skip_loose)
-        return true;
     Node* node = node_new(ILN_EV_MESSAGE, len);
     if (!node)
         return true;

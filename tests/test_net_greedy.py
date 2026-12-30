@@ -72,6 +72,36 @@ class QueueTest(RoomCase):
         self.assertTrue(room.run(lambda i, e: i == 1 and e['kind'] == 'MESSAGE', seconds=2))
         self.assertEqual(room.of(0, 'PEER_OUT') + room.of(1, 'PEER_OUT'), [])
 
+    def test_a_host_that_reads_slowly_keeps_the_friend_and_the_newest_positions(self):
+        room = self.room
+        host, friend = room.game(), room.game()
+        room.host()
+        peer = room.join(1)
+        seen = []
+
+        def read(most):
+            for i in range(host.poll(host.buffer, most)):
+                e = host.buffer[i]
+                seen.append((e.kind, e.peer, e.reliable, ctypes.string_at(e.data, e.len) if e.len else b''))
+        for number in range(3000):
+            self.assertEqual(friend.send(0, 0, number.to_bytes(4, 'little'), 4, 0), 0)
+            if number % 100 == 0:
+                self.assertEqual(friend.send(0, 1, number.to_bytes(4, 'little'), 4, 1), 0)
+            friend.events()
+            if number % 10 == 0:
+                read(1)
+        end = time.time() + 2
+        while time.time() < end:
+            friend.events()
+            read(64)
+        self.assertNotIn(C['ILN_EV_PEER_OUT'], [kind for kind, *_ in seen])
+        self.assertEqual([p['peer'] for p in host.info()['peers']], [peer])
+        loose_ones = [int.from_bytes(data, 'little') for kind, _, reliable, data in seen if kind == C['ILN_EV_MESSAGE'] and not reliable]
+        kept = [int.from_bytes(data, 'little') for kind, _, reliable, data in seen if kind == C['ILN_EV_MESSAGE'] and reliable]
+        self.assertEqual(loose_ones, sorted(set(loose_ones)))
+        self.assertGreater(len(set(loose_ones) & set(range(2600, 3000))), 390)
+        self.assertEqual(kept, list(range(0, 3000, 100)))
+
     def test_every_accepted_queue_arrives(self):
         room, most = self.room, 1 << 20
         host, _ = room.game(), room.game()
