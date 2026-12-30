@@ -68,7 +68,9 @@ Object* g_listeners[8];
 char g_filter_key[32], g_filter_value[64];
 bool g_worldwide = false;
 uint64_t g_found[LOBBIES];
-int g_client, g_matchmaking, g_networking;
+int g_client, g_matchmaking, g_networking, g_friends;
+char g_name[512] = "Steam Player";
+bool g_nameless = false;
 int g_spoil_id = 0, g_spoil_how = 0, g_spoil_count = 0;
 int g_decoy = 0;
 
@@ -276,6 +278,13 @@ void standin_gone(int user)
     }
 }
 
+// The name Steam gives; nullptr = none at all.
+void standin_name(const char* name)
+{
+    g_nameless = !name;
+    lstrcpynA(g_name, name ? name : "", sizeof g_name);
+}
+
 int standin_forbidden() { return g_forbidden; }
 int standin_wrong() { return g_wrong; }
 
@@ -311,6 +320,17 @@ void* SteamAPI_ISteamClient_GetISteamMatchmaking(void* self, int user, int pipe,
 void* SteamAPI_ISteamClient_GetISteamNetworking(void* self, int user, int pipe, const char* version)
 {
     return self == &g_client && user == 1 && pipe == 1 && !strcmp(version, "SteamNetworking005") ? &g_networking : nullptr;
+}
+
+void* SteamAPI_ISteamClient_GetISteamFriends(void* self, int user, int pipe, const char* version)
+{
+    return self == &g_client && user == 1 && pipe == 1 && !strcmp(version, "SteamFriends015") ? &g_friends : nullptr;
+}
+
+const char* SteamAPI_ISteamFriends_GetPersonaName(void* self)
+{
+    check(self == &g_friends);
+    return g_nameless ? nullptr : g_name;
 }
 
 void SteamAPI_RegisterCallback(Object* object, int id)
@@ -589,6 +609,8 @@ bool SteamAPI_ISteamNetworking_AllowP2PPacketRelay(void* self, bool allow)
 // Traps.
 bool SteamAPI_Init() { return ++g_forbidden; }
 bool SteamAPI_InitSafe() { return ++g_forbidden; }
+const char* SteamAPI_ISteamFriends_GetFriendPersonaName(void*, uint64_t) { return ++g_forbidden, nullptr; }
+int SteamAPI_ISteamFriends_GetFriendCount(void*, int) { return ++g_forbidden, 0; }
 void SteamAPI_Shutdown() { ++g_forbidden; }
 void SteamAPI_RunCallbacks() { ++g_forbidden; }
 bool SteamAPI_RestartAppIfNecessary(uint32_t) { return ++g_forbidden; }

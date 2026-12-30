@@ -45,7 +45,7 @@ class Net:
         for name, args in {'iln_host': [u32, text, text, text], 'iln_connect': [u32, text, text, text, text], 'iln_close': [],
                            'iln_poll': [ctypes.c_void_p, u32], 'iln_answer': [u32] * 3, 'iln_rights': [u32] * 2, 'iln_kick': [u32],
                            'iln_send': [u32, u32, ctypes.c_char_p, u32, u32], 'iln_status': [ctypes.c_void_p],
-                           'iln_token': [ctypes.c_char_p, u32], 'iln_abi': []}.items():
+                           'iln_token': [ctypes.c_char_p, u32], 'iln_own_name': [ctypes.c_char_p, u32], 'iln_abi': []}.items():
             function = getattr(self.dll, name)
             function.argtypes = args
             function.restype = u32 if name == 'iln_abi' else None if name == 'iln_close' else ctypes.c_int32

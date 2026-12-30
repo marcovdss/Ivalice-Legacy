@@ -115,6 +115,7 @@ class QuietTest(unittest.TestCase):
             self.assertEqual(net.connect(LAN, *good, address), C['ILN_E_ARGUMENT'], address)
         self.assertEqual(net.connect(STEAM, *good, b'1.2.3.4'), C['ILN_E_ARGUMENT'])
         self.assertEqual(net.token(b'short', 5), C['ILN_E_ARGUMENT'])
+        self.assertEqual([net.own_name(None, 64), net.own_name(b'x', 0)], [C['ILN_E_ARGUMENT']] * 2)
         self.assertEqual(net.status(None), C['ILN_E_ARGUMENT'])
         self.assertEqual(called, [])
 

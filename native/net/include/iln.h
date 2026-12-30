@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define ILN_ABI 2u
+#define ILN_ABI 3u
 #define ILN_TEXT_MAX 96u              // bytes of a text field, zero byte included
 #define ILN_NAME_MAX 64u              // name, build id and password, zero byte included
 #define ILN_MESSAGE_MAX 1048576u      // reliable message
@@ -140,6 +140,10 @@ int32_t iln_status(iln_status_info* out);
 
 // Optional, before iln_connect: the token of an earlier run. Within one run the module remembers it by itself.
 int32_t iln_token(const void* token, uint32_t len);
+
+// This player's Steam name as Steam has it, on every route. Returns its bytes, cut between characters to fit, or 0 when Steam is
+// not running or has none. It can hold anything a player types.
+int32_t iln_own_name(char* out, uint32_t size);
 
 #ifdef __cplusplus
 }

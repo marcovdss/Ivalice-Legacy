@@ -1362,3 +1362,18 @@ extern "C" int32_t iln_token(const void* token, uint32_t len)
     g_have_token = true;
     return ILN_OK;
 }
+
+extern "C" int32_t iln_own_name(char* out, uint32_t size)
+{
+    if (!out || !size)
+        return ILN_E_ARGUMENT;
+    const char* name = steam::own_name();
+    uint32_t n = name ? static_cast<uint32_t>(strnlen(name, size)) : 0;
+    if (n == size)
+        for (--n; n && (name[n] & 0xC0) == 0x80; --n) {
+        }
+    if (n)
+        memcpy(out, name, n);
+    out[n] = 0;
+    return static_cast<int32_t>(n);
+}

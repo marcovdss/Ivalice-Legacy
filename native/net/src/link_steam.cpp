@@ -613,4 +613,32 @@ void drop(uint64_t user)
     g_api.close(g_link.packets, user);
 }
 
+const char* own_name()
+{
+    struct {
+        int32_t (*user)();
+        int32_t (*pipe)();
+        void* (*client)();
+        void* (*friends)(void*, int32_t, int32_t, const char*);
+        const char* (*name)(void*);
+    } api;
+    constexpr const char* WANTED[] = {"SteamAPI_GetHSteamUser", "SteamAPI_GetHSteamPipe", "SteamClient", "SteamAPI_ISteamClient_GetISteamFriends",
+                                      "SteamAPI_ISteamFriends_GetPersonaName"};
+    static_assert(sizeof WANTED == sizeof api);
+    const HMODULE module = GetModuleHandleW(L"steam_api64.dll");
+    if (!module)
+        return nullptr;
+    FARPROC found[sizeof WANTED / sizeof WANTED[0]];
+    for (uint32_t i = 0; i < sizeof WANTED / sizeof WANTED[0]; ++i) {
+        found[i] = GetProcAddress(module, WANTED[i]);
+        if (!found[i])
+            return nullptr;
+    }
+    memcpy(&api, found, sizeof api);
+    const int32_t user = api.user(), pipe = api.pipe();
+    void* client = api.client();
+    void* friends = user && pipe && client ? api.friends(client, user, pipe, "SteamFriends015") : nullptr;
+    return friends ? api.name(friends) : nullptr;
+}
+
 }  // namespace iln::steam

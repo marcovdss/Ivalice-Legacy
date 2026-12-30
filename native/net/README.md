@@ -19,7 +19,8 @@ lost, and never arrive after a newer one of the same stream.
 - **LAN**: UDP port 41712. A friend searches by broadcast or types an IPv4 address.
 - **Local**: the same, bound to 127.0.0.1, for two games on one PC.
 - **Steam**: an invisible lobby and P2P messages through the `steam_api64.dll` the game has already loaded and started. The
-  module never starts or runs Steam. The only Steam functions it may name are the `steamExports` in `pe-allowlist.json`.
+  module never starts or runs Steam. From the friends interface it reads the player's own name (`iln_own_name`) and
+  nothing else. The only Steam functions it may name are the `steamExports` in `pe-allowlist.json`.
   Once this route was used, the module stays loaded until the game ends.
 
 ## What the password protects

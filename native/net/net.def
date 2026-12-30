@@ -11,3 +11,4 @@ EXPORTS
     iln_send     @9
     iln_status   @10
     iln_token    @11
+    iln_own_name @12

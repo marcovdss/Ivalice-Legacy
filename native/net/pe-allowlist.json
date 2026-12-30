@@ -12,7 +12,8 @@
     "iln_kick",
     "iln_send",
     "iln_status",
-    "iln_token"
+    "iln_token",
+    "iln_own_name"
   ],
   "imports": {
     "bcrypt.dll": [
@@ -98,8 +99,10 @@
   "steamExports": [
     "SteamAPI_GetHSteamPipe",
     "SteamAPI_GetHSteamUser",
+    "SteamAPI_ISteamClient_GetISteamFriends",
     "SteamAPI_ISteamClient_GetISteamMatchmaking",
     "SteamAPI_ISteamClient_GetISteamNetworking",
+    "SteamAPI_ISteamFriends_GetPersonaName",
     "SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter",
     "SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter",
     "SteamAPI_ISteamMatchmaking_CreateLobby",
@@ -124,6 +127,7 @@
     "SteamClient"
   ],
   "steamInterfaces": [
+    "SteamFriends015",
     "SteamMatchMaking009",
     "SteamNetworking005"
   ],

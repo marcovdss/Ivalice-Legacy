@@ -56,6 +56,8 @@ bool failed_user(uint64_t& user);
 // Takes a user whose session is open for 10 s, or any of them, off the list of newcomers.
 bool newcomer(bool any, uint64_t& user);
 void drop(uint64_t user);
+// The user's own name in Steam's memory, nullptr without one.
+const char* own_name();
 }  // namespace steam
 
 }  // namespace iln

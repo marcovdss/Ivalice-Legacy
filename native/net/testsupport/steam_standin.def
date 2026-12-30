@@ -5,9 +5,13 @@ EXPORTS
     SteamAPI_ISteamApps_BIsDlcInstalled
     SteamAPI_ISteamApps_BIsSubscribed
     SteamAPI_ISteamClient_GetISteamApps
+    SteamAPI_ISteamClient_GetISteamFriends
     SteamAPI_ISteamClient_GetISteamMatchmaking
     SteamAPI_ISteamClient_GetISteamNetworking
     SteamAPI_ISteamClient_GetISteamUser
+    SteamAPI_ISteamFriends_GetFriendCount
+    SteamAPI_ISteamFriends_GetFriendPersonaName
+    SteamAPI_ISteamFriends_GetPersonaName
     SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter
     SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter
     SteamAPI_ISteamMatchmaking_CreateLobby
@@ -43,6 +47,7 @@ EXPORTS
     standin_gone
     standin_lobbies
     standin_lose_lobby
+    standin_name
     standin_open
     standin_open_ends
     standin_run

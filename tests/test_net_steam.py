@@ -56,6 +56,24 @@ class SteamTest(unittest.TestCase):
                                  (C['ILN_NO_STEAM'], 'Steam is not running.', C['ILN_IDLE']))
         self.check_clean(sleeping)
 
+    def test_the_own_name(self):
+        plain, sleeping, awake = Peer(0), self.peer(-1), self.peer(0)
+        for peer in (plain, sleeping):
+            self.assertEqual(peer.do('own_name', 64), [0, '', '????????'], 'no Steam, no name')
+        self.assertEqual(plain.do('looked_up'), [])
+        self.assertEqual(awake.do('own_name', 64), [12, b'Steam Player'.hex(), '????????'])
+        two, three, four = 'é', 'バ', '\U0001F600'
+        cases = [('', 64, ''), (None, 64, ''), ('x' * 500, 64, 'x' * 63), ('x' * 63, 64, 'x' * 63), ('abc', 1, ''), ('abc', 3, 'ab'),
+                 (two * 40, 64, two * 31), (three * 40, 64, three * 21), (four * 40, 64, four * 15), ('ab' + four, 5, 'ab'), (four, 2, ''),
+                 ('\x1b[31m\n{02}%s', 64, '\x1b[31m\n{02}%s')]
+        for name, size, want in cases:
+            with self.subTest(name=name and name[:8], size=size):
+                awake.do('standin_name', name)
+                data = want.encode()
+                self.assertEqual(awake.do('own_name', size), [len(data), data.hex(), '????????'])
+        self.check_clean(awake)
+        self.assertEqual(awake.do('info')['state'], C['ILN_IDLE'], 'no route was opened for it')
+
     def test_four_users_meet_by_password_and_talk(self):
         host, friends = self.peer(0), [self.peer(i) for i in (1, 2, 3)]
         self.assertEqual(host.host(route=STEAM), 0)
@@ -273,10 +291,13 @@ class SteamTest(unittest.TestCase):
         host.host(route=STEAM)
         join(host, friend, route=STEAM)
         for peer in (host, friend):
-            self.assertEqual(sorted(peer.do('looked_up')), ALLOWED['steamExports'])
+            peer.do('own_name', 64)
+            self.assertEqual(sorted(set(peer.do('looked_up'))), ALLOWED['steamExports'])
         lan.connect('127.0.0.1:9', route=LAN)
         self.assertEqual(lan.do('looked_up'), [])
-        forbidden = re.compile(r'Init|RestartApp|RunCallbacks|Shutdown|Ticket|Subscribed|License|Dlc|ISteamUser|ISteamApps|GameServer', re.I)
+        forbidden = re.compile(r'Init|RestartApp|RunCallbacks|Shutdown|Ticket|Subscribed|License|Dlc|ISteamUser|ISteamApps|GameServer|'
+                               r'FriendPersona|FriendCount|SetPersona', re.I)
+        self.assertEqual([n for n in ALLOWED['steamExports'] if 'ISteamFriends_' in n], ['SteamAPI_ISteamFriends_GetPersonaName'])
         self.assertEqual([n for n in ALLOWED['steamExports'] if forbidden.search(n)], [])
         self.assertEqual(sorted({m.decode() for m in re.findall(rb'Steam(?:API|Internal|Client)\w*', module_path().read_bytes())}),
                          ALLOWED['steamExports'])

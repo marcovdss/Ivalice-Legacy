@@ -61,6 +61,9 @@ def main() -> None:
             elif name == 'token':
                 data = base64.b64decode(args[0])
                 answer = net.token(data, len(data))
+            elif name == 'own_name':
+                out = net_api.ctypes.create_string_buffer(b'?' * 600)
+                answer = [net.own_name(out, args[0]), out.value.hex(), out.raw[args[0]:args[0] + 8].decode()]
             elif name == 'stall':
                 time.sleep(args[0])
                 answer = 0
