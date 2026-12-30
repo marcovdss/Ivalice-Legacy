@@ -16,3 +16,7 @@ package/x64/scripts/config/IvaliceLegacy/icons/
 # Menu backdrop packs built from the player's own map files (packaged locally, never published).
 *.bdpk
 package/x64/scripts/config/IvaliceLegacy/backdrops/
+
+# The title picture is packaged locally, never published.
+*.ilta
+package/x64/scripts/config/IvaliceLegacy/title/
