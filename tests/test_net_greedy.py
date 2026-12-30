@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import ctypes
+import os
 import time
 import unittest
 
 from net_api import ALL, C
-from net_support import CAN_BUILD, Room
+from net_support import CAN_BUILD, Room, loose
 
 
 @unittest.skipUnless(CAN_BUILD, 'needs the pinned compiler')
@@ -35,7 +37,7 @@ class QueueTest(RoomCase):
         end = time.time() + 12
         while time.time() < end and sent < 75:
             if host.info()['peers'][0]['queued'] < 1 << 20:
-                self.assertEqual(host.send(ALL, 0, block, len(block), 1), 0)
+                self.assertEqual(host.send(ALL, sent % 8, block, len(block), 1), 0)
                 sent += 1
             ping()
             room.step()
@@ -90,6 +92,103 @@ class QueueTest(RoomCase):
         self.assertEqual(sent, 22000 + (-22000 % 120))
         room.run(lambda i, e: e['kind'] == 'RIGHTS' and e['rights'] == sent)
         self.assertEqual(len(room.of(1, 'RIGHTS')), sent)
+
+
+@unittest.skipUnless(CAN_BUILD, 'needs the pinned compiler')
+class FloodTest(RoomCase):
+    """A flood costs the game a fixed share of the frame, few events and little memory."""
+    # 0.1 ms to receive, then what a poll sends anyway. Other work on this PC may double it.
+    MOST = 200
+
+    def timed(self, fill, polls: int = 60) -> list[float]:
+        host, out = self.room.games[0], []
+        for _ in range(polls):
+            fill()
+            began = time.perf_counter()
+            host.poll(host.buffer, 64)
+            out.append((time.perf_counter() - began) * 1e6)
+        return sorted(out)
+
+    def report(self, name: str, times: list[float]) -> float:
+        mean = sum(times) / len(times)
+        print(f'\n{name}: mean {mean:.0f} us, median {times[len(times) // 2]:.0f} us, worst {times[-1]:.0f} us')
+        return mean
+
+    def memory(self) -> int:
+        counters = (ctypes.c_size_t * 10)(80)
+        ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(-1), counters, 80)
+        return counters[9]
+
+    def test_poll_time_under_a_flood_of_greetings(self):
+        room = self.room
+        room.game()
+        room.host()
+        stranger = room.stranger()
+
+        def fill():
+            for _ in range(128):
+                stranger.nonce = os.urandom(16)
+                stranger.send(stranger.hello())
+        room.run(seconds=0.1)
+        self.assertLess(self.report('128 greetings a frame', self.timed(fill)), self.MOST)
+
+    def test_poll_time_under_a_flood_from_a_friend(self):
+        room = self.room
+        room.game()
+        room.host()
+        evil, peer = room.enter()
+        numbers = iter(range(1, 1 << 30))
+
+        def fill():
+            for _ in range(128):
+                evil.send(evil.sealed(loose(0, next(numbers), b'x' * 1000)))
+        times = self.timed(fill)
+        self.assertLess(self.report('128 full packets a frame', times), self.MOST)
+        self.assertEqual(room.games[0].info()['peers'][0]['peer'], peer)
+
+    def test_empty_messages_cost_little_memory_and_hide_nobody(self):
+        room = self.room
+        host, friend = room.game(), room.game()
+        room.host()
+        room.join(1)
+        evil, peer = room.enter()
+        numbers = iter(range(1, 1 << 30))
+        packets = [evil.sealed(b''.join(loose(0, next(numbers), b'') for _ in range(64))) for _ in range(128)]
+        before = self.memory()
+        for packet in packets:
+            evil.send(packet)
+        friend.send(0, 3, b'me too', 6, 0)
+        friend.events()
+        # The caller reads one event a frame, so everything else has to wait inside the module.
+        times = []
+        for _ in range(200):
+            began = time.perf_counter()
+            count = host.poll(host.buffer, 1)
+            times.append((time.perf_counter() - began) * 1e6)
+            e = host.buffer[0]
+            if count and e.stream == 3:
+                break
+        self.assertEqual((e.stream, ctypes.string_at(e.data, e.len)), (3, b'me too'))
+        self.assertLess(self.report('empty messages', sorted(times)), self.MOST)
+        for _ in range(300):
+            host.poll(host.buffer, 1)
+        self.assertLess(self.memory() - before, 2 << 20)
+        waiting = 0
+        while count := host.poll(host.buffer, 64):
+            events = [(host.buffer[i].kind, host.buffer[i].peer, host.buffer[i].reason) for i in range(count)]
+            waiting += count
+        self.assertLess(waiting, 1100)
+        self.assertEqual(events[-1], (C['ILN_EV_PEER_OUT'], peer, C['ILN_BAD_DATA']))
+
+    def test_more_than_64_messages_in_a_packet_are_refused(self):
+        room = self.room
+        room.game()
+        room.host()
+        for count, reason in ((64, None), (65, C['ILN_BAD_DATA'])):
+            evil, peer = room.enter()
+            evil.send(evil.sealed(b''.join(loose(0, i + 1, b'') for i in range(count))))
+            out = room.run(lambda i, e: e['kind'] == 'PEER_OUT', seconds=0.3)
+            self.assertEqual(out and out['reason'], reason)
 
 
 if __name__ == '__main__':

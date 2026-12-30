@@ -20,10 +20,35 @@ lost, and never arrive after a newer one of the same stream.
 - **Local**: the same, bound to 127.0.0.1, for two games on one PC.
 - **Steam**: an invisible lobby and P2P messages through the `steam_api64.dll` the game has already loaded and started. The
   module never starts or runs Steam. The only Steam functions it may name are the `steamExports` in `pe-allowlist.json`.
+  Once this route was used, the module stays loaded until the game ends.
+
+## What the password protects
 
 Both sides prove the password with HMAC-SHA256 before anything else, and every later packet is sealed with AES-256-GCM, on
-Steam too. The search tag on the wire comes from the password through 200,000 rounds of PBKDF2, so a short password can
-still be guessed offline by someone who records it. Use a long one.
+Steam too. Two limits are known:
+
+- **The password can be guessed offline.** The search tag is a hash of the password, 200,000 rounds of PBKDF2-SHA256 with a
+  salt that is the same for everybody. On Steam it is public: anyone can list the lobbies and read it, without joining or
+  knowing a player. On a LAN every greeting carries it. A short or common password falls quickly to a graphics card, so
+  use a long generated one. The module takes any length.
+- **Old recordings open with the password.** The keys come from the password and two numbers that travel in the clear. There
+  is no key exchange, so whoever recorded a session and learns its password later can read it.
+
+A host answers a greeting without storing anything about it. Three failed proofs a minute per address get an answer. Later
+ones are ignored, and a right password always gets through. An address has one open question at a time, waits 10, 30, then
+60 seconds after a refusal, and stays out after a kick until the next `iln_host`. Players behind one router share an address.
+
+## Time and loss
+
+Playing with three friends costs less than 0.1 ms a frame on average. Receiving stops after 0.1 ms, and the rest waits for
+the next frame. While a 350 KB image goes to three friends, a poll may take 0.25 ms on average.
+
+Under a flood of more packets than that, the Windows receive buffer fills and packets of friends get lost with the others.
+
+A line is lost after 30 seconds of silence, `silent_ms` in `iln_status` shows how close it is. The friend's module then looks
+for the host again for 60 seconds, and the host keeps the place as long. The host drops a friend who confirms nothing for 20
+seconds, or whose 4 MB of waiting messages are full when a message to all comes. That friend returns the same way.
+Messages that were still waiting are gone after a return.
 
 ## Layout
 
@@ -31,6 +56,8 @@ still be guessed offline by someone who records it. Use a long one.
 |---|---|
 | `src/net.cpp` | States, joining, places, events and the exported calls |
 | `src/channel.cpp` | Segments, confirmations, resending, order |
+| `src/lanes.cpp` | Events that wait for the caller, a lane per peer |
+| `src/gate.cpp` | Greetings that wait, failed proofs, refusals and kicks |
 | `src/link_udp.cpp`, `src/link_steam.cpp` | The two routes |
 | `src/crypto.cpp` | Windows CNG |
 | `src/wire.h` | Packet layout. The handshake part stays the same in every version |

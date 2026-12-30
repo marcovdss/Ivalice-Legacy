@@ -861,7 +861,9 @@ void receive()
 {
     uint8_t bytes[PACKET_MAX + 1];
     const int64_t start = real_time();
-    for (uint32_t i = 0; g->state != ILN_IDLE && (!i || real_time() - start < g->receive_time); ++i) {
+    // One answer at the door takes about two shares of the door.
+    const int64_t end = start + g->receive_time - (g->door.waiting ? DOOR_TIME : 0);
+    for (uint32_t i = 0; g->state != ILN_IDLE && (!i || real_time() < end); ++i) {
         Address from = {};
         const int32_t len = g->route == ILN_ROUTE_STEAM ? steam::receive(bytes, sizeof bytes, from) : udp::receive(bytes, sizeof bytes, from);
         if (!len)
