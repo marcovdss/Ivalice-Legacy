@@ -66,6 +66,31 @@ def other_abi_dll() -> Path:
     return _paths['other']
 
 
+FLOOD = '''
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import net_api
+net = net_api.Net(sys.argv[2])
+net_api.stay_on_this_pc(net, int(sys.argv[3]), [])
+assert net.connect(1, sys.argv[5].encode(), b'Party One', sys.argv[4].encode(), None) == 0
+end, inside = time.time() + float(sys.argv[6]), False
+while time.time() < end:
+    inside = any(e['kind'] == 'PEER_IN' for e in net.events()) or inside
+    for i in range(int(sys.argv[7]) if inside else 0):
+        net.send(0, i % 8, b'x' * int(sys.argv[9]), int(sys.argv[9]), 0)
+    if not inside or float(sys.argv[8]):
+        time.sleep(float(sys.argv[8]) or 0.005)
+net.close()
+'''
+
+
+def flood(port: int, build: str, seconds: float, messages: int, pause: float, size: int) -> subprocess.Popen:
+    """A friend who joins and then sends this many messages at a time, without a pause as fast as one core can."""
+    return subprocess.Popen([sys.executable, '-B', '-c', FLOOD, str(Path(__file__).parent), str(net_dll()), str(port), build, CODE, str(seconds),
+                             str(messages), str(pause), str(size)],
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 class Game:
     """A process with the co-op module and, unless net is None, the network module. steam: the name there, None = no Steam."""
     running: list['Game'] = []

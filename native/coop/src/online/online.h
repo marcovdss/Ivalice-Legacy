@@ -37,6 +37,7 @@ void test_force_ready(int32_t forced);   // < 0 = the live switch
 void test_force_world(int32_t forced);   // < 0 = the session's world
 int32_t test_open(const ilc_online_command& command, const char* code, const char* address);
 uint32_t test_steps();
+uint32_t test_polls();
 void test_hold();   // as if a step never returned
 
 }

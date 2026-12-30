@@ -113,6 +113,26 @@ class Game:
             out.append(steps() - before)
         return out
 
+    def frames(self, seconds: float) -> dict:
+        """Runs the frames of a host that lets everybody in; counts them from the first friend on."""
+        costs, polls, most, came = [], self.dll.ILCT_OnlinePolls, 0, False
+        end = time.time() + seconds
+        while time.time() < end:
+            before, began = polls(), time.perf_counter()
+            self.dll.ILCT_FocusCall(1, CTX(), 1)
+            cost = time.perf_counter() - began
+            most = max(most, polls() - before)
+            s = self.status()
+            if s['asks']:
+                self.command('ANSWER', peer=s['asks'], accept=1)
+            came = came or bool(s['peers'])
+            if came:
+                costs.append(cost * 1000)
+            time.sleep(max(0, 0.016 - cost))
+        costs.sort()
+        return {'frames': len(costs), 'median': costs[len(costs) // 2], 'p95': costs[int(len(costs) * 0.95)], 'max': costs[-1], 'polls': most,
+                'state': s['state'], 'inside': len(s['peers']), 'text': s['text']}
+
     def phase(self, phase: int) -> None:
         """A session record of its own instead of the forced answers."""
         from coop_session_support import Record

@@ -22,8 +22,7 @@ volatile uint32_t g_awake = 0;
 namespace {
 
 constexpr uint32_t REQUESTS = 4;
-constexpr uint32_t EVENTS = 32;
-constexpr uint32_t EVENT_ROUNDS = 64;
+constexpr uint32_t EVENTS = 128;
 constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran this recently
 constexpr uint64_t PEERS_MS = 250;
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
@@ -104,6 +103,7 @@ ilc_online g_view;
 asker g_askers[ILC_ONLINE_FRIENDS];
 uint64_t g_peers_at = 0;
 uint32_t g_steps = 0;
+uint32_t g_polls = 0;
 
 volatile uint64_t g_loop_at = 0;
 
@@ -440,24 +440,18 @@ void read_peers(uint64_t now)
     g_dirty = true;
 }
 
-// The poll sends what waits as well as reading what came.
+// One poll per frame: it sends what waits, reads what came and keeps to its own time limit.
 void pump(uint64_t now)
 {
     static iln_event events[EVENTS];
-    bool news = false;
-    for (uint32_t round = 0; round < EVENT_ROUNDS; ++round) {
-        const int32_t n = g_net->poll(events, EVENTS);
-        for (int32_t i = 0; i < n; ++i) {
-            on_event(events[i]);
-        }
-        news = news || n > 0;
-        if (n < static_cast<int32_t>(EVENTS)) {
-            break;
-        }
+    const int32_t n = g_net->poll(events, EVENTS);
+    ++g_polls;
+    for (int32_t i = 0; i < n; ++i) {
+        on_event(events[i]);
     }
     if (g_view.state == ILC_ONLINE_STATE_OFF) {
         close_session();
-    } else if (news || now - g_peers_at >= PEERS_MS) {
+    } else if (n > 0 || now - g_peers_at >= PEERS_MS) {
         read_peers(now);
     }
 }
@@ -669,6 +663,11 @@ int32_t test_open(const ilc_online_command& command, const char* code, const cha
 void test_hold()
 {
     __atomic_store_n(&g_busy, 1u, __ATOMIC_RELEASE);
+}
+
+uint32_t test_polls()
+{
+    return g_polls;
 }
 
 uint32_t test_steps()

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import test_coop_store_blank_seat as stores
 from coop_native_support import COOP, ROOT, SCHEMA as S, Bridge, built_dll, coop_build, fresh_dll, native_test
-from coop_online_support import CODE, Game, coop_dll, net_support
+from coop_online_support import CODE, Game, coop_dll, flood, net_support
 
 E, OP = S.enums['error'], S.enums['op']
 PLAY, EXTRA = S.e('online_right', 'PLAY'), S.e('online_right', 'EXTRA')
@@ -533,6 +533,21 @@ class OnlineStuckTest(unittest.TestCase):
 
 @native_test
 class OnlineCostTest(OnlineCase):
+    def test_a_friend_who_floods_the_host(self):
+        gone = 'Party One was removed: that game sent something wrong.'
+        for messages, pause, size, ends in ((40, 0.016, 1, {'Party One joined.'}), (20, 0, 1000, {'Party One joined.', gone}), (200, 0, 1, {gone})):
+            with self.subTest(messages=messages):
+                self.port = net_support.free_port()
+                host = self.open()
+                sender = flood(self.port, OnlineSessionTest.build_id(), 6, messages, pause, size)
+                used = host.do('frames', 5)
+                sender.wait(10)
+                print(f'\nA friend who sends {messages} x {size} bytes at a time, ms per frame: {used}')
+                self.assertEqual((used['polls'], used['state'], used['inside']), (1, 'HOSTING', used['text'] != gone))
+                self.assertIn(used['text'], ends)
+                self.assertGreater(used['frames'], 100)
+                self.assertLess(used['p95'], 1.5)
+
     def test_what_a_frame_pays(self):
         host = self.open()
         self.join(host)
