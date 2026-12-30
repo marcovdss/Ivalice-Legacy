@@ -510,7 +510,7 @@ void build(const line& l, runs& r, bool status_words)
         if (l.actor_name[0] != '\0') {
             put(r, l.actor_name, tone);
             put(r, l.body, tone);
-            put(r, " wants to join", tone);
+            put(r, l.extra[0] != '\0' ? l.extra : " wants to join", tone);
         } else {
             put(r, "Answer in the Mod Menu, Co-op, Online", tone);
         }

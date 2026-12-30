@@ -167,6 +167,11 @@ class World:
         if how == 'gone':
             self.game_list()
 
+    def screen(self, id_: int = 0, reasons: int = 0, paused: int = 0):
+        """The full-screen menu that is up, the pauses the game holds, and its pause screen."""
+        for at, form, value in ((0x2092730, '<I', id_), (0x2092734, '<I', int(id_ != 0)), (0x1FD46D4, '<I', reasons), (0x209AD28, '<Q', paused)):
+            self.image.put_global(at, struct.pack(form, value))
+
     def go(self, location: int, loading: bool = False):
         self.game.place(location, 0xFFFFFFFF if loading else location)
 

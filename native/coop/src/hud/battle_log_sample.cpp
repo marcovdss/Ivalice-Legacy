@@ -1275,6 +1275,15 @@ bool announce_join(const char* name, uint64_t now_ms)
     return true;
 }
 
+bool announce_state(uint32_t key, const char* name, const char* what, uint64_t now_ms)
+{
+    if (g_published == 0) {
+        return false;
+    }
+    model_state(&g_model, key, name, what, now_ms);
+    return true;
+}
+
 void stop()
 {
     stop_publishing();

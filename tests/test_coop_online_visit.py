@@ -224,6 +224,23 @@ class VisitTest(unittest.TestCase):
                 self.assertEqual(w.went()[-1], [OURS, own], seed)
 
 
+NO_WORLD, LOADING, CUTSCENE, MENU, IN_FIELD, PARTY_DOWN = range(1, 7)
+GOES_ON, IN_MENU, IN_SHOP, TALKING, IN_SCENE, PAUSED, LOADS, AT_TITLE = range(8)
+
+
+@unittest.skipUnless(pe.NATIVE and pe.GAME, 'requires the pinned MSYS2 g++ and IVALICE_LEGACY_GAME')
+class WhyStillTest(unittest.TestCase):
+    def test_what_stops_the_hosts_world(self):
+        world = World(pe.Twin.get().dll)
+        for phase, screen, why in ((0, {}, GOES_ON), (NO_WORLD, {}, AT_TITLE), (LOADING, {}, LOADS), (CUTSCENE, {}, IN_SCENE), (IN_FIELD, {}, GOES_ON),
+                                   (PARTY_DOWN, {}, GOES_ON), (IN_FIELD, {'paused': 5}, PAUSED), (MENU, {'paused': 5}, PAUSED), (MENU, {}, TALKING),
+                                   (MENU, {'id_': 2, 'reasons': 1 << 13}, IN_MENU), (MENU, {'id_': 10}, IN_SHOP), (MENU, {'id_': 0x8002}, IN_MENU),
+                                   (MENU, {'id_': 1}, GOES_ON), (MENU, {'id_': 1, 'reasons': 1}, IN_MENU), (MENU, {'id_': 4, 'reasons': 1 << 10}, GOES_ON),
+                                   (MENU, {'id_': 3, 'reasons': 1 << 2}, IN_MENU)):
+            world.screen(**screen)
+            self.assertEqual(world.dll.ILCT_OnlineWhyStill(ctypes.c_uint64(world.image.base), phase), why, (phase, screen))
+
+
 @unittest.skipUnless(pe.NATIVE and pe.GAME, 'requires the pinned MSYS2 g++ and IVALICE_LEGACY_GAME')
 class BetweenGamesTest(online.OnlineCase):
     PLACE, OWN = 346, 500
@@ -330,12 +347,72 @@ class BetweenGamesTest(online.OnlineCase):
         self.assertEqual(friend.do('log').count("online: the host's world came"), 1)
         host.order('stall', 3.5)
         friend.wait(lambda s: s['returning'])
+        self.assertEqual(friend.do('log_lines', 9000), ['Connection lost, trying again'])
         self.assertEqual([friend.do('call', f'ILCT_{n}') for n in ('VisitWhere', 'OnlineSaveLocked', 'OnlineWorldHeld')], [THERE, 1, 1], 'the place is kept')
         host.answer()
         friend.wait(lambda s: s['state'] == 'JOINED')
         self.shows(host, friend, 612)
         self.assertEqual(friend.do('log').count("online: the host's world came"), 2, 'it was sent again')
         self.assertEqual(len(friend.do('world', 'went')), 1, 'nothing loads again')
+
+    def test_a_friends_world_waits_while_the_host_is_in_a_menu(self):
+        host = self.hosts()
+        self.assertEqual(host.do('call', 'ILCT_OnlineShared'), 0, 'alone the own Wait setting counts')
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        self.shows(host, friend, 511)
+        waits = lambda: (friend.do('call', 'ILCT_OnlineStill'), friend.do('call', 'ILCT_WaitHeldForHost'))
+        self.assertEqual((waits(), host.do('call', 'ILCT_OnlineShared'), friend.do('call', 'ILCT_OnlineShared')), ((GOES_ON, 0), 1, 1))
+        self.assertEqual(friend.do('log_lines', 1000), [])
+        at = 2000
+        for id_, why, line in ((2, IN_MENU, 'Player One is in the menu'), (10, IN_SHOP, 'Player One is in a shop')):
+            host.do('world', 'screen', id_)
+            host.do('call', 'ILCT_OnlineForceField', 0)
+            self.until(lambda: waits() == (why, 1))
+            self.until(lambda: friend.do('log_lines', at)[-1:] == [line])
+            for _ in range(20):
+                at += 5000
+                self.assertEqual(friend.do('log_lines', at)[-1:], [line], 'one line for as long as it lasts')
+            at += 100
+            host.do('call', 'ILCT_OnlineForceField', 1)
+            host.do('world', 'screen')
+            self.until(lambda: waits() == (GOES_ON, 0))
+            self.shows(host, friend, 512 + id_)
+        lines = friend.do('log_lines', at + 100)
+        self.assertEqual(lines, ['Player One is in the menu', 'Player One is in a shop'])
+        host.do('world', 'screen', 2)
+        host.do('call', 'ILCT_OnlineForceField', 0)
+        self.until(lambda: waits() == (IN_MENU, 1))
+        second = self.visitor(host, 'Party Two')
+        self.until(lambda: second.do('call', 'ILCT_OnlineStill') == IN_MENU, 10)
+        host.do('command', 'CLOSE')
+        friend.wait(lambda s: s['state'] == 'OFF')
+        self.assertEqual(waits()[1], 0, 'nobody left to wait for')
+
+    def test_everybody_reads_who_waits_at_an_exit(self):
+        host = self.hosts()
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        self.shows(host, friend, 512)
+        now = 10_000
+
+        def lines(here: int, ticks: int) -> list:
+            nonlocal now
+            for _ in range(ticks):
+                now += 100
+                host.do('call', 'ILCT_OnlineMayLeave', here, 2, now)
+            time.sleep(0.2)
+            return [g.do('log_lines', now)[-1:] for g in (host, friend)]
+
+        self.assertEqual(lines(0, 1), [['Party One joined'], []])
+        self.assertEqual(lines(1, 1), [['Leaving: 1 of 2 here, 20']] * 2)
+        self.assertEqual(lines(1, 60), [['Leaving: 1 of 2 here, 14']] * 2, 'the same line, another number')
+        self.assertEqual(lines(1, 70), [['Leaving: 1 of 2 here, 7']] * 2)
+        self.assertEqual([len(g.do('log_lines', now)) for g in (host, friend)], [2, 1], 'one line, below who joined')
+        friend.do('command', 'CLOSE')
+        host.wait(lambda s: not s['peers'])
+        self.assertEqual(host.do('call', 'ILCT_OnlineLeaving'), 0)
+        self.assertEqual(host.do('log_lines', now)[-1:], ['Party One left'])
 
     def test_what_the_way_in_waits_for(self):
         host = self.hosts()

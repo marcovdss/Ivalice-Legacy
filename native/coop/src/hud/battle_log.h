@@ -174,7 +174,7 @@ enum line_class : uint8_t {
     LK_REWARD,                            // loot, gil, level up without a kill line
     LK_STEAL,
     LK_SYSTEM,                            // fields, back attack, cancels, foe calls
-    LK_NOTICE,                            // Online: who wants to join, or how to answer when actor_name is empty; no filter hides it
+    LK_NOTICE,                            // Online: who, and in extra what; empty = wants to join, without a name how to answer. No filter hides it
 };
 
 enum line_flag : uint8_t {
@@ -262,7 +262,7 @@ struct line {
     char body[ACTION_NAME];               // action name, or a system line's verb text
     char target_name[NAME];               // more targets are counted in target_count
     char extra[NAME];                     // kill line loot names, cancel reason
-    uint32_t exp;
+    uint32_t exp;                         // LK_NOTICE: its key, 0 = a question
     uint16_t lp;
     uint16_t chain;                       // after the kill
     uint8_t chain_level;                  // 0..3
@@ -352,6 +352,8 @@ uint32_t model_message(model* m, const message& msg);
 void model_units(model* m, uint64_t now, const unit_obs* units, uint32_t n, element_fn element, void* ctx);
 // Two lines, because one is too narrow for the sentence.
 void model_join(model* m, const char* name, uint64_t now);
+// The one line of this key (not 0) stays as long as it is asked for, with `what` after the name. Empty = it goes at once.
+void model_state(model* m, uint32_t key, const char* name, const char* what, uint64_t now);
 // A unit held back for an open hit: its absorb and pending clocks wait with it.
 void model_hold(model* m, uint32_t handle, uint64_t now);
 // A damage line on `victim` within HINT_MS gets the tags, now or when it appears.
@@ -503,6 +505,7 @@ void step(uint64_t now_ms);              // co-op thread, after the snapshot
 void stop();                             // the native log draws again
 // Co-op thread. False while the log is off or has no world to draw in.
 bool announce_join(const char* name, uint64_t now_ms);
+bool announce_state(uint32_t key, const char* name, const char* what, uint64_t now_ms);
 
 // Game thread.
 void draw(canvas& cv, const driver::pass_input& in);

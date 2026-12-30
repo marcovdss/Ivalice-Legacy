@@ -11,6 +11,7 @@
 #include "online/clipboard.h"
 #include "online/friends.h"
 #include "online/hits.h"
+#include "online/leave.h"
 #include "online/net_module.h"
 #include "online/party_code.h"
 #include "online/mirror.h"
@@ -18,6 +19,7 @@
 #include "online/puppets.h"
 #include "online/save_lock.h"
 #include "online/show.h"
+#include "online/still.h"
 #include "online/scene.h"
 #include "online/unit_facts.h"
 #include "online/text.h"
@@ -30,6 +32,7 @@
 #include "runtime/log.h"
 #include "session/reader.h"
 #include "session/session.h"
+#include "wait/wait.h"
 
 namespace ilc::online {
 
@@ -154,6 +157,35 @@ const visit_calls* g_test_calls = nullptr;
 bool g_listens = false;          // to what the host's game shows
 bool g_damaged = false;          // the host sent bytes that make no sense
 uint32_t g_nonsense_from = 0;    // the friend who did, until the module says they are out
+int32_t g_told_still = -1;       // host: still_why the friends know, -1 = tell them
+uint8_t g_still = STILL_NO;      // a friend's: why this world waits
+uint64_t g_still_at = 0;
+bool g_still_told = false;
+
+leave_record g_leave;            // both sides: what the players read about it
+
+// Lines that stand in the battle log for as long as they are true. The host's name is another computer's.
+struct state_lines {
+    uint8_t name[ILC_ONLINE_NAME_MAX];
+    uint8_t why;                 // STILL_NO = no line
+    leave_record leave;
+    bool lost;
+};
+state_lines g_lines;             // under g_lock
+
+// Who came and went, each a line of its own.
+constexpr uint32_t NEWS_KEPT = 4;
+struct news {
+    uint8_t name[ILC_ONLINE_NAME_MAX];
+    char what[24];
+};
+news g_news[NEWS_KEPT];          // under g_busy; news n is in place n % NEWS_KEPT
+uint32_t g_news_count = 0;
+news g_news_shown[NEWS_KEPT];    // under g_lock
+uint32_t g_news_shown_count = 0;
+
+enum sharing : uint32_t { SHARES_NOTHING = 0, HOSTS_FRIENDS = 1, IS_AWAY = 2 };
+volatile uint32_t g_shared = SHARES_NOTHING;
 
 // Reliable records of one step, sent together.
 struct outbox {
@@ -213,6 +245,23 @@ void say(uint32_t reason, const char* a, const char* b = "")
     ++g_view.notice;
     g_opening_again = false;
     g_dirty = true;
+}
+
+// `what` goes after the name. A line of the battle log has room for its first words, without a full stop.
+void say_about(uint32_t reason, const char* name, const char* what)
+{
+    say(reason, name, what);
+    news& n = g_news[g_news_count % NEWS_KEPT];
+    size_t len = 0;
+    while (what[len] != '\0' && what[len] != ':' && what[len] != '.') {
+        ++len;
+    }
+    if (len < sizeof(n.what)) {
+        n = {};
+        memcpy(n.name, name, strnlen(name, sizeof(n.name) - 1));
+        memcpy(n.what, what, len);
+        ++g_news_count;
+    }
 }
 
 void say_reason(uint32_t reason)
@@ -297,6 +346,12 @@ void close_session()
     }
     g_damaged = false;
     g_nonsense_from = 0;
+    g_told_still = -1;
+    g_still = STILL_NO;
+    g_still_told = false;
+    g_leave = {};
+    leave_clear();
+    wait::hold_for_host(false);
     g_dirty = true;
 }
 
@@ -545,15 +600,19 @@ void on_friend(const iln_event& e)
     }
     if (e.kind == ILN_EV_PEER_IN) {
         watch_restart();
-        say(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
+        g_told_still = -1;
+        g_leave = {};
+        say_about(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
     } else if (e.kind == ILN_EV_PLACE_FREE) {
-        say(ILC_ONLINE_REASON_LOST, shown, " did not come back.");
+        say_about(ILC_ONLINE_REASON_LOST, shown, " did not come back.");
     } else {
         const bool nonsense = e.reason == ILN_KICKED && e.peer == g_nonsense_from;
         const uint32_t reason = nonsense ? static_cast<uint32_t>(ILN_BAD_DATA) : e.reason;
         g_nonsense_from = nonsense ? 0 : g_nonsense_from;
-        if (about_friend(reason) != nullptr) {
+        if (reason == ILC_ONLINE_REASON_REFUSED) {   // the host's own answer is no news
             say(reason, shown, about_friend(reason));
+        } else if (about_friend(reason) != nullptr) {
+            say_about(reason, shown, about_friend(reason));
         }
     }
 }
@@ -788,6 +847,46 @@ void owe_new_world()
     }
 }
 
+bool same(const leave_record& a, const leave_record& b)
+{
+    return a.here == b.here && a.of == b.of && a.seconds == b.seconds;
+}
+
+void tell_leave(const leave_record& l)
+{
+    static record out;
+    if (!same(g_leave, l)) {
+        g_leave = l;
+        g_dirty = true;
+        out.kind = REC_LEAVE;
+        out.leave = l;
+        tell_friends(nullptr, out);
+        send_outbox();
+    }
+}
+
+bool somebody_here()
+{
+    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
+        if (g_view.peers[i].present != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void tell_still(still_why why)
+{
+    static record out;
+    if (g_told_still != why) {
+        out.kind = REC_STILL;
+        out.still.why = why;
+        tell_friends(nullptr, out);
+        send_outbox();
+        g_told_still = why;
+    }
+}
+
 void tell_world(uint64_t now)
 {
     const uint32_t starts = world_starts();
@@ -797,11 +896,7 @@ void tell_world(uint64_t now)
         g_settled_at = now + WORLD_SETTLE_MS;
         watch_new_world();
     }
-    bool somebody = false;
-    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
-        const bool present = g_view.peers[i].present != 0;
-        somebody = somebody || present;
-    }
+    const bool somebody = somebody_here();
     session::game_reader r(g_image);
     if (g_hosting) {
         watch_jumps(r);
@@ -814,6 +909,14 @@ void tell_world(uint64_t now)
         send_outbox();
         owe_new_world();
         send_worlds(r, now);
+    }
+    if (g_hosting && somebody) {
+        tell_still(why_still(r, phase_now()));
+        tell_leave(leaving());
+    } else if (g_hosting && g_leave.of != 0) {
+        leave_clear();
+        g_leave = {};
+        g_dirty = true;
     }
 }
 
@@ -882,6 +985,25 @@ void go_along(uint64_t now)
     g_dirty = g_dirty || visit_where() != before;
 }
 
+// The host's world stands still, so this one does. Who looks at it for longer reads why.
+void wait_with_host(bool shown, uint64_t now)
+{
+    const uint8_t why = shown ? g_scene.still : static_cast<uint8_t>(STILL_NO);
+    const leave_record leave = shown ? g_scene.leave : leave_record{};
+    wait::hold_for_host(why != STILL_NO);
+    g_dirty = g_dirty || !same(g_leave, leave);
+    g_leave = leave;
+    if (why != g_still) {
+        g_still = why;
+        g_still_at = now;
+        g_still_told = false;
+        g_dirty = true;
+    } else if (!g_still_told && about_still(why) != nullptr && now - g_still_at >= STILL_TOLD_MS) {
+        g_still_told = true;
+        g_dirty = true;
+    }
+}
+
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
 void show_world(uint64_t now)
 {
@@ -905,6 +1027,9 @@ void show_world(uint64_t now)
     }
     g_showing = shown;
     puppets_walk(shown);
+    if (!g_hosting) {
+        wait_with_host(shown, now);
+    }
 }
 
 // One poll per frame: it sends what waits, reads what came and keeps to its own time limit.
@@ -952,6 +1077,12 @@ void publish()
     const world_here world = world_taken();
     g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
                  world.count, g_mirrored, g_scene.area.visit, static_cast<uint8_t>(visit_where())};
+    memcpy(g_lines.name, g_view.peers[0].name, sizeof(g_lines.name));
+    g_lines.why = g_still_told ? g_still : static_cast<uint8_t>(STILL_NO);
+    g_lines.leave = g_leave;
+    g_lines.lost = g_view.returning != 0;
+    memcpy(g_news_shown, g_news, sizeof(g_news));
+    g_news_shown_count = g_news_count;
     g_dirty = false;
     if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy() && !visit_busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
@@ -1002,6 +1133,7 @@ void step_awake(source from)
         if (g_open) {
             show_world(now);
         }
+        __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);
         publish();
     }
     __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
@@ -1027,6 +1159,16 @@ int32_t post(const waiting_request& r)
     return result;
 }
 
+}
+
+bool shared_world()
+{
+    return __atomic_load_n(&g_shared, __ATOMIC_ACQUIRE) != SHARES_NOTHING;
+}
+
+bool hosts_friends()
+{
+    return __atomic_load_n(&g_shared, __ATOMIC_ACQUIRE) == HOSTS_FRIENDS;
 }
 
 int32_t request(const ilc_online_command& command, bool local_route)
@@ -1133,6 +1275,55 @@ namespace {
 
 }
 
+namespace {
+
+enum state_key : uint32_t { KEY_STILL = 1, KEY_LEAVE = 2, KEY_LOST = 3, KEY_NEWS = 16 };   // KEY_NEWS and up: one each
+
+void tell_states(const state_lines& lines, uint64_t now)
+{
+    static uint32_t shown = 0;   // bit key: its line stands
+    const char* const why = about_still(lines.why);
+    char leave[] = ": 0 of 0 here, 00";
+    if (lines.leave.of != 0) {
+        const uint8_t tens = lines.leave.seconds / 10;
+        char* const at = leave + sizeof(leave) - 3;
+        leave[2] = static_cast<char>('0' + lines.leave.here);
+        leave[7] = static_cast<char>('0' + lines.leave.of);
+        at[0] = static_cast<char>('0' + (tens != 0 ? tens : lines.leave.seconds));
+        at[1] = tens != 0 ? static_cast<char>('0' + lines.leave.seconds % 10) : '\0';
+    }
+    const struct {
+        uint32_t key;
+        const char* name;
+        const char* what;
+    } states[] = {{KEY_STILL, reinterpret_cast<const char*>(lines.name), why != nullptr ? why : ""},
+                  {KEY_LEAVE, "Leaving", lines.leave.of != 0 ? leave : ""},
+                  {KEY_LOST, "Connection lost", lines.lost ? ", trying again" : ""}};
+    for (const auto& s : states) {
+        const bool stands = s.what[0] != '\0';
+        if (stands || (shown >> s.key & 1) != 0) {
+            const bool told = hud::battle_log::announce_state(s.key, s.name, s.what, now);
+            shown = (stands || !told) ? shown | 1u << s.key : shown & ~(1u << s.key);
+        }
+    }
+}
+
+// What a menu or a load hid comes afterwards.
+void tell_news(const news (&all)[NEWS_KEPT], uint32_t count, uint64_t now)
+{
+    static uint32_t told = 0;
+    told = count - told > NEWS_KEPT ? count - NEWS_KEPT : told;
+    while (told != count && in_the_field()) {
+        const news& n = all[told % NEWS_KEPT];
+        if (!hud::battle_log::announce_state(KEY_NEWS + told, reinterpret_cast<const char*>(n.name), n.what, now)) {
+            return;
+        }
+        ++told;
+    }
+}
+
+}
+
 void tell_questions(uint64_t now)
 {
     struct told {
@@ -1142,9 +1333,16 @@ void tell_questions(uint64_t now)
     };
     static told known[ILC_ONLINE_FRIENDS];
     asker open[ILC_ONLINE_FRIENDS];
+    state_lines lines;
+    news came[NEWS_KEPT];
     AcquireSRWLockExclusive(&g_lock);
     memcpy(open, g_questions, sizeof(open));
+    lines = g_lines;
+    memcpy(came, g_news_shown, sizeof(came));
+    const uint32_t count = g_news_shown_count;
     ReleaseSRWLockExclusive(&g_lock);
+    tell_news(came, count, now);
+    tell_states(lines, now);
     told next[ILC_ONLINE_FRIENDS] = {};
     for (uint32_t i = 0; i < ILC_ONLINE_FRIENDS && open[i].peer != 0; ++i) {
         next[i].peer = open[i].peer;
@@ -1219,6 +1417,11 @@ int32_t test_open(const ilc_online_command& command, const char* code, const cha
 void test_hold()
 {
     __atomic_store_n(&g_busy, 1u, __ATOMIC_RELEASE);
+}
+
+void test_share(uint32_t sharing)
+{
+    __atomic_store_n(&g_shared, sharing, __ATOMIC_RELEASE);
 }
 
 void test_force_field(int32_t forced)

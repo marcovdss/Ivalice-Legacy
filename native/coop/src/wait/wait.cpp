@@ -20,6 +20,7 @@ const game_fns* g_test_fns = nullptr;
 engine_out g_last = {};               // game thread only
 volatile uint32_t g_freeze = 0;       // bit 0 frozen, bit 1 p1_stock
 volatile uint64_t g_freeze_ms = 0;
+volatile uint64_t g_host_ms = 0;      // 0: the host's world goes on
 
 void bump(volatile uint64_t& c) { __atomic_add_fetch(&c, 1, __ATOMIC_RELAXED); }
 
@@ -97,8 +98,8 @@ engine_out decide(const engine_in& in)
         return out;
     }
     const bool other_reason = in.frontend_on != 0 && in.frontend_reason >= 0 && in.frontend_reason != 0;
-    const bool wanted = in.requested != 0 && in.live != 0 && in.active_mode == 0 && in.in_play != 0 && !other_reason &&
-                        in.skill == 0;
+    const bool menus = in.requested != 0 && in.active_mode == 0 && in.skill == 0;
+    const bool wanted = (menus || in.host != 0) && in.live != 0 && in.in_play != 0 && !other_reason;
     out.wanted = wanted ? 1 : 0;
     if (owned && in.held == 0) {
         owned = false;  // a stock reason-0 close or the area reset released it
@@ -135,6 +136,17 @@ void publish(uint32_t epoch, uint64_t generation, bool requested, uint64_t now_m
 void withdraw()
 {
     g_slot.withdraw();
+}
+
+void hold_for_host(bool on)
+{
+    __atomic_store_n(&g_host_ms, on ? patch::now_ms() : uint64_t{0}, __ATOMIC_RELEASE);
+}
+
+bool held_for_host()
+{
+    const uint64_t at = __atomic_load_n(&g_host_ms, __ATOMIC_ACQUIRE);
+    return at != 0 && patch::now_ms() - at <= HOST_FRESH_MS;
 }
 
 bool owned()
@@ -177,6 +189,7 @@ void step(uint32_t epoch)
     in.frontend_on = frontend_flag == 1 ? 1 : 0;
     in.frontend_reason = static_cast<int8_t>(reason_of(frontend_id & facts::FRONTEND_ID_MASK, in.active_mode != 0));
     in.live = patch::subsystem_live(ILC_SUBSYS_WAIT) ? 1 : 0;
+    in.host = held_for_host() ? 1 : 0;
     request_record rec;
     if (g_slot.read(rec) && (rec.head.flags & 1u) != 0) {
         const uint64_t now = patch::now_ms();
@@ -348,6 +361,7 @@ void test_reset()
     g_last = engine_out{};
     g_freeze = 0;
     g_freeze_ms = 0;
+    g_host_ms = 0;
     g_slot.withdraw();
 }
 

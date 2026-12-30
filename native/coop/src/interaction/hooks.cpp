@@ -7,8 +7,11 @@
 #include "interaction/prompt.h"
 #include "interaction/rules.h"
 #include "interaction/treasure_log.h"
+#include "online/leave.h"
+#include "online/online.h"
 #include "patch/call_island.h"
 #include "patch/detour.h"
+#include "patch/patch_engine.h"
 #include "runtime/probe.h"
 #include "session/session.h"
 
@@ -188,12 +191,42 @@ bool return_address(const ctx* c, uint64_t* out)
     return load(c->rsp, out);  // call row: [rsp] is the return address the original call pushed
 }
 
+// The reads of 0x25B600 before it fires.
+bool in_an_exit(uint32_t handle)
+{
+    uint64_t body = 0;
+    uint64_t keep = 0;
+    uint64_t exit = 0;
+    int16_t volume = 0;
+    const uint64_t entry = handle != 0 ? calls().resolve(handle) : 0;
+    return entry != 0 && load(entry + facts::E_SKELETON_HOST, &body) && load(body + facts::SKELETON_KEEP, &keep) &&
+           load(keep + facts::KEEP_VOLUME, &volume) && volume > 0 && load(va(facts::EXITS) + 8u * static_cast<uint32_t>(volume), &exit) && exit != 0;
+}
+
+bool everybody_may_leave(const ix_record& r)
+{
+    uint32_t own = 0;
+    load(va(facts::CONTROLLED_HANDLE), &own);
+    uint32_t of = 1;
+    uint32_t here = in_an_exit(own) ? 1 : 0;
+    for (uint32_t k = 0; k < SLOTS; ++k) {
+        if ((r.active & (1u << k)) != 0 && r.slot[k].handle != own) {
+            ++of;
+            here += in_an_exit(r.slot[k].handle) ? 1 : 0;
+        }
+    }
+    return online::may_leave(here, of, patch::now_ms());
+}
+
 // MV-07 call row: the callee reads the controlled handle. Stock pass first, then one per steering guest.
 int32_t mv07_body(ctx* c, const ix_record& r)
 {
     (void)c;
     if ((r.head.flags & IXF_GATEWAYS) == 0 || r.active == 0) {
         return RUN_ORIGINAL;
+    }
+    if (online::hosts_friends() && !everybody_may_leave(r)) {
+        return RESUME;
     }
     return patch::CALL_AROUND;
 }

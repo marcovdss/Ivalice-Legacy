@@ -1869,15 +1869,44 @@ uint32_t model_kill(model* m, const kill& k)
     return l->id;
 }
 
+namespace {
+
+line* notice(model* m, const char* name, const char* what, uint64_t now)
+{
+    line* l = simple(m, LK_NOTICE, nullptr, "", what, now, true);
+    copy_text(l->actor_name, NAME, name);
+    // Online names have one character more than actor_name holds.
+    copy_text(l->body, ACTION_NAME, length(name, NAME) == NAME ? name + NAME - 1 : "");
+    return l;
+}
+
+}
+
 void model_join(model* m, const char* name, uint64_t now)
 {
-    const char* const actors[] = {name, ""};
-    for (const char* who : actors) {
-        line* l = simple(m, LK_NOTICE, nullptr, "", "", now, true);
-        copy_text(l->actor_name, NAME, who);
-        // Online names have one character more than actor_name holds.
-        copy_text(l->body, ACTION_NAME, length(who, NAME) == NAME ? who + NAME - 1 : "");
+    notice(m, name, "", now);
+    notice(m, "", "", now);
+}
+
+void model_state(model* m, uint32_t key, const char* name, const char* what, uint64_t now)
+{
+    line* l = nullptr;
+    for (uint32_t k = 0; k < m->count && l == nullptr; ++k) {
+        line* const c = newest(m, k);
+        l = c->cls == LK_NOTICE && c->exp == key && recent(*c, now, LINGER_MS) ? c : nullptr;
     }
+    if (what[0] == '\0') {
+        if (l != nullptr) {
+            l->touched_ms = 0;
+        }
+        return;
+    }
+    if (l == nullptr) {
+        l = notice(m, name, what, now);
+        l->exp = key;
+    }
+    copy_text(l->extra, NAME, what);
+    touch(l, now);
 }
 
 uint32_t model_lines(const model& m, line* out, uint32_t cap)

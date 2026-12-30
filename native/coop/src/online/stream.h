@@ -21,6 +21,8 @@ enum record_kind : uint8_t {
     REC_WISH = 11,      // from a friend
     REC_REFUSED = 12,   // to one friend: the last wish
     REC_HIT = 13,
+    REC_STILL = 14,     // why the host's world stands still
+    REC_LEAVE = 15,     // who waits at an exit
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2 };   // IMAGE: world_image.h
@@ -121,6 +123,23 @@ struct hit_record {
     hit_number numbers[HIT_NUMBERS];
 };
 
+enum still_why : uint8_t {
+    STILL_NO = 0, STILL_MENU = 1, STILL_SHOP = 2, STILL_TALK = 3, STILL_SCENE = 4, STILL_PAUSED = 5, STILL_LOADING = 6, STILL_TITLE = 7,
+};
+
+struct still_record {
+    uint8_t why;            // still_why
+};
+
+constexpr uint8_t PLAYERS_MOST = 4;
+constexpr uint8_t LEAVE_SECONDS = 20;
+
+struct leave_record {
+    uint8_t here;
+    uint8_t of;             // 0 = nobody waits at an exit
+    uint8_t seconds;
+};
+
 constexpr uint8_t NO_SEAT = 0;
 
 struct seat_record {
@@ -164,6 +183,8 @@ struct record {
         seat_record seat;
         steer_record steer;
         wish_record wish;
+        still_record still;
+        leave_record leave;
         hit_record hit;
     };
 };

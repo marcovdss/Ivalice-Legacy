@@ -8,6 +8,7 @@
 
 #include "online/friends.h"
 #include "online/hits.h"
+#include "online/leave.h"
 #include "online/mirror.h"
 #include "online/own.h"
 #include "online/puppets.h"
@@ -15,6 +16,7 @@
 #include "online/party_code.h"
 #include "online/scene.h"
 #include "online/show.h"
+#include "online/still.h"
 #include "online/stream.h"
 #include "online/text.h"
 #include "online/visit.h"
@@ -83,6 +85,22 @@ const char* ILCT_OnlineBuildId(void) { return online::build_id(); }
 }  // extern "C"
 
 extern "C" {
+
+uint32_t ILCT_OnlineStill(void) { return online::test_scene().still; }
+void ILCT_OnlineShare(uint32_t sharing) { online::test_share(sharing); }
+int32_t ILCT_OnlineMayLeave(uint32_t here, uint32_t of, uint64_t now) { return online::may_leave(here, of, now) ? 1 : 0; }
+uint32_t ILCT_OnlineLeaving(void)
+{
+    const online::leave_record l = online::leaving();
+    return static_cast<uint32_t>(l.here) << 16 | static_cast<uint32_t>(l.of) << 8 | l.seconds;
+}
+void ILCT_OnlineLeaveClear(void) { online::leave_clear(); }
+int32_t ILCT_OnlineShared(void) { return online::shared_world() ? 1 : 0; }
+uint32_t ILCT_OnlineWhyStill(uint64_t image, uint32_t phase)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    return online::why_still(r, static_cast<uint8_t>(phase));
+}
 
 void ILCT_OnlineSetImage(uint64_t base) { online::test_set_image_base(static_cast<uintptr_t>(base)); }
 

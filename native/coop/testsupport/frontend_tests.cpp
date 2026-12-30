@@ -113,6 +113,8 @@ void ILCT_WaitPublish(uint32_t epoch, uint64_t generation, uint32_t requested, u
 }
 
 void ILCT_WaitWithdraw() { wait::withdraw(); }
+void ILCT_WaitForHost(int32_t on) { wait::hold_for_host(on != 0); }
+int32_t ILCT_WaitHeldForHost(void) { return wait::held_for_host() ? 1 : 0; }
 
 int32_t ILCT_WaitRecord(wait::request_record* out) { return wait::slot().read(*out) ? 1 : 0; }
 

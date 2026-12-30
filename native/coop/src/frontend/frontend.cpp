@@ -13,6 +13,7 @@
 #include "menu/menu_facts.h"
 #include "menu/menus.h"
 #include "online/friends.h"
+#include "online/online.h"
 #include "overlay/hide.h"
 #include "overlay/overlay.h"
 #include "party/party.h"
@@ -1357,7 +1358,7 @@ void step(uint64_t now)
         views[s].open = busy(s) && presenter::seat_shown(s) ? 1 : 0;   // a menu nobody sees holds no Wait
     }
     g.wait_requested = (g.owns_p1 || p1_native()) && !hidden_now && g.party.state == PR_IDLE && rec.phase == session::PHASE_FIELD &&
-                       control_ok && wait::pause_wanted(views, options::wait_pause());
+                       control_ok && !online::shared_world() && wait::pause_wanted(views, options::wait_pause());
     wait::publish(epoch, rec.head.generation, g.wait_requested, now);
 }
 

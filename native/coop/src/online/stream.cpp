@@ -191,6 +191,22 @@ void fields(C& c, wish_record& r)
 }
 
 template <typename C>
+void fields(C& c, still_record& r)
+{
+    c(r.why);
+    c.ok = c.ok && r.why <= STILL_TITLE;
+}
+
+template <typename C>
+void fields(C& c, leave_record& r)
+{
+    c(r.here);
+    c(r.of);
+    c(r.seconds);
+    c.ok = c.ok && r.here <= r.of && r.of <= PLAYERS_MOST && r.seconds <= LEAVE_SECONDS;
+}
+
+template <typename C>
 void body(C& c, record& r)
 {
     switch (r.kind) {
@@ -220,6 +236,10 @@ void body(C& c, record& r)
         return;
     case REC_HIT:
         return fields(c, r.hit);
+    case REC_STILL:
+        return fields(c, r.still);
+    case REC_LEAVE:
+        return fields(c, r.leave);
     default:
         c.ok = false;
     }

@@ -30,7 +30,7 @@ def S(name, fields):
 SeatView = S('SeatView', [('role', u8), ('open', u8)])
 EngineIn = S('EngineIn', [('owned', u8), ('readable', u8), ('held', u8), ('requested', u8), ('live', u8),
                           ('active_mode', u8), ('in_play', u8), ('frontend_on', u8), ('frontend_reason', i8),
-                          ('skill', u8), ('reserved', u8 * 2)])
+                          ('skill', u8), ('host', u8), ('reserved', u8)])
 EngineOut = S('EngineOut', [('action', u8), ('owned', u8), ('wanted', u8), ('revalidated', u8), ('borrowed', u8),
                             ('reserved', u8 * 3)])
 RecordHead = S('RecordHead', [('epoch', u32), ('flags', u32), ('generation', u64)])
@@ -313,6 +313,11 @@ class DecisionTest(unittest.TestCase):
              dict(requested=1, owned=1, held=1, skill=1, frontend_on=1, frontend_reason=0), ACT_HANDOVER, 0),
             ('stock holds reason 0 next to a skill: leave it', dict(requested=1, held=1, skill=1), ACT_NONE, 0),
             ('unreadable: nothing, ownership kept', dict(requested=1, owned=1, held=0, readable=0), ACT_NONE, 1),
+            ("the host's world stands still: acquire in Active mode too", dict(host=1, active_mode=1), ACT_ACQUIRE, 1),
+            ("the host's world stands still in the middle of a skill", dict(host=1, skill=1), ACT_ACQUIRE, 1),
+            ("the host's world stands still, the own main menu is up", dict(host=1, frontend_on=1, frontend_reason=0xD), ACT_NONE, 0),
+            ("the host's world goes on: release", dict(owned=1, held=1, active_mode=1), ACT_RELEASE, 0),
+            ('another area starts: release', dict(host=1, owned=1, held=1, in_play=0), ACT_RELEASE, 0),
         ]
         for label, kw, action, owned in rows:
             with self.subTest(label):
@@ -322,20 +327,20 @@ class DecisionTest(unittest.TestCase):
         self.assertTrue(self.decide(requested=1, owned=1).revalidated)
 
     def test_invariants_over_every_input(self):
-        for bits in itertools.product((0, 1), repeat=9):
+        for bits in itertools.product((0, 1), repeat=10):
             for fr in (-1, 0, 2, 0xD):
-                owned, readable, held, requested, live, active, in_play, fe_on, skill = bits
+                owned, readable, held, requested, live, active, in_play, fe_on, skill, host = bits
                 out = self.decide(owned=owned, readable=readable, held=held, requested=requested, live=live,
                                   active_mode=active, in_play=in_play, frontend_on=fe_on, frontend_reason=fr,
-                                  skill=skill)
+                                  skill=skill, host=host)
                 label = f'{bits} {fr}'
                 if not readable:
                     self.assertEqual((out.action, out.owned), (ACT_NONE, owned), label)
                     continue
                 if out.action == ACT_ACQUIRE:
                     self.assertFalse(held, f'{label}: acquired a held reason')
-                    self.assertFalse(active, f'{label}: acquired in Active mode')
-                    self.assertTrue(requested and live and in_play, label)
+                    self.assertFalse(active and not host, f'{label}: acquired in Active mode')
+                    self.assertTrue((requested or host) and live and in_play, label)
                     self.assertFalse(fe_on and fr not in (-1, 0), f'{label}: acquired next to another reason')
                 if out.action == ACT_RELEASE:
                     self.assertTrue(owned and held, f'{label}: released what it does not own')
@@ -345,9 +350,9 @@ class DecisionTest(unittest.TestCase):
                 if out.owned:
                     self.assertTrue(held or out.action == ACT_ACQUIRE, f'{label}: owns a clear bit')
                     self.assertTrue(out.wanted, f'{label}: owns what nobody wants')
-                if active:
+                if active and not host:
                     self.assertFalse(out.owned, f'{label}: holds a pause in Active mode')
-                if skill:
+                if skill and not host:
                     self.assertFalse(out.owned or out.wanted, f'{label}: holds reason 0 next to a skill')
 
 
@@ -444,6 +449,19 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.step(0), RELEASED, 'release, then the Wait lock clear, then the aggregate')
         self.assertFalse(self.owned())
         self.assertEqual(self.game.held() & 1, 0)
+
+    def test_a_friends_world_waits_with_the_hosts(self):
+        self.mode(active=True)
+        self.request(False)
+        self.assertEqual(self.step(0), [])
+        self.d.ILCT_WaitForHost(1)
+        self.assertEqual(self.step(0), ACQUIRED)
+        self.assertEqual(self.step(490), [], 'a long frame changes nothing')
+        self.assertEqual(self.step(20), RELEASED, 'nobody asks any more: a session that broke off holds nothing')
+        self.d.ILCT_WaitForHost(1)
+        self.assertEqual(self.step(0), ACQUIRED)
+        self.d.ILCT_WaitForHost(0)
+        self.assertEqual(self.step(0), RELEASED)
 
     def test_a_skill_takes_the_pause_over_and_gives_it_back(self):
         skill = 1 << 10

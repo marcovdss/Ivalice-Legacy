@@ -107,6 +107,14 @@ bool scene_apply(scene& s, const record& r)
         ++s.refused;
         return true;
     }
+    if (r.kind == REC_STILL) {
+        s.still = r.still.why;
+        return true;
+    }
+    if (r.kind == REC_LEAVE) {
+        s.leave = r.leave;
+        return true;
+    }
     if (!s.entered && r.kind != REC_AREA) {
         return true;
     }

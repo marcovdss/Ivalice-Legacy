@@ -13,6 +13,7 @@ namespace ilc::wait {
 
 constexpr uint32_t SEATS = 4;
 constexpr uint64_t FRESH_MS = 100;  // about five co-op beats
+constexpr uint64_t HOST_FRESH_MS = 500;
 
 enum seat_role : uint8_t {
     ROLE_ABSENT = 0,       // not in session, parked, toggled off, no character, or down
@@ -42,7 +43,8 @@ struct engine_in {
     uint8_t frontend_on;
     int8_t frontend_reason;// -1 none
     uint8_t skill;         // reason 10 is held
-    uint8_t reserved[2];
+    uint8_t host;          // online: the host's world stands still
+    uint8_t reserved;
 };
 static_assert(sizeof(engine_in) == 12, "engine_in layout (host tests build it)");
 
@@ -72,6 +74,9 @@ static_assert(sizeof(request_record) == 24, "request_record layout");
 
 void publish(uint32_t epoch, uint64_t generation, bool requested, uint64_t now_ms);
 void withdraw();               // the engine releases what it holds at its next call
+// Online, game thread, every frame: this world waits with the host's, in Active mode too.
+void hold_for_host(bool on);
+bool held_for_host();          // asked for within HOST_FRESH_MS
 
 // Any thread.
 bool owned();                  // game thread writes, others read

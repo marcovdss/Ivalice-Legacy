@@ -617,6 +617,54 @@ class HandlerNativeTest(unittest.TestCase):
         self.assertEqual(m.u32(CONTROLLED), self.p1h)
         self.assertEqual(counters(self.d).gateway_skipped, 2)
 
+    def test_with_friends_an_exit_waits_until_everybody_stands_in_one(self):
+        d, m, exits = self.d, self.m, 0x209A210
+        self.addCleanup(d.ILCT_OnlineShare, 0)
+        self.addCleanup(d.ILCT_OnlineLeaveClear)
+        self.addCleanup(d.ILCT_SetFixedClock, u64(0))
+        d.ILCT_OnlineLeaveClear()
+        m.put32(CONTROLLED, self.p1h)
+        m.put64(exits + 8 * 3, self.h.obj())
+        m.put64(exits + 8 * 5, 0)
+        keeps = {}
+        for handle in (self.p1h, self.g2h, self.g3h):
+            entry, body, keeps[handle] = self.h.obj(), self.h.obj(), self.h.obj()
+            Heap.put(entry + 0xC0, 'Q', body)
+            Heap.put(body + 0x138, 'Q', keeps[handle])
+            d.ILCT_IxFakeResolve(handle, entry)
+        now = 50_000
+
+        def tick(*volumes: int) -> int:
+            nonlocal now
+            now += 50
+            d.ILCT_SetFixedClock(u64(now))
+            for keep, volume in zip(keeps.values(), volumes):
+                Heap.put(keep + 0x88, 'h', volume)
+            return self.invoke('MV-07', self.ctx('MV-07'))
+
+        leaving = lambda: tuple(d.ILCT_OnlineLeaving().to_bytes(4, 'big'))[1:]
+        self.assertEqual(tick(3, 0, 0), CALL_AROUND, 'on one PC the first at the exit takes everybody along')
+        d.ILCT_OnlineShare(1)
+        self.assertEqual((tick(0, 0, 0), leaving()), (CALL_AROUND, (0, 0, 0)))
+        self.assertEqual((tick(5, -1, 0), leaving()), (CALL_AROUND, (0, 0, 0)), 'no exit there')
+        self.assertEqual((tick(0, 3, 0), leaving()), (RESUME, (1, 3, 20)))
+        self.assertEqual((tick(3, 3, 0), leaving()), (RESUME, (2, 3, 20)))
+        self.assertEqual((tick(3, 3, 3), leaving()), (CALL_AROUND, (0, 0, 0)))
+        self.assertEqual(tick(0, 0, 0), CALL_AROUND)
+        held = 0
+        while tick(0, 3, 0) == RESUME:
+            held += 1
+        self.assertEqual(held * 50, 20_000, 'the time is up')
+        self.assertEqual((tick(0, 3, 0), leaving()), (CALL_AROUND, (0, 0, 0)), 'and stays up until they step out')
+        self.assertEqual((tick(0, 0, 0), tick(0, 3, 0), leaving()), (CALL_AROUND, RESUME, (1, 3, 20)))
+        for _ in range(40):
+            tick(0, 3, 0)
+        self.assertEqual(leaving(), (1, 3, 18))
+        now += 60_000
+        self.assertEqual((tick(0, 3, 0), leaving()), (RESUME, (1, 3, 18)), 'a menu in between costs no time')
+        d.ILCT_OnlineShare(2)
+        self.assertEqual(tick(0, 3, 0), CALL_AROUND, 'a visitor has no say here: WH-11 holds the exits')
+
     def test_gateway_without_guests_is_one_stock_call(self):
         self.d.ILCT_IxPublish(ctypes.byref(ix_record([])))
         self.assert_stock('MV-07', 'no guest')

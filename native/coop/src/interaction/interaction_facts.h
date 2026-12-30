@@ -105,6 +105,8 @@ constexpr uintptr_t FN_BUILD_HANDLE = 0x268650;        // void (): descriptor ha
 constexpr uintptr_t FN_CONSUMER = 0x268D00;            // void (): start the descriptor's interaction
 constexpr uintptr_t FN_GATE = 0x26DFB0;                // int (i32 mode): the consumer's controlled-actor gate
 constexpr uintptr_t FN_AUXILIARY = 0x263990;           // void* (entry*): sub-object for targets with E_FLAG_AUX
+constexpr uintptr_t EXITS = 0x209A210;                 // VA: an exit's object by the volume number
+constexpr uint32_t KEEP_VOLUME = 0x88;                 // i16 in the skeleton keep: the volume it stands in, 0 = none
 constexpr uintptr_t FN_GATEWAY = 0x25B600;             // void (): trigger volume pass for the controlled handle
 
 // Continuation addresses inside the hooked functions.
