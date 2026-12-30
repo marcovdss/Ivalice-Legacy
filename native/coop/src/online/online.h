@@ -28,7 +28,11 @@ void get(ilc_online* out);   // the header is the caller's
 void shut_down();
 constexpr uint32_t SHUT_DOWN_WAIT_MS = 300;
 
-void log_changes();   // co-op thread
+// Co-op thread. The log says what changed, never a name or a code.
+void log_changes();
+// Co-op thread: each friend who asks gets a line in the battle log, and one more after ASK_AGAIN_MS if the question is still open.
+void tell_questions(uint64_t now_ms);
+constexpr uint64_t ASK_AGAIN_MS = 30000;
 
 void wipe(void* bytes, uint32_t n);
 const char* build_id();
@@ -38,6 +42,7 @@ void test_force_world(int32_t forced);   // < 0 = the session's world
 int32_t test_open(const ilc_online_command& command, const char* code, const char* address);
 uint32_t test_steps();
 uint32_t test_polls();
+void test_force_field(int32_t forced);   // < 0 = the session's phase
 void test_hold();   // as if a step never returned
 
 }

@@ -32,7 +32,7 @@ RING, EVENT_ARGS = 256, 0x30
 EV_ARGS = 1
 SIDE_PARTY, SIDE_FOE = 1, 2
 OBS_PRESENT, OBS_TARGET = 1, 2
-LK_DAMAGE, LK_HEAL, LK_ACTION, LK_STATUS, LK_KO, LK_REVIVE, LK_KILL, LK_REWARD, LK_STEAL, LK_SYSTEM = range(1, 11)
+LK_DAMAGE, LK_HEAL, LK_ACTION, LK_STATUS, LK_KO, LK_REVIVE, LK_KILL, LK_REWARD, LK_STEAL, LK_SYSTEM, LK_NOTICE = range(1, 12)
 LF_IMPORTANT, LF_PARTY_HIT, LF_ATTACK, LF_SINGLE, LF_LOOT, LF_POACH, LF_REVIVE = 1, 2, 4, 8, 0x10, 0x20, 0x40
 F2_COUNTER, F2_MORE, F2_TRAP, F2_JOINT, F2_LEVEL = 1, 2, 4, 8, 0x10
 TAG_CRIT, TAG_WEAK, TAG_MISS, TAG_HOLDING, TAG_BLOCK, TAG_PARRY, TAG_IMMUNE, TAG_REFLECT = \
@@ -835,6 +835,19 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(s.texts(), ['Back attack!', 'Balthier stole Hi-Potion from Hyena C',
                                      'Fran Fira (interrupted)', 'Hyena C Paling: physical immune'])
         self.assertTrue(s.lines()[0].flags & LF_IMPORTANT)
+
+    def test_a_question_from_online_fits_and_passes_every_filter(self):
+        lines = [make_line(1, cls=LK_NOTICE, actor=b'M' * 23, body=b'M', flags=LF_IMPORTANT, categories=CAT_SYSTEM, seats=0, dot=0),
+                 make_line(2, cls=LK_NOTICE, actor=b'', flags=LF_IMPORTANT, categories=CAT_SYSTEM, seats=0, dot=0)]
+        want = ['M' * 24 + ' wants to join', 'Answer in the Mod Menu, Co-op, Online']
+        self.assertEqual([text(self.d, line) for line in lines], want)
+        for line in lines:
+            self.assertTrue(all(self.d.ILCT_BlPasses(ctypes.byref(line), f, 1) for f in range(5)))
+        view, frame = make_view(lines), Frame()
+        self.d.ILCT_BlCompose(ctypes.byref(view), T0, ctypes.byref(frame), 0, 0)
+        drawn = b''.join(tdrv.texts(frame))
+        for sentence in want:
+            self.assertIn(th.encoded(sentence), drawn, 'not cut at the right edge')
 
     def test_a_steal_result_takes_over_its_action_line(self):
         s = Scene(self.d)

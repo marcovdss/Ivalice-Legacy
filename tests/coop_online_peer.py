@@ -147,6 +147,21 @@ class Game:
             time.sleep(0.002)
         return out
 
+    def log_lines(self, now: int, field: int = 1, on: int = 1) -> list[str]:
+        """The battle log's lines after one co-op beat at this time."""
+        import test_coop_hud_battle_log as log
+        d = log.declare(self.dll)
+        if not hasattr(self, 'view'):
+            self.view = log.View()
+            d.ILCT_BlReset()
+        d.ILCT_BlConfigure(on, 0, 0, 0, 1)
+        d.ILCT_BlStep(ctypes.byref(log.tdrv.snapshot(epoch=log.EPOCH, sampled=now)), now, ctypes.byref(self.view))
+        d.ILCT_OnlineForceField(field)
+        d.ILCT_OnlineTellQuestions.argtypes = [ctypes.c_uint64]
+        d.ILCT_OnlineTellQuestions(now)
+        lines = (log.Line * log.HISTORY)()
+        return [log.text(d, lines[k]) for k in range(d.ILCT_BlModelLines(lines, log.HISTORY))]
+
     def phase(self, phase: int) -> None:
         """A session record of its own instead of the forced answers."""
         from coop_session_support import Record

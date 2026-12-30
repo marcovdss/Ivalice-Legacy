@@ -505,6 +505,15 @@ void build(const line& l, runs& r, bool status_words)
         }
         put_targets(r, l, " from ");
         break;
+    case LK_NOTICE:
+        if (l.actor_name[0] != '\0') {
+            put(r, l.actor_name, tone);
+            put(r, l.body, tone);
+            put(r, " wants to join", tone);
+        } else {
+            put(r, "Answer in the Mod Menu, Co-op, Online", tone);
+        }
+        break;
     default:
         if (l.actor_name[0] != '\0') {
             put(r, l.actor_name, l.actor_tone);
@@ -884,6 +893,9 @@ uint8_t time_alpha(const line& l, uint64_t now, uint64_t life)
 
 bool passes(const line& l, uint8_t filter, uint8_t filter_seat)
 {
+    if (l.cls == LK_NOTICE) {
+        return true;
+    }
     switch (filter) {
     case FILTER_PARTY: return (l.categories & (CAT_PARTY | CAT_REWARD)) != 0;
     case FILTER_FOES: return (l.categories & CAT_FOE) != 0;

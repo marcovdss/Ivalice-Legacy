@@ -1266,6 +1266,15 @@ void step(uint64_t now_ms)
     beat(g_snap, now_ms, got, nullptr);
 }
 
+bool announce_join(const char* name, uint64_t now_ms)
+{
+    if (g_published == 0) {
+        return false;
+    }
+    model_join(&g_model, name, now_ms);
+    return true;
+}
+
 void stop()
 {
     stop_publishing();

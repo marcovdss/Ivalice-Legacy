@@ -74,6 +74,7 @@ clipboard, and the friend's game reads the clipboard once when they connect. The
 file, and it is wiped when the session ends. Clipboard text that is not a party code is dropped. The copied code is
 marked to stay out of the clipboard history, the cloud clipboard and clipboard managers.
 
+A friend who asks to join gets two lines in the host's battle log, and again after 30 seconds without an answer.
 
 Friends see the player's Steam name, or "Player" without one. The Windows user name and the PC's name are never read.
 Names are cut to 24 characters, and anything outside plain ASCII becomes "?".

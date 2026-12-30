@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "control/control.h"
+#include "hud/battle_log.h"
 #include "ilc/version.h"
 #include "online/clipboard.h"
 #include "online/net_module.h"
@@ -82,16 +83,18 @@ struct asker {
     uint8_t name[ILC_ONLINE_NAME_MAX];
 };
 
-// Guards the mailbox and g_shown. The game thread only tries it.
+// Guards the mailbox, g_shown and g_questions. The game thread only tries it.
 SRWLOCK g_lock = SRWLOCK_INIT;
 waiting_request g_queue[REQUESTS];
 uint32_t g_queued = 0;
 ilc_online g_shown;
+asker g_questions[ILC_ONLINE_FRIENDS];
 
 volatile uint32_t g_busy = 0;    // held while the module is being called
 volatile uint32_t g_closed = 0;  // never undone
 volatile int32_t g_forced = -1;  // host tests only
 volatile int32_t g_forced_world = -1;
+volatile int32_t g_forced_field = -1;
 
 // Under g_busy.
 const net_calls* g_net = nullptr;
@@ -504,6 +507,7 @@ void publish()
         return;
     }
     g_shown = g_view;
+    memcpy(g_questions, g_askers, sizeof(g_questions));
     g_dirty = false;
     if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
@@ -623,6 +627,7 @@ void shut_down()
     wipe(g_queue, sizeof(g_queue));
     g_queued = 0;
     g_shown = {};
+    memset(g_questions, 0, sizeof(g_questions));
     ReleaseSRWLockExclusive(&g_lock);
     __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
 }
@@ -646,6 +651,50 @@ void log_changes()
     state = new_state;
     log::line l;
     log::post(log::INFO, l.s("online: ").s(STATES[new_state]).s(", route ").u(route).s(", players ").u(peers).s(", reason ").u(reason));
+}
+
+namespace {
+
+// The battle log is hidden in menus and gone while an area loads.
+bool in_the_field()
+{
+    const int32_t forced = __atomic_load_n(&g_forced_field, __ATOMIC_RELAXED);
+    if (forced >= 0) {
+        return forced != 0;
+    }
+    session::session_record s;
+    return session::read(&s) && s.phase == session::PHASE_FIELD;
+}
+
+}
+
+void tell_questions(uint64_t now)
+{
+    struct told {
+        uint32_t peer;
+        uint32_t times;
+        uint64_t at;
+    };
+    static told known[ILC_ONLINE_FRIENDS];
+    asker open[ILC_ONLINE_FRIENDS];
+    AcquireSRWLockExclusive(&g_lock);
+    memcpy(open, g_questions, sizeof(open));
+    ReleaseSRWLockExclusive(&g_lock);
+    told next[ILC_ONLINE_FRIENDS] = {};
+    for (uint32_t i = 0; i < ILC_ONLINE_FRIENDS && open[i].peer != 0; ++i) {
+        next[i].peer = open[i].peer;
+        for (const told& t : known) {
+            if (t.peer == open[i].peer) {
+                next[i] = t;
+            }
+        }
+        const bool due = next[i].times == 0 || (next[i].times == 1 && now - next[i].at >= ASK_AGAIN_MS);
+        if (due && in_the_field() && hud::battle_log::announce_join(reinterpret_cast<const char*>(open[i].name), now)) {
+            ++next[i].times;
+            next[i].at = now;
+        }
+    }
+    memcpy(known, next, sizeof(known));
 }
 
 const char* build_id()
@@ -690,6 +739,11 @@ int32_t test_open(const ilc_online_command& command, const char* code, const cha
 void test_hold()
 {
     __atomic_store_n(&g_busy, 1u, __ATOMIC_RELEASE);
+}
+
+void test_force_field(int32_t forced)
+{
+    __atomic_store_n(&g_forced_field, forced, __ATOMIC_RELAXED);
 }
 
 uint32_t test_polls()

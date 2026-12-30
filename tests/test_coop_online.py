@@ -180,6 +180,24 @@ class OnlineSessionTest(OnlineCase):
                 host.wait(lambda s: not s['peers'])
                 friend.close()
 
+    def test_a_question_is_told_in_the_battle_log(self):
+        host, friend = self.open(), self.game()
+        name = 'Party One of Twenty-Four'
+        lines = [f'{name} wants to join', 'Answer in the Mod Menu, Co-op, Online']
+        self.assertEqual(host.do('log_lines', 1000), [])
+        friend.connect(self.port, name=name)
+        peer = host.wait(lambda s: s['asks'])['asks']
+        self.assertEqual(host.do('log_lines', 2000, 0), [], 'not while a menu or a load hides the log')
+        self.assertEqual(host.do('log_lines', 2010, 1, 0), [], 'nor while it is switched off')
+        self.assertEqual(host.do('log_lines', 5000), lines)
+        self.assertEqual(host.do('log_lines', 34990), lines)
+        self.assertEqual(host.do('log_lines', 35000), lines * 2, 'once more after 30 s')
+        self.assertEqual(host.do('log_lines', 95000), lines * 2)
+        host.do('command', 'ANSWER', peer=peer, accept=0)
+        host.wait(lambda s: not s['asks'])
+        self.assertEqual(host.do('log_lines', 96000), lines * 2)
+        self.assertNotIn('Party One', host.do('log'))
+
     def test_the_way_back_in_until_the_host_answers(self):
         host, second = self.open(), self.game()
         friend, _ = self.join(host, speed=20)

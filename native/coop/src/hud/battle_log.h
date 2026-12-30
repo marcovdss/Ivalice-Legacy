@@ -169,6 +169,7 @@ enum line_class : uint8_t {
     LK_REWARD,                            // loot, gil, level up without a kill line
     LK_STEAL,
     LK_SYSTEM,                            // fields, back attack, cancels, foe calls
+    LK_NOTICE,                            // Online: who wants to join, or how to answer when actor_name is empty; no filter hides it
 };
 
 enum line_flag : uint8_t {
@@ -344,6 +345,8 @@ void model_reset(model* m);
 uint32_t model_message(model* m, const message& msg);
 // element may be null.
 void model_units(model* m, uint64_t now, const unit_obs* units, uint32_t n, element_fn element, void* ctx);
+// Two lines, because one is too narrow for the sentence.
+void model_join(model* m, const char* name, uint64_t now);
 // A unit held back for an open hit: its absorb and pending clocks wait with it.
 void model_hold(model* m, uint32_t handle, uint64_t now);
 // A damage line on `victim` within HINT_MS gets the tags, now or when it appears.
@@ -493,6 +496,8 @@ void toggle_expanded();
 bool attach(uintptr_t image_base);       // false leaves the row stock (diffs only)
 void step(uint64_t now_ms);              // co-op thread, after the snapshot
 void stop();                             // the native log draws again
+// Co-op thread. False while the log is off or has no world to draw in.
+bool announce_join(const char* name, uint64_t now_ms);
 
 // Game thread.
 void draw(canvas& cv, const driver::pass_input& in);

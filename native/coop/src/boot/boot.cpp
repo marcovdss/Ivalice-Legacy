@@ -958,6 +958,7 @@ DWORD WINAPI init_main(void*)
                 gtq::reap();
             }
             online::log_changes();
+            online::tell_questions(now);
             log_beat(watch);
             diag::beat_end(beat_started);
         }

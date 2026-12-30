@@ -42,6 +42,8 @@ int32_t ILCT_OnlineReadCode(const wchar_t* text, uint32_t n, char* out)
 
 int32_t ILCT_OnlineAwake(void) { return online::g_awake != 0 ? 1 : 0; }
 uint32_t ILCT_OnlinePolls(void) { return online::test_polls(); }
+void ILCT_OnlineForceField(int32_t forced) { online::test_force_field(forced); }
+void ILCT_OnlineTellQuestions(uint64_t now) { online::tell_questions(now); }
 uint32_t ILCT_OnlineSteps(void) { return online::test_steps(); }
 void ILCT_OnlineStep(uint32_t from) { online::step(static_cast<online::source>(from)); }
 void ILCT_OnlineHold(void) { online::test_hold(); }

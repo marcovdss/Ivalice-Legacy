@@ -1869,6 +1869,17 @@ uint32_t model_kill(model* m, const kill& k)
     return l->id;
 }
 
+void model_join(model* m, const char* name, uint64_t now)
+{
+    const char* const actors[] = {name, ""};
+    for (const char* who : actors) {
+        line* l = simple(m, LK_NOTICE, nullptr, "", "", now, true);
+        copy_text(l->actor_name, NAME, who);
+        // Online names have one character more than actor_name holds.
+        copy_text(l->body, ACTION_NAME, length(who, NAME) == NAME ? who + NAME - 1 : "");
+    }
+}
+
 uint32_t model_lines(const model& m, line* out, uint32_t cap)
 {
     // Ring order is creation order, which is born order.
