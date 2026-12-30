@@ -43,6 +43,8 @@ LinkState state();
 bool send(const Address& to, const uint8_t* bytes, uint32_t len, bool last_words);
 int32_t receive(uint8_t* bytes, uint32_t cap, Address& from);
 bool target(uint32_t index, Address& out);
+// Leaves the lobby and searches once more.
+void again();
 // A user whose session Steam gave up.
 bool failed_user(uint64_t& user);
 void drop(uint64_t user);

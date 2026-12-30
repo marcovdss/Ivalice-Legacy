@@ -24,7 +24,7 @@ class Event(ctypes.Structure):
 
 
 class PeerStatus(ctypes.Structure):
-    _fields_ = [(n, ctypes.c_uint32) for n in ('peer', 'present', 'rights', 'round_trip_ms', 'loss_permille', 'queued')]
+    _fields_ = [(n, ctypes.c_uint32) for n in ('peer', 'present', 'rights', 'round_trip_ms', 'loss_permille', 'queued', 'silent_ms')]
     _fields_ += [('name', ctypes.c_char * C['ILN_NAME_MAX'])]
 
 

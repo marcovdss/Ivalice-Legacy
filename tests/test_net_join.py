@@ -209,29 +209,79 @@ class ReturnTest(NetCase):
         host.host()
         peer = join(host, friend, line.address, rights=3)
         line.cut = True
+        cut = time.time()
+        time.sleep(0.6)
+        for side in (host, friend):
+            self.assertGreater(side.do('info')['peers'][0]['silent_ms'], 9000)
         lost = host.wait('PEER_OUT', peer=peer, reason=C['ILN_LOST'])
-        friend.wait('STATE', state=C['ILN_IDLE'], reason=C['ILN_LOST'])
+        self.assertGreater((lost['at'] - cut) * 20, 27)
+        friend.wait('STATE', state=C['ILN_FINDING'], reason=C['ILN_LOST'])
         self.assertEqual([p['present'] for p in host.do('info')['peers']], [0])
         self.assertEqual(host.send(b'gone', peer=peer), C['ILN_E_PEER'])
-        line.cut = False
+        self.assertEqual(friend.send(b'gone', peer=0), C['ILN_E_STATE'])
         return line, host, friend, peer, lost
 
-    def test_back_within_a_minute_without_asking(self):
+    def back(self, host, friend, peer) -> dict:
+        host.wait('PEER_IN', peer=peer, returned=1)
+        came = friend.wait('PEER_IN', returned=1)
+        time.sleep(0.3)
+        for side in (host, friend):
+            side.pull()
+            self.assertEqual(len([e for e in side.log if e['kind'] == 'PEER_IN']), 2)
+        self.assertEqual(len([e for e in host.log if e['kind'] == 'ASKS']), 1)
+        self.assertEqual([e for e in friend.log if e['kind'] in ('PEER_OUT', 'ERROR')], [])
+        return came
+
+    def test_back_within_a_minute_without_a_call_or_a_question(self):
         line, host, friend, peer, _ = self.broken()
         host.do('rights', peer, 9)
-        friend.connect(line.address)
-        self.assertEqual(host.wait('PEER_IN', peer=peer)['returned'], 1)
-        self.assertEqual(friend.wait('PEER_IN')['rights'], 9)
-        self.assertEqual(len([e for e in host.log if e['kind'] == 'ASKS']), 1)
+        time.sleep(1.5)
+        line.cut = False
+        self.back(host, friend, peer)
+        self.assertEqual(friend.do('info')['peers'][0]['rights'], 9)
         host.send(b'welcome back', peer=peer)
         self.assertEqual(friend.wait('MESSAGE')['data'], b'welcome back')
 
-    def test_back_after_a_minute_asks_again(self):
+    def test_after_a_minute_both_give_up(self):
         line, host, friend, peer, lost = self.broken()
         free = host.wait('PLACE_FREE', peer=peer)
         self.assertGreater((free['at'] - lost['at']) * 20, 55)
+        out = friend.wait('PEER_OUT', reason=C['ILN_LOST'])
+        self.assertGreater((out['at'] - lost['at']) * 20, 50)
+        friend.wait('STATE', state=C['ILN_IDLE'], reason=C['ILN_LOST'])
+        line.cut = False
         friend.connect(line.address)
         self.assertNotEqual(host.wait('ASKS')['peer'], peer)
+
+    def test_a_host_that_stands_still_for_eleven_seconds_loses_nobody(self):
+        host, friend = self.peer(speed=10, tick=0.004), self.peer(speed=10, tick=0.004)
+        host.host()
+        join(host, friend, self.here())
+        for i in range(3):
+            stranger = Stranger(self.port, keys=(bytes([i]) * 16, bytes(32)))
+            self.addCleanup(stranger.close)
+            stranger.send(stranger.hello())
+        host.order('stall', 1.1)
+        time.sleep(0.9)
+        self.assertGreater(friend.do('info')['peers'][0]['silent_ms'], 7000)
+        friend.send(b'awake?', peer=0)
+        host.answer()
+        self.assertEqual(host.wait('MESSAGE')['data'], b'awake?')
+        time.sleep(0.2)
+        self.assertLess(friend.do('info')['peers'][0]['silent_ms'], 4000)
+        self.assertEqual([e for e in host.log + friend.log if e['kind'] == 'PEER_OUT' or e['reason']], [])
+
+    def test_after_a_pause_of_thirty_five_seconds_the_friend_is_back_by_itself(self):
+        for who in ('host', 'friend'):
+            with self.subTest(stands_still=who):
+                self.port = free_port()
+                host, friend = self.peer(speed=10, tick=0.004), self.peer(speed=10, tick=0.004)
+                host.host()
+                peer = join(host, friend, self.here())
+                sleeper = host if who == 'host' else friend
+                sleeper.do('stall', 3.5)
+                woke = time.time()
+                self.assertLess((self.back(host, friend, peer)['at'] - woke) * 10, 12)
 
     def test_killed_game_comes_back_with_its_token(self):
         host, friend = self.peer(), self.peer()
@@ -253,19 +303,10 @@ class ReturnTest(NetCase):
         host.host()
         peer = join(host, friend, self.here())
         friend.kill()
-        host.wait('PEER_OUT', peer=peer, reason=C['ILN_LOST'], timeout=3)
+        host.wait('PEER_OUT', peer=peer, reason=C['ILN_LOST'], timeout=4)
         again = self.peer(**FAST)
         again.connect(self.here())
         host.wait('ASKS')
-
-    def test_a_game_that_stands_still_keeps_its_friends(self):
-        host, friend = self.peer(), self.peer()
-        host.host()
-        join(host, friend, self.here())
-        host.do('stall', 8)
-        friend.send(b'awake?', peer=0)
-        self.assertEqual(host.wait('MESSAGE')['data'], b'awake?')
-        self.assertEqual([e for e in host.log + friend.log if e['kind'] == 'PEER_OUT'], [])
 
 
 if __name__ == '__main__':

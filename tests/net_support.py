@@ -77,8 +77,14 @@ class Peer:
         Peer.running.append(self)
 
     def do(self, name: str, *args):
+        self.order(name, *args)
+        return self.answer()
+
+    def order(self, name: str, *args):
         self.process.stdin.write(json.dumps({'do': name, 'args': args}) + '\n')
         self.process.stdin.flush()
+
+    def answer(self):
         line = self.process.stdout.readline()
         if not line:
             raise AssertionError(f'the peer process died with {self.process.wait()}')

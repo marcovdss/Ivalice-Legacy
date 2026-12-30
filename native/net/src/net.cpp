@@ -17,8 +17,12 @@ namespace {
 
 constexpr int64_t MS = 1000;
 constexpr int64_t SECOND = 1000 * MS;
-constexpr int64_t SILENCE = 10 * SECOND;        // a line is lost after this long without a packet
+constexpr int64_t SILENCE = 30 * SECOND;        // a line is lost after this long without a packet
 constexpr int64_t KEEP_PLACE = 60 * SECOND;
+constexpr int64_t RETURN_TIME = 60 * SECOND;
+constexpr int64_t LONG_PAUSE = 10 * SECOND;
+constexpr int64_t DOUBT = 5 * SECOND;           // after a long pause the host has this long to be heard again,
+constexpr int64_t QUIET = 4 * SECOND;           // and what had arrived during the pause does not count
 constexpr int64_t ANSWER_TIME = 60 * SECOND;
 constexpr int64_t CHALLENGE_SLOT = 10 * SECOND; // a challenge is good for this one and the next
 constexpr int64_t PROOF_WAIT = 2 * SECOND;
@@ -103,6 +107,8 @@ struct Net {
     bool denied;           // friend: the host said no
     uint32_t find_at;      // next target of this round of greetings
     bool find_round;       // the round goes on in the next poll
+    bool returning;        // friend: on the way back into a party it lost
+    int64_t doubt;
     int64_t receive_time;
     int64_t catch_up;      // until then old unreliable messages may be skipped
     uint8_t secret[crypto::KEY];
@@ -114,7 +120,7 @@ struct Net {
     Conn conns[CONNS];
 };
 
-static_assert(sizeof(iln_event) == 264 && sizeof(iln_peer_status) == 88 && sizeof(iln_status_info) == 392);
+static_assert(sizeof(iln_event) == 264 && sizeof(iln_peer_status) == 92 && sizeof(iln_status_info) == 408);
 
 Net* g = nullptr;
 uint32_t g_error = ILN_NONE;
@@ -365,10 +371,13 @@ void out(Conn& c, uint32_t reason)
 // Friend: the attempt or the visit is over.
 void finish(uint32_t reason, const char* host_build = "")
 {
-    const bool was_in = g->state == ILN_JOINED;
+    const bool was_in = g->state == ILN_JOINED || (g->returning && reason == ILN_LOST);
     if (was_in ? reason != ILN_LOST : reason == ILN_REFUSED || reason == ILN_NO_ANSWER)
         g_have_token = false;
-    if (was_in || reason == ILN_LEFT || reason == ILN_KICKED || reason == ILN_REFUSED || reason == ILN_NO_ANSWER) {
+    const bool error = !was_in && (reason == ILN_LOST || reason > ILN_NO_ANSWER);
+    if (g->returning && error)
+        emit(ILN_EV_PEER_OUT, ILN_PEER_HOST, ILN_LOST, sentence(ILN_LOST));
+    if (!error) {
         emit(ILN_EV_PEER_OUT, ILN_PEER_HOST, reason, sentence(reason));
     } else {
         g_error = reason;
@@ -644,6 +653,8 @@ bool on_control(const Node& node)
         clean(name);
         memcpy(c.name, name, ILN_NAME_MAX);
         g->rights = get<uint32_t>(bytes + 1);
+        const bool returned = g_have_token && crypto::equal(g_token, bytes + 5, ILN_TOKEN_SIZE);
+        g->returning = false;
         memcpy(g_token, bytes + 5, ILN_TOKEN_SIZE);
         g_have_token = true;
         c.use = Use::INSIDE;
@@ -651,6 +662,7 @@ bool on_control(const Node& node)
         set_state(ILN_JOINED);
         iln_event* e = emit(ILN_EV_PEER_IN, ILN_PEER_HOST, ILN_NONE, name, ILN_TOKEN_SIZE);
         e->rights = g->rights;
+        e->returned = returned;
         if (e->data)
             memcpy(const_cast<uint8_t*>(e->data), g_token, ILN_TOKEN_SIZE);
         return true;
@@ -674,6 +686,29 @@ void bad_peer(Conn& c)
     }
 }
 
+// The keys come from both nonces, so every attempt needs a new one.
+bool start_greeting()
+{
+    g->find_next = g->now;
+    g->find_round = false;
+    return crypto::random(g->nonce, NONCE);
+}
+
+// Friend: the line is gone, the place is not. Greets again with the token.
+void come_back()
+{
+    free_conn(g->conns[0]);
+    g->returning = true;
+    g->denied = false;
+    g->find_since = g->now;
+    if (g->route == ILN_ROUTE_STEAM)
+        steam::again();
+    if (start_greeting())
+        set_state(ILN_FINDING, ILN_LOST);
+    else
+        finish(ILN_CRYPTO);
+}
+
 void on_end(Conn& c, const uint8_t* body, uint32_t len)
 {
     if (len != END_SIZE) {
@@ -687,6 +722,10 @@ void on_end(Conn& c, const uint8_t* body, uint32_t len)
         return;
     }
     const uint32_t reason = body[0];
+    if (reason == ILN_LOST && g->state == ILN_JOINED) {
+        come_back();
+        return;
+    }
     char build[ILN_NAME_MAX];
     memcpy(build, body + 1, ILN_NAME_MAX);
     clean(build);
@@ -812,6 +851,8 @@ void lost(Conn& c)
         if (c.use != Use::ENDING)
             out(c, ILN_LOST);
         free_conn(c);
+    } else if (g->state == ILN_JOINED) {
+        come_back();
     } else {
         finish(ILN_LOST);
     }
@@ -825,7 +866,7 @@ void give_up(Conn& c)
         end_conn(c, ILN_LOST);
     } else {
         send_end(c, END, ILN_LOST, true);
-        finish(ILN_LOST);
+        lost(c);
     }
 }
 
@@ -881,20 +922,13 @@ void greet_hosts()
     }
 }
 
-// The keys come from both nonces, so every attempt needs a new one.
-bool start_greeting()
-{
-    g->find_next = g->now;
-    g->find_round = false;
-    return crypto::random(g->nonce, NONCE);
-}
-
 void friend_timers()
 {
     if (g->state == ILN_FINDING) {
         // A "no" can be forged, so it only names the reason once the time is up.
-        if (g->now - g->find_since > (g->route == ILN_ROUTE_STEAM ? FIND_STEAM : FIND_LAN))
-            finish(g->denied ? ILN_WRONG_PASSWORD : ILN_NOT_FOUND);
+        const int64_t limit = g->returning ? RETURN_TIME : g->route == ILN_ROUTE_STEAM ? FIND_STEAM : FIND_LAN;
+        if (g->now - g->find_since > limit)
+            finish(g->returning ? ILN_LOST : g->denied ? ILN_WRONG_PASSWORD : ILN_NOT_FOUND);
         else
             greet_hosts();
         return;
@@ -911,11 +945,13 @@ void friend_timers()
             link_send(c.at, g->proof, PROOF_SIZE);
             g->find_next = g->now + 250 * MS;
         }
-    } else if (g->now - c.heard > SILENCE) {
+    } else if (g->now - c.heard > SILENCE || (g->doubt && g->now > g->doubt && g->now - c.heard > QUIET)) {
         lost(c);
     } else if (channel_stuck(c.channel) > STUCK_TIME) {
         give_up(c);
     }
+    if (g->now > g->doubt)
+        g->doubt = 0;
 }
 
 void steam_news()
@@ -1111,6 +1147,8 @@ extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
         if (pause > STALL) {
             g->receive_time = pause / 1000 < CATCH_UP_MAX ? pause / 1000 : CATCH_UP_MAX;
             g->catch_up = g->now + CATCH_UP_TIME;
+            if (pause > LONG_PAUSE)
+                g->doubt = g->now + DOUBT;
         }
         if (g->route == ILN_ROUTE_STEAM)
             steam_news();
@@ -1246,6 +1284,7 @@ extern "C" int32_t iln_status(iln_status_info* info)
         s.round_trip_ms = static_cast<uint32_t>(c->channel.round_trip / MS);
         s.loss_permille = c->channel.loss * 1000 >> 16;
         s.queued = c->channel.queued;
+        s.silent_ms = static_cast<uint32_t>((g->now - c->heard) / MS);
     };
     if (!g->hosting) {
         if (g->state != ILN_JOINED)

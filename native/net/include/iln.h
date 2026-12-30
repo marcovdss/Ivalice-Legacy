@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define ILN_ABI 1u
+#define ILN_ABI 2u
 #define ILN_TEXT_MAX 96u              // bytes of a text field, zero byte included
 #define ILN_NAME_MAX 64u              // name, build id and password, zero byte included
 #define ILN_MESSAGE_MAX 1048576u      // reliable message
@@ -30,7 +30,7 @@ enum iln_state {
     ILN_IDLE = 0,
     ILN_OPENING = 1,                  // Steam: lobby not there yet
     ILN_HOSTING = 2,
-    ILN_FINDING = 3,
+    ILN_FINDING = 3,                  // also after a lost line, for 60 s: the friend returns without a call
     ILN_PROVING = 4,
     ILN_ASKING = 5,                   // waiting for the host's answer
     ILN_JOINED = 6
@@ -66,7 +66,7 @@ enum iln_result {
 };
 
 enum iln_event_kind {
-    ILN_EV_STATE = 1,                 // state, and reason when it fell back to idle
+    ILN_EV_STATE = 1,                 // state, and reason when it fell back to idle or lost its line
     ILN_EV_ASKS = 2,                  // host: peer, text = name. Answer with iln_answer
     ILN_EV_PEER_IN = 3,               // peer, rights, text = name, returned. Friend: data = token
     ILN_EV_PEER_OUT = 4,              // peer, reason. After ILN_LOST the place is kept for 60 s
@@ -100,6 +100,7 @@ typedef struct iln_peer_status {
     uint32_t round_trip_ms;
     uint32_t loss_permille;
     uint32_t queued;                  // reliable bytes the peer has not confirmed
+    uint32_t silent_ms;               // since the last packet of the peer, the line is lost at 30000
     char name[ILN_NAME_MAX];
 } iln_peer_status;
 

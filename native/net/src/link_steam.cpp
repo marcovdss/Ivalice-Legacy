@@ -429,6 +429,14 @@ bool target(uint32_t index, Address& out)
     return true;
 }
 
+void again()
+{
+    if (g_link.lobby)
+        g_api.leave_lobby(g_link.lobbies, g_link.lobby);
+    g_link.lobby = g_link.host = 0;
+    search();
+}
+
 bool failed_user(uint64_t& user)
 {
     if (!g_link.failed_count)
