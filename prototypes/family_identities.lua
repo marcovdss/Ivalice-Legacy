@@ -908,6 +908,9 @@ function M.register()
     -- A partially registered reset only clears module state; retry on the next load.
     return false
   end
+  pcall(function()   -- a visit to another host's world is a change of area too
+    assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))().watch(M.reset)
+  end)
   registered = {
     active = function() return legacyMode() end,
     clock = function() return M.playClock(true) end,

@@ -19,6 +19,11 @@ end)
 if not okAccessory or type(Accessory) ~= 'table' then Accessory = nil end
 R.Accessory = Accessory
 
+-- Online co-op: in another host's world nothing counts towards this player's save. Missing module = never there.
+local okWorld, World = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
+if not okWorld or type(World) ~= 'table' then World = {away = function() return false end, watch = function() end} end
+R.World = World
+
 local CLAN_HALL = 302
 local LOCATION = 0x021654C4
 local SAVE_ID = 'IvaliceLegacyProficiency'
@@ -82,7 +87,7 @@ local WRIT_FLOOR = {1, 5, 9}
 local function refreshWrits()
   for k = 1, 3 do writs[k] = owns(P.WRIT_IDS[k]) end
   writsKnown = true
-  if campaign then
+  if campaign and not World.away() then
     for k = 3, 1, -1 do
       if writs[k] then
         if claimed < WRIT_FLOOR[k] then
@@ -97,7 +102,7 @@ local function refreshWrits()
 end
 -- The rank Proficiency acts on: the claimed rank, capped by the Writs actually carried.
 local function effective()
-  if campaign == nil then return 0 end
+  if campaign == nil or World.away() then return 0 end
   if not writsKnown then
     refreshWrits()
     local e = P.effective(claimed, writs)
@@ -111,7 +116,7 @@ local function effective()
 end
 function R.active() return effective() >= 1 end
 -- A Legacy campaign is loaded, whatever its Clan rank.
-function R.inCampaign() return (campaign ~= nil or freshGame) and legacyMode() end
+function R.inCampaign() return (campaign ~= nil or freshGame) and not World.away() and legacyMode() end
 function R.claimed() return claimed end
 function R.effective() return effective() end
 
@@ -121,7 +126,7 @@ R.TIP_FLAG = 254  -- 255 (0xFF) means "no flag test" in a tip check
 local STRAY_FLAG = 255
 local flagsLogged = false
 local function syncTip()
-  if campaign == nil then return end
+  if campaign == nil or World.away() then return end
   local state = memory.u64[TIP_STATE_BASE]
   if type(state) ~= 'number' or state <= 0 then return end
   local at = state + TIP_FLAGS
@@ -196,7 +201,7 @@ end
 -- Hand over every Writ the rank calls for first, then reward the rank; a Writ that fails stops the claim.
 -- Returns boxes spoken and 'spoke', 'none', 'writ', 'rank' or 'off'. Only 'none' means nothing to hand out.
 local function claim()
-  if not campaign or not legacyMode() then return 0, 'off' end
+  if not campaign or World.away() or not legacyMode() then return 0, 'off' end
   local rank = clanRank()
   if type(rank) ~= 'number' then log('clan rank unreadable; nothing claimed') return 0, 'rank' end
   local from = claimed
@@ -401,7 +406,7 @@ end
 
 local function watchTopic()
   topicGeneration = topicGeneration + 1   -- any earlier poll chain stops
-  if location ~= CLAN_HALL or type(event.executeAfterMs) ~= 'function' then return end
+  if location ~= CLAN_HALL or World.away() or type(event.executeAfterMs) ~= 'function' then return end
   local generation = topicGeneration
   topicBusy, reminded = false, false
   pcall(function() memory.u8[TOPIC_FLAG] = 0 end)   -- a stale request from another visit is not a request
@@ -410,7 +415,7 @@ end
 
 -- Leaving with a rank waiting: one line, once per visit, and nothing is handed out.
 local function remind()
-  if reminded or not campaign or not legacyMode() then return end
+  if reminded or not campaign or World.away() or not legacyMode() then return end
   local rank = clanRank()
   if type(rank) ~= 'number' or rank <= claimed then return end
   reminded = true
@@ -850,7 +855,7 @@ function R.register()
     if not campaign then return nil end
     return {schema = 1, campaign = campaign, claimedRank = claimed}
   end) == true and ok
-  ok = event.registerEventAsync('onMapJump', function(to)
+  local function arrive(to)
     pcall(soloGuard, to)
     local from = location
     location = to
@@ -861,14 +866,16 @@ function R.register()
     if R.Resist then pcall(R.Resist.reset) end
     pendingCharge = {}
     writsKnown = false  -- a key item can come or go between maps
-    if campaign and not rankLogged then
+    if campaign and not rankLogged and not World.away() then
       rankLogged = true
       log(string.format('campaign=%s clan rank %s (claimed %d), location %d', campaign, tostring(clanRank()), claimed, to))
     end
     if from == CLAN_HALL and to ~= CLAN_HALL then pcall(remind) end
     watchTopic()
-    if campaign and legacyMode() then effective(); refreshWrits(); syncTip() end
-  end) == true and ok
+    if campaign and not World.away() and legacyMode() then effective(); refreshWrits(); syncTip() end
+  end
+  ok = event.registerEventAsync('onMapJump', arrive) == true and ok
+  World.watch(function() arrive(memory.u32[LOCATION]) end)
   if type(event.executeAfterMs) == 'function' then event.executeAfterMs(GEAR_POLL_MS, function() R.tick('gearText', GEAR_POLL_MS, gearTick) end) end
   if R.Resist then
     local attached, failure = pcall(R.Resist.attach, R.KINDS, R.KING_FIRST, R.KING_LAST)

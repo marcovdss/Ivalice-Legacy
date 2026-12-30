@@ -55,8 +55,11 @@ local ok, why = pcall(function()
     bridge = bridge, codec = codec, after = event.executeAfterMs, log = print, clock = clock,
     view = hudModule.share_reader({memory = memory, clock = clock, codec = codec}),
   })
+  local shared, world = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
+  if shared then load('visit_keep').create({memory = memory, world = world, log = print}) else world = nil end
   local skills = load('class_skills').create({
     bridge = bridge, codec = codec, memory = memory, event = event, after = event.executeAfterMs, clock = clock, log = print,
+    away = world and world.away,
   })
   -- Job growth's per-save history: the loader's save and load handlers carry it to and from the module.
   local grown, growth = pcall(function()
@@ -73,6 +76,7 @@ local ok, why = pcall(function()
     if bridge.is_ready() then store.sync(bridge) end
     hudStates.start()
     skills.start()
+    if world then world.offer(bridge) end
   end)
   event.registerEventAsync('exit', function()
     flows.cancel()

@@ -692,7 +692,7 @@ function S.step()
   followSwitches()
   S.logNumber()
   if S.live() and R.inCampaign() then S.grantOwn() end
-  S.fill(S.mode() == 'on' and R.inCampaign())
+  S.fill(S.mode() == 'on' and (R.inCampaign() or R.World.away()))
   if S.live() or (share and memory.u32[share + S.SHARE.COUNT] ~= 0) then S.publish(R.playClock()) end
 end
 
@@ -706,7 +706,9 @@ function S.attach(runtime, family)
   S.loadSettings()
   local ok = event.registerEventSync('onSaveLoad', function() S.reset() return true end) == true
   ok = event.registerEventSync('onNewGameStart', function() S.reset() return true end) == true and ok
-  ok = event.registerEventAsync('onMapJump', function() Chain.reset() S.handles = {} return true end) == true and ok
+  local function arrive() Chain.reset() S.handles = {} return true end
+  ok = event.registerEventAsync('onMapJump', arrive) == true and ok
+  R.World.watch(arrive)
   if ok then event.executeAfterMs(S.TICK_MS, function() R.tick('classSkills', S.TICK_MS, S.step) end) end
   return ok
 end

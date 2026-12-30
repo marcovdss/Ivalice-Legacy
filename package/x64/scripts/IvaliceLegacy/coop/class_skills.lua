@@ -14,7 +14,7 @@ M.SHARE_SYMBOL = 'ilc_skill_share'
 -- The layout signature_skills.lua writes.
 M.SHARE = {MAGIC = 0x31414C49, SEQ = 4, COUNT = 8, LIST = 16, ENTRY = 16, MAX = 4, ASKED = 80, ASKED_AT = 88}
 
--- opts: bridge, codec, memory, event, after(ms, fn), clock() (microseconds), log(text).
+-- opts: bridge, codec, memory, event, after(ms, fn), clock() (microseconds), log(text), away() (another host's world; optional).
 function M.create(opts)
   local mem, L = opts.memory, M.SHARE
   local READY = opts.codec.enums.ready_bit.SKILLS or 0   -- a module without class skills has no such bit
@@ -119,7 +119,7 @@ function M.create(opts)
     ticks = ticks + 1
     local now = opts.clock()
     if order then settle(now) end
-    if site ~= 1 then return end
+    if site ~= 1 or opts.away and opts.away() then return end   -- the host's game sends its own allies
     local list = P.offers()
     if not list then return end
     follow(list[1])

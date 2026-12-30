@@ -368,7 +368,7 @@ function M.create(opts)
   end
   function B.online_kick(peer) return online('KICK', {peer = peer}) end
 
-  -- {state, route, reason (enum names), text (one sentence or ''), notice, ready, available, returning, extra,
+  -- {state, route, reason (enum names), text (one sentence or ''), notice, ready, available, returning, extra, world_words,
   --  asks = {peer, name, waiting} or nil, peers = {{peer, name, present, extra, round_trip_ms, silent_ms}, ...}}
   function B.get_online()
     if not E.op.GET_ONLINE then return nil, 'unsupported' end
@@ -378,7 +378,8 @@ function M.create(opts)
     local function may(v) return v & E.online_right.EXTRA ~= 0 end
     local out = {state = C.name_of('online_state', r.state), route = C.name_of('online_route', r.route),
                  reason = C.name_of('online_reason', r.reason), text = text(r.text), notice = r.notice, ready = r.ready == 1,
-                 available = r.available == 1, returning = r.returning == 1, extra = may(r.rights), peers = {}}
+                 available = r.available == 1, returning = r.returning == 1, extra = may(r.rights),
+                 world_words = r.world_words, peers = {}}
     if r.asks_peer ~= 0 then out.asks = {peer = r.asks_peer, name = text(r.asks_name), waiting = r.asks_count} end
     for i = 1, math.min(r.peer_count, #r.peers) do
       local p = r.peers[i]

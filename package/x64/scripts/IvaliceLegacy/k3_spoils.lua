@@ -28,6 +28,10 @@ local function note(text)
   if logged < K.LOG_LIMIT then logged = logged + 1; log(text) end
 end
 
+-- Online co-op: another host's loot says nothing about this player's save. Missing module = never there.
+local okWorld, World = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
+if not okWorld or type(World) ~= 'table' then World = {away = function() return false end, watch = function() end} end
+
 -- ---------------------------------------------------------------- counters
 function K.base()
   local base = memory.u64[K.BATTLE_STATE]
@@ -78,7 +82,7 @@ end
 
 -- Records every spoil and boss reward the party holds or has sold. Skipped on the title screen.
 function K.observe(location)
-  if location and K.TITLE_LOCATIONS[location] then return false end
+  if World.away() or location and K.TITLE_LOCATIONS[location] then return false end
   if not K.table or not K.base() then return false end
   for _, king in pairs(K.table.kings) do K.spoilOpen(king.spoil) end
   for _, rows in pairs(K.table.bosses) do
@@ -215,6 +219,7 @@ end
 
 -- Every spawn reason: a reused block (RESPAWN) keeps the last life's slots, so each spawn sets or clears them.
 function K.onSpawn(foe)
+  if World.away() then return nil end
   local tbl = K.table
   local class = foe.class
   local entry = class and class.bestiaryIdentifier
@@ -292,6 +297,7 @@ function K.begin(foes, layer)
     -- Life ids are reused per map. The sync event runs before the new map's first spawn; the async one may not.
     event.registerEventSync('onMapJump', function() K.claims, wiped = {}, true return true end)
   end
+  World.watch(function() K.claims = {} end)
   if type(event.registerEventAsync) == 'function' then
     event.registerEventAsync('onMapJump', function(to)
       if not wiped then K.claims = {} end   -- the sync call was skipped (state busy) or is not offered
