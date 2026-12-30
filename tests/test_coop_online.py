@@ -165,7 +165,7 @@ class OnlineSessionTest(OnlineCase):
         host.wait(lambda s: s['state'] == 'HOSTING')
         cases = [(None, 'Player'), ('', 'Player'), ('Rikku', 'Rikku'), ('  Rikku  ', 'Rikku'), ('x' * 400, 'x' * 24),
                  ('\U0001f600' * 9 + 'Rikku', '?????????Rikku'),
-                 ('\U0001f600' * 23 + 'abc', '?' * 23 + 'a'), ('Ren\xe9e', 'Ren?e'), ('\u30d0\u30eb', 'Player'), ('\x1b[31m\n{02}%s', '?[31m??02??s')]
+                 ('\U0001f600' * 23 + 'abc', '?' * 23 + 'a'), ('Ren\xe9e', 'Renee'), ('\u30d0\u30eb', 'Player'), ('\x1b[31m\n{02}%s', '?[31m??02??s')]
         for steam, shown in cases:
             with self.subTest(steam=steam and steam[:20]):
                 friend = self.game(steam=steam)
@@ -179,6 +179,21 @@ class OnlineSessionTest(OnlineCase):
                 friend.do('command', 'CLOSE')
                 host.wait(lambda s: not s['peers'])
                 friend.close()
+
+    def test_accents_go_and_the_letters_stay(self):
+        dll = ctypes.WinDLL(str(coop_dll()))
+        cases = {'Ren\xe9': 'Rene', 'Rene\u0301': 'Rene', 'Zo\xeb \xc5ngstr\xf6m': 'Zoe Angstrom', 'Stra\xdfe': 'Strasse', '\xc6sir': 'AEsir',
+                 'c\u0153ur': 'coeur', '\u0141\xf3d\u017a': 'Lodz', '\u011e\xfcl\u015fah \u0130\u0131': 'Gulsah Ii', '\u0218tefan \u021b': 'Stefan t',
+                 'Nguy\u1ec5n': 'Nguyen', '\xde\xf3r': 'Thor', 'x' * 23 + '\xdf': 'x' * 23 + 's', '\xd7a\xf7': '?a?', 'a\u20acb': 'a?b',
+                 '\u0416\u043e': 'Player', '\U0001f600a': '?a'}
+        out = ctypes.create_string_buffer(25)
+        for name, shown in cases.items():
+            raw = name.encode('utf-8')
+            dll.ILCT_OnlineCleanName(raw, len(raw) + 1, out)
+            self.assertEqual(out.value.decode(), shown, ascii(name))
+        for raw, shown in {b'a\xc3': b'a?', b'a\xe1\xbb': b'a?', b'\xc3(a': b'?(a', b'\xc0\xafa': b'?a', b'\xf0\x9f\x98': b'Player'}.items():
+            dll.ILCT_OnlineCleanName(raw, len(raw), out)
+            self.assertEqual(out.value, shown, raw)
 
     def test_a_question_is_told_in_the_battle_log(self):
         host, friend = self.open(), self.game()
@@ -274,7 +289,7 @@ class OnlineSessionTest(OnlineCase):
     def test_names_from_other_computers_are_made_harmless(self):
         host = self.open()
         cases = {b'\x1b[31m{02}%s\\n<b>\x01\x7f': '?[31m?02??s?n?b???', b'\xe3\x83\x90\xe3\x83\xab': 'Player',
-                 b'A' * 63: 'A' * 24, b'   ': 'Player', b'  Ren\xc3\xa9e  ': 'Ren?e', b'\xff\xfe': 'Player'}
+                 b'A' * 63: 'A' * 24, b'   ': 'Player', b'  Ren\xc3\xa9e  ': 'Renee', b'\xff\xfe': 'Player'}
         for i, (raw, shown) in enumerate(cases.items()):
             with self.subTest(raw=raw):
                 stranger = net_support.Stranger(self.port, CODE)

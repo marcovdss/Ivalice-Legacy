@@ -15,7 +15,59 @@ bool harmless(uint8_t c)
     return c >= 0x20 && c < 0x7F && strchr("{}<>\\%$|^`\"", c) == nullptr;
 }
 
-// One character per UTF-8 sequence: continuation bytes vanish. Returns the length.
+// The plain letter of each accented one from `first` on; a digit names an entry of PAIRS.
+struct letters {
+    uint32_t first;
+    uint32_t count;
+    const char* plain;
+};
+
+template <size_t N>
+constexpr letters range(uint32_t first, const char (&plain)[N])
+{
+    return {first, N - 1, plain};
+}
+
+constexpr letters LETTERS[] = {
+    range(0xC0, "AAAAAA1CEEEEIIIIDNOOOOO?OUUUUY65aaaaaa2ceeeeiiiidnooooo?ouuuuy7y"
+                "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIi??JjKkkLlLlLl?"
+                "?LlNnNnNn?NnOoOoOo34RrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZz?"),
+    range(0x1CD, "AaIiOoUuUuUuUuUu?AaAa????GgKkOoOo??j???Gg??NnAa????AaAaEeEeIiIiO"
+                 "oOoRrRrUuUuSsTt??Hh??????AaEeOoOoOoOoYy"),
+    range(0x1E00, "AaBbBbBbCcDdDdDdDdDdEeEeEeEeEeFfGgHhHhHhHhHhIiIiKkKkKkLlLlLlLlMm"
+                  "MmMmNnNnNnNnOoOoOoOoPpPpRrRrRrRrSsSsSsSsSsTtTtTtTtUuUuUuUuUuVvVv"
+                  "WwWwWwWwWwXxXxYyZzZzZzhtwy????8?AaAaAaAaAaAaAaAaAaAaAaAaEeEeEeEe"
+                  "EeEeEeEeIiIiOoOoOoOoOoOoOoOoOoOoOoOoUuUuUuUuUuUuUuYyYyYyYy??????"),
+};
+constexpr char PAIRS[][3] = {"AE", "ae", "OE", "oe", "ss", "Th", "th", "SS"};
+
+char plain_letter(uint32_t code)
+{
+    for (const letters& l : LETTERS) {
+        if (code - l.first < l.count) {
+            return l.plain[code - l.first];
+        }
+    }
+    return '?';
+}
+
+// The character that starts at raw[0], 0 for a broken or a longer one.
+uint32_t decode(const char* raw, size_t left)
+{
+    const auto next = [&](size_t i) { return i < left && (raw[i] & 0xC0) == 0x80 ? raw[i] & 0x3Fu : 0x100u; };
+    const uint8_t c = static_cast<uint8_t>(raw[0]);
+    if (c < 0x80) {
+        return c;
+    }
+    const uint32_t second = next(1);
+    if (c >= 0xC2 && c < 0xE0 && second < 0x100) {
+        return (c & 0x1Fu) << 6 | second;
+    }
+    const uint32_t third = second < 0x100 ? next(2) : 0x100u;
+    return c >= 0xE0 && c < 0xF0 && third < 0x100 ? (c & 0x0Fu) << 12 | second << 6 | third : 0;
+}
+
+// One character per UTF-8 sequence: continuation bytes and combining accents vanish. Returns the length.
 size_t reduce(const char* raw, size_t cap, char (&out)[ILC_ONLINE_NAME_MAX])
 {
     size_t n = 0;
@@ -24,7 +76,20 @@ size_t reduce(const char* raw, size_t cap, char (&out)[ILC_ONLINE_NAME_MAX])
         if ((c & 0xC0) == 0x80 || (c == ' ' && n == 0)) {
             continue;
         }
-        out[n++] = harmless(c) ? static_cast<char>(c) : '?';
+        const uint32_t code = decode(raw + i, cap - i);
+        if (code >= 0x300 && code < 0x370) {
+            continue;
+        }
+        const char plain = c < 0x80 ? static_cast<char>(c) : plain_letter(code);
+        if (c >= 0x80 && plain >= '1' && plain <= '8') {
+            const char* const pair = PAIRS[plain - '1'];
+            out[n++] = pair[0];
+            if (n < ILC_ONLINE_NAME_CHARS) {
+                out[n++] = pair[1];
+            }
+        } else {
+            out[n++] = harmless(static_cast<uint8_t>(plain)) ? plain : '?';
+        }
     }
     while (n != 0 && out[n - 1] == ' ') {
         --n;

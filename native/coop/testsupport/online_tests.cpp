@@ -3,6 +3,7 @@
 
 #include "online/online.h"
 #include "online/party_code.h"
+#include "online/text.h"
 
 using namespace ilc;
 
@@ -44,6 +45,12 @@ int32_t ILCT_OnlineAwake(void) { return online::g_awake != 0 ? 1 : 0; }
 uint32_t ILCT_OnlinePolls(void) { return online::test_polls(); }
 void ILCT_OnlineForceField(int32_t forced) { online::test_force_field(forced); }
 void ILCT_OnlineTellQuestions(uint64_t now) { online::tell_questions(now); }
+void ILCT_OnlineCleanName(const char* raw, uint32_t cap, char* out)
+{
+    uint8_t name[ILC_ONLINE_NAME_MAX];
+    online::clean_name(raw, cap, name);
+    memcpy(out, name, sizeof(name));
+}
 uint32_t ILCT_OnlineSteps(void) { return online::test_steps(); }
 void ILCT_OnlineStep(uint32_t from) { online::step(static_cast<online::source>(from)); }
 void ILCT_OnlineHold(void) { online::test_hold(); }

@@ -77,7 +77,7 @@ marked to stay out of the clipboard history, the cloud clipboard and clipboard m
 A friend who asks to join gets two lines in the host's battle log, and again after 30 seconds without an answer.
 
 Friends see the player's Steam name, or "Player" without one. The Windows user name and the PC's name are never read.
-Names are cut to 24 characters, and anything outside plain ASCII becomes "?".
+Names are cut to 24 characters. Accented letters lose the accent, and anything else outside plain ASCII becomes "?".
 
 Two games join only with the same build id: `ILC_MOD_VERSION` in `include/ilc/version.h`, which must match the badge
 in the main README, and the start of the source hash. Two copies on one PC can meet over the `LOCAL` route when

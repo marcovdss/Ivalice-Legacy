@@ -8,8 +8,8 @@
 
 namespace ilc::online {
 
-// Printable ASCII only, without the characters the game's text tags, Lua patterns and markup use; at most
-// ILC_ONLINE_NAME_CHARS characters. A name without a letter or digit becomes "Player".
+// At most ILC_ONLINE_NAME_CHARS ASCII characters. Accented letters lose the accent; other letters, control codes and the
+// signs of text tags, Lua patterns and markup become "?". A name without a letter or digit becomes "Player".
 void clean_name(const char* raw, size_t cap, uint8_t (&out)[ILC_ONLINE_NAME_MAX]);
 
 // For the side that joins, and for whatever ends the host's own session.
