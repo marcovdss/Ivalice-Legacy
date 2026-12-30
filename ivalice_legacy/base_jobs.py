@@ -4,6 +4,8 @@ import hashlib
 import json
 import struct
 
+from .class_skill_text import MENU_MESSAGES, recipe as class_skill_recipe, reword_lines, reword_names
+
 BOARD = 'ps2data/image/ff12/test_battle/in/binaryfile/board_{}.bin'
 SPECIAL = frozenset(range(18, 31)) | {0, 1, 2, 3, 360}
 HEADER = b'licd\x18\x00\x18\x00'
@@ -95,6 +97,11 @@ def apply_boards(read, recipe, licenses):
     return result
 
 
+def own_license_names(live, names, previous):
+    """Whether deployed license names are Legacy's own: these, the previous ones, or these with the class skill wording."""
+    return live == names or sha(live) == previous or live == reword_names(names, class_skill_recipe()['words'])
+
+
 def build(game, out):
     from pathlib import Path
     from .__main__ import ROOT, PREFIX, write_package
@@ -108,20 +115,23 @@ def build(game, out):
     archive = VBF(game/'FFXII_TZA.vbf')
     deploy = game/'mods/deploy/ff12data'
     # Rebuilding from our own deployed candidate is safe: all inputs still come from the pinned archive.
-    own_outputs = {BOARD.format(j['nativeSlot']+1): j['candidateSha256'] for j in recipe['jobs']}
+    own_outputs = {BOARD.format(j['nativeSlot']+1): {j['candidateSha256']} for j in recipe['jobs']}
     previous_outputs = {BOARD.format(j['nativeSlot']+1): j['previousCandidateSha256'] for j in recipe['jobs']}
     from .job_labels import apply_text_patch
     text_patches = [*recipe['labels'], recipe['descriptions']]
     for patch in text_patches:
         relative = safe_path(patch['archivePath'])
-        own_outputs[relative] = sha(apply_text_patch(archive.read(relative), patch))
+        own = apply_text_patch(archive.read(relative), patch)
+        own_outputs[relative] = {sha(own)}
+        if relative == MENU_MESSAGES:
+            own_outputs[relative].add(sha(reword_lines(own, class_skill_recipe()['words'])))
     def read(relative):
         relative = safe_path(relative)
         baseline = archive.read(relative)
         loose = deploy/relative
         if loose.exists():
             require(loose.is_file() and (loose.read_bytes() == baseline or sha(loose.read_bytes()) in
-                    {own_outputs.get(relative), previous_outputs.get(relative)}),
+                    own_outputs.get(relative, set()) | {previous_outputs.get(relative)}),
                     f'Conflicting deployed replacement: {relative}')
         require(not (deploy/(relative+'.dir')).exists(), f'Conflicting deployed section replacements: {relative}')
         return baseline
@@ -141,7 +151,7 @@ def build(game, out):
     loose_names = deploy/names_path
     if loose_names.exists():
         # The previous BaseJobs version's own names are a known, replaceable winner.
-        require(loose_names.is_file() and (loose_names.read_bytes() == names or sha(loose_names.read_bytes()) ==
+        require(loose_names.is_file() and own_license_names(loose_names.read_bytes(), names,
                 recipe['licenseNamePatch'].get('previousResultSha256')), 'Conflicting deployed license names')
     full_loose = deploy/pack
     if full_loose.is_file():
