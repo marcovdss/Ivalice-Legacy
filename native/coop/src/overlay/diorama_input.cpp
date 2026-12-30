@@ -414,7 +414,22 @@ uint32_t arrows_held()
            (k->down(VK_LEFT_ARROW) ? DIR_LEFT : 0u) | (k->down(VK_RIGHT_ARROW) ? DIR_RIGHT : 0u);
 }
 
-uint32_t poll(uint64_t now, uint8_t out[3])
+// The keys any player has, whatever player 1's own device is: arrows, W, S, Enter and Space.
+constexpr uint32_t KEY_CONFIRM = 0x10;
+uint32_t g_keys = 0;
+
+uint32_t plain_keys()
+{
+    input::keyboard_api* const k = input::live_keyboard();
+    if (k == nullptr || !k->focused()) {
+        return 0;
+    }
+    constexpr uint8_t VK_ENTER = 0x0D, VK_SPACEBAR = 0x20, VK_UP_ARROW = 0x26, VK_DOWN_ARROW = 0x28;   // NOTADDR
+    return (k->down(VK_UP_ARROW) || k->down('W') ? DIR_UP : 0u) | (k->down(VK_DOWN_ARROW) || k->down('S') ? DIR_DOWN : 0u) |
+           (k->down(VK_ENTER) || k->down(VK_SPACEBAR) ? KEY_CONFIRM : 0u);
+}
+
+uint32_t poll(uint64_t now, uint8_t out[3], bool any_keyboard = false)
 {
     if (__atomic_load_n(&g_force_pad, __ATOMIC_ACQUIRE) >= 0) {
         if (__atomic_exchange_n(&g_test_input_set, 0u, __ATOMIC_ACQ_REL) == 0) {
@@ -436,9 +451,16 @@ uint32_t poll(uint64_t now, uint8_t out[3])
     edges::edge_delta d;
     const bool gap = !fresh(g_polled_ms, now, QUEUE_AGE_MS);
     g_polled_ms = now != 0 ? now : 1;
-    if (!edges::since(g_edges, 1, &d) || d.reseeded != 0 || d.overrun != 0 || gap) {
+    const bool pad = edges::since(g_edges, 1, &d) && d.reseeded == 0 && d.overrun == 0;
+    const uint32_t keys = any_keyboard ? plain_keys() : 0u;
+    const uint32_t keys_pressed = keys & ~g_keys;
+    g_keys = keys;
+    if (gap || (!pad && !any_keyboard)) {
         g_hold = hold_state{};
         return 0;
+    }
+    if (!pad) {
+        d = edges::edge_delta{};
     }
     pad_in in = {};
     in.act_pressed = d.act_pressed;
@@ -446,7 +468,8 @@ uint32_t poll(uint64_t now, uint8_t out[3])
     in.act_held = d.act_held;
     in.pad_held = d.pad_held;
     in.pad_pressed = d.pad_pressed;
-    in.keys_held = arrows_held();
+    in.keys_held = any_keyboard ? keys & (DIR_UP | DIR_DOWN) : arrows_held();
+    in.act_pressed |= (keys_pressed & KEY_CONFIRM) != 0 ? 1u << ILC_ACTION_CONFIRM : 0u;
     return commands_of(in, g_hold, now, out);
 }
 
@@ -1120,6 +1143,17 @@ bool eligible(const view& v, uint32_t row, uint16_t text_id)
         return true;
     }
     return v.member[row] <= nf::MEMBER_LAST_MAIN && (v.info_flags[row] & nf::INFO_GUEST) == 0;
+}
+
+uint32_t player_commands(uint64_t now, uint8_t out[3])
+{
+    return poll(now, out, true);
+}
+
+bool player_connected(uint64_t now)
+{
+    input::keyboard_api* const k = input::live_keyboard();
+    return pad_live(now) || (k != nullptr && k->focused());
 }
 
 bool seat_live(uint32_t frame_flags, uint32_t action_flags)

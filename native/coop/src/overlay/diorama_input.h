@@ -145,6 +145,9 @@ uint32_t hand_gate(const hand_in& in);
 enum command : uint8_t { CMD_NONE = 0, CMD_UP, CMD_DOWN, CMD_LEFT, CMD_RIGHT, CMD_CONFIRM, CMD_BACK, CMD_CLOSE, CMD_REMOVE };
 constexpr uint8_t CMD_REPEAT = 0x80;       // on a direction: a repeat pulse, which stops at the ends instead of wrapping
 constexpr uint8_t CMD_MASK = 0x7F;
+// Game thread: player 1's commands since the last call (at most 3), for a menu that is open while the main menu is not.
+uint32_t player_commands(uint64_t now, uint8_t out[3]);
+bool player_connected(uint64_t now);
 enum dir_bit : uint32_t { DIR_UP = 1, DIR_DOWN = 2, DIR_LEFT = 4, DIR_RIGHT = 8 };
 
 struct pad_in {
