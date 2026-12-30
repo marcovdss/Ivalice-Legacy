@@ -79,7 +79,7 @@ class RecordTest(unittest.TestCase):
             self.assertEqual(self.read(longer)[0], 0, name)
         bad = {'kind 0': rec(0, ''), 'kind 14': rec(14, 'I', 1), 'no step': rec(ACT, 'IIHBB', 1, 2, 3, 0, 0), 'step 4': rec(ACT, 'IIHBB', 1, 2, 3, 4, 0),
                'seat 4': rec(SEAT, 'BHB', 4, 1, 0), 'half on': rec(SEAT, 'BHB', 1, 1, 2), 'wish 0': rec(WISH, 'BBHIH', 1, 0, 1, 1, 1),
-               'wish 4': rec(WISH, 'BBHIH', 1, 4, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
+               'wish 5': rec(WISH, 'BBHIH', 1, 5, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
                'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),
                'another result': rec(HIT, 'IIHHB', 2, 1, 5, 0x1000, 0), 'hit by nobody': rec(HIT, 'IIHHB', 2, 0, 5, 0, 0),
                'too many': move(39), 'no number': move(1, at=float('nan')),

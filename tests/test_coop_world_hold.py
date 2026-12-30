@@ -1,4 +1,4 @@
-"""The world hold (WH-01..WH-12): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
+"""The world hold (WH-01..WH-15): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
 from __future__ import annotations
 
 import ctypes
@@ -16,7 +16,9 @@ except ImportError:
 
 STACK_AT, BACK = pe.STACK + 0x80000, pe.SCRATCH + 0x10
 ACTOR, RECORD, TARGETS, BODY = pe.SCRATCH + 0x130000, pe.SCRATCH + 0x140000, pe.SCRATCH + 0x150000, pe.SCRATCH + 0x160000
-ENTRIES = {'WH-01': (0x305CC0, 0), 'WH-02': (0x30B770, 1), 'WH-03': (0x305640, 0), 'WH-04': (0x25B600, 0), 'WH-05': (0x303830, 0)}
+ENTRIES = {'WH-01': (0x305CC0, 0), 'WH-02': (0x30B770, 1), 'WH-03': (0x305640, 0), 'WH-04': (0x25B600, 0), 'WH-05': (0x303830, 0),
+           'WH-13': (0x268D10, 0), 'WH-15': (0x314440, 1)}
+PRESSED, FOUND, EVENT, AREA_CHANGE = 0x209A2C4, 0x209A2B4, 0x3DBCF0, 0x314440
 CALLS = {'WH-06': (0x319340, 0x2FFA60), 'WH-07': (0x304962, 0x30EF20), 'WH-08': (0x305B09, 0x2FFCF0), 'WH-09': (0x2FFC7C, 0x2FFCF0),
          'WH-10': (0x30E884, 0x312280), 'WH-11': (0x234022, 0x2350C0)}
 NEXT_ACTION, START_ACTION, DECIDE, RESTING = (0x305AB0, 0x305CB5), 0x30F760, 0x305CC0, 0x377C20
@@ -138,6 +140,48 @@ class WorldHoldTest(unittest.TestCase):
                     self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
                     self.assertEqual(out['probe'], (1, 0x10400001, 0x10400002, *told) if answer < 2 else (0,) * 5)
 
+    def test_a_press_goes_to_the_host(self):
+        self.install()
+        self.d.ILCT_OnlinePresses.restype = ctypes.c_uint64
+        for held, found, ready, told, after in ((True, 1, 0x01010101, 1, 0x01010100), (True, -1, 0x01010101, 0, 0x01010101), (True, 3, 0x01000101, 0, 0x01000101),
+                                                (True, 3, 0x01010100, 0, 0x01010100), (False, 1, 0x01010101, 0, 0x01010101)):
+            with self.subTest(held=held, found=found, ready=hex(ready)):
+                noted = self.d.ILCT_OnlinePresses()
+                self.emulator(held)
+                self.emu.uc.mem_write(FOUND, struct.pack('<i', found))
+                self.emu.uc.mem_write(PRESSED, struct.pack('<I', ready))
+                out = self.play(0x268D00, (0x268D00, 0x268D16), (0x305CB4, 0x305CB5), probe=lambda uc: struct.unpack('<Q', uc.mem_read(noted, 8))[0])
+                self.assertEqual((out['probe'], self.word_after(out, PRESSED)), (told, after))
+                self.assertEqual(out['exit'] == BACK, held)
+
+    def test_the_leader_starts_no_scene_and_scripts_go_on(self):
+        """Every call of 0x3DBB60 in the exe: those that ask about the leader, and the others. And one straight to the queue."""
+        self.install()
+        about_the_leader = {0x25B3C3, 0x25BD65, 0x25C4F4, 0x25C5B9, 0x25C669, 0x25C7E7, 0x25D005, 0x25D0B5, 0x25D182, 0x25D2E0, 0x25D39B}
+        others = {0x25B72B, 0x266935, 0x266957, 0x2669A6, 0x2669F5, 0x266CD2, 0x268BDB, 0x269700, 0x269766, 0x2699AB, 0x269B71, 0x269C0D}
+        for held in (True, False):
+            self.emulator(held)
+            for call in sorted(about_the_leader | others):
+                with self.subTest(held=held, call=hex(call)):
+                    out = self.play(call, (call, call + 5), (0x3DBB60, 0x3DBBD8), (EVENT, EVENT + 5), (0x305CB4, 0x305CB5))
+                    if held and call in about_the_leader:
+                        self.assertEqual((out['exit'], out['gpr']['RAX'], out['gpr']['RSP']), (call + 5, 0, STACK_AT))
+                    else:
+                        self.assertTrue(EVENT + 5 <= out['exit'] < EVENT + 16, hex(out['exit']))
+            out = self.play(EVENT, (EVENT, EVENT + 5), (0x305CB4, 0x305CB5))
+            self.assertTrue(EVENT + 5 <= out['exit'] < EVENT + 16, 'what a script asks of another')
+
+    def test_only_the_title_can_be_reached(self):
+        self.install()
+        for held, location, goes in ((True, 0x200, False), (True, 12, True), (True, 0, True), (False, 0x200, True)):
+            with self.subTest(held=held, location=location):
+                self.emulator(held)
+                out = self.play(AREA_CHANGE, (AREA_CHANGE, AREA_CHANGE + 5), (0x305CB4, 0x305CB5), RCX=location)
+                if goes:
+                    self.assertTrue(AREA_CHANGE + 5 <= out['exit'] < AREA_CHANGE + 16)
+                else:
+                    self.assertEqual((out['exit'], out['gpr']['RAX']), (BACK, 1))
+
     def test_released_it_is_the_game(self):
         self.install()
         for before in ('never held', 'held before'):
@@ -228,7 +272,7 @@ class WorldHoldTest(unittest.TestCase):
         self.assertEqual(d.ILCT_OnlineWorldHeld(), 0)
 
     def test_all_or_none(self):
-        for row in (*ENTRIES, *CALLS):
+        for row in (*ENTRIES, 'WH-12', 'WH-14', *CALLS):
             with self.subTest(row):
                 self.twin.reset()
                 self.twin.poke(pe.TWIN_BASE + self.twin.rows[self.twin.index[row]]['rva'], b'\xE9\x01\x02\x03\x00')

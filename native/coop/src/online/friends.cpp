@@ -19,6 +19,7 @@ struct one_friend {
     uint32_t peer;          // 0 none
     bool away;
     bool told;              // `last` has reached them
+    bool talks;
     uint8_t seat;           // NO_SEAT while they watch
     seat_record last;
 };
@@ -47,11 +48,12 @@ struct waiting_wish {
     uint64_t at_ms;
     wish_record what;
 };
-constexpr uint32_t WISHES = WISH_ORDER;
+constexpr uint32_t WISHES = WISH_USE;
 waiting_wish g_wishes[SEATS][WISHES];   // under g_lock
 uint64_t g_wishes_until = 0;            // game thread: none waits any more after this
 
 volatile uint32_t g_seats = 0;
+volatile uint32_t g_talking = 0;        // bit s
 volatile uint32_t g_refused = 0;        // bit s
 
 place g_seen[SEATS];        // co-op thread
@@ -81,9 +83,13 @@ void clear_place(uint8_t seat)
 void use_seats()
 {
     uint32_t seats = 0;
+    uint32_t talking = 0;
     for (const one_friend& f : g_friends) {
-        seats |= f.peer != 0 && !f.away && f.seat != NO_SEAT ? 1u << f.seat : 0;
+        const uint32_t seat = f.peer != 0 && !f.away && f.seat != NO_SEAT ? 1u << f.seat : 0;
+        seats |= seat;
+        talking |= f.talks ? seat : 0;
     }
+    __atomic_store_n(&g_talking, talking, __ATOMIC_RELEASE);
     __atomic_store_n(&g_seats, seats, __ATOMIC_RELEASE);
     session::set_online_seats(seats, false);
     input::set_remote_seats(seats);
@@ -166,6 +172,8 @@ void show_places()
 
 uint32_t friend_seats() { return __atomic_load_n(&g_seats, __ATOMIC_ACQUIRE); }
 
+uint32_t talking_seats() { return __atomic_load_n(&g_talking, __ATOMIC_ACQUIRE); }
+
 void refuse_wish(uint32_t seat)
 {
     if (seat < SEATS) {
@@ -177,7 +185,7 @@ bool take_wish(uint32_t seat, wish_record* out)
 {
     bool taken = false;
     AcquireSRWLockExclusive(&g_lock);
-    for (uint32_t k = 0; k < WISHES && seat < SEATS && !taken; ++k) {
+    for (uint32_t k = 0; k < WISH_ORDER && seat < SEATS && !taken; ++k) {
         waiting_wish& w = g_wishes[seat][k];
         taken = w.open;
         if (taken) {
@@ -187,6 +195,22 @@ bool take_wish(uint32_t seat, wish_record* out)
     }
     ReleaseSRWLockExclusive(&g_lock);
     return taken;
+}
+
+uint32_t take_uses()
+{
+    uint32_t seats = 0;
+    if (friend_seats() == 0) {
+        return 0;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    for (uint32_t s = 1; s < SEATS; ++s) {
+        waiting_wish& w = g_wishes[s][WISH_USE - 1];
+        seats |= w.open ? 1u << s : 0;
+        w.open = false;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return seats;
 }
 
 uint8_t free_seat(uint32_t taken, uint32_t with_pad, uint32_t in_use)
@@ -223,7 +247,7 @@ void friend_in(uint32_t peer)
         return;
     }
     const uint8_t seat = f->peer == peer ? f->seat : NO_SEAT;
-    *f = {peer, false, false, seat, {}};
+    *f = {peer, false, false, f->peer == peer && f->talks, seat, {}};
     g_seat_at = 0;
     if (seat != NO_SEAT) {
         clear_place(seat);
@@ -244,6 +268,15 @@ void friend_out(uint32_t peer)
     if (one_friend* const f = find(peer)) {
         *f = {};
         g_seat_at = 0;
+        use_seats();
+    }
+}
+
+void friend_may(uint32_t peer, bool talk)
+{
+    one_friend* const f = find(peer);
+    if (f != nullptr && f->talks != talk) {
+        f->talks = talk;
         use_seats();
     }
 }
@@ -309,6 +342,18 @@ void friends_step(session::game_reader& reader, uint64_t now, tell_peer_fn tell,
         f.told = tell(self, f.peer, r);
         f.last = now_theirs;
     }
+}
+
+uint32_t test_friends(uint32_t seats, uint32_t talking, uint32_t uses)
+{
+    __atomic_store_n(&g_seats, seats, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_talking, talking, __ATOMIC_RELEASE);
+    AcquireSRWLockExclusive(&g_lock);
+    for (uint32_t s = 1; s < SEATS; ++s) {
+        g_wishes[s][WISH_USE - 1].open = (uses >> s & 1) != 0;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return __atomic_exchange_n(&g_refused, 0u, __ATOMIC_ACQ_REL);
 }
 
 bool friend_way(uint32_t seat, const float* here, uint64_t now, walk_order* out)

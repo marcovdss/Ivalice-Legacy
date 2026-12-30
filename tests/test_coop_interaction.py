@@ -1154,6 +1154,49 @@ class CoopThreadTest(unittest.TestCase):
         self.step()
         self.assertEqual(self.request().state, REQ_ARMED)
 
+    def test_what_a_friend_in_another_game_presses(self):
+        me, talking = 1 << 1, 1 << 1
+        self.addCleanup(self.d.ILCT_TestFriends, 0, 0, 0)
+        chest, door = handle_of(1, 5, 2), handle_of(1, 4, 2)
+        self.entry(1, 4, 2)
+        self.img.p16(self.entry(1, 5, 2) + 0x102, 434)
+
+        def press(may: int, handle: int = 0, state: int = 2) -> Request:
+            self.d.ILCT_IxStop()
+            self.d.ILCT_IxStart(self.img.base, self.now)
+            self.publish()
+            self.find(5, handle, state if handle else 0)
+            self.step()
+            self.menu_opens()
+            self.d.ILCT_TestFriends(me, may, me)
+            self.step()
+            return self.request()
+
+        refused = lambda: self.d.ILCT_TestFriends(me, talking, 0)
+        for what, may, handle, policy in (('a chest', 0, chest, POLICY_TREASURE), ('a chest', talking, chest, POLICY_TREASURE),
+                                          ('a door', talking, door, POLICY_LEADER), ('somebody', talking, 0, POLICY_NPC)):
+            for result, no in ((WR['CONSUMED'], 0), (WR['TALK'], 0), (WR['NO_TARGET'], me), (WR['OWNER_BUSY'], me), (WR['BLOCKED'], me)):
+                with self.subTest(what, may=may, result=result):
+                    q = press(may, handle)
+                    self.assertEqual((q.state, q.seat, q.policy, refused()), (REQ_ARMED, 1, policy, 0))
+                    self.finish(result)
+                    self.step()
+                    self.assertEqual((refused(), self.menu_opens()), (no, 0), 'their menu is not in this game')
+                    self.assertEqual((self.d.ILCT_IxHoldSeats(EPOCH), self.request().state), (0, REQ_IDLE), 'the host reads what comes')
+        for what, handle in (('a door', door), ('somebody', 0)):
+            with self.subTest(what, may='chests only'):
+                self.assertNotEqual(press(0, handle).state, REQ_ARMED)
+                self.assertEqual(refused(), me)
+        press(talking, door)
+        self.d.ILCT_SetFixedClock(gt.NOW + 1000)
+        self.step()
+        self.assertEqual((refused(), self.request().state), (me, REQ_IDLE), 'the game did not get to it')
+        self.d.ILCT_SetFixedClock(gt.NOW)
+        press(talking, door)
+        self.d.ILCT_TestFriends(me, talking, me)
+        self.step()
+        self.assertEqual((refused(), self.request().state), (me, REQ_ARMED), 'one at a time')
+
     def test_a_press_without_a_find_asks_for_npc_talk(self):
         self.publish()
         self.step()

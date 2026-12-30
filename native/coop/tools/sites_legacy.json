@@ -3147,6 +3147,57 @@
       "purpose": "Every order of a menu: 0x311b20(ecx = source handle, edx = target handle, r8b = reserve member, r9w = action, [rsp+0x28] = everybody), below 0 when it is not taken. While the world hold is on, the order of the player's own character goes to the host and all others are refused; the game's own 0x311cf0, which gives a unit an order, stays free."
     },
     {
+      "id": "WH-13",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x268d10",
+      "rva": "0x148d10",
+      "length": 6,
+      "expected": "40 53 48 83 ec 30",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 53 48 83 ec 30 bb 01 00 00 00 8b cb e8 ?? ?? ?? ??",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x268d10(), behind the jump at 0x268d00: starts what the player's press found (a talk, a chest, a door). While the world hold is on, the host is asked instead."
+    },
+    {
+      "id": "WH-14",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x3dbcf0",
+      "rva": "0x2bbcf0",
+      "length": 5,
+      "expected": "48 89 5c 24 18",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 5c 24 18 56 48 83 ec 20 48 8b 41 48 45 8b d8 44 0f b7 4a 04",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x3dbcf0(rcx = object, rdx = event, r8d) queues a script event, 1 when it is queued; 0x3dbb60 fills the event and calls it. While the world hold is on, those from 0x3dbb60 for whoever comes near, touches or enters something are answered with 0. 0x3dbb60 itself reads a leftover of the stack in its first ten bytes, so it is not hooked."
+    },
+    {
+      "id": "WH-15",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x314440",
+      "rva": "0x1f4440",
+      "length": 5,
+      "expected": "48 89 5c 24 08",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 5c 24 08 48 89 6c 24 10 48 89 74 24 18 57 48 83 ec 20 41 8b f1 41 8b f8",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x314440(ecx = location, edx = position, r8d = flags, r9d), every change of area but the start of a world: 0 when it is taken; a script that gets anything else asks again on the next frame. While the world hold is on, only the title goes through."
+    },
+    {
       "id": "WS-01",
       "group": "online",
       "kind": "call-redirect",

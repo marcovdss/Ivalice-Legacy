@@ -187,7 +187,7 @@ void fields(C& c, wish_record& r)
     c(r.what);
     c(r.target);
     c(r.reserve);
-    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_ORDER;
+    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_USE;
 }
 
 template <typename C>

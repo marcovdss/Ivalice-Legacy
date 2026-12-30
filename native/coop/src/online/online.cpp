@@ -299,6 +299,7 @@ void owe_world(uint32_t peer, bool owed)
 }
 
 bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action);
+void use_at_host();
 
 void listen(bool on)
 {
@@ -376,6 +377,7 @@ bool opened(int32_t result, uint32_t route)
         g_open = true;
         session::set_online_seats(0, !g_hosting);
         world_hold_orders(order_to_host);
+        world_hold_presses(use_at_host);
         world_hold_contacts([](uintptr_t caster, uintptr_t target) { show_blow(caster, target, patch::now_ms()); });
         g_view.route = static_cast<uint8_t>(route);
         g_view.rights = g_hosting ? ALL_RIGHTS : 0;
@@ -712,6 +714,8 @@ void read_peers(uint64_t now)
         clean_name(from.name, sizeof(from.name), to.name);
         if (!g_hosting) {
             g_view.rights = to.rights;
+        } else {
+            friend_may(from.peer, (from.rights & ILC_ONLINE_RIGHT_EXTRA) != 0);
         }
     }
     g_view.asks_count = 0;
@@ -778,6 +782,19 @@ bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t a
     }
     __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
     return taken;
+}
+
+void use_at_host()
+{
+    static record out;
+    if (__atomic_exchange_n(&g_busy, 1u, __ATOMIC_ACQUIRE) != 0) {
+        return;
+    }
+    session::game_reader r(g_image);
+    if (g_open && g_showing && own_use(r, g_scene, &out)) {
+        tell_host(nullptr, out);
+    }
+    __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
 }
 
 bool world_stands()

@@ -463,6 +463,27 @@ uint64_t ILCT_OnlineContacts(int32_t wanted)
     return reinterpret_cast<uint64_t>(g_contact);
 }
 
+static uint64_t g_presses;
+
+uint64_t ILCT_OnlinePresses(void)
+{
+    g_presses = 0;
+    online::world_hold_presses([] { ++g_presses; });
+    return reinterpret_cast<uint64_t>(&g_presses);
+}
+
+uint32_t ILCT_TestFriends(uint32_t seats, uint32_t talking, uint32_t uses) { return online::test_friends(seats, talking, uses); }
+uint32_t ILCT_TakeUses(void) { return online::take_uses(); }
+uint32_t ILCT_TalkingSeats(void) { return online::talking_seats(); }
+
+// The bytes of what the host is told, 0 when nothing.
+uint32_t ILCT_MirrorUse(uint64_t image, uint8_t* out)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    static online::record rec;
+    return online::own_use(r, g_mirror_scene, &rec) ? online::write_record(rec, out, online::RECORD_MAX) : 0;
+}
+
 uint64_t ILCT_OnlineOrders(uint32_t answer)
 {
     memset(g_taken, 0, sizeof(g_taken));

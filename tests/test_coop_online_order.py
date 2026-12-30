@@ -254,6 +254,14 @@ class FriendTest(unittest.TestCase):
         self.friend.game.leader(3)
         self.assertIsNone(order(me, foe), 'not the leader here')
 
+    def test_what_stands_in_front_of_them_is_for_the_host_to_find(self):
+        out = ctypes.create_string_buffer(64)
+        use = lambda: (n := self.dll.ILCT_MirrorUse(self.friend.image.base, out)) and out.raw[3:n]
+        self.dll.ILCT_MirrorUse.argtypes = [ctypes.c_uint64, ctypes.c_void_p]
+        self.assertEqual(struct.unpack('<BBHIH', use())[1:], (4, 0, 0, NOBODY))
+        self.friend.game.leader(3)
+        self.assertEqual(use(), 0, 'not their character')
+
     def test_another_character(self):
         self.assertEqual(self.frames(4), [])
         self.friend.game.leader(3)

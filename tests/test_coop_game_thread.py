@@ -937,7 +937,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
         d.ILCT_OnlineHoldAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_OnlineStartAttach()
         d.ILCT_OnlineWalkAttach(ctypes.c_uint64(TWIN_BASE))
-        cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 13)), 'WS-01', 'WK-01')}
+        cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 16)), 'WS-01', 'WK-01')}
         for row in set(cls.twin.patch) - cls.online:
             if row != w.ut01 and row not in cls.background | cls.growth | cls.skills:
                 d.ILCT_PatchSetClobber(row)

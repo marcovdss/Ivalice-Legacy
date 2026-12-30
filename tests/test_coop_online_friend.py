@@ -241,6 +241,19 @@ class HostTest(online.OnlineCase):
             self.assertLess(time.perf_counter() - began, least + 0.4)
         self.assertEqual((told['refused'], host.status()['peers'][0]['present']), (1, 1))
 
+    def test_a_press_in_front_of_something(self):
+        host, told = self.playing(), {}
+        net = self.raw()
+        self.until(host, [(net, told)], lambda: told.get('seat', (0, 0))[1] != 0xFFFF and 'visit' in told)
+        message = rec(WISH, 'BBHIH', told['visit'], 4, 0, 0, 0xFFFF)
+        net.send(0, 0, message, len(message), 1)
+        self.until(host, [(net, told)], lambda: host.do('call', 'ILCT_TakeUses') == 1 << told['seat'][0])
+        self.assertEqual(host.do('call', 'ILCT_TakeUses'), 0, 'once')
+        peer = host.status()['peers'][0]['peer']
+        for rights, talking in ((3, 1 << told['seat'][0]), (1, 0), (3, 1 << told['seat'][0])):
+            host.do('command', 'RIGHTS', peer=peer, rights=rights)
+            self.until(host, [(net, told)], lambda: host.do('call', 'ILCT_TalkingSeats') == talking)
+
     def test_seats_pads_and_leaving(self):
         host, first, second, third = self.playing(1), {}, {}, {}
         nets = [(self.raw('Party One'), first)]

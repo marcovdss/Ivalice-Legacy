@@ -33,6 +33,7 @@ volatile uintptr_t g_base = hf::IMAGE_VA;
 volatile uint32_t g_held = 0;
 order_taker g_taker = nullptr;
 contact_fn g_heard = nullptr;
+press_taker g_pressed = nullptr;
 
 uintptr_t at(uintptr_t va)
 {
@@ -103,6 +104,43 @@ int32_t no_order(ctx* c, uint32_t)
     return patch::RESUME;
 }
 
+// What the player would talk to or open. The host's game does it.
+int32_t no_press(ctx* c, uint32_t epoch)
+{
+    if (held()) {
+        const int32_t found = *reinterpret_cast<const volatile int32_t*>(at(hf::FOUND_REGISTRY));
+        const uint32_t ready = *reinterpret_cast<const volatile uint32_t*>(at(hf::PRESSED));
+        const press_taker take = g_pressed;
+        if (found >= 0 && (ready & hf::PRESSED_ALL) == hf::PRESSED_ALL) {
+            *reinterpret_cast<volatile uint8_t*>(at(hf::PRESSED)) = 0;
+            if (take != nullptr) {
+                take();
+            }
+        }
+    }
+    return answer<0>(c, epoch);
+}
+
+int32_t no_leader_event(ctx* c, uint32_t epoch)
+{
+    if (held()) {
+        const bool filled = *reinterpret_cast<const volatile uintptr_t*>(c->rsp) == at(hf::EVENT_FILLED);
+        const uintptr_t back = filled ? *reinterpret_cast<const volatile uintptr_t*>(c->rsp + hf::EVENT_FRAME) : 0;
+        for (const uintptr_t from : hf::LEADER_EVENTS) {
+            if (back == at(from)) {
+                return answer<0>(c, epoch);
+            }
+        }
+    }
+    return patch::RUN_ORIGINAL;
+}
+
+int32_t no_area_change(ctx* c, uint32_t epoch)
+{
+    const uint32_t location = static_cast<uint32_t>(c->rcx);
+    return location == 0 || location == hf::TITLE ? static_cast<int32_t>(patch::RUN_ORIGINAL) : answer<1>(c, epoch);
+}
+
 struct hold_row {
     uint32_t row;
     uintptr_t va;
@@ -122,6 +160,9 @@ constexpr hold_row ROWS[] = {
     {find_row("WH-10"), hf::REWARD_CALL, true, leave_out<hf::REWARD_CALL>},
     {find_row("WH-11"), hf::FAR_AWAY_CALL, true, leave_out<hf::FAR_AWAY_CALL>},
     {find_row("WH-12"), hf::ORDER, false, no_order},
+    {find_row("WH-13"), hf::PRESS, false, no_press},
+    {find_row("WH-14"), hf::EVENT, false, no_leader_event},
+    {find_row("WH-15"), hf::AREA_CHANGE, false, no_area_change},
 };
 
 constexpr bool all_fit()
@@ -135,7 +176,7 @@ constexpr bool all_fit()
     }
     return true;
 }
-static_assert(all_fit(), "WH-01 to WH-05 and WH-12 are optional CORE MinHook rows, the others optional CORE call rows");
+static_assert(all_fit(), "WH-01 to WH-05 and WH-12 to WH-15 are optional CORE MinHook rows, the others optional CORE call rows");
 
 bool all_open()
 {
@@ -152,6 +193,8 @@ bool all_open()
 void world_hold_orders(order_taker take) { g_taker = take; }
 
 void world_hold_contacts(contact_fn heard) { g_heard = heard; }
+
+void world_hold_presses(press_taker take) { g_pressed = take; }
 
 void world_hold_attach(uintptr_t image_base)
 {

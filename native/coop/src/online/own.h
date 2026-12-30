@@ -30,6 +30,8 @@ void own_clear();
 void own_step(session::game_reader& r, const scene& s, const own_calls& calls, uint64_t now, send_fn send, void* self);
 // NO_MEMBER unless the leader of this game is the character the host gave.
 uint16_t own_member(session::game_reader& r, const scene& s);
+// What stands in front of them: the host's game looks for it. False: not their character.
+bool own_use(session::game_reader& r, const scene& s, record* out);
 // Handles of this game. False: not their character, or the host has no such target.
 bool own_order(session::game_reader& r, const scene& s, uint32_t source, uint32_t target, uint8_t reserve, uint16_t action, record* out);
 

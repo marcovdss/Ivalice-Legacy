@@ -158,7 +158,7 @@ struct steer_record {
     float speed;
 };
 
-enum wish_kind : uint8_t { WISH_CHARACTER = 1, WISH_GAMBITS = 2, WISH_ORDER = 3 };
+enum wish_kind : uint8_t { WISH_CHARACTER = 1, WISH_GAMBITS = 2, WISH_ORDER = 3, WISH_USE = 4 };   // USE: whatever is in front of them
 
 // What a friend chose in the menus of their own game. The host's game decides.
 struct wish_record {

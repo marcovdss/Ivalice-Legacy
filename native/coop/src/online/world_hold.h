@@ -10,6 +10,9 @@ namespace ilc::online {
 using order_taker = bool (*)(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action);
 // A blow that would land here while the world is held: both actors. Game thread.
 using contact_fn = void (*)(uintptr_t caster, uintptr_t target);
+// The player pressed in front of somebody or something while the world is held. Game thread.
+using press_taker = void (*)();
+void world_hold_presses(press_taker take);
 void world_hold_contacts(contact_fn heard);
 void world_hold_orders(order_taker take);
 

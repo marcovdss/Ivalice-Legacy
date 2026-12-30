@@ -109,6 +109,14 @@ bool own_order(session::game_reader& r, const scene& s, uint32_t source, uint32_
     return true;
 }
 
+bool own_use(session::game_reader& r, const scene& s, record* out)
+{
+    *out = {};
+    out->kind = REC_WISH;
+    out->wish = {s.area.visit, WISH_USE, 0, 0, NO_MEMBER};
+    return own_member(r, s) != NO_MEMBER;
+}
+
 void own_step(session::game_reader& r, const scene& s, const own_calls& calls, uint64_t now, send_fn send, void* self)
 {
     uint16_t leader = NO_MEMBER;

@@ -21,6 +21,7 @@ void friends_clear();
 void friend_in(uint32_t peer);             // a returning friend finds the same seat
 void friend_away(uint32_t peer);           // the character goes to its gambits, the seat is kept
 void friend_out(uint32_t peer);
+void friend_may(uint32_t peer, bool talk);  // else chests only
 void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t now);
 void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now);
 void friends_step(session::game_reader& r, uint64_t now, tell_peer_fn tell, void* self);
@@ -30,12 +31,19 @@ uint8_t free_seat(uint32_t taken, uint32_t with_pad, uint32_t in_use);
 
 // Any thread. Bit s: a friend in another game has the seat.
 uint32_t friend_seats();
+// Any thread. Bit s: that friend may talk to people and use doors, crystals and shops.
+uint32_t talking_seats();
 // Any thread: the friend in that seat is told that the last wish came to nothing.
 void refuse_wish(uint32_t seat);
 // Co-op thread: each wish once.
 bool take_wish(uint32_t seat, wish_record* out);
+// Bit s: that friend pressed in front of something. Not in take_wish.
+uint32_t take_uses();
 
 // Co-op thread: how the seat's character gets to where the friend's stands. False: it stands still.
 bool friend_way(uint32_t seat, const float* here, uint64_t now, walk_order* out);
+
+// Seats as bits; `uses` waits like a wish. Returns who was refused since the last call.
+uint32_t test_friends(uint32_t seats, uint32_t talking, uint32_t uses);
 
 }

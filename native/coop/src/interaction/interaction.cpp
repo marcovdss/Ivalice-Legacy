@@ -8,6 +8,7 @@
 #include "interaction/prompt.h"
 #include "interaction/rules.h"
 #include "interaction/treasure_log.h"
+#include "online/friends.h"
 #include "runtime/options.h"
 #include "runtime/probe.h"
 #include "session/reader.h"
@@ -189,8 +190,21 @@ ix_record compose(session::game_reader& r, const session_record& s)
 volatile uint64_t g_menu_seats = 0;  // epoch << 32 | seats whose CONFIRM the co-op menus take
 volatile uint64_t g_menu_opens = 0;  // epoch << 32 | seats whose CONFIRM found nothing
 
+// A friend's menus are in their own game: they hear a no. The seats of `seats` that are friends'.
+uint32_t refuse_friends(uint32_t seats)
+{
+    const uint32_t theirs = seats & online::friend_seats();
+    for (uint32_t s = 1; s < ACTIVE_SEATS; ++s) {
+        if ((theirs >> s & 1) != 0) {
+            online::refuse_wish(s);
+        }
+    }
+    return theirs;
+}
+
 void open_menu_instead(uint32_t epoch, uint32_t seats)
 {
+    seats &= ~refuse_friends(seats);
     if (seats == 0 || epoch == 0) {
         return;
     }
@@ -270,8 +284,10 @@ void arm_request(session::game_reader& r, const session_record& s, uint32_t seat
     if ((e.flags & need) != need || e.handle == 0) {
         return;
     }
+    const uint32_t bit = 1u << seat;
     if (!guest_free(r, e.actor)) {
         count_result(WR_OWNER_BUSY);
+        refuse_friends(bit);
         return;
     }
     request& q = detail::g_request;
@@ -287,6 +303,10 @@ void arm_request(session::game_reader& r, const session_record& s, uint32_t seat
             return;
         }
         policy = is_treasure(r, object) ? POLICY_TREASURE : POLICY_LEADER;
+    }
+    if (policy != POLICY_TREASURE && (online::friend_seats() & ~online::talking_seats() & bit) != 0) {
+        refuse_friends(bit);
+        return;
     }
     q.ticket = ++g.ticket;
     q.epoch = s.head.epoch;
@@ -318,16 +338,21 @@ void poll_request(const session_record& s, uint64_t now, bool live)
     const uint32_t st = __atomic_load_n(&q.state, __ATOMIC_ACQUIRE);
     if (st == REQ_DONE) {
         const int32_t result = q.result;
-        if (live && (result == WR_CONSUMED || result == WR_TALK) && q.seat >= 1 && q.seat < ACTIVE_SEATS) {
+        const bool begun = result == WR_CONSUMED || result == WR_TALK;
+        const bool theirs = (online::friend_seats() >> q.seat & 1) != 0;
+        if (live && begun && !theirs && q.seat >= 1 && q.seat < ACTIVE_SEATS) {   // what a friend began, the host reads
             begin_hold(s, q.seat, q.target_handle, now);
         }
         const bool nothing = result == WR_NO_TARGET ||
                              (q.policy == POLICY_NPC && (result == WR_P1_BUSY || result == WR_GUARDS_OFF));
-        if (live && nothing && q.seat >= 1 && q.seat < ACTIVE_SEATS && q.epoch == s.head.epoch) {
+        if (theirs && !begun) {
+            refuse_friends(1u << q.seat);
+        } else if (live && nothing && q.seat >= 1 && q.seat < ACTIVE_SEATS && q.epoch == s.head.epoch) {
             open_menu_instead(s.head.epoch, 1u << q.seat);
         }
         __atomic_store_n(&q.state, static_cast<uint32_t>(REQ_IDLE), __ATOMIC_RELEASE);
     } else if (st == REQ_ARMED && patch::now_ms() > q.deadline_ms) {
+        refuse_friends(1u << q.seat);
         cancel_request();
     }
 }
@@ -431,7 +456,8 @@ prompt::prompt_record compose_prompt(session::game_reader& r, const session_reco
         const session::seat_entry& e = s.seat[seat];
         const uint16_t need = session::SEATF_STEERS | session::SEATF_ACTOR | session::SEATF_ALIVE |
                               session::SEATF_MANUAL | session::SEATF_IN_SESSION;
-        if ((e.flags & need) != need || e.handle == 0 || e.handle == controlled || (menus & (1u << seat)) != 0) {
+        if ((e.flags & need) != need || (e.flags & session::SEATF_REMOTE) != 0 || e.handle == 0 || e.handle == controlled ||
+            (menus & (1u << seat)) != 0) {
             continue;  // AI member, parked or absent seat, P1's leader, or a guest in its menu
         }
         uint32_t object = 0;
@@ -516,7 +542,11 @@ void step(uint64_t now_ms)
     }
     poll_request(s, now_ms, live);
     maintain_hold(r, s, now_ms);
-    const uint32_t presses = read_presses(s.head.epoch);
+    const uint32_t uses = online::take_uses();
+    if (uses != 0 && (request_in_flight() || g.hold.active || !live)) {
+        refuse_friends(uses);
+    }
+    const uint32_t presses = read_presses(s.head.epoch) | uses;
     if (presses != 0) {
         bump(detail::g_counters.presses);
     }

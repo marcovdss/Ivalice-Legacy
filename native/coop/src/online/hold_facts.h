@@ -23,6 +23,21 @@ constexpr uintptr_t ADMIT_TICK_CALL = 0x2FFC7C;   // VA
 constexpr uintptr_t REWARD_CALL = 0x30E884;    // VA: 0x312280(killer record, victim)
 constexpr uintptr_t FAR_AWAY_CALL = 0x234022;  // VA: 0x2350C0(field object) removes units nobody is near
 
+constexpr uintptr_t PRESS = 0x268D10;          // VA: () starts what the player's press found
+constexpr uintptr_t FOUND_REGISTRY = 0x209A2B4;   // VA: i32, below 0 = nothing found
+constexpr uintptr_t PRESSED = 0x209A2C4;       // VA: the press and three permissions, bit 0 of each byte
+constexpr uint32_t PRESSED_ALL = 0x01010101;   // NOTADDR
+constexpr uintptr_t EVENT = 0x3DBCF0;          // VA: (object, event, u32) -> 1 the script event is queued
+constexpr uintptr_t EVENT_FILLED = 0x3DBBD3;   // VA: its return into 0x3DBB60(object, level, event, u32, u32), which fills the event
+constexpr uint32_t EVENT_FRAME = 0x50;         // from the one return address to the one of 0x3DBB60
+constexpr uintptr_t AREA_CHANGE = 0x314440;    // VA: (location, position, flags, u32) -> 0 taken
+constexpr uint32_t TITLE = 12;                 // the location of the title; 0 means it too
+
+// Where 0x3DBB60 returns to when the leader comes near, touches or enters something, or leaves it.
+constexpr uintptr_t LEADER_EVENTS[] = {
+    0x25B3C8, 0x25BD6A, 0x25C4F9, 0x25C5BE, 0x25C66E, 0x25C7EC, 0x25D00A, 0x25D0BA, 0x25D187, 0x25D2E5, 0x25D3A0,   // VA
+};
+
 constexpr uintptr_t RETURN = 0x305CB4;         // VA: a `ret`
 constexpr uint8_t RETURN_BYTE = 0xC3;
 constexpr uint32_t NOT_TAKEN = 0xFFFFFFFF;     // NOTADDR

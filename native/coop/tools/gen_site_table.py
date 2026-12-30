@@ -213,7 +213,7 @@ OPTIONAL_BY_DECISION = {
     'SK-02': 'if another mod rewrote the stick lock at this point, the leader can still walk during its own class skill '
              'and nothing else is refused',
     **dict.fromkeys(('SV-01', 'SV-02', 'SV-03'), "if another mod rewrote this point, nobody can enter a host's world (their own saves could not be kept safe) and nothing else is refused"),
-    **dict.fromkeys([f'WH-{k:02}' for k in range(1, 13)], "if another mod rewrote this point, nobody can enter a host's world (their own game would decide beside the host's) and nothing else is refused"),
+    **dict.fromkeys([f'WH-{k:02}' for k in range(1, 16)], "if another mod rewrote this point, nobody can enter a host's world (their own game would decide beside the host's) and nothing else is refused"),
     'WS-01': "if another mod rewrote this point, friends keep the world they came into when the host loads another save, and nothing else is refused",
     'WK-01': "if another mod rewrote this point, the units of a friend's game stand where they are until they are put to their places, and nothing else is refused",
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
