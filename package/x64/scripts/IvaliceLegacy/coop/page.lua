@@ -274,7 +274,7 @@ M.ONLINE_CONFIRM_MS = 5000
 M.ONLINE_STATE_TEXT = {OFF = 'You play offline.', OPENING = 'Opening your game.', HOSTING = 'Your game is open.',
                        FINDING = "Looking for your friend's game.", PROVING = 'Checking the party code.',
                        ASKING = 'Waiting for the host to let you in.'}
-M.ONLINE_JOINED = 'Connected to %s. Sharing the world comes in a later version.'
+M.ONLINE_JOINED = 'Connected to %s.'
 M.ONLINE_ERRORS = {NOT_READY = 'Online needs co-op to be on.', BUSY = 'The game is busy. Try again in a moment.'}
 
 -- deps: modmenu, store, bridge, codec, views, flows, dialogs, statusview; optional: after(ms, fn), log(text), logPath,
@@ -522,9 +522,9 @@ function M.create(deps)
       return P.net and P.net.asks and P.net.asks.name .. ' wants to join' or ''
     end, nil, 'Let this friend in only if you gave them the party code. The question ends after a minute.'), asked)
     button('onlineLetPlay', 'Let in: play only', 'online_answer', answer(true, false),
-           'The friend can play a character and fight. You can change this later.', asked)
-    button('onlineLetAll', 'Let in: also shops, equipment and story talks', 'online_answer', answer(true, true),
-           'The friend can also spend your gil, change equipment and talk for the party.', asked)
+           'The friend can play a character, fight and open chests. You can change this later.', asked)
+    button('onlineLetAll', 'Let in: also people, doors and shops', 'online_answer', answer(true, true),
+           'The friend can also talk to people and use doors, crystals and shops. You answer on your own controller.', asked)
     button('onlineNo', 'No', 'online_answer', answer(false, false), 'The friend is told that you said no.', asked)
     for i = 1, M.ONLINE_FRIENDS do
       local function there(n) return hosting(n) and n.peers[i] ~= nil end
@@ -532,9 +532,9 @@ function M.create(deps)
         local p = P.net and P.net.peers[i]
         return p and (p.present and p.name or p.name .. ' (connection lost)') or ''
       end, nil, 'After a lost connection the place is kept for a minute.'), there)
-      when(toggle(list, 'onlineExtra' .. i, 'Shops, equipment and story talks', {'No', 'Yes'},
+      when(toggle(list, 'onlineExtra' .. i, 'People, doors and shops', {'No', 'Yes'},
                   function() local p = P.net and P.net.peers[i] return p and p.extra and 1 or 0 end, nil,
-                  'Lets this friend also spend your gil, change equipment and talk for the party.',
+                  'Lets this friend also talk to people and use doors, crystals and shops. You answer on your own controller.',
                   function(v)
                     local p = friend(i)
                     if not p then return true end

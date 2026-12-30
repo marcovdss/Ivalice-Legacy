@@ -357,7 +357,7 @@ function M.create(opts)
   function B.online_close() return online('CLOSE', {}) end
 
   local function rights(extra) return E.online_right.PLAY | (extra and E.online_right.EXTRA or 0) end
-  -- extra: the friend may also use shops, equipment and story talks. To play is always allowed.
+  -- extra: the friend may also talk to people and use doors, crystals and shops. To play is always allowed.
   function B.online_answer(peer, yes, extra)
     if not E.online_right then return nil, 'unsupported' end
     return online('ANSWER', {peer = peer, accept = yes and 1 or 0, rights = yes and rights(extra) or 0})

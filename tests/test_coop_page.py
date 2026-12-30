@@ -75,7 +75,7 @@ VALUE_ROWS = {
     'seatPark3': ('Player 3 takes part', ['Parked', 'Joined'], 1),
     'seatPark4': ('Player 4 takes part', ['Parked', 'Joined'], 1),
     'keyboardSeat': ('Keyboard and mouse', ['None', 'Player 1', 'Player 2', 'Player 3', 'Player 4'], 2),
-    **{f'onlineExtra{i}': ('Shops, equipment and story talks', ['No', 'Yes'], 0) for i in (1, 2, 3)},
+    **{f'onlineExtra{i}': ('People, doors and shops', ['No', 'Yes'], 0) for i in (1, 2, 3)},
     'onlineRoute': ('Play over', ['Steam', 'This network'], 0),
     'sharedCamera': ('Shared camera', ['Off', 'On'], 1),
     'guestInteractions': ('Guests use doors, chests, NPCs and shops', ['Off', 'On'], 1),
@@ -1186,7 +1186,7 @@ class OnlinePageTest(unittest.TestCase):
             self.assertEqual(self.show(state=state), ['onlineStatus', 'onlineLeave'])
             self.assertEqual(self.env.calls.status['onlineStatus'], text)
         self.assertEqual(self.show(state='JOINED', peers=[self.peer(0, 'Player One')]), ['onlineStatus', 'onlineLeave'])
-        self.assertEqual(self.env.calls.status['onlineStatus'], 'Connected to Player One. Sharing the world comes in a later version.')
+        self.assertEqual(self.env.calls.status['onlineStatus'], 'Connected to Player One.')
         self.assertEqual(self.press('onlineLeave'), [('close',)])
 
     def test_only_with_the_network_module(self):
