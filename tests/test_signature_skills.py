@@ -549,10 +549,14 @@ class EffectTest(SkillWorld):
 
     def test_a_hit_shows_its_number_while_the_hud_is_hidden(self):
         self.assertEqual(self.run_lua('''
-          local knight = hero(0, 4); sit(); memory.u8[0x01EFE31D] = 0
-          use(knight, enemy())
-          return memory.u8[0x01EFE31D]
-        '''), 2)
+          local knight, seen = hero(0, 4), {}; sit()
+          for i, status in ipairs({{}, {'reverse'}}) do
+            memory.u8[0x01EFE31D] = 0
+            use(knight, enemy({address=900 + i, id=9 + i}), 1, {status=status})
+            seen[i] = memory.u8[0x01EFE31D]
+          end
+          return table.concat(seen, ' ')
+        '''), '2 2', 'damage, and healing on a Reversed foe')
 
     def test_black_mage_splashes_near_foes_only(self):
         got = self.run_lua('''

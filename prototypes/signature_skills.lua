@@ -405,6 +405,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   end
   local asked = S.asked(member, formula.action)
   local plain, damage, taken = S.strike(skill, formula, caster, target, functions, classes, helpers, share)
+  memory.u8[S.NUMBER_SHOWN] = 2
   if not plain then return true end
   x.plain = plain
   local link = taken and Chain.land({foe = target.address, hp = target.maxHp, level = target.level, member = member,
@@ -421,7 +422,6 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   local burnt = math.min(a.targetMpLoss or 0, target.currentMp)
   a.targetMpLoss = burnt > 0 and burnt or nil
   R.apply(a, formula, caster, classes, helpers, target)
-  memory.u8[S.NUMBER_SHOWN] = 2
   S.watchNumber(target.address, helpers)
   log(string.format('member %d %s: %d damage (%d before the element), %s%s step %d bonus %d', member, skill.title,
     formula.target.removedHp, math.floor(plain), link.kind, link.finisher and ' ' .. link.finisher or '', link.step, link.bonus))

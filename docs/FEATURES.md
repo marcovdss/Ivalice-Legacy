@@ -358,22 +358,24 @@ dodged and has no cinematic. The rest of the battle holds still while the charac
 and chains. The acting character cannot be walked until it is over.
 
 A Class Skill licence is the former Quickening licence. The first opens the first job's skill and the second opens the second
-job's. Each one also adds a Mist Charge, as before.
+job's. Each one also adds a Mist Charge.
 
 | Job | Skill | Element | Strike | What else it does |
 |---|---|---|---|---|
-| Knight | Holy Bulwark | Holy | 1.75 | Foes turn on the Knight for 20 seconds, and the Knight's guard is fresh again |
-| Lancer | Levin Thrust | Lightning | 2 | Disables for up to 10 seconds; an immune foe is Staggered |
+| Knight | Holy Bulwark | Holy | 1.75 | Foes turn on the Knight for at least 20 seconds, and the Knight's guard is fresh again |
+| Lancer | Levin Thrust | Lightning | 2 | Disables for half the usual time; an immune foe is Staggered |
 | Warrior | Earthbreaker | Earth | 2 | Breaks the foe for 20 seconds |
 | Samurai | Winter Moon | Ice | 2 | The foe cannot dodge, parry or block for 10 seconds |
 | Hunter | Gale Fangs | Wind | 1.5 | 0.25 more for each ailment, Broken and Staggered on the foe, up to three |
 | Gunner | Piercing Flare | Fire | 1.75 | Ignores Defense; 2.25 on a Staggered foe |
 | Chemist | Contagion | Water | 1.5 | Spreads the foe's ailments to two foes within 10 metres, for half the time left |
 | Green Mage | Soul Leech | Dark | 1.5 | Burns 20% of the foe's full MP; 10% on bosses, marks and rare game |
-| Time Mage | Hastening Tide | Water | 1.5 | The party gains Haste for 20 seconds; 40 if the foe is Slowed, Stopped or Staggered |
+| Time Mage | Hastening Tide | Water | 1.5 | The party gains Haste for at least 20 seconds; 40 if the foe is Slowed, Stopped or Staggered |
 | Mystic | Quaking Palm | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
 | White Mage | Saint's Mercy | Holy | 1 | Heals the party for 20% of their full HP |
 | Black Mage | Cinderfall | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |
+
+Haste, Disable and the Knight's pull last longer with the user's Vitality, as they do from any other action.
 
 Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
 element or absorbs it takes the plain strike, and no chain starts. A foe that is immune to physical attacks stops every
