@@ -1,0 +1,152 @@
+"""One game's side of the co-op online tests: the co-op test DLL beside a network DLL, driven through FP-01's handler."""
+from __future__ import annotations
+
+import ctypes
+import json
+import queue
+import struct
+import sys
+import threading
+import time
+
+import net_api
+import own_clipboard
+from coop_native_support import SCHEMA as S, Bridge
+
+OP, CTX = S.enums['op'], ctypes.c_ubyte * 0x100
+
+
+def text(data: bytes) -> str:
+    return data.split(b'\0')[0].decode('latin-1')
+
+
+class Game:
+    def __init__(self, options: dict):
+        self.net, self.steam, self.worst = None, None, 0.0
+        if options.get('steam'):
+            self.steam = ctypes.CDLL(options['steam'])
+            section = options.get('section', f'coop-online-{time.time_ns()}')
+            assert self.steam.standin_open(section.encode(), options.get('user', 0), 2)
+            self.steam_name(options['steam_name'])
+        if options.get('net'):
+            self.net = net_api.Net(options['net'])
+            if options.get('port'):
+                net_api.stay_on_this_pc(self.net, options['port'], [])
+            if options.get('speed'):
+                net_api.run_clock(self.net, options['speed'])
+        own_clipboard.leave_the_desktop()
+        self.dll = ctypes.WinDLL(options['coop'])
+        self.bridge = Bridge(self.dll)
+        self.dll.ILCT_LogCapture(1)
+        self.dll.ILCT_OnlineForceReady(options.get('ready', 1))
+        self.dll.ILCT_OnlineForceWorld(options.get('in_a_world', -1))
+        if options.get('local'):
+            record = bytearray(S.defaults())
+            S.encode('ilc_settings', {'header': S.header('SETTINGS', len(record), 1), 'network_mode': 1}, record)
+            assert self.bridge.call(OP['SET_SETTINGS'], bytes(record))[0] > 0
+            assert self.bridge.call(OP['TEST_SAFE_POINT'])[0] > 0
+
+    def steam_name(self, name: str):
+        if self.steam:
+            self.steam.standin_name(name.encode())
+
+    def tick(self):
+        if self.steam:
+            self.steam.standin_run()
+        began = time.perf_counter()
+        self.dll.ILCT_FocusCall(1, CTX(), 1)
+        self.worst = max(self.worst, time.perf_counter() - began)
+
+    def worst_tick(self) -> float:
+        return self.worst
+
+    def open(self, action, route, code, address='') -> int:
+        """HOST or CONNECT with a code of the test's, without the clipboard."""
+        return self.dll.ILCT_OnlineOpen(S.e('online_action', action), S.e('online_route', route), code.encode('latin-1'),
+                                        address.encode('latin-1'))
+
+    def command(self, action, route='NONE', peer=0, accept=0, rights=0) -> int:
+        size = S.size('ilc_online_command')
+        record = {'header': S.header('ONLINE_COMMAND', size), 'action': S.e('online_action', action), 'route': S.e('online_route', route),
+                  'accept': accept, 'rights': rights, 'peer': peer}
+        return self.bridge.call(OP['ONLINE_COMMAND'], bytes(S.encode('ilc_online_command', record)))[0]
+
+    def status(self) -> dict:
+        code, out = self.bridge.call(OP['GET_ONLINE'])
+        assert code == S.size('ilc_online'), code
+        s = S.decode('ilc_online', out)
+        names = {v: k for k, v in S.enums['online_state'].items()}
+        reasons = {v: k for k, v in S.enums['online_reason'].items()}
+        routes = {v: k for k, v in S.enums['online_route'].items()}
+        peers = [{**p, 'name': text(p['name'])} for p in s['peers'][:s['peer_count']]]
+        for p in peers:
+            del p['reserved']
+        return {'state': names[s['state']], 'reason': reasons[s['reason']], 'route': routes[s['route']], 'text': text(s['text']),
+                'ready': s['ready'], 'returning': s['returning'], 'rights': s['rights'], 'notice': s['notice'],
+                'available': s['available'], 'asks': s['asks_peer'], 'asks_name': text(s['asks_name']), 'asks_count': s['asks_count'], 'peers': peers}
+
+    def holds(self, secret: str) -> bool:
+        """Whether the co-op DLL's writable memory still has these bytes."""
+        base = self.dll._handle
+        pe = base + struct.unpack('<I', ctypes.string_at(base + 0x3C, 4))[0]
+        count, optional = struct.unpack('<H12xH', ctypes.string_at(pe + 6, 16))
+        for i in range(count):
+            head = ctypes.string_at(pe + 24 + optional + i * 40, 40)
+            size, rva = struct.unpack_from('<II', head, 8)
+            if struct.unpack_from('<I', head, 36)[0] & 0x80000000 and secret.encode() in ctypes.string_at(base + rva, size):
+                return True
+        return False
+
+    def bench(self, passes: int) -> float:
+        """Nanoseconds one main loop pass spends in FP-01's handler."""
+        self.dll.ILCT_FocusBench.restype = ctypes.c_uint64
+        return self.dll.ILCT_FocusBench(passes) / passes
+
+    def log(self) -> str:
+        self.dll.ILCT_OnlineLog()
+        self.dll.ILCT_LogDrain()
+        out, lines = ctypes.create_string_buffer(16384), ctypes.c_uint32()
+        n = self.dll.ILCT_LogCaptured(out, 16384, ctypes.byref(lines))
+        return out.raw[:n].replace(b'\0', b'\n').decode('latin-1')
+
+
+def main() -> None:
+    options = json.loads(sys.argv[1])
+    game = Game(options)
+    orders: queue.Queue = queue.Queue()
+
+    def read():
+        for line in sys.stdin:
+            orders.put(json.loads(line))
+        orders.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        while not orders.empty():
+            order = orders.get()
+            if order is None:
+                game.dll.ILCT_OnlineShutDown()
+                return
+            name, args, how = order['do'], order.get('args', []), order.get('how', {})
+            if name == 'stall':
+                time.sleep(args[0])
+                answer = 0
+            elif name == 'awake':
+                answer = game.dll.ILCT_OnlineAwake()
+            elif name == 'ready':
+                answer = game.dll.ILCT_OnlineForceReady(args[0])
+            elif name == 'shut_down':
+                start = time.perf_counter()
+                game.dll.ILCT_OnlineShutDown()
+                answer = time.perf_counter() - start
+            elif name in ('write', 'read', 'hold'):
+                answer = getattr(own_clipboard, name)(*args)
+            else:
+                answer = getattr(game, name)(*args, **how)
+            print(json.dumps(answer), flush=True)
+        game.tick()
+        time.sleep(options.get('tick', 0.004))
+
+
+if __name__ == '__main__':
+    main()
