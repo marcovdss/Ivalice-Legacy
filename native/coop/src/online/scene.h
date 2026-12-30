@@ -1,0 +1,36 @@
+// A friend's table of what the host told, without touching the game. Game thread only.
+#pragma once
+
+#include <stdint.h>
+
+#include "online/stream.h"
+
+namespace ilc::online {
+
+constexpr uint32_t UNITS_MAX = 64;
+
+struct scene_unit {
+    bool taken;
+    bool moved;             // `move` is valid
+    unit_in_record who;
+    unit_record values;
+    move_entry move;
+    uint32_t move_ms;
+};
+
+struct scene {
+    bool entered;           // nothing counts before the first AREA
+    area_record area;
+    party_record party;
+    scene_unit units[UNITS_MAX];
+    uint32_t count;
+    uint32_t checks_ok;
+    uint32_t checks_bad;    // the table and the host disagree
+};
+
+void scene_clear(scene& s);
+// False when the record makes no sense here: a unit nobody announced, or more than the table holds.
+bool scene_apply(scene& s, const record& r);
+const scene_unit* scene_find(const scene& s, uint32_t number);
+
+}

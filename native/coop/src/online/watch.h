@@ -1,0 +1,25 @@
+// Reads the host's world and tells what changed as records. No game writes or calls. Game thread only.
+#pragma once
+
+#include <stdint.h>
+
+#include "online/stream.h"
+#include "session/reader.h"
+
+namespace ilc::online {
+
+constexpr uint64_t WATCH_SCAN_MS = 100;    // everybody
+constexpr uint64_t WATCH_PARTY_MS = 50;    // where the party stands
+constexpr uint64_t WATCH_AGAIN_MS = 1000;  // unchanged units too: a lost last step heals
+constexpr uint64_t WATCH_CHECK_MS = 5000;
+
+using tell_fn = void (*)(void* self, const record& r);
+
+// The next step tells everything from the start, for a friend who just came.
+void watch_restart();
+// Call it only while there is a world; tells nothing while an area loads.
+void watch_step(session::game_reader& r, uint64_t now, tell_fn tell, void* self);
+// Units beyond UNITS_MAX, which friends never hear of.
+uint32_t watch_left_out();
+
+}

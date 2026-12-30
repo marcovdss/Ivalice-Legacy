@@ -11,9 +11,12 @@
 #include "online/clipboard.h"
 #include "online/net_module.h"
 #include "online/party_code.h"
+#include "online/scene.h"
 #include "online/text.h"
+#include "online/watch.h"
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
+#include "session/reader.h"
 #include "session/session.h"
 
 namespace ilc::online {
@@ -112,6 +115,26 @@ uint64_t g_peers_at = 0;
 uint32_t g_steps = 0;
 uint32_t g_polls = 0;
 bool g_opening_again = false;    // the text on the page is OPENING_AGAIN
+uintptr_t g_image = session::facts::IMAGE_VA;
+scene g_scene;                   // a friend's: what the host told
+bool g_damaged = false;          // the host sent bytes that make no sense
+
+// Reliable records of one step, sent together.
+struct outbox {
+    uint8_t bytes[16384];
+    uint32_t used;
+};
+outbox g_outbox;
+
+// What the log says about the picture a friend has.
+struct picture {
+    uint32_t location;
+    uint32_t units;
+    uint32_t checks_ok;
+    uint32_t checks_bad;
+    uint8_t visit;
+};
+picture g_picture;               // under g_lock
 
 volatile uint64_t g_loop_at = 0;
 
@@ -184,6 +207,8 @@ void close_session()
     g_view.reason = reason;
     memcpy(g_view.text, text, sizeof(text));
     memset(g_askers, 0, sizeof(g_askers));
+    scene_clear(g_scene);
+    g_damaged = false;
     g_dirty = true;
 }
 
@@ -369,6 +394,7 @@ void on_state(const iln_event& e)
     g_dirty = true;
     if (lost) {
         g_view.rights = 0;
+        scene_clear(g_scene);
         say(ILC_ONLINE_REASON_LOST, "The connection was lost. Trying to get back in.");
     } else if (e.state == ILN_ASKING) {
         say(ILC_ONLINE_REASON_NONE, LET_IN);
@@ -412,6 +438,7 @@ void on_friend(const iln_event& e)
     }
     forget_asker(e.peer);
     if (e.kind == ILN_EV_PEER_IN) {
+        watch_restart();
         say(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
     } else if (e.kind == ILN_EV_PLACE_FREE) {
         say(ILC_ONLINE_REASON_LOST, shown, " did not come back.");
@@ -420,9 +447,26 @@ void on_friend(const iln_event& e)
     }
 }
 
+void on_records(const iln_event& e)
+{
+    uint32_t at = 0;
+    while (at < e.len && !g_damaged) {
+        static record r;
+        const uint32_t n = read_record(e.data + at, e.len - at, &r);
+        g_damaged = n == 0 || (r.kind == REC_MOVE) != (e.stream == STREAM_MOVE) || !scene_apply(g_scene, r);
+        at += n;
+    }
+    g_dirty = g_dirty || e.stream == STREAM_WORLD;
+}
+
 void on_event(const iln_event& e)
 {
     switch (e.kind) {
+    case ILN_EV_MESSAGE:
+        if (!g_hosting) {
+            on_records(e);
+        }
+        break;
     case ILN_EV_STATE:
         on_state(e);
         break;
@@ -469,6 +513,53 @@ void read_peers(uint64_t now)
     g_dirty = true;
 }
 
+void send_outbox()
+{
+    if (g_outbox.used != 0) {
+        g_net->send(ILN_PEER_ALL, STREAM_WORLD, g_outbox.bytes, g_outbox.used, 1);
+        g_outbox.used = 0;
+    }
+}
+
+void tell_friends(void*, const record& r)
+{
+    if (r.kind == REC_MOVE) {
+        uint8_t bytes[RECORD_MAX];
+        const uint32_t n = write_record(r, bytes, sizeof(bytes));
+        if (n != 0) {
+            g_net->send(ILN_PEER_ALL, STREAM_MOVE, bytes, n, 0);
+        }
+        return;
+    }
+    if (sizeof(g_outbox.bytes) - g_outbox.used < RECORD_MAX) {
+        send_outbox();
+    }
+    g_outbox.used += write_record(r, g_outbox.bytes + g_outbox.used, sizeof(g_outbox.bytes) - g_outbox.used);
+}
+
+bool world_stands()
+{
+    const int32_t forced = __atomic_load_n(&g_forced_world, __ATOMIC_RELAXED);
+    if (forced >= 0) {
+        return forced != 0;
+    }
+    session::session_record s;
+    return session::read(&s) && (s.head.flags & session::GATE_WORLD) != 0;
+}
+
+void tell_world(uint64_t now)
+{
+    bool somebody = false;
+    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
+        somebody = somebody || g_view.peers[i].present != 0;
+    }
+    if (g_hosting && somebody && world_stands()) {
+        session::game_reader r(g_image);
+        watch_step(r, now, tell_friends, nullptr);
+        send_outbox();
+    }
+}
+
 // One poll per frame: it sends what waits, reads what came and keeps to its own time limit.
 void pump(uint64_t now)
 {
@@ -479,6 +570,9 @@ void pump(uint64_t now)
         on_event(events[i]);
     }
     if (g_view.state == ILC_ONLINE_STATE_OFF) {
+        close_session();
+    } else if (g_damaged) {
+        say_reason(ILC_ONLINE_REASON_BAD_DATA);
         close_session();
     } else if (n > 0 || now - g_peers_at >= PEERS_MS) {
         read_peers(now);
@@ -508,6 +602,7 @@ void publish()
     }
     g_shown = g_view;
     memcpy(g_questions, g_askers, sizeof(g_questions));
+    g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, g_scene.area.visit};
     g_dirty = false;
     if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
@@ -551,6 +646,7 @@ void step_awake(source from)
             run_errand(now);
         }
         if (g_open) {
+            tell_world(now);
             pump(now);
         }
         publish();
@@ -637,13 +733,25 @@ void log_changes()
     static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the code", "asking", "joined"};
     static uint32_t notice = 0;
     static uint8_t state = 0;
+    static picture seen = {};
     AcquireSRWLockExclusive(&g_lock);
+    const picture p = g_picture;
     const uint32_t new_notice = g_shown.notice;
     const uint8_t new_state = g_shown.state;
     const uint8_t reason = g_shown.reason;
     const uint8_t route = g_shown.route;
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
+    if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
+        seen = {};
+    }
+    // Once per area when the first comparison is in, and whenever one fails.
+    if ((p.visit != seen.visit && p.checks_ok + p.checks_bad != seen.checks_ok + seen.checks_bad) || p.checks_bad > seen.checks_bad) {
+        log::line l;
+        log::post(p.checks_bad > seen.checks_bad ? log::WARNING : log::INFO, l.s("online: the host's area ").u(p.location).s(", units ").u(p.units)
+                      .s(", comparisons right ").u(p.checks_ok).s(", wrong ").u(p.checks_bad));
+        seen = p;
+    }
     if ((new_notice == notice && new_state == state) || new_state >= sizeof(STATES) / sizeof(STATES[0])) {
         return;
     }
@@ -700,6 +808,16 @@ void tell_questions(uint64_t now)
 const char* build_id()
 {
     return BUILD_ID.text;
+}
+
+void test_set_image_base(uintptr_t image_base)
+{
+    g_image = image_base;
+}
+
+const scene& test_scene()
+{
+    return g_scene;
 }
 
 void test_force_ready(int32_t forced)

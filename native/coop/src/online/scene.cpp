@@ -1,0 +1,117 @@
+#include "online/scene.h"
+
+#include <string.h>
+
+namespace ilc::online {
+namespace {
+
+scene_unit* find(scene& s, uint32_t number)
+{
+    for (scene_unit& u : s.units) {
+        if (u.taken && u.who.number == number) {
+            return &u;
+        }
+    }
+    return nullptr;
+}
+
+bool unit_in(scene& s, const unit_in_record& r)
+{
+    scene_unit* u = find(s, r.number);
+    for (uint32_t i = 0; u == nullptr && i < UNITS_MAX; ++i) {
+        if (!s.units[i].taken) {
+            u = &s.units[i];
+            ++s.count;
+        }
+    }
+    if (u == nullptr) {
+        return false;
+    }
+    *u = {};
+    u->taken = true;
+    u->who = r;
+    u->values.number = r.number;
+    return true;
+}
+
+// Moves travel on their own, so they can name units of another visit, or units that are not here yet or any more.
+void move(scene& s, const move_record& r)
+{
+    if (r.visit != s.area.visit) {
+        return;
+    }
+    for (uint32_t i = 0; i < r.count; ++i) {
+        if (scene_unit* u = find(s, r.units[i].number)) {
+            u->move = r.units[i];
+            u->move_ms = r.ms;
+            u->moved = true;
+        }
+    }
+}
+
+void check(scene& s, const check_record& r)
+{
+    uint32_t sum = sum_of(s.party);
+    for (const scene_unit& u : s.units) {
+        sum += u.taken ? sum_of(u.values) : 0;
+    }
+    ++(r.units == s.count && r.sum == sum ? s.checks_ok : s.checks_bad);
+}
+
+}
+
+void scene_clear(scene& s)
+{
+    memset(static_cast<void*>(&s), 0, sizeof(s));
+}
+
+const scene_unit* scene_find(const scene& s, uint32_t number)
+{
+    return find(const_cast<scene&>(s), number);
+}
+
+bool scene_apply(scene& s, const record& r)
+{
+    scene_unit* u = nullptr;
+    if (!s.entered && r.kind != REC_AREA) {
+        return true;
+    }
+    switch (r.kind) {
+    case REC_AREA:
+        s.entered = true;
+        s.area = r.area;
+        memset(static_cast<void*>(s.units), 0, sizeof(s.units));
+        s.count = 0;
+        return true;
+    case REC_UNIT_IN:
+        return unit_in(s, r.unit_in);
+    case REC_UNIT_OUT:
+        u = find(s, r.unit_out.number);
+        if (u == nullptr) {
+            return false;
+        }
+        *u = {};
+        --s.count;
+        return true;
+    case REC_MOVE:
+        move(s, r.move);
+        return true;
+    case REC_UNIT:
+        u = find(s, r.unit.number);
+        if (u == nullptr) {
+            return false;
+        }
+        u->values = r.unit;
+        return true;
+    case REC_PARTY:
+        s.party = r.party;
+        return true;
+    case REC_CHECK:
+        check(s, r.check);
+        return true;
+    default:
+        return false;
+    }
+}
+
+}

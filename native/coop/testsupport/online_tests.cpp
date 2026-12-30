@@ -1,9 +1,16 @@
 // Host tests only: Online without a game.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
 #include <string.h>
 
 #include "online/online.h"
 #include "online/party_code.h"
+#include "online/scene.h"
+#include "online/stream.h"
 #include "online/text.h"
+#include "online/watch.h"
+#include "session/reader.h"
 
 using namespace ilc;
 
@@ -57,5 +64,99 @@ void ILCT_OnlineHold(void) { online::test_hold(); }
 void ILCT_OnlineShutDown(void) { online::shut_down(); }
 void ILCT_OnlineLog(void) { online::log_changes(); }
 const char* ILCT_OnlineBuildId(void) { return online::build_id(); }
+
+}  // extern "C"
+
+extern "C" {
+
+void ILCT_OnlineSetImage(uint64_t base) { online::test_set_image_base(static_cast<uintptr_t>(base)); }
+
+// Bytes used, 0 = damaged. `again`: what the record turns into when it is written once more.
+uint32_t ILCT_OnlineReadRecord(const uint8_t* bytes, uint32_t len, uint8_t* again, uint32_t cap, uint32_t* again_len)
+{
+    static online::record r;
+    const uint32_t n = online::read_record(bytes, len, &r);
+    *again_len = n != 0 ? online::write_record(r, again, cap) : 0;
+    return n;
+}
+
+struct ilct_scene_unit {
+    uint32_t number;
+    uint16_t member, foe, copy;
+    uint8_t type, level;
+    uint32_t hp, hp_max;
+    int16_t mp, mp_max, mist;
+    uint16_t moved;
+    uint32_t timed, lasting;
+    uint32_t left_ms[32];
+    float at[3], heading, facing, speed;
+};
+
+struct ilct_scene {
+    uint32_t entered, location, visit, count, checks_ok, checks_bad;
+    uint16_t layout[9], leader;
+    ilct_scene_unit units[online::UNITS_MAX];
+};
+
+void ILCT_OnlineScene(ilct_scene* out)
+{
+    const online::scene& s = online::test_scene();
+    memset(static_cast<void*>(out), 0, sizeof(*out));
+    out->entered = s.entered ? 1 : 0;
+    out->location = s.area.location;
+    out->visit = s.area.visit;
+    out->count = s.count;
+    out->checks_ok = s.checks_ok;
+    out->checks_bad = s.checks_bad;
+    memcpy(out->layout, s.party.layout, sizeof(out->layout));
+    out->leader = s.party.leader;
+    uint32_t n = 0;
+    for (const online::scene_unit& from : s.units) {
+        if (!from.taken) {
+            continue;
+        }
+        ilct_scene_unit& u = out->units[n++];
+        u.number = from.who.number;
+        u.member = from.who.member;
+        u.foe = from.who.foe;
+        u.copy = from.who.copy;
+        u.type = from.who.type;
+        u.level = from.who.level;
+        u.hp = from.values.hp;
+        u.hp_max = from.values.hp_max;
+        u.mp = from.values.mp;
+        u.mp_max = from.values.mp_max;
+        u.mist = from.values.mist;
+        u.timed = from.values.timed;
+        u.lasting = from.values.lasting;
+        memcpy(u.left_ms, from.values.left_ms, sizeof(u.left_ms));
+        u.moved = from.moved ? 1 : 0;
+        memcpy(u.at, from.move.at, sizeof(u.at));
+        u.heading = from.move.heading;
+        u.facing = from.move.facing;
+        u.speed = from.move.speed;
+    }
+}
+
+uint32_t ILCT_OnlineLeftOut(void) { return online::watch_left_out(); }
+
+// Every step is a full scan. Out: mean and worst nanoseconds of a step, and records told.
+void ILCT_OnlineWatchCost(uint64_t image, uint32_t steps, uint64_t out[3])
+{
+    LARGE_INTEGER rate, before, after;
+    QueryPerformanceFrequency(&rate);
+    out[0] = out[1] = out[2] = 0;
+    online::watch_restart();
+    for (uint32_t i = 0; i < steps; ++i) {
+        session::game_reader r(static_cast<uintptr_t>(image));
+        QueryPerformanceCounter(&before);
+        online::watch_step(r, 1000 + i * online::WATCH_SCAN_MS, [](void* self, const online::record&) { ++*static_cast<uint64_t*>(self); }, &out[2]);
+        QueryPerformanceCounter(&after);
+        const uint64_t ns = static_cast<uint64_t>((after.QuadPart - before.QuadPart) * 1000000000 / rate.QuadPart);
+        out[0] += ns;
+        out[1] = ns > out[1] ? ns : out[1];
+    }
+    out[0] /= steps;
+}
 
 }  // extern "C"

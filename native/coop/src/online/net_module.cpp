@@ -33,7 +33,8 @@ const net_calls* find()
     }
     g_found = take(module, "iln_host", &c.host) && take(module, "iln_connect", &c.connect) && take(module, "iln_close", &c.close) &&
               take(module, "iln_poll", &c.poll) && take(module, "iln_answer", &c.answer) && take(module, "iln_rights", &c.rights) &&
-              take(module, "iln_kick", &c.kick) && take(module, "iln_status", &c.status) && take(module, "iln_own_name", &c.own_name);
+              take(module, "iln_kick", &c.kick) && take(module, "iln_send", &c.send) &&
+              take(module, "iln_status", &c.status) && take(module, "iln_own_name", &c.own_name);
     if (!g_found) {
         return nullptr;
     }

@@ -16,6 +16,7 @@ struct net_calls {
     int32_t (*answer)(uint32_t peer, uint32_t accept, uint32_t rights);
     int32_t (*rights)(uint32_t peer, uint32_t rights);
     int32_t (*kick)(uint32_t peer);
+    int32_t (*send)(uint32_t peer, uint32_t stream, const void* bytes, uint32_t len, uint32_t reliable);
     int32_t (*status)(iln_status_info* info);
     int32_t (*own_name)(char* out, uint32_t size);
 };

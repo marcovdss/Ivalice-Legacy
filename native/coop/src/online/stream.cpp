@@ -1,0 +1,215 @@
+#include "online/stream.h"
+
+#include <math.h>
+#include <string.h>
+
+namespace ilc::online {
+namespace {
+
+// One list of fields per record serves both directions.
+struct packer {
+    uint8_t* at;
+    uint8_t* end;
+    bool ok;
+
+    template <typename T>
+    void operator()(T& value)
+    {
+        if (!ok || static_cast<size_t>(end - at) < sizeof(T)) {
+            ok = false;
+            return;
+        }
+        memcpy(at, &value, sizeof(T));
+        at += sizeof(T);
+    }
+};
+
+struct unpacker {
+    const uint8_t* at;
+    const uint8_t* end;
+    bool ok;
+
+    template <typename T>
+    void operator()(T& value)
+    {
+        if (!ok || static_cast<size_t>(end - at) < sizeof(T)) {
+            ok = false;
+            return;
+        }
+        memcpy(&value, at, sizeof(T));
+        at += sizeof(T);
+    }
+
+    void operator()(float& value)
+    {
+        operator()<float>(value);
+        ok = ok && isfinite(value);
+    }
+};
+
+template <typename C>
+void fields(C& c, area_record& r)
+{
+    c(r.location);
+    c(r.visit);
+}
+
+template <typename C>
+void fields(C& c, unit_in_record& r)
+{
+    c(r.number);
+    c(r.member);
+    c(r.foe);
+    c(r.copy);
+    c(r.type);
+    c(r.level);
+    for (float& v : r.at) {
+        c(v);
+    }
+}
+
+template <typename C>
+void fields(C& c, unit_out_record& r)
+{
+    c(r.number);
+}
+
+template <typename C>
+void fields(C& c, move_record& r)
+{
+    c(r.visit);
+    c(r.count);
+    c(r.ms);
+    c.ok = c.ok && r.count <= MOVE_UNITS;
+    for (uint32_t i = 0; c.ok && i < r.count; ++i) {
+        move_entry& u = r.units[i];
+        c(u.number);
+        for (float& v : u.at) {
+            c(v);
+        }
+        c(u.heading);
+        c(u.facing);
+        c(u.speed);
+    }
+}
+
+template <typename C>
+void fields(C& c, unit_record& r)
+{
+    c(r.number);
+    c(r.hp);
+    c(r.hp_max);
+    c(r.mp);
+    c(r.mp_max);
+    c(r.mist);
+    c(r.timed);
+    c(r.lasting);
+    for (uint32_t i = 0; c.ok && i < STATUSES; ++i) {
+        if ((r.timed >> i & 1) != 0) {
+            c(r.left_ms[i]);
+        }
+    }
+}
+
+template <typename C>
+void fields(C& c, party_record& r)
+{
+    for (uint16_t& v : r.layout) {
+        c(v);
+    }
+    c(r.leader);
+}
+
+template <typename C>
+void fields(C& c, check_record& r)
+{
+    c(r.units);
+    c(r.sum);
+}
+
+template <typename C>
+void body(C& c, record& r)
+{
+    switch (r.kind) {
+    case REC_AREA:
+        return fields(c, r.area);
+    case REC_UNIT_IN:
+        return fields(c, r.unit_in);
+    case REC_UNIT_OUT:
+        return fields(c, r.unit_out);
+    case REC_MOVE:
+        return fields(c, r.move);
+    case REC_UNIT:
+        return fields(c, r.unit);
+    case REC_PARTY:
+        return fields(c, r.party);
+    case REC_CHECK:
+        return fields(c, r.check);
+    default:
+        c.ok = false;
+    }
+}
+
+template <typename T>
+uint32_t mix(uint32_t sum, T value)
+{
+    for (uint32_t i = 0; i < sizeof(T); ++i) {
+        sum = (sum ^ static_cast<uint8_t>(value >> (8 * i))) * 16777619u;
+    }
+    return sum;
+}
+
+constexpr uint32_t SUM_START = 2166136261u;   // NOTADDR: FNV-1a
+
+}
+
+uint32_t write_record(const record& r, uint8_t* out, uint32_t cap)
+{
+    if (cap < RECORD_HEAD) {
+        return 0;
+    }
+    packer p = {out + RECORD_HEAD, out + cap, true};
+    body(p, const_cast<record&>(r));   // a packer only reads
+    if (!p.ok) {
+        return 0;
+    }
+    const uint16_t len = static_cast<uint16_t>(p.at - out - RECORD_HEAD);
+    out[0] = r.kind;
+    memcpy(out + 1, &len, sizeof(len));
+    return RECORD_HEAD + len;
+}
+
+uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out)
+{
+    uint16_t size = 0;
+    if (len < RECORD_HEAD) {
+        return 0;
+    }
+    memcpy(&size, bytes + 1, sizeof(size));
+    if (size > len - RECORD_HEAD) {
+        return 0;
+    }
+    memset(static_cast<void*>(out), 0, sizeof(*out));
+    out->kind = static_cast<record_kind>(bytes[0]);
+    unpacker u = {bytes + RECORD_HEAD, bytes + RECORD_HEAD + size, true};
+    body(u, *out);
+    return u.ok && u.at == u.end ? RECORD_HEAD + size : 0;
+}
+
+uint32_t sum_of(const unit_record& u)
+{
+    uint32_t sum = mix(mix(mix(SUM_START, u.number), u.hp), u.hp_max);
+    sum = mix(mix(mix(sum, static_cast<uint16_t>(u.mp)), static_cast<uint16_t>(u.mp_max)), static_cast<uint16_t>(u.mist));
+    return mix(mix(sum, u.timed), u.lasting);
+}
+
+uint32_t sum_of(const party_record& p)
+{
+    uint32_t sum = SUM_START;
+    for (const uint16_t member : p.layout) {
+        sum = mix(sum, member);
+    }
+    return mix(sum, p.leader);
+}
+
+}

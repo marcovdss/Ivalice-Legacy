@@ -1,0 +1,109 @@
+// What the host's game tells a friend's: records of a kind, a length and flat little-endian fields. Both games have the
+// same build id, so an unknown kind or another length is damage, never a newer version.
+#pragma once
+
+#include <stdint.h>
+
+namespace ilc::online {
+
+enum record_kind : uint8_t {
+    REC_NONE = 0,
+    REC_AREA = 1,       // forgets every unit
+    REC_UNIT_IN = 2,
+    REC_UNIT_OUT = 3,
+    REC_MOVE = 4,       // may be lost, all others arrive in order
+    REC_UNIT = 5,
+    REC_PARTY = 6,
+    REC_CHECK = 7,
+};
+
+enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1 };
+
+constexpr uint32_t MOVE_UNITS = 38;       // the most that fit a message that may be lost
+constexpr uint32_t PARTY_LAYOUT = 9;
+constexpr uint32_t STATUSES = 32;
+constexpr uint32_t RECORD_HEAD = 3;
+constexpr uint32_t RECORD_MAX = 1100;
+constexpr uint16_t NO_MEMBER = 0xFFFF;
+constexpr uint16_t NO_FOE = 0xFFFF;
+
+struct area_record {
+    uint32_t location;
+    uint8_t visit;          // counts up with every AREA; MOVE names it because it travels on its own
+};
+
+// `number` is the host's actor handle. A friend's game has other handles and keeps a table.
+struct unit_in_record {
+    uint32_t number;
+    uint16_t member;        // NO_MEMBER for everybody outside the party
+    uint16_t foe;           // bestiary index, NO_FOE none
+    uint16_t copy;          // the game's own letter, 1 = A
+    uint8_t type;
+    uint8_t level;
+    float at[3];
+};
+
+struct unit_out_record {
+    uint32_t number;
+};
+
+struct move_entry {
+    uint32_t number;
+    float at[3];
+    float heading;
+    float facing;
+    float speed;
+};
+
+struct move_record {
+    uint8_t visit;
+    uint8_t count;
+    uint32_t ms;            // the host's clock
+    move_entry units[MOVE_UNITS];
+};
+
+struct unit_record {
+    uint32_t number;
+    uint32_t hp;
+    uint32_t hp_max;
+    int16_t mp;
+    int16_t mp_max;
+    int16_t mist;
+    uint32_t timed;
+    uint32_t lasting;
+    uint32_t left_ms[STATUSES];   // travels for the bits of `timed` only
+};
+
+struct party_record {
+    uint16_t layout[PARTY_LAYOUT];
+    uint16_t leader;
+};
+
+struct check_record {
+    uint16_t units;
+    uint32_t sum;
+};
+
+struct record {
+    record_kind kind;
+    union {
+        area_record area;
+        unit_in_record unit_in;
+        unit_out_record unit_out;
+        move_record move;
+        unit_record unit;
+        party_record party;
+        check_record check;
+    };
+};
+
+// Bytes written, 0 when it does not fit or cannot be sent.
+uint32_t write_record(const record& r, uint8_t* out, uint32_t cap);
+// Bytes read, 0 when the bytes are damaged.
+uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out);
+
+// Sums in any order. Remaining times are left out: they run on by themselves.
+uint32_t sum_of(const unit_record& u);
+uint32_t sum_of(const party_record& p);
+
+}
