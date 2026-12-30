@@ -150,17 +150,6 @@ void pair_up(const scene& s)
     }
 }
 
-// This game's handle of the host's unit, 0 not here.
-uint32_t ours(uint32_t theirs)
-{
-    for (const twin& t : g_twins) {
-        if (theirs != 0 && t.theirs == theirs) {
-            return t.ours;
-        }
-    }
-    return 0;
-}
-
 template <typename T>
 void keep(uintptr_t at, T now, T want)
 {
@@ -260,6 +249,18 @@ const walk_order* mirror_walk(uintptr_t actor)
     return nullptr;
 }
 
+uintptr_t mirror_actor(uint32_t theirs, uint32_t* ours)
+{
+    for (const twin& t : g_twins) {
+        if (theirs != 0 && t.theirs == theirs) {
+            *ours = t.ours;
+            return t.actor;
+        }
+    }
+    *ours = 0;
+    return 0;
+}
+
 uint32_t mirror_number(uint32_t ours)
 {
     for (const twin& t : g_twins) {
@@ -319,7 +320,9 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
     // After every value: an order is refused by the statuses.
     for (uint32_t i = 0; i < UNITS_MAX; ++i) {
         if (g_twins[i].theirs != 0) {
-            perform(r, g_twins[i].act, s.units[i], g_twins[i].actor, ours(s.units[i].act.target), calls.act);
+            uint32_t target = 0;
+            const uintptr_t actor = mirror_actor(s.units[i].act.target, &target);
+            perform(r, g_twins[i].act, s.units[i], g_twins[i].actor, target, actor, calls.act);
         }
     }
     out->missing = s.count - out->matched;

@@ -130,6 +130,23 @@ bool read_action(game_reader& r, uintptr_t actor, action_here* out)
            r.u32(actor + gf::ACTOR_TARGET, &out->target);
 }
 
+uintptr_t outcome_of(game_reader& r, uintptr_t actor, uintptr_t target)
+{
+    uint32_t count = 0;
+    uintptr_t field = 0;
+    if (!r.ptr(target + ACTOR_FIELD, &field) || field == 0 || !r.u32(actor + ACTOR_TARGETS, &count) || count > TARGETS) {
+        return 0;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const uintptr_t at = actor + ACTOR_TARGET_FIRST + i * TARGET_SIZE;
+        uintptr_t there = 0;
+        if (r.ptr(at, &there) && there == field) {
+            return at + TARGET_RESULT;
+        }
+    }
+    return 0;
+}
+
 bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out)
 {
     int32_t left[STATUSES];

@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "online/hits.h"
 #include "online/scene.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
@@ -216,12 +217,36 @@ void party_places(game_reader& r, teller& t)
     }
 }
 
-void tell_act(teller& t, const told_unit& u, act_step step)
+void tell_act(teller& t, const told_unit& u, act_step step, uint8_t outcome = 0)
 {
     record a = {};
     a.kind = REC_ACT;
-    a.act = {u.values.number, u.act.target, u.act.action, step};
+    a.act = {u.values.number, u.act.target, u.act.action, step, outcome};
     t.tell(t.self, a);
+}
+
+// The first target's. A reflected one is told by its hit.
+uint8_t rolled(game_reader& r, uintptr_t actor)
+{
+    uint8_t outcome = 0;
+    r.u8(actor + ACTOR_TARGET_FIRST + TARGET_RESULT, &outcome);
+    return outcome == OUTCOME_REFLECTED ? 0 : outcome;
+}
+
+// Only what stands in the friends' tables.
+void tell_hit(void* self, const hit_record& h)
+{
+    teller& t = *static_cast<teller*>(self);
+    record out = {};
+    out.kind = REC_HIT;
+    out.hit = h;
+    if (h.caster != 0 && told(h.caster) == nullptr) {
+        out.hit.caster = 0;
+        out.hit.result = NO_RESULT;
+    }
+    if (told(h.target) != nullptr && (out.hit.result != NO_RESULT || h.count != 0)) {
+        t.tell(t.self, out);
+    }
 }
 
 // Every frame: between two actions a unit has none for one tick, and a new one starts from a lower phase.
@@ -250,7 +275,7 @@ void actions(game_reader& r, teller& t, bool first)
         }
         if (real && !u.goes && now.phase > PHASE_CHARGE) {
             u.goes = true;
-            tell_act(t, u, ACT_GOES);
+            tell_act(t, u, ACT_GOES, rolled(r, u.actor));
         }
     }
 }
@@ -352,6 +377,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     }
     t.flush();
     actions(r, t, entered);
+    hits_take(tell_hit, &t);
     if (now - g_watch.check_at >= WATCH_CHECK_MS) {
         g_watch.check_at = now;
         tell_check(t);

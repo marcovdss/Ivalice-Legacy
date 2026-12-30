@@ -2,15 +2,19 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "online/friends.h"
+#include "online/hits.h"
 #include "online/mirror.h"
 #include "online/own.h"
 #include "online/puppets.h"
 #include "online/online.h"
 #include "online/party_code.h"
 #include "online/scene.h"
+#include "online/show.h"
 #include "online/stream.h"
 #include "online/text.h"
 #include "online/save_lock.h"
@@ -107,6 +111,13 @@ struct ilct_scene {
     uint16_t layout[9], leader;
     ilct_scene_unit units[online::UNITS_MAX];
 };
+
+// The hits a friend's game was told, 64 places. Returns how many came.
+uint32_t ILCT_OnlineHits(online::hit_record* out)
+{
+    memcpy(out, online::test_scene().hits, sizeof(online::scene::hits));
+    return online::test_scene().hit_count;
+}
 
 void ILCT_OnlineScene(ilct_scene* out)
 {
@@ -271,13 +282,58 @@ void ILCT_MirrorOrders(uint32_t out[2])
     memset(g_orders, 0, sizeof(g_orders));
 }
 
+// What the friend's game was asked to show, one line of text each.
+static char g_shown[65536];
+static uint32_t g_shown_bytes = 0;
+
 void ILCT_MirrorClear(void)
 {
     online::mirror_clear();
     online::own_clear();
+    online::hits_listen(false);
+    g_shown_bytes = 0;
     online::scene_clear(g_mirror_scene);
+    online::show_skip(g_mirror_scene);
     online::watch_restart();
     memset(g_status_calls, 0, sizeof(g_status_calls));
+}
+
+static void shown(const char* form, ...)
+{
+    va_list args;
+    va_start(args, form);
+    const int n = vsnprintf(g_shown + g_shown_bytes, sizeof(g_shown) - g_shown_bytes, form, args);
+    va_end(args);
+    g_shown_bytes += n > 0 && g_shown_bytes + static_cast<uint32_t>(n) < sizeof(g_shown) ? static_cast<uint32_t>(n) : 0;
+}
+
+static unsigned handle_of(uintptr_t actor) { return *reinterpret_cast<const uint32_t*>(actor + 8); }
+
+static int32_t g_effect_of = 5;
+
+static constexpr online::show_calls FAKE_SHOW = {
+    [](uintptr_t) { return g_effect_of; },
+    [](uint32_t caster, uint32_t n, const uint32_t* targets, uint32_t effect) { shown("effect %x %x %x\n", caster, n == 1 ? targets[0] : 0, effect); return 1; },
+    [](uintptr_t unit, uint32_t word) { shown("word %x %u\n", handle_of(unit), word); },
+    [](uintptr_t unit, int32_t amount, uint32_t heals, uint32_t mp) { shown("number %x %d %u %u\n", handle_of(unit), amount, heals, mp); },
+    [](uintptr_t caster, uintptr_t target, uint16_t action) { shown("flinch %x %x %x\n", handle_of(caster), handle_of(target), action); },
+    [](uintptr_t unit, uint32_t what, uint32_t bits) { shown("gear %x %u %x\n", handle_of(unit), what, bits); },
+    [](uint32_t caster, uint32_t count) { shown("strokes %x %u\n", caster, count); },
+};
+
+void ILCT_ShowBlow(uint64_t caster, uint64_t target, uint64_t now) { online::show_blow(static_cast<uintptr_t>(caster), static_cast<uintptr_t>(target), now); }
+void ILCT_ShowEffectOf(int32_t effect) { g_effect_of = effect; }
+void ILCT_ShowSkip(void) { online::show_skip(g_mirror_scene); }
+void ILCT_HitsListen(int32_t on) { online::hits_listen(on != 0); }
+
+// After ILCT_MirrorStep. Returns the lines, good until the next call.
+const char* ILCT_ShowStep(uint64_t image, uint64_t now)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::show_step(r, g_mirror_scene, FAKE_SHOW, now);
+    g_shown[g_shown_bytes] = '\0';
+    g_shown_bytes = 0;
+    return g_shown;
 }
 
 // The host's world as a friend's table. False when a record was refused.
@@ -346,6 +402,19 @@ static uint32_t g_taken[6];
 
 // The menus' orders while the world is held. `answer`: 0 refused, 1 taken, 2 nobody asks for them.
 // Returns where they are noted: how many, then source, target, reserve and action of the last one.
+static uint64_t g_contact[3];
+
+uint64_t ILCT_OnlineContacts(int32_t wanted)
+{
+    memset(g_contact, 0, sizeof(g_contact));
+    online::world_hold_contacts(wanted == 0 ? nullptr : +[](uintptr_t caster, uintptr_t target) {
+        ++g_contact[0];
+        g_contact[1] = caster;
+        g_contact[2] = target;
+    });
+    return reinterpret_cast<uint64_t>(g_contact);
+}
+
 uint64_t ILCT_OnlineOrders(uint32_t answer)
 {
     memset(g_taken, 0, sizeof(g_taken));

@@ -192,6 +192,10 @@ class Game:
         from coop_online_world import scene
         return scene(self.dll)
 
+    def hits(self) -> list:
+        from coop_online_world import hits
+        return hits(self.dll)
+
     def came(self) -> dict:
         from coop_online_world import world
         return world(self.dll)

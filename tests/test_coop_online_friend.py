@@ -269,7 +269,7 @@ class HostTest(online.OnlineCase):
         good = steer(1, 5, (0, 0, 0))
         for stream, reliable, data in ((0, 1, good), (1, 0, good + good), (1, 0, good[:-1]), (1, 0, rec(SEAT, 'BHB', 1, 1, 0)),
                                        (1, 0, rec(WISH, 'BBHIH', 1, 3, 1, 1, 1)), (0, 1, rec(WISH, 'BBHIH', 1, 9, 1, 1, 1)), (0, 1, rec(REFUSED, '')),
-                                       (0, 1, rec(ACT, 'IIHB', 1, 2, 3, 1)), (2, 1, bytes(40))):
+                                       (0, 1, rec(ACT, 'IIHBB', 1, 2, 3, 1, 0)), (2, 1, bytes(40))):
             with self.subTest(stream=stream, data=data[:8]):
                 self.port = net_support.free_port()
                 host, told = self.playing(), {}

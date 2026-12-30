@@ -22,9 +22,10 @@ struct perform_state {
     uint32_t acts;          // the last action that was dealt with
     uint8_t tries;
     bool stopped;
+    bool rolled;            // the outcome went in
 };
 
-// `target`: this game's handle, 0 not here.
-void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uintptr_t actor, uint32_t target, const perform_calls& calls);
+// `target`: this game's handle, 0 not here, and its actor.
+void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uintptr_t actor, uint32_t target, uintptr_t target_actor, const perform_calls& calls);
 
 }

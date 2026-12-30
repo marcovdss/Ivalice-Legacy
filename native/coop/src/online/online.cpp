@@ -10,12 +10,14 @@
 #include "ilc/version.h"
 #include "online/clipboard.h"
 #include "online/friends.h"
+#include "online/hits.h"
 #include "online/net_module.h"
 #include "online/party_code.h"
 #include "online/mirror.h"
 #include "online/own.h"
 #include "online/puppets.h"
 #include "online/save_lock.h"
+#include "online/show.h"
 #include "online/scene.h"
 #include "online/unit_facts.h"
 #include "online/text.h"
@@ -131,6 +133,7 @@ uintptr_t g_image = session::facts::IMAGE_VA;
 bool g_showing = false;          // the last step showed the host's world
 mirror_counts g_mirrored;
 scene g_scene;                   // a friend's: what the host told
+bool g_listens = false;          // to what the host's game shows
 bool g_damaged = false;          // the host sent bytes that make no sense
 uint32_t g_nonsense_from = 0;    // the friend who did, until the module says they are out
 
@@ -229,6 +232,14 @@ void owe_world(uint32_t peer, bool owed)
 
 bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action);
 
+void listen(bool on)
+{
+    if (g_listens != on) {
+        g_listens = on;
+        hits_listen(on);
+    }
+}
+
 // Back to nothing, with the last sentence kept.
 void close_session()
 {
@@ -254,8 +265,10 @@ void close_session()
     scene_clear(g_scene);
     puppets_walk(false);
     mirror_clear();
+    show_skip(g_scene);
     friends_clear();
     own_clear();
+    listen(false);
     g_mirrored = {};
     forget_world();
     world_start_watch(false);
@@ -284,7 +297,8 @@ bool opened(int32_t result, uint32_t route)
     if (result == ILN_OK) {
         g_open = true;
         session::set_online_seats(0, !g_hosting);
-    world_hold_orders(order_to_host);
+        world_hold_orders(order_to_host);
+        world_hold_contacts([](uintptr_t caster, uintptr_t target) { show_blow(caster, target, patch::now_ms()); });
         g_view.route = static_cast<uint8_t>(route);
         g_view.rights = g_hosting ? ALL_RIGHTS : 0;
         clear_text();
@@ -732,7 +746,9 @@ void tell_world(uint64_t now)
     if (g_hosting) {
         friends_step(r, now, tell_friend, nullptr);
     }
-    if (g_hosting && somebody && world_stands()) {
+    const bool watched = g_hosting && somebody && world_stands();
+    listen(watched);
+    if (watched) {
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
         send_worlds(r, now);
@@ -754,7 +770,11 @@ void show_world(uint64_t now)
         if (shown) {
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
+            show_step(r, g_scene, show_calls_at(g_image), now);
         }
+    }
+    if (!shown) {
+        show_skip(g_scene);
     }
     g_showing = shown;
     puppets_walk(shown);

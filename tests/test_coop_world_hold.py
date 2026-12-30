@@ -106,6 +106,18 @@ class WorldHoldTest(unittest.TestCase):
                 self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
                 self.assertEqual(out['changed'], set())
 
+    def test_a_held_hit_is_noted_for_the_hosts_word_on_it(self):
+        self.install()
+        self.d.ILCT_OnlineContacts.restype = ctypes.c_uint64
+        self.addCleanup(self.d.ILCT_OnlineContacts, 0)
+        at = CALLS['WH-06'][0]
+        for held, wanted, want in ((True, 1, (1, ACTOR, BODY)), (True, 0, (0, 0, 0)), (False, 1, (0, 0, 0))):
+            with self.subTest(held=held, wanted=wanted):
+                noted = self.d.ILCT_OnlineContacts(wanted)
+                self.emulator(held)
+                out = self.play(at, (at, at + 5), probe=lambda uc: struct.unpack('<3Q', uc.mem_read(noted, 24)), RBX=ACTOR, RDX=BODY)
+                self.assertEqual((out['exit'], out['probe'], out['calls']), (at + 5, want, [] if held else [CALLS['WH-06'][1]]))
+
     def test_an_order_of_a_menu_goes_to_the_host(self):
         """Both ways in: the game's own menus, and the short one most menus go through."""
         self.install()

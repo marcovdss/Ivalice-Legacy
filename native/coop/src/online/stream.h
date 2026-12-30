@@ -20,6 +20,7 @@ enum record_kind : uint8_t {
     REC_STEER = 10,     // from a friend, may be lost
     REC_WISH = 11,      // from a friend
     REC_REFUSED = 12,   // to one friend: the last wish
+    REC_HIT = 13,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2 };   // IMAGE: world_image.h
@@ -97,6 +98,27 @@ struct act_record {
     uint32_t target;        // a number too
     uint16_t action;
     uint8_t step;
+    uint8_t outcome;        // GOES: what the game rolled for the target, 0 = it hits
+};
+
+enum number_how : uint8_t { NUMBER_HEALS = 1, NUMBER_MP = 2, NUMBER_OVER_CASTER = 4, NUMBER_ALL = 7 };
+constexpr uint32_t HIT_NUMBERS = 4;
+constexpr uint16_t HIT_RESULT = 0x0FFF;       // NOTADDR: the outcome, and above it the game's own bits for a combo, a critical and the like
+constexpr uint16_t NO_RESULT = 0xFFFF;
+
+struct hit_number {
+    int32_t amount;
+    uint8_t how;            // number_how
+};
+
+// One unit touched another, or a number rose over somebody without that.
+struct hit_record {
+    uint32_t target;
+    uint32_t caster;        // 0 none
+    uint16_t action;
+    uint16_t result;        // NO_RESULT: numbers only
+    uint8_t count;
+    hit_number numbers[HIT_NUMBERS];
 };
 
 constexpr uint8_t NO_SEAT = 0;
@@ -142,6 +164,7 @@ struct record {
         seat_record seat;
         steer_record steer;
         wish_record wish;
+        hit_record hit;
     };
 };
 

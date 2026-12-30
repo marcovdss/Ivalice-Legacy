@@ -35,6 +35,8 @@ struct action_here {
     uint32_t target;
 };
 bool read_action(session::game_reader& r, uintptr_t actor, action_here* out);
+// The word an action keeps for one of its targets, the outcome in its low byte. 0: `target` is not one of them.
+uintptr_t outcome_of(session::game_reader& r, uintptr_t actor, uintptr_t target);
 bool read_values(session::game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out);
 
 }

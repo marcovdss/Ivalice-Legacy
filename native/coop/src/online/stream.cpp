@@ -137,7 +137,24 @@ void fields(C& c, act_record& r)
     c(r.target);
     c(r.action);
     c(r.step);
+    c(r.outcome);
     c.ok = c.ok && r.step >= ACT_BEGINS && r.step <= ACT_STOPS;
+}
+
+template <typename C>
+void fields(C& c, hit_record& r)
+{
+    c(r.target);
+    c(r.caster);
+    c(r.action);
+    c(r.result);
+    c(r.count);
+    c.ok = c.ok && r.count <= HIT_NUMBERS && (r.result == NO_RESULT || (r.caster != 0 && r.result <= HIT_RESULT));
+    for (uint32_t i = 0; c.ok && i < r.count; ++i) {
+        c(r.numbers[i].amount);
+        c(r.numbers[i].how);
+        c.ok = c.ok && r.numbers[i].how <= NUMBER_ALL;
+    }
 }
 
 template <typename C>
@@ -201,6 +218,8 @@ void body(C& c, record& r)
         return fields(c, r.wish);
     case REC_REFUSED:
         return;
+    case REC_HIT:
+        return fields(c, r.hit);
     default:
         c.ok = false;
     }

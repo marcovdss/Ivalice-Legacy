@@ -32,6 +32,7 @@ constexpr uint32_t find_row(const char* id)
 volatile uintptr_t g_base = hf::IMAGE_VA;
 volatile uint32_t g_held = 0;
 order_taker g_taker = nullptr;
+contact_fn g_heard = nullptr;
 
 uintptr_t at(uintptr_t va)
 {
@@ -65,6 +66,16 @@ int32_t leave_out(ctx* c, uint32_t)
     c->rax = 0;
     c->resume = at(Call + hf::CALL_BYTES);
     return patch::RESUME;
+}
+
+// rdi and rdx = the target, rbx = the caster. The hit itself is the host's.
+int32_t no_hit(ctx* c, uint32_t epoch)
+{
+    const contact_fn heard = g_heard;
+    if (held() && heard != nullptr) {
+        heard(static_cast<uintptr_t>(c->rbx), static_cast<uintptr_t>(c->rdx));
+    }
+    return leave_out<hf::HIT_TEST_CALL>(c, epoch);
 }
 
 // The motion reads the outcomes, so none of an earlier action may stay behind.
@@ -104,7 +115,7 @@ constexpr hold_row ROWS[] = {
     {find_row("WH-03"), hf::PAY, false, answer<0>},
     {find_row("WH-04"), hf::EXIT_TEST, false, answer<0>},
     {find_row("WH-05"), hf::ROLL, false, no_roll},
-    {find_row("WH-06"), hf::HIT_TEST_CALL, true, leave_out<hf::HIT_TEST_CALL>},
+    {find_row("WH-06"), hf::HIT_TEST_CALL, true, no_hit},
     {find_row("WH-07"), hf::ITEM_CALL, true, leave_out<hf::ITEM_CALL>},
     {find_row("WH-08"), hf::ADMIT_ORDER_CALL, true, leave_out<hf::ADMIT_ORDER_CALL>},
     {find_row("WH-09"), hf::ADMIT_TICK_CALL, true, leave_out<hf::ADMIT_TICK_CALL>},
@@ -139,6 +150,8 @@ bool all_open()
 }
 
 void world_hold_orders(order_taker take) { g_taker = take; }
+
+void world_hold_contacts(contact_fn heard) { g_heard = heard; }
 
 void world_hold_attach(uintptr_t image_base)
 {

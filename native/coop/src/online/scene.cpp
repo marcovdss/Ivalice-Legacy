@@ -60,7 +60,17 @@ bool act(scene& s, const act_record& r)
         u->acts = ++s.acts;
     } else if (u->acts != 0) {
         u->act.step = r.step;
+        u->act.outcome = r.outcome;
     }
+    return true;
+}
+
+bool hit(scene& s, const hit_record& r)
+{
+    if (find(s, r.target) == nullptr || (r.caster != 0 && find(s, r.caster) == nullptr)) {
+        return false;
+    }
+    s.hits[s.hit_count++ % HITS_KEPT] = r;
     return true;
 }
 
@@ -136,6 +146,8 @@ bool scene_apply(scene& s, const record& r)
         return true;
     case REC_ACT:
         return act(s, r.act);
+    case REC_HIT:
+        return hit(s, r.hit);
     default:
         return false;
     }

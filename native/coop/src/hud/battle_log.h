@@ -81,6 +81,11 @@ static_assert(sizeof(hook_payload) == EVENT_ARGS, "a hook payload fills one even
 
 void ring_put(uint32_t msg, uint64_t key, const hook_payload& p, uint64_t now_ms);
 
+// Hears every hook event at once, on the thread that made it, with the log switched off too. `slot`: HR-02 only, the target's word at slot +8.
+// Numbers outside a hit come with serial 0.
+using hook_listener = void (*)(uint32_t msg, const hook_payload& p, uint32_t slot);
+void set_hook_listener(hook_listener listener);
+
 constexpr uint32_t NAME = 24;             // bytes incl. NUL
 constexpr uint32_t ACTION_NAME = 24;
 

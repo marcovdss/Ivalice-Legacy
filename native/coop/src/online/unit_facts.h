@@ -24,6 +24,15 @@ constexpr uint32_t ACTOR_ORDER = 0xBA0;      // the command a waiting order beco
 constexpr uint32_t ORDER_KIND = 0x04;
 constexpr uint16_t ORDER_TO_THE_END = 0x8000;    // NOTADDR
 
+// An action's targets: s32 count, then 16 bytes for each: what stands in the field (actor +0x10), and u32: outcome, 0x100 to 0x800 what it does besides.
+constexpr uint32_t ACTOR_TARGETS = 0x77C;
+constexpr uint32_t ACTOR_TARGET_FIRST = 0x780;
+constexpr uint32_t TARGET_SIZE = 0x10;
+constexpr uint32_t TARGET_RESULT = 0x08;
+constexpr uint32_t TARGETS = 32;
+constexpr uint32_t ACTOR_FIELD = 0x10;
+constexpr uint8_t OUTCOME_REFLECTED = 8;     // the game then looks for whom it hits instead
+
 constexpr uintptr_t GIVE_ORDER = 0x311CF0;   // VA
 constexpr uintptr_t START_ACTION = 0x30F760; // VA
 constexpr uintptr_t WAIT_COMMAND = 0x1EEC298;    // VA: what a unit does that has nothing to do

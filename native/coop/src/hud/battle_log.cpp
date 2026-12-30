@@ -149,6 +149,7 @@ volatile uint64_t g_unreadable = 0;
 
 // Written only by the thread applying hits (HR-01 opens, HR-05 closes).
 volatile uint32_t g_hit_rows = 0;      // attach; host tests
+hook_listener volatile g_listener = nullptr;
 volatile uint32_t g_serial_next = 0;
 volatile uint32_t g_open = 0;          // 0 = none
 volatile uint64_t g_open_thread = 0;
@@ -694,9 +695,20 @@ uint32_t handle_of(uint64_t actor, uint8_t bit, uint8_t* known)
     return 0;
 }
 
+void put(uint32_t msg, uint64_t key, const hook_payload& p, uint64_t now, uint32_t slot = 0)
+{
+    if (__atomic_load_n(&detail::g_enabled, __ATOMIC_ACQUIRE) != 0) {
+        ring_put(msg, key, p, now);
+    }
+    if (const hook_listener listener = __atomic_load_n(&g_listener, __ATOMIC_ACQUIRE)) {
+        listener(msg, p, slot);
+    }
+}
+
 bool hit_row_acts(uint32_t bit, int32_t row)
 {
-    if (__atomic_load_n(&detail::g_enabled, __ATOMIC_ACQUIRE) != 0 &&
+    const bool wanted = __atomic_load_n(&detail::g_enabled, __ATOMIC_ACQUIRE) != 0 || __atomic_load_n(&g_listener, __ATOMIC_ACQUIRE) != nullptr;
+    if (wanted &&
         (__atomic_load_n(&g_hit_rows, __ATOMIC_ACQUIRE) & bit) != 0) {
         return true;
     }
@@ -736,6 +748,11 @@ uint32_t open_parked(uint64_t self, uint64_t now)
 
 }
 
+void set_hook_listener(hook_listener listener)
+{
+    __atomic_store_n(&g_listener, listener, __ATOMIC_RELEASE);
+}
+
 // Entry of 0x307300 (cx = action, rdx = caster actor, r8 = target actor).
 int32_t hr01(patch::ctx* c, uint32_t epoch)
 {
@@ -759,7 +776,7 @@ int32_t hr01(patch::ctx* c, uint32_t epoch)
     p.action = static_cast<uint16_t>(c->rcx);
     p.actor = handle_of(c->rdx, HK_ACTOR, &p.known);
     p.target = handle_of(c->r8, HK_TARGET, &p.known);
-    ring_put(EV_HIT_BEGIN, self, p, now);
+    put(EV_HIT_BEGIN, self, p, now);
     return patch::RUN_ORIGINAL;
 }
 
@@ -781,7 +798,9 @@ int32_t hr02(patch::ctx* c, uint32_t epoch)
     p.flags = static_cast<uint8_t>(c->rax & 0x0F);
     p.actor = handle_of(c->rdi, HK_ACTOR, &p.known);
     p.target = handle_of(c->rbx, HK_TARGET, &p.known);
-    if (peek(c->r14 + f::SLOT_OUTCOME, &p.outcome, 1)) {
+    uint32_t slot = 0;
+    if (peek(c->r14 + f::SLOT_OUTCOME, &slot, sizeof(slot))) {
+        p.outcome = static_cast<uint8_t>(slot);
         p.known = static_cast<uint8_t>(p.known | HK_OUTCOME);
     }
     if (c->r13 != 0 && peek(c->r13 + f::ROW_ELEMENT, &p.element, 1)) {
@@ -803,7 +822,7 @@ int32_t hr02(patch::ctx* c, uint32_t epoch)
             p.known = static_cast<uint8_t>(p.known | HK_WEAPON);
         }
     }
-    ring_put(EV_HIT_OUTCOME, self, p, now);
+    put(EV_HIT_OUTCOME, self, p, now, slot);
     bump(detail::g_counters.hits);
     return patch::RUN_ORIGINAL;
 }
@@ -820,17 +839,20 @@ int32_t hr03(patch::ctx* c, uint32_t epoch)
     const uint64_t now = patch::now_ms();
     uint32_t serial = open_here(self, now);
     const bool parked = serial == 0 && (serial = open_parked(self, now)) != 0;
-    if (serial == 0) {
-        bump(detail::g_counters.foreign);
-        return patch::RUN_ORIGINAL;
-    }
     hook_payload p = {};
     p.serial = serial;
     p.actor = handle_of(c->rcx, HK_ACTOR, &p.known);
     p.value = static_cast<int32_t>(static_cast<uint32_t>(c->rdx));
     p.value2 = static_cast<int32_t>(static_cast<uint8_t>(c->r8));
     p.kind = static_cast<uint8_t>(c->r9);
-    ring_put(EV_HIT_NUMBER, self, p, now);
+    if (serial == 0) {
+        bump(detail::g_counters.foreign);
+        if (const hook_listener listener = __atomic_load_n(&g_listener, __ATOMIC_ACQUIRE)) {
+            listener(EV_HIT_NUMBER, p, 0);
+        }
+        return patch::RUN_ORIGINAL;
+    }
+    put(EV_HIT_NUMBER, self, p, now);
     bump(detail::g_counters.numbers);
     if (parked) {
         bump(detail::g_counters.parked);
@@ -857,7 +879,7 @@ int32_t hr05(patch::ctx* c, uint32_t epoch)
     }
     hook_payload p = {};
     p.serial = serial;
-    ring_put(EV_HIT_END, self, p, patch::now_ms());
+    put(EV_HIT_END, self, p, patch::now_ms());
     return patch::RUN_ORIGINAL;
 }
 
@@ -872,7 +894,7 @@ int32_t kr01(patch::ctx* c, uint32_t epoch)
     p.actor = static_cast<uint32_t>(c->rcx);
     p.value = static_cast<int32_t>(static_cast<uint32_t>(c->rdx));
     p.value2 = static_cast<int32_t>(static_cast<uint32_t>(c->r8));
-    ring_put(EV_KILL, current_thread(), p, patch::now_ms());
+    put(EV_KILL, current_thread(), p, patch::now_ms());
     bump(detail::g_counters.kills);
     return patch::RUN_ORIGINAL;
 }

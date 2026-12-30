@@ -45,9 +45,18 @@ void keep_pace(session::game_reader& r, uintptr_t actor, uint8_t phase, bool goe
     }
 }
 
+// A dodge or a block starts before the blow lands.
+void roll(session::game_reader& r, uintptr_t actor, uintptr_t target, uint8_t outcome)
+{
+    if (const uintptr_t at = target != 0 ? outcome_of(r, actor, target) : 0) {
+        put(at, outcome);
+    }
 }
 
-void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uintptr_t actor, uint32_t target, const perform_calls& calls)
+}
+
+void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uintptr_t actor, uint32_t target, uintptr_t target_actor,
+             const perform_calls& calls)
 {
     action_here now = {};
     uint64_t flags = 0;
@@ -59,7 +68,7 @@ void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uin
     const bool waits = (flags & ACTOR_ORDER_WAITS) != 0;
     if (u.act.step == ACT_STOPS) {
         if (!p.stopped || p.acts != u.acts) {
-            p = {u.acts, 0, true};
+            p = {u.acts, 0, true, true};
             if (waits) {
                 no_order(actor, flags);
             }
@@ -71,6 +80,7 @@ void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uin
     }
     if (p.acts != u.acts) {
         p.stopped = false;
+        p.rolled = false;
         const bool at_it = unseen && now.action == u.act.action && now.target == target;
         if (target != 0 && !at_it) {
             calls.order(actor, target, 0, u.act.action, 0);
@@ -91,6 +101,10 @@ void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uin
     }
     if (!waits && real && now.action == u.act.action) {
         keep_pace(r, actor, now.phase, u.act.step == ACT_GOES);
+        if (!p.rolled && u.act.step == ACT_GOES && !unseen) {
+            p.rolled = true;
+            roll(r, actor, target_actor, u.act.outcome);
+        }
     }
 }
 

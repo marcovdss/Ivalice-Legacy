@@ -36,6 +36,15 @@ def scene(dll) -> dict:
     return {**out, 'layout': list(s.layout), 'units': units}
 
 
+def hits(dll) -> list[tuple]:
+    """The hits this friend's game was told: target, caster, action, result, and each number with how it is shown."""
+    raw = ctypes.create_string_buffer(64 * 48)
+    n = dll.ILCT_OnlineHits(raw)
+    assert n <= 64, n
+    rows = [struct.unpack_from('<IIHHB3x' + 'iB3x' * 4, raw, 48 * k) for k in range(n)]
+    return [(*r[:4], [r[5 + 2 * k:7 + 2 * k] for k in range(r[4])]) for r in rows]
+
+
 def save_state(seed: int, location: int, party: bytes | None = None) -> dict:
     """What a save is made of: {address: bytes}, with 'party', 'variables' and 'more' for the blocks behind pointers."""
     r = random.Random(seed)
@@ -176,6 +185,27 @@ class World:
             block = img.alloc(0x9400)
             img.put(block, state[name])
             img.put_global(pointer, struct.pack('<Q', block))
+
+    def hook(self, which: int, **regs):
+        from test_coop_hud_battle_log_hits import ALL_ROWS, ctx
+        self.dll.ILCT_BlHitHandler.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
+        self.dll.ILCT_BlSetHitRows(ALL_ROWS)
+        assert self.dll.ILCT_BlHitHandler(which, ctypes.byref(ctx(**regs)), 1) == 0
+
+    def number(self, unit: int, amount: int, heals: int = 0, mp: int = 0):
+        self.hook(3, rcx=self.names[unit].actor, rdx=amount & 0xFFFFFFFF, r8=heals, r9=mp)
+
+    def hit(self, caster: int, target: int, action: int, result: int = 0, numbers=(), late=()):
+        """The game's hit 0x307300. `numbers` before the outcome, as with the Forge, `late` after it, as the game does it."""
+        a, b = self.names[caster].actor, self.names[target].actor
+        slot = ctypes.create_string_buffer(struct.pack('<QI', 0, 0xABCD0000 | result), 32)
+        self.hook(1, rcx=action, rdx=a, r8=b)
+        for n in numbers:
+            self.number(*n)
+        self.hook(2, rdi=a, rbx=b, r15=action, r14=ctypes.addressof(slot), r13=0, rax=0)
+        for n in late:
+            self.number(*n)
+        self.hook(5)
 
     def second_set(self, on: bool):
         self.image.p32(self.game.battle + 4, SECOND_SET if on else 0)

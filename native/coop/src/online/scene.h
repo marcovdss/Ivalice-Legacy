@@ -8,6 +8,7 @@
 namespace ilc::online {
 
 constexpr uint32_t UNITS_MAX = 64;
+constexpr uint32_t HITS_KEPT = 64;
 
 struct scene_unit {
     bool taken;
@@ -34,6 +35,8 @@ struct scene {
     uint32_t checks_bad;    // the table and the host disagree
     uint32_t told;
     uint32_t acts;
+    hit_record hits[HITS_KEPT];   // hit n is in place n % HITS_KEPT
+    uint32_t hit_count;
 };
 
 void scene_clear(scene& s);

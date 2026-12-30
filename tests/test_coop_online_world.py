@@ -16,7 +16,7 @@ from coop_native_support import native_test
 from coop_online_support import CODE, coop_dll, net_dll
 import test_coop_online as online
 
-AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER, WISH, REFUSED = range(1, 13)
+AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER, WISH, REFUSED, HIT = range(1, 14)
 
 
 def rec(kind: int, form: str, *values) -> bytes:
@@ -43,7 +43,9 @@ GOOD = {
     'unit with every status': unit(7, 0xFFFFFFFF, *range(32)),
     'party': rec(PARTY, '10H', *range(9), 0),
     'check': rec(CHECK, 'HI', 4, 0xDEADBEEF),
-    'act': rec(ACT, 'IIHB', 0x10400001, 0x10400002, 0x21E, 3),
+    'act': rec(ACT, 'IIHBB', 0x10400001, 0x10400002, 0x21E, 2, 7),
+    'hit': rec(HIT, 'IIHHBiBiB', 0x10400002, 0x10400001, 0x96, 0xF07, 2, -1234, 0, 99, 7),
+    'poison': rec(HIT, 'IIHHBiB', 0x10400002, 0, 0, 0xFFFF, 1, -9, 0),
     'seat': rec(SEAT, 'BHB', 3, 5, 1),
     'steer': rec(STEER, 'BI6f', 4, 123456, 1.5, -2, 3, 0.5, 0.25, 0.1),
     'wish': rec(WISH, 'BBHIH', 4, 3, 0x96, 0x10400002, 0xFFFF),
@@ -75,8 +77,12 @@ class RecordTest(unittest.TestCase):
                 self.assertEqual(self.read(data[:cut])[0], 0, (name, cut))
             longer = data[:1] + struct.pack('<H', len(data) - 2) + data[3:] + b'x'
             self.assertEqual(self.read(longer)[0], 0, name)
-        bad = {'kind 0': rec(0, ''), 'kind 13': rec(13, 'I', 1), 'no step': rec(ACT, 'IIHB', 1, 2, 3, 0), 'step 4': rec(ACT, 'IIHB', 1, 2, 3, 4),
-               'seat 4': rec(SEAT, 'BHB', 4, 1, 0), 'half on': rec(SEAT, 'BHB', 1, 1, 2), 'wish 0': rec(WISH, 'BBHIH', 1, 0, 1, 1, 1), 'wish 4': rec(WISH, 'BBHIH', 1, 4, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0), 'too many': move(39), 'no number': move(1, at=float('nan')),
+        bad = {'kind 0': rec(0, ''), 'kind 14': rec(14, 'I', 1), 'no step': rec(ACT, 'IIHBB', 1, 2, 3, 0, 0), 'step 4': rec(ACT, 'IIHBB', 1, 2, 3, 4, 0),
+               'seat 4': rec(SEAT, 'BHB', 4, 1, 0), 'half on': rec(SEAT, 'BHB', 1, 1, 2), 'wish 0': rec(WISH, 'BBHIH', 1, 0, 1, 1, 1),
+               'wish 4': rec(WISH, 'BBHIH', 1, 4, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
+               'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),
+               'another result': rec(HIT, 'IIHHB', 2, 1, 5, 0x1000, 0), 'hit by nobody': rec(HIT, 'IIHHB', 2, 0, 5, 0, 0),
+               'too many': move(39), 'no number': move(1, at=float('nan')),
                'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0, float('inf'), 0, 0)}
         for name, data in bad.items():
             self.assertEqual(self.read(data)[0], 0, name)
@@ -159,6 +165,30 @@ class WorldTest(online.OnlineCase):
         number = str(host.do('world', 'truth').popitem()[1]['number'])
         self.assertTrue(number)
         self.same(host, friend, timeout=0.6)
+
+    def test_a_hit_is_told_as_long_as_somebody_is_there(self):
+        host = self.open()
+        host.do('world', foes=2)
+        host.do('world', 'hit', 1, 10, 0x96, 0, late=[(10, -1)])
+        friend, peer = self.join(host)
+        units = {k: v['number'] for k, v in self.same(host, friend)['units'].items()}
+        self.assertEqual(friend.do('hits'), [], 'from before')
+        host.do('world', 'hit', 1, 10, 0x96, 0x402, late=[(10, -77), (1, 5, 1, 1)])
+        host.do('world', 'number', 1, -3)
+        end = time.time() + 3
+        while len(friend.do('hits')) < 2:
+            self.assertLess(time.time(), end)
+            time.sleep(0.01)
+        (target, caster, action, result, numbers), poison = friend.do('hits')
+        self.assertEqual((action, result, numbers), (0x96, 0x402, [[-77, 0], [5, 7]]))
+        self.assertEqual(poison, [caster, 0, 0, 0xFFFF, [[-3, 0]]])
+        self.assertEqual({target, caster} - set(units.values()), set())
+        friend.do('command', 'CLOSE')
+        host.wait(lambda s: not s['peers'])
+        host.do('world', 'hit', 1, 10, 0x96)
+        again, _ = self.join(host, name='Party Two')
+        self.same(host, again)
+        self.assertEqual(again.do('hits'), [])
 
     def test_somebody_who_comes_later_sees_everything(self):
         host, first, _ = self.playing(foes=4)
