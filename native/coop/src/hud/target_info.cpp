@@ -445,8 +445,8 @@ want want_step(want_state* st, const want_in& in, const hud_snapshot& snap, uint
         st->toggle = 0;   // KO or left: the view fades on its own
     }
 
-    // Attack: the hovered foe, then the accepted Attack's foe while the actor targets it.
-    const uint32_t hovered = in.hovered == 0 && in.pending_attack != 0 ? st->hovered : in.hovered;
+    // The hovered foe, whatever the action; then an accepted Attack's foe while the actor targets it.
+    const uint32_t hovered = in.hovered == 0 && in.pending != 0 ? st->hovered : in.hovered;
     if (hovered != st->hovered) {
         if (hovered == 0) {
             cut = st->hovered;

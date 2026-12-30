@@ -745,8 +745,9 @@ makes reachable get proper names and descriptions.
 - The native **TARGET INFO** window is drawn at 75% size.
 - **Legacy's own HUD** (with co-op on) draws the command windows, the party list, Target Info and the battle log
   over the game's. **Target Info** shows only when a player asks: D-pad Left shows that player's current target and
-  hides it again (it also goes when the target falls or leaves), and Attack shows the foe being aimed at, then keeps
-  it while that player attacks it. The **battle log** is colour-coded: damage dealt amber, damage taken red, healing green,
+  hides it again (it also goes when the target falls or leaves), and choosing a target for any action shows the foe
+  being aimed at. After Attack it stays while that player attacks it. In the **command windows** a long title slides so
+  that all of it can be read. The **battle log** is colour-coded: damage dealt amber, damage taken red, healing green,
   buffs blue, ailments violet, loot, gil and EXP gold, foe names copper; worn-off statuses and repeat counts are dimmed.
   It leaves out routine noise: small Poison, Sap and Regen ticks, a foe's ailments wearing off (a foe losing a buff
   still shows), "out of range" and "out of time" cancels, "target too far" and the reserve members' restores.

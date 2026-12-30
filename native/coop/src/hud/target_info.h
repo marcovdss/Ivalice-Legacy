@@ -115,8 +115,8 @@ static_assert(sizeof(view) <= 512, "the pass copies a view onto the game thread'
 // Returns seat 0..3 and the target index, or -1.
 int32_t select_seat(const hud_snapshot& snap, int32_t* target_index);
 
-// Left toggles the card; KO_FADE_MS after KO or LOST_MS after leaving it goes off. A press and P1's target mode edge
-// within PAIR_MS count once. Attack follows the hovered foe, then the accepted target until it moves or another action.
+// Left toggles the card; a press and P1's target mode edge within PAIR_MS count once. Aiming any action follows the hovered
+// foe; an accepted Attack keeps its target until the actor turns away or the seat does something else.
 constexpr uint64_t PAIR_MS = 250;
 constexpr uint64_t LOST_MS = GONE_HOLD_MS + KO_FADE_MS;
 constexpr uint64_t MATCH_MS = 2000;
@@ -132,7 +132,7 @@ struct want_in {
     uint32_t current;            // 0 none
     uint32_t hovered;            // 0 none
     uint32_t confirmed_target;
-    uint8_t pending_attack;      // an Attack the game has not answered yet
+    uint8_t pending;             // a command the game has not answered yet
     uint8_t reserved[3];
     uint64_t confirmed_ms;
 };
@@ -295,6 +295,7 @@ bool test_build_wants(const hud_snapshot& snap, uint64_t now_ms, const want want
 void test_publish(const view& v);
 // 1 (default): select from the snapshot's seats; -1: from step()'s wants.
 void test_force_seats(int32_t on);
+void test_step_wants(const hud_snapshot& snap, uint64_t now_ms, want out[SNAP_SEATS]);   // no press
 // FRONTEND_ACTIVE: 1 open, 0 closed, -1 unknown.
 int32_t test_stock_frontend();
 void test_set_last(uint64_t drawn_ms, uint64_t stamp_ms);

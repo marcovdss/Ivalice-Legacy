@@ -293,7 +293,8 @@ void draw_window(batch& b, uint32_t seat, const md::seat_view& sv, const slot& s
     uint32_t cap = 0;
     const char* title = header_of(sv, &cap);
     const float title_w = sl.header.w - right_w;
-    text(b, pface, sl.header.x, hy, T.header_em, title, cap, hst, title_w > 40.0f ? title_w : 40.0f);
+    marquee::text(b, pface, sl.header.x, hy, T.header_em, title, cap, hst, title_w > 40.0f ? title_w : 40.0f, now, focus,
+                  true);
     draw_rows(b, sv, sl, dy, seat_rgba, now, focus);
     const float fty = sl.footer.y + dy;
     solid(b, sl.footer.x, fty, sl.footer.w, 1.0f, T.rule);
