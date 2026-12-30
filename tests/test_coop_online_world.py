@@ -34,7 +34,7 @@ def unit(number: int, timed: int = 0, *left: int) -> bytes:
 
 GOOD = {
     'area': rec(AREA, 'I2B', 346, 1, 4),
-    'unit in': rec(UNIT_IN, 'I3HB3f', 0x30000A, 0xFFFF, 100, 2, 1, 1.5, -2.5, 3),
+    'unit in': rec(UNIT_IN, 'I3H2B3f', 0x30000A, 0xFFFF, 100, 2, 1, 7, 1.5, -2.5, 3),
     'unit out': rec(UNIT_OUT, 'I', 0x30000A),
     'nobody moves': move(0),
     'a full move': move(38),
@@ -83,7 +83,7 @@ class RecordTest(unittest.TestCase):
                'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),
                'another result': rec(HIT, 'IIHHB', 2, 1, 5, 0x1000, 0), 'hit by nobody': rec(HIT, 'IIHHB', 2, 0, 5, 0, 0),
                'too many': move(39), 'no number': move(1, at=float('nan')),
-               'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0, float('inf'), 0, 0)}
+               'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0xFF, float('inf'), 0, 0)}
         for name, data in bad.items():
             self.assertEqual(self.read(data)[0], 0, name)
 

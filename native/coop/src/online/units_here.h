@@ -25,6 +25,8 @@ bool area_here(session::game_reader& r, uint32_t* location);
 bool each_unit(session::game_reader& r, unit_fn visit, void* self);
 // Everything but the place. `layout` names the party members.
 bool who_is(session::game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_record* out);
+// The place in the area's list of foes this actor fills now. NO_SLOT for the party and everybody else without one.
+uint8_t slot_of(session::game_reader& r, uintptr_t actor);
 bool layout_here(session::game_reader& r, uint16_t* out);
 bool roster_here(session::game_reader& r, uint16_t* out);
 bool leader_here(session::game_reader& r, uint16_t* member);
