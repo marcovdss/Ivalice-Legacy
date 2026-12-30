@@ -40,11 +40,15 @@ struct twin {
     uint32_t ours;
     uint32_t told;          // the last UNIT whose statuses went in
     uintptr_t actor;
+    walk_state walk;
+    walk_order way;
+    bool goes;
 };
 
 twin g_twins[UNITS_MAX];    // the same places as scene::units
 local g_here[HERE_MAX];
 uint32_t g_here_count = 0;
+bool g_walking = false;     // the last step went through
 
 struct gatherer {
     game_reader& r;
@@ -137,7 +141,7 @@ void pair_up(const scene& s)
         }
         local& mate = *offers[best].mate;
         mate.taken = true;
-        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor};
+        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false};
         offers[best] = {};
     }
 }
@@ -206,6 +210,7 @@ void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint
 void mirror_clear()
 {
     memset(static_cast<void*>(g_twins), 0, sizeof(g_twins));
+    g_walking = false;
 }
 
 const scene_unit* mirror_of(const scene& s, uintptr_t actor)
@@ -219,12 +224,23 @@ const scene_unit* mirror_of(const scene& s, uintptr_t actor)
     return nullptr;
 }
 
+const walk_order* mirror_walk(uintptr_t actor)
+{
+    for (uint32_t i = 0; g_walking && i < UNITS_MAX; ++i) {
+        if (g_twins[i].actor == actor && g_twins[i].goes) {
+            return &g_twins[i].way;
+        }
+    }
+    return nullptr;
+}
+
 bool mirror_step(game_reader& r, const scene& s, status_fn status, mirror_counts* out)
 {
     uint32_t location = 0;
     const uint32_t scale = time_scale(r);
     gatherer g = {r, {}};
     *out = {};
+    g_walking = false;
     if (!s.entered || !area_here(r, &location) || location != s.area.location || scale == 0 || !layout_here(r, g.layout)) {
         return false;
     }
@@ -247,10 +263,15 @@ bool mirror_step(game_reader& r, const scene& s, status_fn status, mirror_counts
         if (l != nullptr) {
             ++out->matched;
             values(r, g_twins[i], s.units[i], l->here.battle, scale, status);
+            g_twins[i].goes = s.units[i].moved;
+            if (s.units[i].moved) {
+                g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at);
+            }
         }
     }
     out->missing = s.count - out->matched;
     out->extra = g_here_count - out->matched;
+    g_walking = true;
     return true;
 }
 

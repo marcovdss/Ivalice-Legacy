@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "online/mirror.h"
+#include "online/puppets.h"
 #include "online/online.h"
 #include "online/party_code.h"
 #include "online/scene.h"
@@ -191,6 +192,14 @@ const uint8_t* ILCT_OnlineWorld(uint32_t out[3])
 
 uint32_t ILCT_OnlinePackZeros(const uint8_t* from, uint32_t n, uint8_t* out, uint32_t room) { return online::pack_zeros(from, n, out, room); }
 int32_t ILCT_OnlineUnpackZeros(const uint8_t* from, uint32_t len, uint8_t* out, uint32_t n) { return online::unpack_zeros(from, len, out, n) ? 1 : 0; }
+
+void ILCT_OnlineWalkAttach(uint64_t image_base) { online::puppets_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_OnlineWalkOn(int32_t on) { online::puppets_walk(on != 0); }
+
+void ILCT_Walk(online::walk_state* state, const online::move_entry* host, const float* here, online::walk_order* out)
+{
+    *out = online::walk(*state, *host, here);
+}
 
 void ILCT_OnlineStartAttach(void) { online::world_start_attach(); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }

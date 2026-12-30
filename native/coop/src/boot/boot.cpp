@@ -14,6 +14,7 @@
 #include "online/online.h"
 #include "online/save_lock.h"
 #include "online/world_hold.h"
+#include "online/puppets.h"
 #include "online/world_start.h"
 #include "patch/patch_engine.h"
 #include "runtime/diag.h"
@@ -794,6 +795,7 @@ bool run_steps()
     online::save_lock_attach(g_host.image_base);
     online::world_hold_attach(g_host.image_base);
     online::world_start_attach();
+    online::puppets_attach(g_host.image_base);
     gtq::seal();
     // FIRST_EPOCH until a world exists, a new one at every boundary.
     static ilc_settings applied_now;

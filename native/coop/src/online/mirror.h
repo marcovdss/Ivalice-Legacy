@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "online/scene.h"
+#include "online/walk.h"
 #include "session/reader.h"
 
 namespace ilc::online {
@@ -24,5 +25,7 @@ void mirror_clear();
 bool mirror_step(session::game_reader& r, const scene& s, status_fn status, mirror_counts* out);
 // The host's unit that stands behind one of this game's actors, or null.
 const scene_unit* mirror_of(const scene& s, uintptr_t actor);
+// Its way to where that unit is, as of the last step. Null when the step did not find it.
+const walk_order* mirror_walk(uintptr_t actor);
 
 }

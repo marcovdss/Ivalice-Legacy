@@ -215,6 +215,7 @@ OPTIONAL_BY_DECISION = {
     **dict.fromkeys(('SV-01', 'SV-02', 'SV-03'), "if another mod rewrote this point, nobody can enter a host's world (their own saves could not be kept safe) and nothing else is refused"),
     **dict.fromkeys([f'WH-{k:02}' for k in range(1, 12)], "if another mod rewrote this point, nobody can enter a host's world (their own game would decide beside the host's) and nothing else is refused"),
     'WS-01': "if another mod rewrote this point, friends keep the world they came into when the host loads another save, and nothing else is refused",
+    'WK-01': "if another mod rewrote this point, the units of a friend's game stand where they are until they are put to their places, and nothing else is refused",
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
              'single target circle stays and nothing else is refused',

@@ -3145,6 +3145,23 @@
         "hits_in_text": 1
       },
       "purpose": "The only call of 0x233c10 in the routine that starts a world from the save image, 0x36fcc0. It runs for a loaded save and a new game, never for a change of area."
+    },
+    {
+      "id": "WK-01",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x23a070",
+      "rva": "0x11a070",
+      "length": 6,
+      "expected": "40 53 48 83 ec 20",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 53 48 83 ec 20 f7 05 ?? ?? ?? ?? 00 06 00 00",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The last step of a unit's tick, 0x23a070(rcx = actor): it gives the body the direction +0x15c, facing +0x160 and speed +0x158 the tick chose. While a friend's game shows the host's world, these are the way to where the host's unit is; a unit that is too far away is put there first with the game's own 0x300310."
     }
   ]
 }

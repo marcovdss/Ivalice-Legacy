@@ -12,6 +12,7 @@
 #include "online/net_module.h"
 #include "online/party_code.h"
 #include "online/mirror.h"
+#include "online/puppets.h"
 #include "online/save_lock.h"
 #include "online/scene.h"
 #include "online/text.h"
@@ -243,6 +244,7 @@ void close_session()
     memset(g_askers, 0, sizeof(g_askers));
     memset(g_owed, 0, sizeof(g_owed));
     scene_clear(g_scene);
+    puppets_walk(false);
     mirror_clear();
     g_mirrored = {};
     forget_world();
@@ -663,10 +665,12 @@ void tell_world(uint64_t now)
 void show_world()
 {
     g_mirrored = {};
+    bool shown = false;
     if (!g_hosting && g_scene.entered && world_held() && save_locked() && world_stands()) {
         session::game_reader r(g_image);
-        mirror_step(r, g_scene, reinterpret_cast<status_fn>(g_image + (STATUS_CHANGE - session::facts::IMAGE_VA)), &g_mirrored);
+        shown = mirror_step(r, g_scene, reinterpret_cast<status_fn>(g_image + (STATUS_CHANGE - session::facts::IMAGE_VA)), &g_mirrored);
     }
+    puppets_walk(shown);
 }
 
 // One poll per frame: it sends what waits, reads what came and keeps to its own time limit.
