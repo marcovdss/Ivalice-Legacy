@@ -114,7 +114,7 @@ bool window_focused()
 {
     const int32_t forced = __atomic_load_n(&g_foreground, __ATOMIC_RELAXED);
     if (forced >= 0) {
-        return forced != 0;
+        return forced == 1;
     }
     uint64_t hwnd = 0;
     if (!read_game(game(WINDOW_HANDLE), &hwnd) || hwnd == 0) {
@@ -130,9 +130,13 @@ bool running_unfocused()
 
 bool other_copy_in_front()
 {
+    const int32_t forced = __atomic_load_n(&g_foreground, __ATOMIC_RELAXED);
     uint64_t hwnd = 0;
-    if (!running_unfocused() || __atomic_load_n(&g_foreground, __ATOMIC_RELAXED) >= 0 || !read_game(game(WINDOW_HANDLE), &hwnd)) {
+    if (!running_unfocused()) {
         return false;
+    }
+    if (forced >= 0 || !read_game(game(WINDOW_HANDLE), &hwnd)) {
+        return forced == 2;
     }
     wchar_t own[64] = {};
     wchar_t front[64] = {};
@@ -272,7 +276,7 @@ void test_set_keep_running(bool on)
 
 void test_set_foreground(int32_t forced)
 {
-    __atomic_store_n(&g_foreground, forced < 0 ? -1 : (forced != 0 ? 1 : 0), __ATOMIC_RELAXED);
+    __atomic_store_n(&g_foreground, forced < 0 ? -1 : forced, __ATOMIC_RELAXED);
 }
 
 void test_set_neutral_ready(bool ready)

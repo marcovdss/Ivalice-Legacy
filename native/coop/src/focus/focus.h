@@ -47,7 +47,7 @@ static_assert(sizeof(status_view) == 8, "status_view layout (host tests read it)
 status_view status();
 
 void test_set_keep_running(bool on);
-void test_set_foreground(int32_t forced);   // -1 = ask Windows; 0 = another window; 1 = the game
+void test_set_foreground(int32_t forced);   // -1 = ask Windows; 0 = another window; 1 = the game; 2 = another copy
 void test_set_neutral_ready(bool ready);     // as attach() would decide
 void test_reset();
 int32_t fp01(patch::ctx* c, uint32_t epoch);
