@@ -133,6 +133,20 @@ class Game:
         return {'frames': len(costs), 'median': costs[len(costs) // 2], 'p95': costs[int(len(costs) * 0.95)], 'max': costs[-1], 'polls': most,
                 'state': s['state'], 'inside': len(s['peers']), 'text': s['text']}
 
+    def lose_lobby(self) -> list:
+        """Each state and text on the way from a lost Steam lobby back to an open game."""
+        out, end = [], time.time() + 10
+        self.steam.standin_lose_lobby(1)
+        while time.time() < end:
+            self.tick()
+            s = self.status()
+            if out[-1:] != [[s['state'], s['text']]]:
+                out.append([s['state'], s['text']])
+                if len(out) > 1 and s['state'] == 'HOSTING':
+                    break
+            time.sleep(0.002)
+        return out
+
     def phase(self, phase: int) -> None:
         """A session record of its own instead of the forced answers."""
         from coop_session_support import Record

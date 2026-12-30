@@ -29,6 +29,8 @@ constexpr uint64_t ERRAND_MS = 2000;      // a program that owns the clipboard c
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
 constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
 constexpr char NOT_COPIED[] = "Another program is using the clipboard. Press Copy the code again.";
+constexpr char LET_IN[] = "Waiting for the host to let you in.";
+constexpr char OPENING_AGAIN[] = "The way in for new friends is being opened again.";
 constexpr char OTHER_VERSION[] = " has another version.";   // the network module's own words after the name
 
 static_assert(static_cast<uint32_t>(ILC_ONLINE_ROUTE_LAN) == ILN_ROUTE_LAN && static_cast<uint32_t>(ILC_ONLINE_ROUTE_STEAM) == ILN_ROUTE_STEAM &&
@@ -106,6 +108,7 @@ asker g_askers[ILC_ONLINE_FRIENDS];
 uint64_t g_peers_at = 0;
 uint32_t g_steps = 0;
 uint32_t g_polls = 0;
+bool g_opening_again = false;    // the text on the page is OPENING_AGAIN
 
 volatile uint64_t g_loop_at = 0;
 
@@ -136,6 +139,7 @@ void say(uint32_t reason, const char* a, const char* b = "")
     g_view.reason = static_cast<uint8_t>(reason);
     set_text(g_view.text, a, b);
     ++g_view.notice;
+    g_opening_again = false;
     g_dirty = true;
 }
 
@@ -164,6 +168,7 @@ void close_session()
         g_net->close();
     }
     g_open = false;
+    g_opening_again = false;
     g_errand = NO_ERRAND;
     clipboard::give_up();
     wipe(&g_code, sizeof(g_code));
@@ -354,12 +359,22 @@ void run(const waiting_request& r)
 
 void on_state(const iln_event& e)
 {
+    const bool was_open = g_hosting && g_view.state == ILC_ONLINE_STATE_HOSTING;
+    const bool lost = e.state == ILN_FINDING && e.reason == ILN_LOST;
     g_view.state = static_cast<uint8_t>(e.state);
-    g_view.returning = e.state == ILN_FINDING && e.reason == ILN_LOST ? 1 : 0;
+    g_view.returning = lost || (g_view.returning != 0 && e.state != ILN_JOINED && e.state != ILN_IDLE) ? 1 : 0;
     g_dirty = true;
-    if (g_view.returning != 0) {
+    if (lost) {
         g_view.rights = 0;
         say(ILC_ONLINE_REASON_LOST, "The connection was lost. Trying to get back in.");
+    } else if (e.state == ILN_ASKING) {
+        say(ILC_ONLINE_REASON_NONE, LET_IN);
+    } else if (e.state == ILN_OPENING && was_open) {
+        say(ILC_ONLINE_REASON_NONE, OPENING_AGAIN);
+        g_opening_again = true;
+    } else if (e.state == ILN_HOSTING && g_opening_again) {
+        g_opening_again = false;
+        clear_text();
     } else if (e.state == ILN_JOINED) {
         clear_text();
     } else if (e.state == ILN_IDLE) {

@@ -180,6 +180,25 @@ class OnlineSessionTest(OnlineCase):
                 host.wait(lambda s: not s['peers'])
                 friend.close()
 
+    def test_the_way_back_in_until_the_host_answers(self):
+        host, second = self.open(), self.game()
+        friend, _ = self.join(host, speed=20)
+        host.kill()
+        friend.wait(lambda s: s['returning'] and s['state'] == 'FINDING')
+        self.assertEqual(second.host(), 0)
+        s = friend.wait(lambda s: s['state'] == 'ASKING')
+        self.assertEqual((s['returning'], s['text']), (1, 'Waiting for the host to let you in.'))
+        second.do('command', 'ANSWER', peer=second.wait(lambda s: s['asks'])['asks'], accept=1)
+        s = friend.wait(lambda s: s['state'] == 'JOINED')
+        self.assertEqual((s['returning'], s['text']), (0, ''))
+
+    def test_the_lobby_is_lost_while_hosting(self):
+        host = self.game()
+        host.host(route='STEAM')
+        first = [host.wait(lambda s: s['state'] == 'OPENING')['text'], host.wait(lambda s: s['state'] == 'HOSTING')['text']]
+        self.assertEqual(first, ['', ''])
+        self.assertEqual(host.do('lose_lobby')[-2:], [['OPENING', 'The way in for new friends is being opened again.'], ['HOSTING', '']])
+
     def test_the_ui_tick_takes_over_after_100_ms(self):
         self.assertEqual(self.open().do('two_hooks'), [0, 2, 0])
 
