@@ -62,6 +62,9 @@ struct resources {
     ID3D11ShaderResourceView* icons_srv;
     uint32_t icons_id;                // the icons::set_id it holds (0 none)
     uint32_t icons_failed;            // bit per set id whose texture could not be made (not tried again)
+    ID3D11Texture2D* picture;
+    ID3D11ShaderResourceView* picture_srv;
+    uint32_t picture_failed;
 };
 resources g_res = {};
 uint64_t g_pair_device = 0;   // the renderer's device and swap chain last proven to belong together
@@ -76,6 +79,9 @@ void release_all()
     drop(g_res.raster);
     drop(g_res.blend);
     drop(g_res.sampler);
+    drop(g_res.picture_srv);
+    drop(g_res.picture);
+    g_res.picture_failed = 0;
     drop(g_res.icons_srv);
     drop(g_res.icons);
     drop(g_res.srv);
@@ -215,6 +221,43 @@ void refresh_icons(ID3D11Device* d)
     g_res.icons = tex;
     g_res.icons_srv = srv;
     g_res.icons_id = id;
+}
+
+const picture* g_want_picture = nullptr;   // render thread, for one frame
+
+void refresh_picture(ID3D11Device* d)
+{
+    constexpr uint32_t LEVELS_MAX = 8;
+    const picture* const p = g_want_picture;
+    g_want_picture = nullptr;
+    if (p == nullptr || p->levels == 0 || p->levels > LEVELS_MAX) {
+        drop(g_res.picture_srv);
+        drop(g_res.picture);
+        return;
+    }
+    if (g_res.picture_srv != nullptr || g_res.picture_failed != 0) {
+        return;
+    }
+    D3D11_TEXTURE2D_DESC td = {};
+    td.Width = p->w;
+    td.Height = p->h;
+    td.MipLevels = p->levels;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_IMMUTABLE;
+    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA init[LEVELS_MAX] = {};
+    for (uint32_t k = 0; k < p->levels; ++k) {
+        init[k].pSysMem = p->level[k];
+        init[k].SysMemPitch = (p->w >> k) * 4;
+    }
+    if (FAILED(d->CreateTexture2D(&td, init, &g_res.picture)) || g_res.picture == nullptr ||
+        FAILED(d->CreateShaderResourceView(g_res.picture, nullptr, &g_res.picture_srv)) || g_res.picture_srv == nullptr) {
+        drop(g_res.picture_srv);
+        drop(g_res.picture);
+        g_res.picture_failed = 1;
+    }
 }
 
 bool create(ID3D11Device* d)
@@ -461,7 +504,8 @@ void bind(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, uint32_t w, uint3
     c->GSSetShader(nullptr, nullptr, 0);
     c->HSSetShader(nullptr, nullptr, 0);
     c->DSSetShader(nullptr, nullptr, 0);
-    ID3D11ShaderResourceView* const views[2] = {g_res.srv, g_res.icons_srv};   // t1 null: SPRITE samples 0
+    // t1 null: SPRITE samples 0.
+    ID3D11ShaderResourceView* const views[2] = {g_res.srv, g_res.picture_srv != nullptr ? g_res.picture_srv : g_res.icons_srv};
     c->PSSetShaderResources(0, 2, views);
     c->PSSetSamplers(0, 1, &g_res.sampler);
     c->RSSetState(g_res.raster);
@@ -543,6 +587,16 @@ bool icons_ready(uint32_t set_id)
     return set_id != 0 && set_id == g_res.icons_id && g_res.icons_srv != nullptr;
 }
 
+void want_picture(const picture* p)
+{
+    g_want_picture = p;
+}
+
+bool picture_ready()
+{
+    return g_res.picture_srv != nullptr;
+}
+
 bool prepare_atlas()
 {
     // Host tests, or an attach before the boot's theme step, get the built-in default here. Never on the render thread.
@@ -582,6 +636,7 @@ int32_t frame(uint64_t renderer, const batch& b, frame_info* info)
         return CREATE_FAILED;   // not final: the next theme (the default) gets a new texture
     }
     refresh_icons(device);
+    refresh_picture(device);
     if (b.count() == 0) {
         return READY;
     }

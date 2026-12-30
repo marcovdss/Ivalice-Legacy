@@ -49,6 +49,14 @@ void want_icons(uint32_t set_id);
 // Render thread: the texture of that set is held and bound by frame() (the scene may emit SPRITE quads for it).
 bool icons_ready(uint32_t set_id);
 
+// Render thread: the next frame() draws its SPRITE quads from this picture instead of the icon set; a frame without one lets it go.
+struct picture {
+    uint32_t w, h, levels;
+    const uint8_t* const* level;   // premultiplied RGBA, rows packed
+};
+void want_picture(const picture* p);
+bool picture_ready();              // the last frame() held it
+
 // Draws `b` (may be empty: then only the device is checked and prepared). renderer = rcx of the present wrapper.
 int32_t frame(uint64_t renderer, const batch& b, frame_info* info);
 // After a fault inside frame(): put back the state frame() saved, if it saved any and has not restored it.
