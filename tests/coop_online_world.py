@@ -11,6 +11,7 @@ from coop_session_support import NONE, Actor, GameWorld, Image
 TICK_SCALE = 0x1DFE0B4
 FOE_CLASS = 0x00300000
 ACTIVE, HIDDEN = 1, 2
+WORKING, IMAGE_BYTES, PARTY_BYTES, PARTY_MAGIC, SECOND_SET = 0x2164280, 0x56690, 0x8000, 0x05071901, 1 << 12
 U16, U32, F = ctypes.c_uint16, ctypes.c_uint32, ctypes.c_float
 
 
@@ -35,11 +36,42 @@ def scene(dll) -> dict:
     return {**out, 'layout': list(s.layout), 'units': units}
 
 
+def save_state(seed: int, location: int, party: bytes | None = None) -> dict:
+    """What a save is made of: {address: bytes}, with 'party', 'variables' and 'more' for the blocks behind pointers."""
+    r = random.Random(seed)
+
+    def sparse(n: int) -> bytearray:
+        out = bytearray(n)
+        for _ in range(n // 400):
+            at, some = r.randrange(n), r.randbytes(r.randrange(1, 40))
+            out[at:at + len(some)] = some[:n - at]
+        return out
+
+    image, block = sparse(IMAGE_BYTES), bytearray(party or sparse(PARTY_BYTES))
+    struct.pack_into('<II', image, 0x68, 0x131F3EA, 0x4818)
+    struct.pack_into('<I', image, 0x1244, location)
+    struct.pack_into('<II', block, 0, PARTY_MAGIC, r.getrandbits(32) & ~SECOND_SET)
+    struct.pack_into('<40i', block, 0x7370, *[r.randrange(3) for _ in range(40)])
+    return {WORKING: bytes(image), 0x2099FF0: bytes(sparse(0x200)), 0x2089370: r.randbytes(4), 0x208D455: bytes([r.choice((0, 3, 0xFF))]),
+            0x21B28E4: struct.pack('<I', location), 'party': bytes(block), 'variables': bytes(sparse(0x9400)), 'more': bytes(sparse(0x9400))}
+
+
+def world(dll) -> dict:
+    """The last world the host sent, as this game holds it."""
+    out = (U32 * 3)()
+    dll.ILCT_OnlineWorld.restype = ctypes.c_void_p
+    image = dll.ILCT_OnlineWorld(out)
+    return {'location': out[0], 'visit': out[1], 'packed': out[2],
+            'hash': hashlib.sha256(ctypes.string_at(image, IMAGE_BYTES)).hexdigest() if image else None}
+
+
 class World:
     def __init__(self, dll, foes: int = 6, location: int = 346, seed: int = 1):
+        self.dll = dll
         self.random = random.Random(seed)
         self.image = Image()
         self.game = GameWorld(self.image)
+        self.game.battle = self.image.alloc(PARTY_BYTES, page=True)
         self.game.roots(True)
         self.image.put_global(TICK_SCALE, struct.pack('<I', 1))
         self.units: dict[int, dict] = {}
@@ -129,6 +161,26 @@ class World:
                 self.remove(index, r.choice(('gone', 'hidden', 'inactive')))
             elif what == 6 and (free := [i for i in range(10, 30) if i not in self.units]):
                 self.add(r.choice(free), generation=r.randrange(1, 100))
+
+    def save(self, seed: int = 1, location: int = 346):
+        """Gives the world everything a save is made of. The party block keeps what the game world put there."""
+        img = self.image
+        state = save_state(seed, location, ctypes.string_at(self.game.battle, PARTY_BYTES))
+        for at in (a for a in state if isinstance(a, int)):
+            img.put_global(at, state[at])
+        img.put(self.game.battle, state['party'])
+        for pointer, name in ((0x208E698, 'variables'), (0x208E690, 'more')):
+            block = img.alloc(0x9400)
+            img.put(block, state[name])
+            img.put_global(pointer, struct.pack('<Q', block))
+
+    def second_set(self, on: bool):
+        self.image.p32(self.game.battle + 4, SECOND_SET if on else 0)
+
+    def gathered(self) -> str:
+        out = ctypes.create_string_buffer(IMAGE_BYTES)
+        result = self.dll.ILCT_OnlineGather(ctypes.c_uint64(self.image.base), out)
+        return hashlib.sha256(out.raw).hexdigest() if result == 0 else f'result {result}'
 
     def lead(self, member: int, *members: int):
         self.game.leader(member)

@@ -169,11 +169,47 @@ class WorldTest(online.OnlineCase):
         self.assertEqual((scene['checks_bad'], friend.status()['state']), (0, 'JOINED'))
         self.assertEqual(host.do('call', 'ILCT_OnlineLeftOut'), 3 + 80 - 64)
 
+    def wait_world(self, friend, want: str, timeout: float = 6) -> dict:
+        end = time.time() + timeout
+        while (came := friend.do('came'))['hash'] != want:
+            self.assertLess(time.time(), end, (came, friend.status()))
+            time.sleep(0.02)
+        return came
+
+    def test_the_world_goes_to_everybody_who_comes_in(self):
+        host = self.open()
+        host.do('world', foes=4)
+        host.do('world', 'save', 5)
+        want = host.do('world', 'gathered')
+        first, _ = self.join(host)
+        came = self.wait_world(first, want)
+        self.assertEqual((came['location'], came['visit']), (346, first.do('scene')['visit']))
+        self.assertRegex(first.do('log'), r"online: the host's world came, area 346, KB \d+")
+        host.do('world', 'save', 6)
+        later = host.do('world', 'gathered')
+        self.assertNotEqual(later, want)
+        second, _ = self.join(host, name='Party Two')
+        self.wait_world(second, later)
+        self.assertEqual(first.do('came')['hash'], want, 'one who is in keeps playing')
+        self.assertEqual((first.status()['state'], second.status()['state']), ('JOINED', 'JOINED'))
+
+    def test_a_world_that_cannot_be_read_now_comes_later(self):
+        host = self.open()
+        host.do('world', foes=2)
+        host.do('world', 'save', 7)
+        host.do('world', 'second_set', True)
+        friend, _ = self.join(host)
+        time.sleep(0.8)
+        self.assertEqual((friend.do('came')['hash'], friend.status()['state']), (None, 'JOINED'))
+        host.do('world', 'second_set', False)
+        self.wait_world(friend, host.do('world', 'gathered'))
+
     def test_a_host_who_sends_damage_is_left(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         area, unknown = GOOD['area'], unit(9)
-        for stream, reliable, data in ((0, 1, area + unknown), (0, 1, b'\x05\xff\xff'), (0, 1, move(1)), (1, 0, area), (0, 1, area + rec(UNIT_OUT, 'I', 9))):
+        for stream, reliable, data in ((0, 1, area + unknown), (0, 1, b'\x05\xff\xff'), (0, 1, move(1)), (1, 0, area), (0, 1, area + rec(UNIT_OUT, 'I', 9)),
+                                       (2, 1, bytes(40))):
             with self.subTest(data=data[:12]):
                 self.port = net_support.free_port()
                 host = net_api.Net(shutil.copy(net_dll(), Path(folder.name) / f'{self.port}.dll'))

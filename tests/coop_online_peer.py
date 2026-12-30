@@ -180,6 +180,10 @@ class Game:
         from coop_online_world import scene
         return scene(self.dll)
 
+    def came(self) -> dict:
+        from coop_online_world import world
+        return world(self.dll)
+
     def world(self, name: str = '', *args, **how):
         """Without a name: gives this game a world. Else a call to it."""
         from coop_online_world import World
