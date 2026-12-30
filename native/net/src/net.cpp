@@ -228,12 +228,29 @@ bool link_target(uint32_t index, Address& out)
     return g->route == ILN_ROUTE_STEAM ? steam::target(index, out) : udp::target(index, out);
 }
 
+// Host on Steam: nobody who only opened a session keeps it.
+void drop_strangers(bool all)
+{
+    uint64_t user = 0;
+    while (g->hosting && steam::newcomer(all, user)) {
+        bool known = false;
+        for (const Conn& c : g->conns)
+            known = known || (c.use != Use::FREE && c.at.host == user);
+        if (!known)
+            steam::drop(user);
+    }
+}
+
 void link_close()
 {
-    if (g->route == ILN_ROUTE_STEAM)
-        steam::close();
-    else
+    Address target = {};
+    if (g->route != ILN_ROUTE_STEAM) {
         udp::close();
+        return;
+    }
+    if (g->state == ILN_FINDING && steam::target(0, target))
+        steam::drop(target.host);
+    steam::close();
 }
 
 bool prove(const char* label, const uint8_t* friend_nonce, const uint8_t* host_nonce, uint8_t out[32])
@@ -629,6 +646,29 @@ bool on_challenge(const uint8_t* bytes, uint32_t len, const Address& from)
     return true;
 }
 
+// The keys come from both nonces, so every attempt needs a new one.
+bool start_greeting()
+{
+    g->find_next = g->now;
+    g->find_round = false;
+    return crypto::random(g->nonce, NONCE);
+}
+
+void greet_again()
+{
+    free_conn(g->conns[0]);
+    if (start_greeting())
+        set_state(ILN_FINDING);
+    else
+        finish(ILN_CRYPTO);
+}
+
+void next_host(bool denied)
+{
+    steam::next_host(denied);
+    greet_again();
+}
+
 bool on_handshake(const uint8_t* bytes, uint32_t len, const Address& from)
 {
     if (g->hosting)
@@ -638,8 +678,14 @@ bool on_handshake(const uint8_t* bytes, uint32_t len, const Address& from)
     if (bytes[4] != DENY || len != DENY_SIZE || memcmp(bytes + 5, g->nonce, NONCE) != 0)
         return false;
     Address target = {};
-    for (uint32_t i = 0; g->state == ILN_FINDING && link_target(i, target); ++i)
-        g->denied = g->denied || same(target, from);
+    for (uint32_t i = 0; g->state == ILN_FINDING && link_target(i, target); ++i) {
+        if (!same(target, from))
+            continue;
+        g->denied = true;
+        if (g->route == ILN_ROUTE_STEAM)
+            next_host(true);
+        break;
+    }
     return true;
 }
 
@@ -684,14 +730,6 @@ void bad_peer(Conn& c)
         send_end(c, END, ILN_BAD_DATA, true);
         finish(ILN_BAD_DATA);
     }
-}
-
-// The keys come from both nonces, so every attempt needs a new one.
-bool start_greeting()
-{
-    g->find_next = g->now;
-    g->find_round = false;
-    return crypto::random(g->nonce, NONCE);
 }
 
 // Friend: the line is gone, the place is not. Greets again with the token.
@@ -926,9 +964,12 @@ void friend_timers()
 {
     if (g->state == ILN_FINDING) {
         // A "no" can be forged, so it only names the reason once the time is up.
+        const bool denied = g->route == ILN_ROUTE_STEAM ? steam::all_denied() : g->denied;
         const int64_t limit = g->returning ? RETURN_TIME : g->route == ILN_ROUTE_STEAM ? FIND_STEAM : FIND_LAN;
         if (g->now - g->find_since > limit)
-            finish(g->returning ? ILN_LOST : g->denied ? ILN_WRONG_PASSWORD : ILN_NOT_FOUND);
+            finish(g->returning ? ILN_LOST : denied ? ILN_WRONG_PASSWORD : ILN_NOT_FOUND);
+        else if (g->route == ILN_ROUTE_STEAM && steam::too_quiet())
+            next_host(false);
         else
             greet_hosts();
         return;
@@ -936,11 +977,7 @@ void friend_timers()
     Conn& c = g->conns[0];
     if (g->state == ILN_PROVING) {
         if (g->now - c.since > PROOF_WAIT) {
-            free_conn(c);
-            if (!start_greeting())
-                finish(ILN_CRYPTO);
-            else
-                set_state(ILN_FINDING);
+            greet_again();
         } else if (g->now >= g->find_next) {
             link_send(c.at, g->proof, PROOF_SIZE);
             g->find_next = g->now + 250 * MS;
@@ -959,9 +996,11 @@ void steam_news()
     steam::poll(g->now);
     uint64_t user = 0;
     while (g->state != ILN_IDLE && steam::failed_user(user)) {
+        Address target = {};
         if (!g->hosting && g->state <= ILN_PROVING) {
-            finish(ILN_STEAM_FAILED);
-            return;
+            if (steam::target(0, target) && target.host == user)
+                next_host(false);
+            continue;
         }
         for (Conn& c : g->conns)
             if (c.use != Use::FREE && c.at.host == user)
@@ -971,8 +1010,9 @@ void steam_news()
         return;
     if (steam::state() == LinkState::FAILED)
         finish(ILN_STEAM_FAILED);
-    else if (g->state == ILN_OPENING && steam::state() == LinkState::READY)
-        set_state(ILN_HOSTING);
+    else if (g->hosting)
+        set_state(steam::state() == LinkState::READY ? ILN_HOSTING : ILN_OPENING);
+    drop_strangers(false);
 }
 
 void send_all()
@@ -1111,6 +1151,8 @@ extern "C" void iln_close(void)
     if (!g)
         return;
     if (g->state != ILN_IDLE) {
+        if (g->route == ILN_ROUTE_STEAM)
+            drop_strangers(true);
         for (Conn& c : g->conns) {
             if (c.use == Use::FREE)
                 continue;
@@ -1174,7 +1216,7 @@ extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
 
 extern "C" int32_t iln_answer(uint32_t peer, uint32_t accept, uint32_t rights)
 {
-    if (!g || !g->hosting || g->state != ILN_HOSTING)
+    if (!g || !g->hosting)
         return ILN_E_STATE;
     Conn* c = asking(peer);
     if (!c)

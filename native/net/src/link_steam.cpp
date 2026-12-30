@@ -12,20 +12,28 @@ namespace {
 
 constexpr int CHANNEL = 17;
 constexpr int LOBBY_INVISIBLE = 3;
-constexpr int LOBBY_MEMBERS = 8;
+constexpr int LOBBY_MEMBERS = 32;
 constexpr int DISTANCE_WORLDWIDE = 3;
 constexpr int SEND_UNRELIABLE = 0;
 constexpr int SEND_RELIABLE = 2;
 constexpr int32_t ID_LOBBY_ENTER = 504;
 constexpr int32_t ID_LOBBY_LIST = 510;
+constexpr int32_t ID_LOBBY_KICKED = 512;
 constexpr int32_t ID_LOBBY_CREATED = 513;
 constexpr int32_t ID_SESSION_REQUEST = 1202;
 constexpr int32_t ID_SESSION_FAILED = 1203;
 constexpr int64_t SEARCH_AGAIN = 2000000;
-constexpr int64_t ANSWER_WAIT = 20000000;
-constexpr uint32_t FOUND_MAX = 8;
-constexpr uint32_t REQUESTS = 8;
-constexpr uint32_t CALLS = 6;
+constexpr int64_t CREATE_AGAIN = 5000000;
+constexpr int64_t CREATE_WAIT = 20000000;
+constexpr int64_t ANSWER_WAIT = 10000000;
+constexpr int64_t MEMBER_WAIT = 5000000;
+constexpr int64_t PROOF_TIME = 4000000;
+constexpr int64_t NEWCOMER_TIME = 10000000;
+constexpr int64_t LOOK_TIME = 5000000;
+constexpr uint32_t FOUND_MAX = 50;
+constexpr uint32_t REQUESTS = 32;
+constexpr uint32_t CALLS = 10;
+constexpr uint32_t BAD_MAX = 64;
 constexpr char KEY_TAG[] = "iln_tag";
 constexpr char KEY_HOST[] = "iln_host";
 
@@ -115,9 +123,18 @@ struct Link {
     uint64_t found[FOUND_MAX];
     uint32_t found_count;
     uint32_t found_at;
-    int64_t since;
+    int64_t now;
+    int64_t since;         // when the current step began
     char label[LABEL];
+    bool opened;           // the lobby was open before, so a failure is not the end
+    bool gone;
+    int64_t looked;
+    uint64_t bad[BAD_MAX]; // owners and lobbies that did not work out
+    uint32_t bad_count;
+    uint32_t tried;
+    uint32_t denied;
     Request requests[REQUESTS];
+    Request newcomers[REQUESTS];
     uint64_t failed[REQUESTS];
     uint32_t failed_count;
     bool hosting;
@@ -138,6 +155,8 @@ const void* const TABLE[3] = {reinterpret_cast<const void*>(&on_result), reinter
 Listener g_calls[CALLS];
 Listener g_request;
 Listener g_failure;
+Listener g_kicked;
+bool g_pinned = false;
 
 template <typename T>
 T field(const uint8_t* data, uint32_t at)
@@ -182,23 +201,56 @@ bool expect(uint64_t call, int32_t id, int32_t size)
     return false;
 }
 
+void go(Step step)
+{
+    g_link.step = step;
+    g_link.since = g_link.now;
+}
+
+bool is_bad(uint64_t id)
+{
+    for (uint32_t i = 0; i < g_link.bad_count && i < BAD_MAX; ++i)
+        if (g_link.bad[i] == id)
+            return true;
+    return false;
+}
+
+void mark_bad(uint64_t id)
+{
+    if (id && !is_bad(id))
+        g_link.bad[g_link.bad_count++ % BAD_MAX] = id;
+}
+
+void leave()
+{
+    if (g_link.lobby)
+        g_api.leave_lobby(g_link.lobbies, g_link.lobby);
+    g_link.lobby = g_link.host = 0;
+}
+
 void enter_next()
 {
     while (g_link.found_at < g_link.found_count) {
         const uint64_t lobby = g_link.found[g_link.found_at++];
         if (expect(g_api.join_lobby(g_link.lobbies, lobby), ID_LOBBY_ENTER, 24)) {
-            g_link.step = Step::ENTERING;
+            go(Step::ENTERING);
             return;
         }
     }
-    g_link.step = Step::WAITING;
+    go(Step::WAITING);
 }
 
 void search()
 {
     g_api.filter_text(g_link.lobbies, KEY_TAG, g_link.label, 0);
     g_api.filter_distance(g_link.lobbies, DISTANCE_WORLDWIDE);
-    g_link.step = expect(g_api.request_list(g_link.lobbies), ID_LOBBY_LIST, 4) ? Step::SEARCHING : Step::FAILED;
+    go(expect(g_api.request_list(g_link.lobbies), ID_LOBBY_LIST, 4) ? Step::SEARCHING : Step::WAITING);
+}
+
+void create()
+{
+    const bool asked = expect(g_api.create_lobby(g_link.lobbies, LOBBY_INVISIBLE, LOBBY_MEMBERS), ID_LOBBY_CREATED, 16);
+    go(asked ? Step::CREATING : g_link.opened ? Step::WAITING : Step::FAILED);
 }
 
 void to_text(uint64_t value, char* out)
@@ -210,25 +262,43 @@ void to_text(uint64_t value, char* out)
 
 void created(const uint8_t* data)
 {
-    const uint64_t lobby = field<uint64_t>(data, 8);
-    if (field<uint32_t>(data, 0) != 1 || !lobby) {
-        g_link.step = Step::FAILED;
-        return;
+    const uint64_t lobby = field<uint32_t>(data, 0) == 1 ? field<uint64_t>(data, 8) : 0;
+    bool named = false;
+    if (lobby) {
+        g_link.lobby = lobby;
+        g_link.host = g_api.owner(g_link.lobbies, lobby);
+        char host[17];
+        to_text(g_link.host, host);
+        named = g_api.set_data(g_link.lobbies, lobby, KEY_HOST, host) && g_api.set_data(g_link.lobbies, lobby, KEY_TAG, g_link.label);
+        if (!named)
+            leave();
     }
-    g_link.lobby = lobby;
-    g_link.host = g_api.owner(g_link.lobbies, lobby);
-    char host[17];
-    to_text(g_link.host, host);
-    const bool named = g_api.set_data(g_link.lobbies, lobby, KEY_HOST, host) && g_api.set_data(g_link.lobbies, lobby, KEY_TAG, g_link.label);
-    g_link.step = named ? Step::OPEN : Step::FAILED;
+    g_link.gone = false;
+    g_link.looked = g_link.now;
+    go(named ? Step::OPEN : g_link.opened ? Step::WAITING : Step::FAILED);
+    g_link.opened = g_link.opened || named;
 }
 
 void listed(uint32_t count)
 {
     g_link.found_count = g_link.found_at = 0;
-    for (uint32_t i = 0; i < count && i < FOUND_MAX; ++i)
-        if (const uint64_t lobby = g_api.lobby_at(g_link.lobbies, static_cast<int>(i)))
+    bool skipped = false;
+    for (uint32_t i = 0; i < count && i < FOUND_MAX; ++i) {
+        const uint64_t lobby = g_api.lobby_at(g_link.lobbies, static_cast<int>(i));
+        if (!lobby)
+            continue;
+        const char* named = g_api.get_data(g_link.lobbies, lobby, KEY_HOST);
+        uint64_t host = 0;
+        for (uint32_t c = 0; named && named[c] && c < 16; ++c)
+            host = host << 4 | static_cast<uint64_t>(named[c] <= '9' ? named[c] - '0' : named[c] - 'a' + 10);
+        if (is_bad(lobby) || is_bad(host))
+            skipped = true;
+        else
             g_link.found[g_link.found_count++] = lobby;
+    }
+    // Nobody new: a host that was only slow gets another chance.
+    if (skipped && !g_link.found_count)
+        g_link.bad_count = 0;
     enter_next();
 }
 
@@ -244,14 +314,16 @@ void entered(const uint8_t* data)
     char host[17];
     to_text(owner, host);
     const char* named = g_api.get_data(g_link.lobbies, lobby, KEY_HOST);
-    if (!owner || !named || strcmp(named, host) != 0) {
-        g_api.leave_lobby(g_link.lobbies, lobby);
+    g_link.lobby = lobby;
+    if (!owner || !named || strcmp(named, host) != 0 || is_bad(owner)) {
+        mark_bad(lobby);
+        leave();
         enter_next();
         return;
     }
-    g_link.lobby = lobby;
     g_link.host = owner;
-    g_link.step = Step::OPEN;
+    ++g_link.tried;
+    go(Step::OPEN);
 }
 
 void on_result(Listener* self, const uint8_t* data, bool failed, uint64_t)
@@ -267,7 +339,10 @@ void on_result(Listener* self, const uint8_t* data, bool failed, uint64_t)
         return;
     }
     if (failed) {
-        g_link.step = id == ID_LOBBY_CREATED ? Step::FAILED : Step::WAITING;
+        if (id == ID_LOBBY_ENTER)
+            enter_next();
+        else
+            go(id == ID_LOBBY_CREATED && !g_link.opened ? Step::FAILED : Step::WAITING);
         return;
     }
     if (id == ID_LOBBY_CREATED)
@@ -294,6 +369,8 @@ void on_event(Listener* self, const uint8_t* data)
         }
         if (place)
             *place = {user, 0};
+    } else if (self == &g_kicked) {
+        g_link.gone = g_link.gone || (user == g_link.lobby && g_link.lobby);
     } else if (self != &g_request) {
         on_result(self, data, false, 0);
     }
@@ -308,6 +385,54 @@ bool in_lobby(uint64_t user)
     return false;
 }
 
+// Steam may still answer a call after iln_close, so this module must never leave the process.
+bool pin()
+{
+    HMODULE self;
+    g_pinned = g_pinned || GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                                              reinterpret_cast<const wchar_t*>(&g_link), &self);
+    return g_pinned;
+}
+
+// Calls that are still out belong to nobody any more.
+void abandon()
+{
+    for (Listener& listener : g_calls)
+        listener.orphan = listener.busy;
+}
+
+bool still_ours()
+{
+    if (g_link.gone)
+        return false;
+    if (g_link.now - g_link.looked < LOOK_TIME)
+        return true;
+    g_link.looked = g_link.now;
+    return g_api.owner(g_link.lobbies, g_link.lobby) == g_link.host;
+}
+
+void answer_requests()
+{
+    for (Request& request : g_link.requests) {
+        if (!request.user)
+            continue;
+        if (!request.since)
+            request.since = g_link.now;
+        Request* place = nullptr;
+        for (Request& newcomer : g_link.newcomers)
+            if (!newcomer.user)
+                place = &newcomer;
+        // The member list can lag behind the first packet, so a stranger is only forgotten after a while.
+        if (place && in_lobby(request.user)) {
+            g_api.accept(g_link.packets, request.user);
+            *place = {request.user, g_link.now};
+        } else if (g_link.now - request.since < MEMBER_WAIT) {
+            continue;
+        }
+        request = {};
+    }
+}
+
 iln_reason start(const char* label)
 {
     if (!resolve())
@@ -318,7 +443,7 @@ iln_reason start(const char* label)
         return ILN_NO_STEAM;
     void* lobbies = g_api.matchmaking(client, user, pipe, "SteamMatchMaking009");
     void* packets = g_api.networking(client, user, pipe, "SteamNetworking005");
-    if (!lobbies || !packets)
+    if (!lobbies || !packets || !pin())
         return ILN_STEAM_FAILED;
     memset(&g_link, 0, sizeof g_link);
     g_link.lobbies = lobbies;
@@ -327,6 +452,7 @@ iln_reason start(const char* label)
     g_api.relay(packets, true);
     listen(g_request, ID_SESSION_REQUEST, 8);
     listen(g_failure, ID_SESSION_FAILED, 9);
+    listen(g_kicked, ID_LOBBY_KICKED, 24);
     return ILN_NONE;
 }
 
@@ -338,8 +464,8 @@ iln_reason host(const char* label)
     if (reason != ILN_NONE)
         return reason;
     g_link.hosting = true;
-    g_link.step = Step::CREATING;
-    if (!expect(g_api.create_lobby(g_link.lobbies, LOBBY_INVISIBLE, LOBBY_MEMBERS), ID_LOBBY_CREATED, 16)) {
+    create();
+    if (g_link.step == Step::FAILED) {
         close();
         return ILN_STEAM_FAILED;
     }
@@ -352,7 +478,7 @@ iln_reason join(const char* label)
     if (reason != ILN_NONE)
         return reason;
     search();
-    if (g_link.step == Step::FAILED) {
+    if (g_link.step == Step::WAITING) {
         close();
         return ILN_STEAM_FAILED;
     }
@@ -363,37 +489,42 @@ void close()
 {
     if (g_link.step == Step::OFF)
         return;
-    for (Listener& listener : g_calls)
-        listener.orphan = listener.busy;
+    abandon();
     g_api.unregister_callback(&g_request);
     g_api.unregister_callback(&g_failure);
-    if (g_link.lobby)
-        g_api.leave_lobby(g_link.lobbies, g_link.lobby);
-    g_link.lobby = 0;
+    g_api.unregister_callback(&g_kicked);
+    leave();
     g_link.step = Step::OFF;
 }
 
 void poll(int64_t now)
 {
+    g_link.now = now;
     if (!g_link.since)
         g_link.since = now;
-    if (g_link.step == Step::CREATING && now - g_link.since > ANSWER_WAIT) {
-        g_link.step = Step::FAILED;
-    } else if (g_link.step == Step::WAITING && now - g_link.since > SEARCH_AGAIN) {
-        g_link.since = now;
-        search();
+    const int64_t age = now - g_link.since;
+    if (g_link.step == Step::CREATING && age > CREATE_WAIT) {
+        abandon();
+        go(g_link.opened ? Step::WAITING : Step::FAILED);
+    } else if (g_link.step == Step::SEARCHING && age > ANSWER_WAIT) {
+        abandon();
+        go(Step::WAITING);
+    } else if (g_link.step == Step::ENTERING && age > ANSWER_WAIT) {
+        abandon();
+        enter_next();
+    } else if (g_link.step == Step::WAITING && age > (g_link.hosting ? CREATE_AGAIN : SEARCH_AGAIN)) {
+        if (g_link.hosting)
+            create();
+        else
+            search();
     } else if (g_link.step == Step::OPEN && g_link.hosting) {
-        for (Request& request : g_link.requests) {
-            if (!request.user)
-                continue;
-            if (!request.since)
-                request.since = now;
-            // The member list can lag behind the first packet, so a stranger is only forgotten after a while.
-            if (in_lobby(request.user))
-                g_api.accept(g_link.packets, request.user);
-            else if (now - request.since < ANSWER_WAIT)
-                continue;
-            request = {};
+        if (still_ours()) {
+            answer_requests();
+        } else {
+            if (g_api.owner(g_link.lobbies, g_link.lobby))
+                leave();
+            g_link.lobby = 0;
+            create();
         }
     }
 }
@@ -429,11 +560,31 @@ bool target(uint32_t index, Address& out)
     return true;
 }
 
+bool too_quiet()
+{
+    return g_link.step == Step::OPEN && g_link.now - g_link.since > PROOF_TIME;
+}
+
+void next_host(bool denied)
+{
+    if (g_link.step != Step::OPEN)
+        return;
+    g_link.denied += denied;
+    mark_bad(g_link.host);
+    g_api.close(g_link.packets, g_link.host);
+    leave();
+    enter_next();
+}
+
+bool all_denied()
+{
+    return g_link.tried && g_link.tried == g_link.denied;
+}
+
 void again()
 {
-    if (g_link.lobby)
-        g_api.leave_lobby(g_link.lobbies, g_link.lobby);
-    g_link.lobby = g_link.host = 0;
+    leave();
+    g_link.bad_count = 0;
     search();
 }
 
@@ -443,6 +594,18 @@ bool failed_user(uint64_t& user)
         return false;
     user = g_link.failed[--g_link.failed_count];
     return true;
+}
+
+bool newcomer(bool any, uint64_t& user)
+{
+    for (Request& newcomer : g_link.newcomers) {
+        if (!newcomer.user || (!any && g_link.now - newcomer.since < NEWCOMER_TIME))
+            continue;
+        user = newcomer.user;
+        newcomer = {};
+        return true;
+    }
+    return false;
 }
 
 void drop(uint64_t user)

@@ -43,10 +43,18 @@ LinkState state();
 bool send(const Address& to, const uint8_t* bytes, uint32_t len, bool last_words);
 int32_t receive(uint8_t* bytes, uint32_t cap, Address& from);
 bool target(uint32_t index, Address& out);
+// Friend: this host has not proved itself in time.
+bool too_quiet();
+// Leaves this lobby for the next one. denied: its host said no.
+void next_host(bool denied);
+// Friend: every lobby that was tried said no.
+bool all_denied();
 // Leaves the lobby and searches once more.
 void again();
 // A user whose session Steam gave up.
 bool failed_user(uint64_t& user);
+// Takes a user whose session is open for 10 s, or any of them, off the list of newcomers.
+bool newcomer(bool any, uint64_t& user);
 void drop(uint64_t user);
 }  // namespace steam
 

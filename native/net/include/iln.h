@@ -28,7 +28,7 @@ enum iln_route {
 
 enum iln_state {
     ILN_IDLE = 0,
-    ILN_OPENING = 1,                  // Steam: lobby not there yet
+    ILN_OPENING = 1,                  // Steam: lobby not there yet, or lost and opening again while the party plays on
     ILN_HOSTING = 2,
     ILN_FINDING = 3,                  // also after a lost line, for 60 s: the friend returns without a call
     ILN_PROVING = 4,
@@ -122,7 +122,8 @@ int32_t iln_host(uint32_t route, const char* password, const char* name, const c
 // address: "a.b.c.d" or "a.b.c.d:port" for the LAN route, null to search. Other routes take null.
 int32_t iln_connect(uint32_t route, const char* password, const char* name, const char* build_id, const char* address);
 
-// Tells the other side, then drops everything. No event follows.
+// Tells the other side, then drops everything. No event follows. Once the Steam route was used, the module stays loaded
+// until the game ends, whatever FreeLibrary is told, because Steam may still answer it.
 void iln_close(void);
 
 // Once per frame, also while loading: receives, sends what iln_send queued, then fills up to max events.

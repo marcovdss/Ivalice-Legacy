@@ -7,7 +7,7 @@
 
 namespace {
 
-constexpr int USERS = 4, LOBBIES = 6, MEMBERS = 8, VALUES = 4, MAIL = 1024;
+constexpr int USERS = 4, LOBBIES = 6, MEMBERS = 32, VALUES = 4, MAIL = 1024;
 
 struct Lobby {
     uint64_t id;
@@ -50,7 +50,11 @@ struct Call {
     Object* listener;
     uint64_t lobby;
     uint8_t data[24];
+    int spoiled;
 };
+
+enum Spoil { FAILED_CALL = 1, BAD_RESULT = 2, NEVER = 3 };
+enum Decoy { SILENT = 1, DENIES = 2 };
 
 Shared* g_shared = nullptr;
 HANDLE g_mutex = nullptr;
@@ -65,6 +69,8 @@ char g_filter_key[32], g_filter_value[64];
 bool g_worldwide = false;
 uint64_t g_found[LOBBIES];
 int g_client, g_matchmaking, g_networking;
+int g_spoil_id = 0, g_spoil_how = 0, g_spoil_count = 0;
+int g_decoy = 0;
 
 struct Lock {
     Lock() { WaitForSingleObject(g_mutex, INFINITE); }
@@ -103,8 +109,16 @@ uint64_t begin(int32_t id, const void* data, uint32_t len)
     for (Call& call : g_calls) {
         if (call.handle)
             continue;
-        call = {++g_handles, id, g_delay, nullptr, 0, {}};
+        call = {++g_handles, id, g_delay, nullptr, 0, {}, 0};
         memcpy(call.data, data, len);
+        if (id != g_spoil_id || !g_spoil_count)
+            return call.handle;
+        --g_spoil_count;
+        call.spoiled = g_spoil_how;
+        if (g_spoil_how == NEVER)
+            call.wait = 1 << 30;
+        if (g_spoil_how == BAD_RESULT)
+            call.data[id == 504 ? 16 : 0] = id == 510 ? 0 : 2;
         return call.handle;
     }
     return 0;
@@ -120,6 +134,23 @@ void tell(int32_t id, const void* data)
     for (Object* object : g_listeners)
         if (object && object->id == id)
             reinterpret_cast<void (*)(Object*, const void*)>(const_cast<void*>(object->table[1]))(object, data);
+}
+
+// Answers every greeting with a "no".
+void deny_all()
+{
+    for (int from = 0; from < USERS; ++from) {
+        Box& box = g_shared->boxes[g_user][from];
+        Box& back = g_shared->boxes[from][g_user];
+        while (box.read != box.written) {
+            const Letter& letter = box.letters[box.read++ % MAIL];
+            if (g_decoy != DENIES || letter.len != 96)
+                continue;
+            Letter& answer = back.letters[back.written++ % MAIL];
+            answer = {steam_id(g_user), letter.channel, 21, {'I', 'L', 'N', '1', 3}};
+            memcpy(answer.bytes + 5, letter.bytes + 22, 16);
+        }
+    }
 }
 
 }  // namespace
@@ -144,6 +175,10 @@ void standin_run()
 {
     if (g_user < 0)
         return;
+    if (g_decoy) {
+        Lock lock;
+        deny_all();
+    }
     for (Call& call : g_calls) {
         if (!call.handle || --call.wait > 0)
             continue;
@@ -152,8 +187,8 @@ void standin_run()
         if (done.listener) {
             check(reinterpret_cast<int (*)(Object*)>(const_cast<void*>(done.listener->table[2]))(done.listener) ==
                   (done.id == 504 ? 24 : done.id == 513 ? 16 : 4));
-            reinterpret_cast<void (*)(Object*, const void*, bool, uint64_t)>(const_cast<void*>(done.listener->table[0]))(done.listener, done.data, false,
-                                                                                                                     done.handle);
+            reinterpret_cast<void (*)(Object*, const void*, bool, uint64_t)>(const_cast<void*>(done.listener->table[0]))(
+                done.listener, done.data, done.spoiled == FAILED_CALL, done.handle);
         }
     }
     for (int other = 0; other < USERS; ++other) {
@@ -176,6 +211,41 @@ void standin_run()
         if (fail)
             tell(1203, data);
     }
+}
+
+// The next answers of this kind go wrong.
+void standin_spoil(int id, int how, int count)
+{
+    g_spoil_id = id;
+    g_spoil_how = how;
+    g_spoil_count = count;
+}
+
+// Steam puts this user out of the lobby they opened, with or without saying so.
+void standin_lose_lobby(int told)
+{
+    uint8_t data[24] = {};
+    {
+        Lock lock;
+        for (Lobby& lobby : g_shared->lobbies) {
+            if (!lobby.id || lobby.member[0] != steam_id(g_user))
+                continue;
+            memcpy(data, &lobby.id, 8);
+            lobby.id = 0;
+        }
+    }
+    data[16] = 1;
+    if (told)
+        tell(512, data);
+}
+
+int standin_sessions()
+{
+    Lock lock;
+    int count = 0;
+    for (const bool open : g_shared->accepted[g_user])
+        count += open;
+    return count;
 }
 
 void standin_fail(int a, int b)
@@ -245,7 +315,7 @@ void* SteamAPI_ISteamClient_GetISteamNetworking(void* self, int user, int pipe, 
 
 void SteamAPI_RegisterCallback(Object* object, int id)
 {
-    check(id == 1202 || id == 1203);
+    check(id == 1202 || id == 1203 || id == 512);
     object->flags |= 1;
     object->id = id;
     for (Object*& place : g_listeners) {
@@ -273,7 +343,7 @@ void SteamAPI_RegisterCallResult(Object* object, uint64_t handle)
 
 uint64_t SteamAPI_ISteamMatchmaking_CreateLobby(void* self, int type, int members)
 {
-    check(self == &g_matchmaking && type == 3 && members >= 4);
+    check(self == &g_matchmaking && type == 3 && members == MEMBERS);
     Lock lock;
     uint8_t data[16] = {1};
     for (Lobby& lobby : g_shared->lobbies) {
@@ -283,6 +353,8 @@ uint64_t SteamAPI_ISteamMatchmaking_CreateLobby(void* self, int type, int member
         lobby.id = 109775240000000000ull + ++g_shared->next_id;
         lobby.member[0] = steam_id(g_user);
         memcpy(data + 8, &lobby.id, 8);
+        if (g_spoil_id == 513 && g_spoil_count && g_spoil_how != NEVER)
+            lobby.id = 0;
         return begin(513, data, sizeof data);
     }
     return 0;
@@ -372,7 +444,7 @@ void SteamAPI_ISteamMatchmaking_LeaveLobby(void* self, uint64_t id)
     check(self == &g_matchmaking);
     Lock lock;
     Lobby* lobby = find(id);
-    check(inside(lobby));
+    check(!lobby || inside(lobby));
     int kept = 0;
     for (int i = 0; lobby && i < MEMBERS; ++i) {
         const uint64_t member = lobby->member[i];
@@ -479,6 +551,33 @@ bool SteamAPI_ISteamNetworking_CloseP2PSessionWithUser(void* self, uint64_t user
     g_shared->accepted[g_user][other] = g_shared->asked[g_user][other] = false;
     g_shared->boxes[g_user][other].read = g_shared->boxes[g_user][other].written;
     return true;
+}
+
+// Somebody without the password who copied the tag into a lobby of their own.
+void standin_decoy(const char* tag, int how)
+{
+    SteamAPI_ISteamMatchmaking_CreateLobby(&g_matchmaking, 3, MEMBERS);
+    uint64_t lobby = 0;
+    for (const Lobby& other : g_shared->lobbies)
+        if (other.id && other.member[0] == steam_id(g_user))
+            lobby = other.id;
+    char host[17] = {};
+    for (int i = 0; i < 16; ++i)
+        host[i] = "0123456789abcdef"[steam_id(g_user) >> (60 - 4 * i) & 15];
+    SteamAPI_ISteamMatchmaking_SetLobbyData(&g_matchmaking, lobby, "iln_host", host);
+    SteamAPI_ISteamMatchmaking_SetLobbyData(&g_matchmaking, lobby, "iln_tag", tag);
+    g_decoy = how;
+}
+
+// Joins the lobby this user opened.
+void standin_visit(int user)
+{
+    for (const Lobby& other : g_shared->lobbies) {
+        if (other.id && other.member[0] == steam_id(user)) {
+            SteamAPI_ISteamMatchmaking_JoinLobby(&g_matchmaking, other.id);
+            return;
+        }
+    }
 }
 
 bool SteamAPI_ISteamNetworking_AllowP2PPacketRelay(void* self, bool allow)

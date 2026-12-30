@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import re
+import subprocess
+import sys
 import time
 import unittest
 
@@ -12,6 +14,22 @@ from net_support import CAN_BUILD, LAN, PASSWORD, STEAM, Peer, join, module_path
 
 ALLOWED = json.loads((NET / 'pe-allowlist.json').read_text(encoding='utf-8'))
 FIRST_USER = 76561197960265728 + 1000
+SILENT, DENIES = 1, 2
+UNLOAD = """
+import ctypes, sys
+from net_api import Net, kernel32
+module, steam, section, order = sys.argv[1:]
+steam = ctypes.CDLL(steam)
+steam.standin_open(section.encode(), 0, 30)
+net = Net(module)
+print(net.host(2, b'pw', b'name', b'build') if order == 'host' else net.connect(2, b'pw', b'name', b'build', None))
+net.close()
+for _ in range(3):
+    kernel32.FreeLibrary(ctypes.c_void_p(net.dll._handle))
+for _ in range(40):
+    steam.standin_run()
+print('survived')
+"""
 
 
 @unittest.skipUnless(CAN_BUILD, 'needs the pinned compiler')
@@ -77,21 +95,140 @@ class SteamTest(unittest.TestCase):
         peer = join(host, friend, route=STEAM, rights=6)
         host.do('standin_fail', 0, 1)
         host.wait('PEER_OUT', peer=peer, reason=C['ILN_LOST'], timeout=2)
-        friend.wait('STATE', state=C['ILN_IDLE'], reason=C['ILN_LOST'], timeout=2)
-        friend.connect(route=STEAM)
-        self.assertEqual(host.wait('PEER_IN', peer=peer)['returned'], 1)
-        self.assertEqual(friend.wait('PEER_IN')['rights'], 6)
+        friend.wait('STATE', state=C['ILN_FINDING'], reason=C['ILN_LOST'], timeout=2)
+        host.wait('PEER_IN', peer=peer, returned=1)
+        self.assertEqual(friend.wait('PEER_IN', returned=1)['rights'], 6)
         self.check_clean(host, friend)
 
-    def test_a_session_that_never_opens_is_an_error(self):
-        host, friend = self.peer(0, tick=0.2), self.peer(1)
+    def decoy(self, user: int, how: int) -> Peer:
+        decoy = self.peer(user, speed=5)
+        decoy.do('standin_decoy', stretched(PASSWORD)[0].hex(), how)
+        return decoy
+
+    def test_a_lobby_with_the_same_tag_does_not_hide_the_host(self):
+        for name, how, fails in (('silent', SILENT, False), ('says no', DENIES, False), ('session fails', SILENT, True)):
+            with self.subTest(decoy=name):
+                self.section += '-'
+                decoy = self.decoy(3, how)
+                host, friend = self.peer(0, speed=5), self.peer(1, speed=5)
+                host.host(route=STEAM)
+                host.wait('STATE', state=C['ILN_HOSTING'])
+                began = time.time()
+                friend.connect(route=STEAM)
+                if fails:
+                    time.sleep(0.3)
+                    friend.do('standin_fail', 1, 3)
+                asks = host.wait('ASKS', timeout=6)
+                self.assertGreater(asks['at'] - began, 4 / 5 if how == SILENT and not fails else 0)
+                self.assertLess(asks['at'] - began, 0.7 if how == DENIES else 2.5)
+                host.do('answer', asks['peer'], 1, 1)
+                friend.wait('PEER_IN')
+                self.assertEqual([e for e in friend.log if e['kind'] in ('ERROR', 'PEER_OUT')], [])
+                self.assertEqual(friend.do('standin_sessions'), 1)
+                self.check_clean(decoy, host, friend)
+                Peer.close_all()
+
+    def test_a_host_that_was_slow_gets_a_second_chance(self):
+        host, friend = self.peer(0, speed=5), self.peer(1, speed=5)
         host.host(route=STEAM)
         host.wait('STATE', state=C['ILN_HOSTING'])
+        host.order('stall', 1.6)
         friend.connect(route=STEAM)
-        time.sleep(0.1)
-        friend.do('standin_fail', 0, 1)
-        friend.wait('ERROR', reason=C['ILN_STEAM_FAILED'])
+        host.answer()
+        host.wait('ASKS', timeout=4)
         self.check_clean(host, friend)
+
+    def test_wrong_password_needs_every_lobby_to_say_so(self):
+        for others, reason in (((DENIES,), 'ILN_WRONG_PASSWORD'), ((DENIES, SILENT), 'ILN_NOT_FOUND')):
+            with self.subTest(others=others):
+                self.section += '-'
+                for i, how in enumerate(others):
+                    self.decoy(2 + i, how)
+                friend = self.peer(1, speed=20, tick=0.004)
+                friend.connect(route=STEAM)
+                friend.wait('ERROR', reason=C[reason])
+                Peer.close_all()
+
+    def test_failed_answers_of_steam_do_not_end_a_join(self):
+        for call, how in ((510, 1), (510, 2), (510, 3), (504, 1), (504, 2), (504, 3)):
+            with self.subTest(call=call, how=how):
+                self.section += '-'
+                host, friend = self.peer(0, speed=10, tick=0.004), self.peer(1, speed=10, tick=0.004)
+                host.host(route=STEAM)
+                host.wait('STATE', state=C['ILN_HOSTING'])
+                friend.do('standin_spoil', call, how, 2)
+                friend.connect(route=STEAM)
+                host.wait('ASKS')
+                self.check_clean(host, friend)
+                Peer.close_all()
+
+    def test_a_lobby_that_does_not_open_is_an_error(self):
+        for how in (1, 2, 3):
+            with self.subTest(how=how):
+                self.section += '-'
+                host = self.peer(0, speed=20, tick=0.004)
+                host.do('standin_spoil', 513, how, 1)
+                host.host(route=STEAM)
+                host.wait('ERROR', reason=C['ILN_STEAM_FAILED'])
+                host.wait('STATE', state=C['ILN_IDLE'])
+                self.assertEqual(host.host(route=STEAM), 0)
+                host.wait('STATE', state=C['ILN_HOSTING'])
+                self.check_clean(host)
+                Peer.close_all()
+
+    def test_a_lost_lobby_opens_again_and_nobody_leaves(self):
+        for told, broken in ((1, 0), (0, 0), (1, 1), (0, 3)):
+            with self.subTest(told=told, broken=broken):
+                self.section += '-'
+                host, friend, late = (self.peer(i, speed=5) for i in range(3))
+                host.host(route=STEAM)
+                peer = join(host, friend, route=STEAM)
+                host.do('standin_spoil', 513, broken, 1 if broken else 0)
+                host.do('standin_lose_lobby', told)
+                host.wait('STATE', state=C['ILN_OPENING'], timeout=3)
+                self.assertEqual(friend.send(b'still here', peer=0), 0)
+                host.wait('MESSAGE')
+                host.wait('STATE', state=C['ILN_HOSTING'], timeout=8)
+                self.assertEqual(host.do('standin_lobbies'), 1 + (broken == 3))
+                join(host, late, route=STEAM)
+                host.do('standin_fail', 0, 1)
+                host.wait('PEER_IN', peer=peer, returned=1)
+                friend.wait('PEER_IN', returned=1)
+                self.check_clean(host, friend, late)
+                Peer.close_all()
+
+    def test_sessions_of_strangers_close_again(self):
+        host, stranger = self.peer(0, speed=10), self.peer(2)
+        host.host(route=STEAM)
+        host.wait('STATE', state=C['ILN_HOSTING'])
+        stranger.do('standin_visit', 0)
+        stranger.do('steam_send', FIRST_USER, 'knock')
+        time.sleep(0.3)
+        self.assertEqual((host.do('info')['packets_in'], host.do('standin_sessions')), (1, 1))
+        time.sleep(1)
+        self.assertEqual(host.do('standin_sessions'), 0)
+        stranger.do('steam_send', FIRST_USER, 'knock')
+        time.sleep(0.3)
+        self.assertEqual(host.do('standin_sessions'), 1)
+        host.do('close')
+        self.assertEqual(host.do('standin_sessions'), 0)
+        self.check_clean(host, stranger)
+
+    def test_a_friend_is_no_stranger_after_ten_seconds(self):
+        host, friend = self.peer(0, speed=10), self.peer(1, speed=10)
+        host.host(route=STEAM)
+        join(host, friend, route=STEAM)
+        time.sleep(1.5)
+        self.assertEqual(host.do('standin_sessions'), 1)
+        self.assertEqual(friend.send(b'hello', peer=0), 0)
+        host.wait('MESSAGE')
+        self.assertEqual([e for e in host.log if e['kind'] == 'PEER_OUT'], [])
+
+    def test_unloading_after_close_is_safe(self):
+        for order in ('host', 'connect'):
+            run = subprocess.run([sys.executable, '-B', '-c', UNLOAD, str(module_path()), str(standin_path()), self.section + order, order],
+                                 capture_output=True, text=True, cwd=os.path.dirname(__file__), creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual((run.returncode, run.stdout.split()), (0, ['0', 'survived']), run.stderr)
 
     def test_a_stranger_outside_the_lobby_is_not_accepted(self):
         host, stranger = self.peer(0), self.peer(1)

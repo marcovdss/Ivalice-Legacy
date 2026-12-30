@@ -37,11 +37,16 @@ EXPORTS
     SteamAPI_UnregisterCallback
     SteamClient
     SteamInternal_CreateInterface
+    standin_decoy
     standin_fail
     standin_forbidden
     standin_gone
     standin_lobbies
+    standin_lose_lobby
     standin_open
     standin_open_ends
     standin_run
+    standin_sessions
+    standin_spoil
+    standin_visit
     standin_wrong

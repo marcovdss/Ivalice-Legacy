@@ -65,7 +65,7 @@ def main() -> None:
                 time.sleep(args[0])
                 answer = 0
             elif name.startswith('standin_'):
-                answer = getattr(steam, name)(*args)
+                answer = getattr(steam, name)(*[a.encode() if isinstance(a, str) else a for a in args])
             elif name == 'steam_send':
                 ctypes = net_api.ctypes
                 client = ctypes.c_void_p(steam.SteamClient())

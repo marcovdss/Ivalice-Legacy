@@ -32,6 +32,7 @@
     ],
     "KERNEL32.dll": [
       "GetLastError",
+      "GetModuleHandleExW",
       "GetModuleHandleW",
       "GetProcAddress",
       "QueryPerformanceCounter",
@@ -88,6 +89,7 @@
     "WS2_32.dll": "one non-blocking UDP socket, opened by iln_host or iln_connect on the LAN and local routes",
     "bcrypt.dll": "PBKDF2, HMAC-SHA256, AES-256-GCM and random numbers from Windows CNG",
     "KERNEL32.dll!GetModuleHandleW, GetProcAddress": "finds the Steam library the game has loaded; there is no LoadLibrary, so it can never load one",
+    "KERNEL32.dll!GetModuleHandleExW": "keeps this module loaded once the Steam route was used, because Steam may still call back",
     "KERNEL32.dll!QueryPerformance*": "the only clock",
     "KERNEL32.dll!GetLastError, Sleep, VirtualProtect, VirtualQuery": "mingw-w64 DLL start-up",
     "api-ms-win-crt-runtime, stdio": "mingw-w64 DLL start-up and its error report",
