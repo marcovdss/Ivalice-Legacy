@@ -3130,6 +3130,23 @@
       "purpose": "The only call of 0x2350c0(rcx = field object), which removes a unit nobody in the party is near. Left out while the world hold is on."
     },
     {
+      "id": "WH-12",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x311b20",
+      "rva": "0x1f1b20",
+      "length": 5,
+      "expected": "44 88 44 24 18",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "44 88 44 24 18 89 54 24 10 55 57 41 54 41 57",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "Every order of a menu: 0x311b20(ecx = source handle, edx = target handle, r8b = reserve member, r9w = action, [rsp+0x28] = everybody), below 0 when it is not taken. While the world hold is on, the order of the player's own character goes to the host and all others are refused; the game's own 0x311cf0, which gives a unit an order, stays free."
+    },
+    {
       "id": "WS-01",
       "group": "online",
       "kind": "call-redirect",

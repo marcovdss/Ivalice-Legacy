@@ -90,6 +90,11 @@ bool scene_apply(scene& s, const record& r)
     scene_unit* u = nullptr;
     if (r.kind == REC_SEAT) {
         s.seat = r.seat;
+        ++s.seats;
+        return true;
+    }
+    if (r.kind == REC_REFUSED) {
+        ++s.refused;
         return true;
     }
     if (!s.entered && r.kind != REC_AREA) {

@@ -25,6 +25,7 @@ bool each_unit(session::game_reader& r, unit_fn visit, void* self);
 bool who_is(session::game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_record* out);
 bool layout_here(session::game_reader& r, uint16_t* out);
 bool leader_here(session::game_reader& r, uint16_t* member);
+bool gambits_here(session::game_reader& r, uint16_t member, uint8_t* on);
 // Status time counts 300 a second, times the timing scale.
 uint32_t time_scale(session::game_reader& r);
 bool read_place(session::game_reader& r, uintptr_t actor, move_entry* out);

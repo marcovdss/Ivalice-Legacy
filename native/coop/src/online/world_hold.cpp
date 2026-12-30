@@ -31,6 +31,7 @@ constexpr uint32_t find_row(const char* id)
 
 volatile uintptr_t g_base = hf::IMAGE_VA;
 volatile uint32_t g_held = 0;
+order_taker g_taker = nullptr;
 
 uintptr_t at(uintptr_t va)
 {
@@ -78,6 +79,19 @@ int32_t no_roll(ctx* c, uint32_t epoch)
     return answer<0>(c, epoch);
 }
 
+// A menu's order goes to the host. Below 0 the menus take it for refused.
+int32_t no_order(ctx* c, uint32_t)
+{
+    if (!held()) {
+        return patch::RUN_ORIGINAL;
+    }
+    const order_taker take = g_taker;
+    const bool taken = take != nullptr && take(static_cast<uint32_t>(c->rcx), static_cast<uint32_t>(c->rdx), static_cast<uint8_t>(c->r8), static_cast<uint16_t>(c->r9));
+    c->rax = taken ? 0 : hf::NOT_TAKEN;
+    c->resume = at(hf::RETURN);
+    return patch::RESUME;
+}
+
 struct hold_row {
     uint32_t row;
     uintptr_t va;
@@ -96,6 +110,7 @@ constexpr hold_row ROWS[] = {
     {find_row("WH-09"), hf::ADMIT_TICK_CALL, true, leave_out<hf::ADMIT_TICK_CALL>},
     {find_row("WH-10"), hf::REWARD_CALL, true, leave_out<hf::REWARD_CALL>},
     {find_row("WH-11"), hf::FAR_AWAY_CALL, true, leave_out<hf::FAR_AWAY_CALL>},
+    {find_row("WH-12"), hf::ORDER, false, no_order},
 };
 
 constexpr bool all_fit()
@@ -109,7 +124,7 @@ constexpr bool all_fit()
     }
     return true;
 }
-static_assert(all_fit(), "WH-01 to WH-05 are optional CORE MinHook rows, the others optional CORE call rows");
+static_assert(all_fit(), "WH-01 to WH-05 and WH-12 are optional CORE MinHook rows, the others optional CORE call rows");
 
 bool all_open()
 {
@@ -122,6 +137,8 @@ bool all_open()
 }
 
 }
+
+void world_hold_orders(order_taker take) { g_taker = take; }
 
 void world_hold_attach(uintptr_t image_base)
 {

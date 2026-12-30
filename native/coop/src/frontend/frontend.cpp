@@ -12,6 +12,7 @@
 #include "menu/live.h"
 #include "menu/menu_facts.h"
 #include "menu/menus.h"
+#include "online/friends.h"
 #include "overlay/hide.h"
 #include "overlay/overlay.h"
 #include "party/party.h"
@@ -447,6 +448,81 @@ void handle(uint32_t s, const menu::menu_event& e, uint64_t now)
     }
 }
 
+const menu::entry* action_entry(const menu::catalog& c, uint16_t action)
+{
+    for (uint32_t page = 0; page < menu::PG_COUNT; ++page) {
+        for (uint32_t k = 0; k < menu::page_count(c, page); ++k) {
+            const menu::entry& en = c.entries[c.pages[page].first + k];
+            if (en.kind == menu::EK_ACTION && en.action == action && (en.flags & menu::EF_ENABLED) != 0) {
+                return &en;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// The host's own list of targets for that action, as a guest on this couch would see it. Not there: an index nothing has.
+void aim(uint32_t s, const session_record& rec, const menu::entry& en, const online::wish_record& w, menu::menu_event* ev)
+{
+    ev->group = menu::TG_FOES;
+    ev->index = 0xFFFF;
+    if (live_sources().picker(s, rec, &g_picker) != targets::PICK_OK) {
+        return;
+    }
+    const targets::candidate_list& l = g_cands[s];
+    targets::build_candidates(g_picker, rules_for(en), &g_cands[s]);
+    for (uint8_t group = 0; group < menu::TG_COUNT; ++group) {
+        for (uint16_t k = 0; k < l.selectable[group]; ++k) {
+            const targets::candidate* const c = targets::selectable_at(l, group, k);
+            if (c != nullptr && (w.target != 0 ? c->handle == w.target : group == menu::TG_RESERVE && c->member == w.reserve)) {
+                ev->group = group;
+                ev->index = k;
+                return;
+            }
+        }
+    }
+}
+
+bool nobody_plays(const session_record& rec, uint16_t member)
+{
+    for (uint32_t s = 0; s < ACTIVE; ++s) {
+        if (rec.seat[s].member == member && (s == 0 || (rec.seat[s].flags & session::SEATF_IN_SESSION) != 0)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// What a friend chose in the menus of their own game goes through this seat's menu here, with the same checks as a guest's choice.
+void run_friend(uint32_t s, const session_record& rec, uint64_t now)
+{
+    menu::seat_menu& sm = g_seat[s].sm;
+    online::wish_record w;
+    while (online::take_wish(s, &w)) {
+        if (w.kind == online::WISH_CHARACTER) {
+            if (nobody_plays(rec, w.what)) {
+                party::request_change(s, w.what);
+            } else {
+                online::refuse_wish(s);
+            }
+            continue;
+        }
+        refresh_seat(s, rec, now, true);
+        menu::menu_event ev = {menu::EV_SUBMIT, menu::PG_NONE, 0, w.what, menu::TG_COUNT, 0};
+        if (w.kind == online::WISH_GAMBITS) {
+            if (sm.gambits.known != 0 && sm.gambits.enabled == w.what) {
+                continue;
+            }
+            ev.kind = menu::EV_TOGGLE_GAMBITS;
+        } else if (const menu::entry* const en = action_entry(sm.model.pages, w.what)) {
+            if ((en->flags & menu::EF_SELF_ONLY) == 0) {
+                aim(s, rec, *en, w, &ev);
+            }
+        }
+        handle(s, ev, now);
+    }
+}
+
 bool menu_pressed(const seat_edges& e)
 {
     return (e.pressed & (1u << ILC_ACTION_BATTLE_MENU)) != 0;
@@ -528,6 +604,12 @@ uint8_t run_seat(uint32_t s, const session_record& rec, const seat_edges& edges,
     }
     if (!bound || hidden) {
         return 0;  // a suspended menu keeps its place and takes no input
+    }
+    if ((e.flags & session::SEATF_REMOTE) != 0) {
+        if (st.eligible != 0) {
+            run_friend(s, rec, now);
+        }
+        return 0;
     }
     if (st.sel.kind != SEL_NONE) {
         if (guest_press && st.eligible != 0) {

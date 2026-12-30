@@ -6,6 +6,10 @@
 
 namespace ilc::online {
 
+// A menu's order while the world is held: false = refused. Game thread.
+using order_taker = bool (*)(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action);
+void world_hold_orders(order_taker take);
+
 void world_hold_attach(uintptr_t image_base);   // at boot, before the hooks are armed
 // All or none: false when another mod owns one of the points, and then nothing is held.
 bool hold_world();

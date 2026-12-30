@@ -1,4 +1,4 @@
-"""The world hold (WH-01..WH-11): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
+"""The world hold (WH-01..WH-12): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
 from __future__ import annotations
 
 import ctypes
@@ -22,6 +22,7 @@ CALLS = {'WH-06': (0x319340, 0x2FFA60), 'WH-07': (0x304962, 0x30EF20), 'WH-08': 
 NEXT_ACTION, START_ACTION, DECIDE, RESTING = (0x305AB0, 0x305CB5), 0x30F760, 0x305CC0, 0x377C20
 STRIKE, NO_EFFECT, NO_EFFECT_ON, HIT, PAY, OBJECT_OF, KNOWN_ACTION = (0x3191B0, 0x31939C), 0x30B770, 0x30B9B0, 0x307300, 0x305640, 0x263E30, 0x2FFA60
 CAN_GO_ON, WAIT = (0x2FFB60, 0x2FFCE0), 0x4021
+ORDER, SHORT_ORDER = 0x311B20, (0x311CD0, 0x311CEA)
 KEPT = ('RBX', 'RBP', 'RSI', 'RDI', 'R12', 'R13', 'R14', 'R15')
 
 
@@ -104,6 +105,26 @@ class WorldHoldTest(unittest.TestCase):
                 self.assertEqual((out['exit'], out['calls'], out['gpr']['RAX'], out['gpr']['RSP']), (at + 5, [], 0, STACK_AT))
                 self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
                 self.assertEqual(out['changed'], set())
+
+    def test_an_order_of_a_menu_goes_to_the_host(self):
+        """Both ways in: the game's own menus, and the short one most menus go through."""
+        self.install()
+        self.d.ILCT_OnlineOrders.restype = ctypes.c_uint64
+        self.addCleanup(self.d.ILCT_OnlineOrders, 2)
+        args = {'RCX': 0x10400001, 'RDX': 0x10400002, 'R9': 0}
+        for held, answer, want in ((True, 1, 0), (True, 0, 0xFFFFFFFF), (True, 2, 0xFFFFFFFF), (False, 1, None)):
+            for start, inside, more, told in ((ORDER, ((ORDER, ORDER + 5), (0x305CB4, 0x305CB5)), {'R8': 3, 'R9': 0x54}, (3, 0x54)),
+                                              (SHORT_ORDER[0], (SHORT_ORDER, (ORDER, ORDER + 5), (0x305CB4, 0x305CB5)), {'R8': 0x96}, (0, 0x96))):
+                with self.subTest(held=held, answer=answer, start=hex(start)):
+                    noted = self.d.ILCT_OnlineOrders(answer)
+                    self.emulator(held)
+                    out = self.play(start, *inside, probe=lambda uc: struct.unpack('<5I', uc.mem_read(noted, 20)), **{**args, **more})
+                    if want is None:
+                        self.assertTrue(ORDER + 5 <= out['exit'] < ORDER + 16, 'the game takes it itself')
+                        continue
+                    self.assertEqual((out['exit'], out['gpr']['RAX'] & 0xFFFFFFFF, out['gpr']['RSP'], out['seen']), (BACK, want, STACK_AT + 8, []))
+                    self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+                    self.assertEqual(out['probe'], (1, 0x10400001, 0x10400002, *told) if answer < 2 else (0,) * 5)
 
     def test_released_it_is_the_game(self):
         self.install()

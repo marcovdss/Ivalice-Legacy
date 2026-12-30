@@ -14,6 +14,8 @@ constexpr uintptr_t PAY = 0x305640;            // VA: (caster, action row, u32 f
 constexpr uintptr_t EXIT_TEST = 0x25B600;      // VA: ()
 constexpr uintptr_t ROLL = 0x303830;           // VA: (actor, action row, targets)
 
+constexpr uintptr_t ORDER = 0x311B20;          // VA: (source, target, u8 reserve, u16 action, u32 all) -> below 0 not taken. Every menu's orders.
+
 constexpr uintptr_t HIT_TEST_CALL = 0x319340;  // VA: 0x2FFA60(action, target) -> 0 goes around the hit 0x307300
 constexpr uintptr_t ITEM_CALL = 0x304962;      // VA: 0x30EF20 takes the item and the gil of an action
 constexpr uintptr_t ADMIT_ORDER_CALL = 0x305B09;  // VA: 0x2FFCF0(action, actor) -> 0 allowed. Its menu callers stay as they are.
@@ -23,6 +25,7 @@ constexpr uintptr_t FAR_AWAY_CALL = 0x234022;  // VA: 0x2350C0(field object) rem
 
 constexpr uintptr_t RETURN = 0x305CB4;         // VA: a `ret`
 constexpr uint8_t RETURN_BYTE = 0xC3;
+constexpr uint32_t NOT_TAKEN = 0xFFFFFFFF;     // NOTADDR
 
 // The roll's third argument: s32 count at +4, then 16 bytes a target with the outcome at +8 of each.
 constexpr uint32_t TARGET_COUNT = 0x04;

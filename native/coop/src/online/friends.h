@@ -5,11 +5,13 @@
 
 #include "online/stream.h"
 #include "online/walk.h"
+#include "session/reader.h"
 
 namespace ilc::online {
 
 constexpr uint64_t STEER_STALE_MS = 500;   // a friend not heard for this long stands still
 constexpr uint64_t SEAT_AGAIN_MS = 500;    // how often a free seat is looked for
+constexpr uint64_t WISH_KEPT_MS = 400;     // a wish the menus could not take by then is refused
 
 // False while the message cannot leave; it is told again then.
 using tell_peer_fn = bool (*)(void* self, uint32_t peer, const record& r);
@@ -20,10 +22,18 @@ void friend_in(uint32_t peer);             // a returning friend finds the same 
 void friend_away(uint32_t peer);           // the character goes to its gambits, the seat is kept
 void friend_out(uint32_t peer);
 void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t now);
-void friends_step(uint64_t now, tell_peer_fn tell, void* self);
+void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now);
+void friends_step(session::game_reader& r, uint64_t now, tell_peer_fn tell, void* self);
 
 // The first guest seat nobody has a pad for, else one whose pad is off, else 0. Bit s = seat s.
 uint8_t free_seat(uint32_t taken, uint32_t with_pad, uint32_t in_use);
+
+// Any thread. Bit s: a friend in another game has the seat.
+uint32_t friend_seats();
+// Any thread: the friend in that seat is told that the last wish came to nothing.
+void refuse_wish(uint32_t seat);
+// Co-op thread: each wish once.
+bool take_wish(uint32_t seat, wish_record* out);
 
 // Co-op thread: how the seat's character gets to where the friend's stands. False: it stands still.
 bool friend_way(uint32_t seat, const float* here, uint64_t now, walk_order* out);

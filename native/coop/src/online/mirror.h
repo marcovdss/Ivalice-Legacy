@@ -32,6 +32,8 @@ void mirror_clear();
 bool mirror_step(session::game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, mirror_counts* out);
 // The actor this player walks themselves, as of the last step. 0 none.
 uintptr_t mirror_own();
+// The host's number of one of this game's units, 0 none.
+uint32_t mirror_number(uint32_t ours);
 // The host's unit that stands behind one of this game's actors, or null.
 const scene_unit* mirror_of(const scene& s, uintptr_t actor);
 // Its way to where that unit is, as of the last step. Null when the step did not find it.

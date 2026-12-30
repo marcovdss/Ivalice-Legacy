@@ -274,6 +274,7 @@ void ILCT_MirrorOrders(uint32_t out[2])
 void ILCT_MirrorClear(void)
 {
     online::mirror_clear();
+    online::own_clear();
     online::scene_clear(g_mirror_scene);
     online::watch_restart();
     memset(g_status_calls, 0, sizeof(g_status_calls));
@@ -304,9 +305,60 @@ int32_t ILCT_MirrorStep(uint64_t image, uint32_t out[11])
     return ok ? 1 : 0;
 }
 
-void ILCT_MirrorSeat(uint32_t seat, uint32_t member)
+void ILCT_MirrorSeat(uint32_t seat, uint32_t member, uint32_t gambits)
 {
-    g_mirror_scene.seat = {static_cast<uint8_t>(seat), static_cast<uint16_t>(member)};
+    online::record r = {};
+    r.kind = online::REC_SEAT;
+    r.seat = {static_cast<uint8_t>(seat), static_cast<uint16_t>(member), static_cast<uint8_t>(gambits)};
+    online::scene_apply(g_mirror_scene, r);
+}
+
+void ILCT_MirrorRefuse(void)
+{
+    online::record r = {};
+    r.kind = online::REC_REFUSED;
+    online::scene_apply(g_mirror_scene, r);
+}
+
+static session::game_reader* g_own_reader;
+static uint32_t g_own_sounds;
+
+static void fake_gambits(uint8_t member, int32_t on)
+{
+    uintptr_t battle = 0;
+    if (g_own_reader->ptr(g_own_reader->global(session::facts::BATTLE_STATE_PTR), &battle)) {
+        uint8_t& bits = *reinterpret_cast<uint8_t*>(battle + session::facts::MEMBER_RECORDS + member * session::facts::MEMBER_RECORD_SIZE);
+        bits = static_cast<uint8_t>(on != 0 ? bits | 4 : bits & ~4);
+    }
+}
+
+uint32_t ILCT_MirrorSounds(void) { return g_own_sounds; }
+
+uint32_t ILCT_MirrorOrder(uint64_t image, uint32_t source, uint32_t target, uint32_t reserve, uint32_t action, uint8_t* out)
+{
+    online::record r;
+    session::game_reader reader(static_cast<uintptr_t>(image));
+    const bool ok = online::own_order(reader, g_mirror_scene, source, target, static_cast<uint8_t>(reserve), static_cast<uint16_t>(action), &r);
+    return ok ? online::write_record(r, out, online::RECORD_MAX) : 0;
+}
+
+static uint32_t g_taken[6];
+
+// The menus' orders while the world is held. `answer`: 0 refused, 1 taken, 2 nobody asks for them.
+// Returns where they are noted: how many, then source, target, reserve and action of the last one.
+uint64_t ILCT_OnlineOrders(uint32_t answer)
+{
+    memset(g_taken, 0, sizeof(g_taken));
+    g_taken[5] = answer;
+    online::world_hold_orders(answer > 1 ? nullptr : +[](uint32_t source, uint32_t target, uint8_t reserve, uint16_t action) {
+        ++g_taken[0];
+        g_taken[1] = source;
+        g_taken[2] = target;
+        g_taken[3] = reserve;
+        g_taken[4] = action;
+        return g_taken[5] != 0;
+    });
+    return reinterpret_cast<uint64_t>(g_taken);
 }
 
 // One step of the friend's own character. The bytes of what the host is told, 0 when nothing.
@@ -317,9 +369,11 @@ uint32_t ILCT_MirrorOwn(uint64_t image, uint64_t now, uint8_t* out)
         uint32_t len;
     } t = {out, 0};
     session::game_reader r(static_cast<uintptr_t>(image));
-    online::own_step(r, g_mirror_scene, now, [](void* self, const online::record& rec) {
+    g_own_reader = &r;
+    const online::own_calls calls = {fake_gambits, [](uint32_t id) { g_own_sounds += id == online::SOUND_NO ? 1 : 100; return 0; }};
+    online::own_step(r, g_mirror_scene, calls, now, [](void* self, const online::record& rec) {
         told& to = *static_cast<told*>(self);
-        to.len = online::write_record(rec, to.out, online::RECORD_MAX);
+        to.len += online::write_record(rec, to.out + to.len, online::RECORD_MAX - to.len);
     }, &t);
     return t.len;
 }
@@ -345,6 +399,35 @@ int32_t ILCT_FriendWay(uint32_t seat, const float* here, uint64_t now, online::w
 {
     return online::friend_way(seat, here, now, out) ? 1 : 0;
 }
+void ILCT_FriendsClear(void) { online::friends_clear(); }
+void ILCT_FriendIn(uint32_t peer) { online::friend_in(peer); }
+void ILCT_FriendAway(uint32_t peer) { online::friend_away(peer); }
+int32_t ILCT_FriendWish(uint32_t peer, const uint8_t* bytes, uint32_t len, uint32_t visit, uint64_t now)
+{
+    online::record r;
+    if (online::read_record(bytes, len, &r) != len || r.kind != online::REC_WISH) {
+        return 0;
+    }
+    online::friend_wishes(peer, r.wish, static_cast<uint8_t>(visit), now);
+    return 1;
+}
+// One step on the host. Out: who is told what, each as the peer's number and the record. Returns the bytes.
+uint32_t ILCT_FriendsStep(uint64_t image, uint64_t now, uint8_t* out)
+{
+    struct told {
+        uint8_t* out;
+        uint32_t len;
+    } t = {out, 0};
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::friends_step(r, now, [](void* self, uint32_t peer, const online::record& rec) {
+        told& to = *static_cast<told*>(self);
+        to.out[to.len] = static_cast<uint8_t>(peer);
+        to.len += 1 + online::write_record(rec, to.out + to.len + 1, online::RECORD_MAX);
+        return true;
+    }, &t);
+    return t.len;
+}
+
 void ILCT_SetOnlineSeats(uint32_t remote, int32_t alone) { session::set_online_seats(remote, alone != 0); }
 uint64_t ILCT_NowMs(void) { return patch::now_ms(); }
 

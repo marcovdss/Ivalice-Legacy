@@ -145,7 +145,8 @@ void fields(C& c, seat_record& r)
 {
     c(r.seat);
     c(r.member);
-    c.ok = c.ok && r.seat < ILC_ACTIVE_SEATS_MAX;
+    c(r.gambits);
+    c.ok = c.ok && r.seat < ILC_ACTIVE_SEATS_MAX && r.gambits <= 1;
 }
 
 template <typename C>
@@ -159,6 +160,17 @@ void fields(C& c, steer_record& r)
     c(r.heading);
     c(r.facing);
     c(r.speed);
+}
+
+template <typename C>
+void fields(C& c, wish_record& r)
+{
+    c(r.visit);
+    c(r.kind);
+    c(r.what);
+    c(r.target);
+    c(r.reserve);
+    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_ORDER;
 }
 
 template <typename C>
@@ -185,6 +197,10 @@ void body(C& c, record& r)
         return fields(c, r.seat);
     case REC_STEER:
         return fields(c, r.steer);
+    case REC_WISH:
+        return fields(c, r.wish);
+    case REC_REFUSED:
+        return;
     default:
         c.ok = false;
     }

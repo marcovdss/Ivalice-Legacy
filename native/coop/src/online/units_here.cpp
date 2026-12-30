@@ -5,6 +5,7 @@
 
 #include "hud/snapshot_facts.h"
 #include "hud/target_info_facts.h"
+#include "menu/menu_facts.h"
 #include "movement/movement_facts.h"
 #include "online/unit_facts.h"
 #include "session/game_facts.h"
@@ -83,6 +84,18 @@ bool leader_here(game_reader& r, uint16_t* member)
         return false;
     }
     *member = static_cast<uint16_t>(leader);
+    return true;
+}
+
+bool gambits_here(game_reader& r, uint16_t member, uint8_t* on)
+{
+    uintptr_t battle = 0;
+    uint8_t bits = 0;
+    if (member >= gf::MEMBER_IDS || !r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || battle == 0 ||
+        !r.u8(battle + gf::MEMBER_RECORDS + uint64_t{member} * gf::MEMBER_RECORD_SIZE, &bits)) {
+        return false;
+    }
+    *on = (bits & menu::facts::REC_GAMBITS_ON) != 0 ? 1 : 0;
     return true;
 }
 

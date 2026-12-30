@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "menu/menu_facts.h"
+#include "online/world_hold.h"
 #include "patch/patch_engine.h"
 #include "patch/site_table.h"
 #include "session/reader.h"
@@ -220,7 +221,11 @@ int32_t op_dismiss(const gtq::job& j)
         return reject(REJ_NO_SUMMON);
     }
     bump(g_counters.op_ran);
-    live_fns().dismiss(0);
+    const game_fns f = live_fns();
+    if (online::world_held()) {
+        return f.submit(a.handle, a.handle, facts::ACTION_DISMISS, 0) < 0 ? REJ_GAME_REFUSED : OPR_DONE;
+    }
+    f.dismiss(0);
     return OPR_DONE;
 }
 

@@ -40,7 +40,7 @@ SITE_TABLE = os.environ.get('ILC_SITE_TABLE')
 SITES_INC = COOP / 'src' / 'patch' / 'sites.inc'
 TWIN_BASE, TWIN_SIZE, TIMESTAMP = 0x120000, 0x2F76000, 0x5DCA7FD7
 # PATCH rows in the site table, and those of them that are call-type rows hooked through call islands (the rest by MinHook).
-PATCH_ROWS, CALL_ROWS = 111, 43
+PATCH_ROWS, CALL_ROWS = 112, 43
 STAGE_ROWS = ['LM-12', 'LM-V1', 'LM-V2', 'LM-V3']
 INPUT_ROWS = ['IN-G', 'IN-G2', 'HN-1', *[f'IG-V{k}' for k in range(1, 12)], 'HN-V1', 'HN-V2']
 CHR_GATE_ROWS = ['LM-V9', 'LM-V10', 'LM-V11']
@@ -55,7 +55,7 @@ KO_END_ROWS = ['KH-14', 'KH-15', 'KH-16', 'KH-17', 'KH-18', 'KH-19', 'KH-20', 'K
 GROWTH_ROWS = ['GA-01', 'GA-02', *[f'GA-V{k}' for k in range(1, 7)]]
 SKILL_ROWS = ['SK-01', 'SK-V1', 'SK-02']
 SAVE_LOCK_ROWS = ['SV-01', 'SV-02', 'SV-03', 'SV-04']
-WORLD_HOLD_ROWS = [f'WH-{k:02}' for k in range(1, 12)]
+WORLD_HOLD_ROWS = [f'WH-{k:02}' for k in range(1, 13)]
 WORLD_START_ROWS = ['WS-01']
 WALK_ROWS = ['WK-01']
 
@@ -105,8 +105,8 @@ class PatchStaticTest(unittest.TestCase):
         cls.rows = site_rows()
 
     def test_rows_parse(self):
-        self.assertEqual(len(self.rows), 348)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
-        self.assertIn('#define ILC_SITE_COUNT 348', SITES_INC.read_text(encoding='utf-8'))
+        self.assertEqual(len(self.rows), 349)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
+        self.assertIn('#define ILC_SITE_COUNT 349', SITES_INC.read_text(encoding='utf-8'))
 
     def test_the_first_log_windows_own_draw_pin(self):
         rows = [r for r in self.rows if r['id'] == 'HH-V8']
@@ -191,7 +191,7 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_camera_clamp_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-48:-41], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
+        self.assertEqual(ids[-49:-42], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
         self.assertEqual(ids.index('KH-13') + 1, ids.index('SC-01'))
         expect = {'SC-01': (0x262A5C, 41, '488d0d'), 'SC-02': (0x262B01, 20, '89b9d4000000c781d000000001000000'),
                   'SC-03': (0x26222D, 25, '0f1006488d1d'), 'SC-04': (0x2ABD60, 42, '4c8bdc564881ecd0000000'),
@@ -210,11 +210,21 @@ class PatchStaticTest(unittest.TestCase):
         self.assertEqual(one[20:26], bytes.fromhex('83b9d0000000'), 'used at slot +0xD0')
         self.assertEqual(by_id['SC-04']['expected'][29:35], bytes.fromhex('8b81c0000000'), 'mode at rec +0xC0')
 
+    @unittest.skipUnless(GAME, 'requires IVALICE_LEGACY_GAME')
+    def test_no_hook_writes_where_a_module_checks_the_games_code(self):
+        """The modules check after the hooks are in: one shared byte would switch the module off for everybody."""
+        found = checked_code(COOP / 'src')
+        self.assertGreater(len(found), 35)
+        self.assertLessEqual({'submit_facts.h', 'wait_facts.h', 'rings.cpp', 'target_circle.cpp', 'world_marks.cpp'}, {f for f, *_ in found})
+        for row in (r for r in self.rows if r['policy'] == 'PATCH'):
+            w = written_bytes(row)
+            self.assertEqual([(f, hex(at + 0x120000)) for f, at, n in found if at < w.stop and w.start < at + n], [], row['id'])
+
     def test_the_ko_end_pose_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-41:-28], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
-        self.assertEqual(ids[-28:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS, 'appended after the KO end rows: no earlier row number moves')
+        self.assertEqual(ids[-42:-29], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
+        self.assertEqual(ids[-29:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS, 'appended after the KO end rows: no earlier row number moves')
         expect = {'KH-14': (0x2F924B, 56, '410fb74518'), 'KH-15': (0x2FA3AF, 31, '410fb74516'),
                   'KH-16': (0x2F87CB, 32, '410fb74018'), 'KH-17': (0x30A93F, 42, '488bcbe8'),
                   'KH-18': (0x303A10, 74, '4053'), 'KH-19': (0x3082F5, 30, 'f7839402000000000100'),
@@ -437,6 +447,28 @@ class IslandInfo(ctypes.Structure):
     _fields_ = [('is_call_row', ctypes.c_uint32), ('call_offset', ctypes.c_uint32), ('island', ctypes.c_uint64),
                 ('entry', ctypes.c_uint64), ('slow', ctypes.c_uint64), ('callee', ctypes.c_uint64),
                 ('slot', ctypes.c_uint64), ('common', ctypes.c_uint64), ('slot_address', ctypes.c_uint64)]
+
+
+def checked_code(src: Path) -> list[tuple[str, int, int]]:
+    """Every {place, bytes} a module compares with the game after the hooks are in: file, where in the game, how many."""
+    names, found = {}, []
+    files = sorted((*src.rglob('*.h'), *src.rglob('*.cpp')))
+    texts = {f: f.read_text(encoding='utf-8') for f in files}
+    for text in texts.values():
+        for name, value in re.findall(r'constexpr uint(?:ptr|64|32)_t (\w+) = (0x[0-9A-Fa-f]+);', text):
+            names.setdefault(name, set()).add(int(value, 16))
+    exe = (Path(GAME) / 'x64' / 'FFXII_TZA.exe').read_bytes()
+    pe_at = int.from_bytes(exe[0x3C:0x40], 'little')
+    start = pe_at + 24 + int.from_bytes(exe[pe_at + 20:pe_at + 22], 'little')
+    rva, size, raw = (int.from_bytes(exe[start + k:start + k + 4], 'little') for k in (12, 16, 20))
+    for f, text in texts.items():
+        for place, plus, code in re.findall(r'\{\s*(\w+)(?:\s*([+-] \d+))?,\s*(?:\d+,\s*)?\{((?:0x[0-9A-F]{2}[,\s]*){6,})\}\s*\}', text):
+            want = bytes(int(h, 16) for h in re.findall(r'0x([0-9A-F]{2})', code))
+            for base in {int(place, 16)} if place.startswith('0x') else names.get(place, set()):
+                at = base + int(plus.replace(' ', '') or 0) - 0x120000
+                if rva <= at < rva + size and exe[raw + at - rva:][:len(want)] == want:
+                    found.append((f.name, at, len(want)))
+    return found
 
 
 def call_offset(row: dict):

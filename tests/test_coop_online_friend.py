@@ -17,7 +17,7 @@ from coop_native_support import native_test
 from coop_online_support import CODE, coop_dll, net_dll
 from coop_online_world import World
 from test_coop_online_walk import RUN, Host, Order, State, apart
-from test_coop_online_world import ACT, SEAT, STEER, rec
+from test_coop_online_world import ACT, REFUSED, SEAT, STEER, WISH, rec
 
 F = ctypes.c_float
 
@@ -101,7 +101,7 @@ class RuleTest(unittest.TestCase):
                     told.append(out.raw[:n])
         frames(5)
         self.assertEqual((self.dll.ILCT_MirrorWay(own), told), (1, []), 'before a seat comes it is one of the host\'s units')
-        self.dll.ILCT_MirrorSeat(1, 2)
+        self.dll.ILCT_MirrorSeat(1, 2, 0)
         self.dll.ILCT_PartyPeekRequest(0, ctypes.byref(asked), ctypes.byref(asked, 4))
         before = asked[0]
         frames(130)
@@ -157,6 +157,8 @@ class HostTest(online.OnlineCase):
                         into['seat'] = struct.unpack_from('<BH', data, at + 3)
                     elif kind == 1:
                         into['visit'] = data[at + 7]
+                    elif kind == REFUSED:
+                        into['refused'] = into.get('refused', 0) + 1
                     at += 3 + n
             elif e['kind'] == 'STATE':
                 into['state'] = e['state']
@@ -224,6 +226,21 @@ class HostTest(online.OnlineCase):
             time.sleep(0.01)
         self.assertLess(apart(host.do('seat', 1)['at'], at), 1.5, 'not on and on in the last direction')
 
+    def test_a_wish_nobody_can_grant_comes_back(self):
+        """The menus do not run in this process."""
+        host, told = self.playing(), {}
+        net = self.raw()
+        self.until(host, [(net, told)], lambda: told.get('seat', (0, 0))[1] != 0xFFFF and 'visit' in told)
+        for visit, least in ((told['visit'], 0.35), (told['visit'] + 1, 0)):
+            message = rec(WISH, 'BBHIH', visit, 3, 0x96, 0x10400001, 0xFFFF)
+            told.pop('refused', None)
+            began = time.perf_counter()
+            net.send(0, 0, message, len(message), 1)
+            self.until(host, [(net, told)], lambda: 'refused' in told)
+            self.assertGreater(time.perf_counter() - began, least)
+            self.assertLess(time.perf_counter() - began, least + 0.4)
+        self.assertEqual((told['refused'], host.status()['peers'][0]['present']), (1, 1))
+
     def test_seats_pads_and_leaving(self):
         host, first, second, third = self.playing(1), {}, {}, {}
         nets = [(self.raw('Party One'), first)]
@@ -250,7 +267,9 @@ class HostTest(online.OnlineCase):
 
     def test_a_friend_who_sends_anything_else_has_to_go(self):
         good = steer(1, 5, (0, 0, 0))
-        for stream, reliable, data in ((0, 1, good), (1, 0, good + good), (1, 0, good[:-1]), (1, 0, rec(SEAT, 'BH', 1, 1)), (0, 1, rec(ACT, 'IIHB', 1, 2, 3, 1)), (2, 1, bytes(40))):
+        for stream, reliable, data in ((0, 1, good), (1, 0, good + good), (1, 0, good[:-1]), (1, 0, rec(SEAT, 'BHB', 1, 1, 0)),
+                                       (1, 0, rec(WISH, 'BBHIH', 1, 3, 1, 1, 1)), (0, 1, rec(WISH, 'BBHIH', 1, 9, 1, 1, 1)), (0, 1, rec(REFUSED, '')),
+                                       (0, 1, rec(ACT, 'IIHB', 1, 2, 3, 1)), (2, 1, bytes(40))):
             with self.subTest(stream=stream, data=data[:8]):
                 self.port = net_support.free_port()
                 host, told = self.playing(), {}

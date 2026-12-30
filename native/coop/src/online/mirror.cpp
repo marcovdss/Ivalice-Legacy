@@ -260,6 +260,16 @@ const walk_order* mirror_walk(uintptr_t actor)
     return nullptr;
 }
 
+uint32_t mirror_number(uint32_t ours)
+{
+    for (const twin& t : g_twins) {
+        if (ours != 0 && t.theirs != 0 && t.ours == ours) {
+            return t.theirs;
+        }
+    }
+    return 0;
+}
+
 uintptr_t mirror_own()
 {
     return g_walking ? g_own : 0;

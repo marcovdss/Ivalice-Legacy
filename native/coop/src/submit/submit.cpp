@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "menu/menu_facts.h"
+#include "online/friends.h"
 #include "patch/patch_engine.h"
 #include "patch/site_table.h"
 #include "runtime/log.h"
@@ -841,6 +842,12 @@ int32_t handle_event(uint32_t seat, menu::seat_menu* sm, const menu::menu_event&
 
 void play(uint32_t seat, uint32_t sound_id)
 {
+    if (seat < SEATS && (online::friend_seats() >> seat & 1) != 0) {
+        if (sound_id == facts::SOUND_REFUSED) {
+            online::refuse_wish(seat);
+        }
+        return;
+    }
     bool allowed = false;
     for (uint32_t id : facts::SOUND_IDS) {
         allowed = allowed || id == sound_id;

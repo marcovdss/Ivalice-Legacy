@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "input/input_service.h"
+#include "online/units_here.h"
 #include "session/session.h"
 
 namespace ilc::online {
@@ -40,6 +41,19 @@ input::snapshot g_input;    // game thread; too large for its stack
 SRWLOCK g_lock = SRWLOCK_INIT;
 place g_board[SEATS];
 
+// One of each kind: a later wish takes the place of one that still waits.
+struct waiting_wish {
+    bool open;
+    uint64_t at_ms;
+    wish_record what;
+};
+constexpr uint32_t WISHES = WISH_ORDER;
+waiting_wish g_wishes[SEATS][WISHES];   // under g_lock
+uint64_t g_wishes_until = 0;            // game thread: none waits any more after this
+
+volatile uint32_t g_seats = 0;
+volatile uint32_t g_refused = 0;        // bit s
+
 place g_seen[SEATS];        // co-op thread
 walk_state g_walks[SEATS];
 
@@ -55,6 +69,10 @@ one_friend* find(uint32_t peer)
 
 void clear_place(uint8_t seat)
 {
+    AcquireSRWLockExclusive(&g_lock);
+    memset(static_cast<void*>(g_wishes[seat]), 0, sizeof(g_wishes[seat]));
+    ReleaseSRWLockExclusive(&g_lock);
+    __atomic_fetch_and(&g_refused, ~(1u << seat), __ATOMIC_RELAXED);
     g_places[seat] = {};
     g_places[seat].who = ++g_givings;
     g_places_changed = true;
@@ -66,6 +84,7 @@ void use_seats()
     for (const one_friend& f : g_friends) {
         seats |= f.peer != 0 && !f.away && f.seat != NO_SEAT ? 1u << f.seat : 0;
     }
+    __atomic_store_n(&g_seats, seats, __ATOMIC_RELEASE);
     session::set_online_seats(seats, false);
     input::set_remote_seats(seats);
 }
@@ -101,6 +120,39 @@ void give_seats(uint64_t now)
     use_seats();
 }
 
+void drop_old_wishes(uint64_t now)
+{
+    if (g_wishes_until == 0 || now < g_wishes_until) {
+        return;
+    }
+    g_wishes_until = 0;
+    uint32_t late = 0;
+    AcquireSRWLockExclusive(&g_lock);
+    for (uint32_t s = 0; s < SEATS; ++s) {
+        for (waiting_wish& w : g_wishes[s]) {
+            late |= w.open ? 1u << s : 0;
+            w.open = false;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    __atomic_fetch_or(&g_refused, late, __ATOMIC_RELAXED);
+}
+
+void tell_refused(tell_peer_fn tell, void* self)
+{
+    if (__atomic_load_n(&g_refused, __ATOMIC_ACQUIRE) == 0) {
+        return;
+    }
+    const uint32_t seats = __atomic_exchange_n(&g_refused, 0u, __ATOMIC_ACQ_REL);
+    for (const one_friend& f : g_friends) {
+        if (f.peer != 0 && !f.away && f.seat != NO_SEAT && (seats >> f.seat & 1) != 0) {
+            record r = {};
+            r.kind = REC_REFUSED;
+            tell(self, f.peer, r);
+        }
+    }
+}
+
 void show_places()
 {
     if (g_places_changed && TryAcquireSRWLockExclusive(&g_lock)) {
@@ -110,6 +162,31 @@ void show_places()
     }
 }
 
+}
+
+uint32_t friend_seats() { return __atomic_load_n(&g_seats, __ATOMIC_ACQUIRE); }
+
+void refuse_wish(uint32_t seat)
+{
+    if (seat < SEATS) {
+        __atomic_fetch_or(&g_refused, 1u << seat, __ATOMIC_RELEASE);
+    }
+}
+
+bool take_wish(uint32_t seat, wish_record* out)
+{
+    bool taken = false;
+    AcquireSRWLockExclusive(&g_lock);
+    for (uint32_t k = 0; k < WISHES && seat < SEATS && !taken; ++k) {
+        waiting_wish& w = g_wishes[seat][k];
+        taken = w.open;
+        if (taken) {
+            w.open = false;
+            *out = w.what;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return taken;
 }
 
 uint8_t free_seat(uint32_t taken, uint32_t with_pad, uint32_t in_use)
@@ -187,10 +264,28 @@ void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t
     g_places_changed = true;
 }
 
-void friends_step(uint64_t now, tell_peer_fn tell, void* self)
+void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now)
+{
+    const one_friend* const f = find(peer);
+    if (f == nullptr || f->away || f->seat == NO_SEAT) {
+        return;
+    }
+    if (r.visit != visit) {
+        refuse_wish(f->seat);
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    g_wishes[f->seat][r.kind - 1] = {true, now, r};
+    ReleaseSRWLockExclusive(&g_lock);
+    g_wishes_until = now + WISH_KEPT_MS;
+}
+
+void friends_step(session::game_reader& reader, uint64_t now, tell_peer_fn tell, void* self)
 {
     give_seats(now);
     show_places();
+    drop_old_wishes(now);
+    tell_refused(tell, self);
     session::session_record s;
     if (!session::read(&s)) {
         return;
@@ -201,8 +296,11 @@ void friends_step(uint64_t now, tell_peer_fn tell, void* self)
         }
         const session::seat_entry& e = s.seat[f.seat];
         const bool theirs = f.seat != NO_SEAT && (e.flags & session::SEATF_REMOTE) != 0;
-        const seat_record now_theirs = {f.seat, theirs ? e.member : NO_MEMBER};
-        if (f.told && f.last.seat == now_theirs.seat && f.last.member == now_theirs.member) {
+        seat_record now_theirs = {f.seat, theirs ? e.member : NO_MEMBER, 0};
+        if (now_theirs.member != NO_MEMBER && !gambits_here(reader, now_theirs.member, &now_theirs.gambits)) {
+            continue;
+        }
+        if (f.told && f.last.seat == now_theirs.seat && f.last.member == now_theirs.member && f.last.gambits == now_theirs.gambits) {
             continue;
         }
         record r = {};

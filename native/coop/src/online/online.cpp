@@ -128,6 +128,7 @@ uint32_t g_steps = 0;
 uint32_t g_polls = 0;
 bool g_opening_again = false;    // the text on the page is OPENING_AGAIN
 uintptr_t g_image = session::facts::IMAGE_VA;
+bool g_showing = false;          // the last step showed the host's world
 mirror_counts g_mirrored;
 scene g_scene;                   // a friend's: what the host told
 bool g_damaged = false;          // the host sent bytes that make no sense
@@ -225,6 +226,8 @@ void owe_world(uint32_t peer, bool owed)
     }
 }
 
+bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action);
+
 // Back to nothing, with the last sentence kept.
 void close_session()
 {
@@ -232,6 +235,7 @@ void close_session()
         g_net->close();
     }
     g_open = false;
+    g_showing = false;
     g_opening_again = false;
     g_errand = NO_ERRAND;
     clipboard::give_up();
@@ -278,6 +282,7 @@ bool opened(int32_t result, uint32_t route)
     if (result == ILN_OK) {
         g_open = true;
         session::set_online_seats(0, !g_hosting);
+    world_hold_orders(order_to_host);
         g_view.route = static_cast<uint8_t>(route);
         g_view.rights = g_hosting ? ALL_RIGHTS : 0;
         clear_text();
@@ -526,9 +531,11 @@ void on_records(const iln_event& e)
 void on_friend_record(const iln_event& e, uint64_t now)
 {
     static record r;
-    const bool good = read_record(e.data, e.len, &r) == e.len && r.kind == REC_STEER && e.stream == STREAM_MOVE;
-    if (good) {
+    const bool whole = read_record(e.data, e.len, &r) == e.len;
+    if (whole && r.kind == REC_STEER && e.stream == STREAM_MOVE) {
         friend_steers(e.peer, r.steer, watch_visit(), now);
+    } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
+        friend_wishes(e.peer, r.wish, watch_visit(), now);
     } else {
         g_net->kick(e.peer);
     }
@@ -628,9 +635,26 @@ void tell_host(void*, const record& r)
 {
     uint8_t bytes[RECORD_MAX];
     const uint32_t n = write_record(r, bytes, sizeof(bytes));
+    const bool lossy = r.kind == REC_STEER;
     if (n != 0) {
-        g_net->send(ILN_PEER_ALL, STREAM_MOVE, bytes, n, 0);
+        g_net->send(ILN_PEER_ALL, lossy ? STREAM_MOVE : STREAM_WORLD, bytes, n, lossy ? 0 : 1);
     }
+}
+
+// The menus run between two steps, on the same thread.
+bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action)
+{
+    static record out;
+    if (__atomic_exchange_n(&g_busy, 1u, __ATOMIC_ACQUIRE) != 0) {
+        return false;
+    }
+    session::game_reader r(g_image);
+    const bool taken = g_open && g_showing && own_order(r, g_scene, source, target, reserve, action, &out);
+    if (taken) {
+        tell_host(nullptr, out);
+    }
+    __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
+    return taken;
 }
 
 bool world_stands()
@@ -696,11 +720,11 @@ void tell_world(uint64_t now)
             owe_world(g_view.peers[i].peer, true);
         }
     }
+    session::game_reader r(g_image);
     if (g_hosting) {
-        friends_step(now, tell_friend, nullptr);
+        friends_step(r, now, tell_friend, nullptr);
     }
     if (g_hosting && somebody && world_stands()) {
-        session::game_reader r(g_image);
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
         send_worlds(r, now);
@@ -720,9 +744,11 @@ void show_world(uint64_t now)
                                      unit_facts::WAIT_COMMAND + slide}};
         shown = mirror_step(r, g_scene, calls, now, &g_mirrored);
         if (shown) {
-            own_step(r, g_scene, now, tell_host, nullptr);
+            const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
+            own_step(r, g_scene, own, now, tell_host, nullptr);
         }
     }
+    g_showing = shown;
     puppets_walk(shown);
 }
 
