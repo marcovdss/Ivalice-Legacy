@@ -561,7 +561,7 @@ def render(table: dict, image: Image) -> str:
                      f'{c_bytes(r["expected"])}, {r["hook_len"]}, {c_bytes(r["hook_tail"])}, "{purpose}") \\')
     NOTES[:] = [f'{sid}: {hit} (flagged INTERIOR)' for sid, hits in interior_notes for hit in hits]
     NOTES.extend(f'{sid}: {note} (not flagged)' for sid, notes in operand_notes.items() for note in notes)
-    return '\n'.join(lines) + '\n'
+    return '\n'.join(lines) + '\n\n'   # the last row ends in a backslash
 
 
 def resolve_inputs(args) -> tuple[Path, Path]:
