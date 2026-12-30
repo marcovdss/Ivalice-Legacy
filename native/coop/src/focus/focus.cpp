@@ -18,8 +18,10 @@ constexpr uint64_t VT_STATE_BORDERLESS = 0x1CB4000;  // VA: VTS::Phyre::ScreenSt
 constexpr uint32_t STATE_ACTIVE = 0x18;              // u8: the state's active byte
 constexpr uint64_t WINDOW_HANDLE = 0x2EA5248;        // VA: the game window's HWND (written at WM_CREATE)
 constexpr uint64_t XI_FOCUSED_PATH = 0x7A223C;       // VA: XInput focused path: focus flag 0x2EA5213 = 1, then the real packet interpreted
+constexpr uint64_t XI_GET_STATE = 0x8C2AB0;          // VA: the import slot of XInputGetState
 constexpr uint64_t DI_PAD_FINALIZE = 0x7A1C9F;       // VA: mov rcx,rbx; call the shared finalizer (pad update)
 constexpr uint32_t XI_STATE_AT_GATE = 0x28;          // XINPUT_STATE on the stack at IN-06: packet number, then 12 bytes of pad
+constexpr uint32_t XI_INDEX = 0x458;                 // the pad object's XInput slot
 constexpr uint32_t DI_PAD_BLOCK = 0x414;             // the device platform block, through +0x44E
 constexpr uint32_t DI_PAD_BLOCK_SIZE = 0x3B;
 constexpr uint64_t DI_MOUSE_FINALIZE = 0x7A1A1E;     // VA: mov rcx,rbx; call the shared finalizer (mouse update)
@@ -67,6 +69,7 @@ static_assert(core_patch(ROW_FP01) && core_patch(ROW_FP03) && core_patch(ROW_FP0
 volatile uint32_t g_keep_running = 0;   // co-op thread writes, game threads read
 volatile uint32_t g_neutral_ready = 0;  // attach() decides
 volatile int32_t g_foreground = -1;     // host tests only
+volatile int32_t g_own_pad = -1;        // written once at the start
 counters g_counters;
 
 void count(volatile uint64_t& c)
@@ -88,6 +91,33 @@ bool write_game(uint64_t address, const void* data, size_t n)
 bool hooked(int32_t row)
 {
     return row >= 0 && patch::trampoline(static_cast<uint32_t>(row)) != nullptr;
+}
+
+struct xinput_state {
+    uint32_t packet;
+    uint8_t pad[12];
+};
+
+// The game's first pad object reads this copy's controller, the other three find nothing.
+void give_own_pad(patch::ctx* c, uint32_t slot)
+{
+    using get_state = DWORD(WINAPI*)(DWORD, xinput_state*);
+    uint32_t index = 0;
+    uint64_t import = 0;
+    xinput_state state = {};
+    if (!read_game(c->rbx + XI_INDEX, &index) || !read_game(game(XI_GET_STATE), &import) || import == 0) {
+        count(g_counters.probe_failed);
+        return;
+    }
+    if (index == 0 && slot == 0) {
+        return;
+    }
+    const DWORD result = index == 0 ? reinterpret_cast<get_state>(import)(slot, &state) : ERROR_DEVICE_NOT_CONNECTED;
+    if (!write_game(c->rsp + XI_STATE_AT_GATE, &state, sizeof(state))) {
+        count(g_counters.probe_failed);
+        return;
+    }
+    c->rdi = result;
 }
 
 }
@@ -128,11 +158,16 @@ bool running_unfocused()
     return keep_running() && !window_focused();
 }
 
+int32_t own_pad()
+{
+    return neutral_ready() ? __atomic_load_n(&g_own_pad, __ATOMIC_ACQUIRE) : -1;
+}
+
 bool other_copy_in_front()
 {
     const int32_t forced = __atomic_load_n(&g_foreground, __ATOMIC_RELAXED);
     uint64_t hwnd = 0;
-    if (!running_unfocused()) {
+    if (own_pad() >= 0 || !running_unfocused()) {
         return false;
     }
     if (forced >= 0 || !read_game(game(WINDOW_HANDLE), &hwnd)) {
@@ -182,6 +217,10 @@ int32_t fp01(patch::ctx* c, uint32_t epoch)
 int32_t in06(patch::ctx* c, uint32_t epoch)
 {
     (void)epoch;
+    const int32_t own = own_pad();
+    if (own >= 0) {
+        give_own_pad(c, static_cast<uint32_t>(own));
+    }
     if ((c->rflags & ZERO_FLAG) != 0 || !keep_running()) {
         return patch::RUN_ORIGINAL;  // focused, or the setting off: stock
     }
@@ -253,6 +292,29 @@ bool attach()
     return ok;
 }
 
+void read_own_pad(const wchar_t* x64_dir)
+{
+    static const wchar_t NAME[] = L"\\scripts\\config\\IvaliceLegacy\\controller.txt";
+    constexpr size_t CAP = 600;
+    wchar_t path[CAP];
+    const size_t n = x64_dir != nullptr ? wcslen(x64_dir) : 0;
+    if (n == 0 || n + sizeof(NAME) / sizeof(wchar_t) > CAP) {
+        return;
+    }
+    memcpy(path, x64_dir, n * sizeof(wchar_t));
+    memcpy(path + n, NAME, sizeof(NAME));
+    const HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    char first = 0;
+    DWORD got = 0;
+    if (ReadFile(file, &first, 1, &got, nullptr) != 0 && got == 1 && first >= '1' && first <= '4') {
+        __atomic_store_n(&g_own_pad, first - '1', __ATOMIC_RELEASE);
+    }
+    CloseHandle(file);
+}
+
 const counters* stats()
 {
     return &g_counters;
@@ -284,8 +346,14 @@ void test_set_neutral_ready(bool ready)
     __atomic_store_n(&g_neutral_ready, ready ? 1u : 0u, __ATOMIC_RELEASE);
 }
 
+void test_set_own_pad(int32_t slot)
+{
+    __atomic_store_n(&g_own_pad, slot, __ATOMIC_RELEASE);
+}
+
 void test_reset()
 {
+    test_set_own_pad(-1);
     memset(const_cast<counters*>(&g_counters), 0, sizeof(g_counters));
     __atomic_store_n(&g_keep_running, 1u, __ATOMIC_RELEASE);
     __atomic_store_n(&g_foreground, -1, __ATOMIC_RELAXED);

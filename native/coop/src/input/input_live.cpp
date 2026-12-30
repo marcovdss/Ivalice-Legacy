@@ -30,9 +30,14 @@ class live_xinput final : public xinput_api {
 public:
     uint32_t get_state(uint32_t slot, xinput_reading* out) override
     {
+        const int32_t own = focus::own_pad();   // it answers as the first controller, as it does for the game
+        if (own >= 0 && slot != 0) {
+            *out = {};
+            return XINPUT_NOT_CONNECTED;
+        }
         xinput_state_raw state;
         memset(&state, 0, sizeof(state));
-        const DWORD rc = g_xinput_get_state(slot, &state);
+        const DWORD rc = g_xinput_get_state(own >= 0 ? static_cast<DWORD>(own) : slot, &state);
         out->packet = state.packet;
         out->pad = state.pad;
         if (focus::other_copy_in_front()) {
@@ -53,7 +58,8 @@ public:
         return true;
     }
 
-    int32_t count() override { return SDL_NumJoysticks(); }
+    // SDL lists every controller on the PC, also the ones of the other copies.
+    int32_t count() override { return focus::own_pad() >= 0 ? 0 : SDL_NumJoysticks(); }
 
     bool device_info(int32_t index, sdl_device_info* out) override
     {

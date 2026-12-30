@@ -20,9 +20,12 @@ bool neutral_ready();           // IN-06 is hooked with our handler: FP-01 may a
 bool window_focused();          // unreadable or no window yet = focused
 bool running_unfocused();       // keep_running() and another window has the foreground
 bool other_copy_in_front();     // running_unfocused() and that window is another copy of the game: the pads are its
+int32_t own_pad();              // the one XInput slot this copy may read, in front or not; -1 = no such rule
 
 // Before arming. An unhooked row stays stock; FP-01 needs IN-06. False if a handler could not be registered.
 bool attach();
+// After attach(). config\IvaliceLegacy\controller.txt holds 1 to 4 when a split-screen launcher gave this copy its own controller.
+void read_own_pad(const wchar_t* x64_dir);
 
 struct counters {
     volatile uint64_t forced;        // FP-01: Window/Borderless held active
@@ -49,6 +52,7 @@ status_view status();
 void test_set_keep_running(bool on);
 void test_set_foreground(int32_t forced);   // -1 = ask Windows; 0 = another window; 1 = the game; 2 = another copy
 void test_set_neutral_ready(bool ready);     // as attach() would decide
+void test_set_own_pad(int32_t slot);         // -1 = none
 void test_reset();
 int32_t fp01(patch::ctx* c, uint32_t epoch);
 int32_t fp03(patch::ctx* c, uint32_t epoch);

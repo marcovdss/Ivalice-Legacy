@@ -32,6 +32,7 @@ UPDATE = {VT_WINDOW: (0x7A40B0, 0), VT_BORDERLESS: (0x7A3E00, 2), VT_FULLSCREEN:
           VT_LOSE_FOCUS: (0x7A3F80, 1)}
 APP_POINTER, APP, APP_VTABLE, APP_ACTIVE = 0x2EA5368, 0x1F7E350, 0x8C5760, 0x1F7E377
 FOCUS_FLAG, XI_FOCUSED_PATH = 0x2EA5213, 0x7A223C
+XI_GET_STATE, XI_INDEX = 0x8C2AB0, 0x458
 DI_PAD_FINALIZE, DI_MOUSE_FINALIZE = 0x7A1C9F, 0x7A1A1E
 BLOCK, BLOCK_SIZE = 0x414, 0x3B
 MOUSE, MOUSE_SIZE = 0x1E8, 15
@@ -55,6 +56,9 @@ def declare(d):
     d.ILCT_FocusSetKeep.argtypes = [i32]
     d.ILCT_FocusSetForeground.argtypes = [i32]
     d.ILCT_FocusSetReady.argtypes = [i32]
+    d.ILCT_FocusSetOwnPad.argtypes = [i32]
+    d.ILCT_FocusReadOwnPad.argtypes = [ctypes.c_wchar_p]
+    d.ILCT_FocusReadOwnPad.restype = i32
     d.ILCT_FocusKeep.restype = i32
     d.ILCT_FocusReady.restype = i32
     d.ILCT_FocusConfigure.argtypes = [ctypes.c_char_p]
@@ -244,6 +248,52 @@ class HandlerTest(unittest.TestCase):
                 rest = struct.pack('<I', 0x80001234) + bytes(12)
                 self.assertEqual(frame.get(0x28, 16), rest if connected else struct.pack('<I', 0x1234) + bytes(range(1, 13)))
                 self.assertEqual((frame.get(0x20, 8), frame.get(0x38, 8)), (bytes(8), b'\xEE' * 8), 'nothing beside it')
+
+    def test_a_copy_with_its_own_controller_reads_that_one_only(self):
+        asked = []
+
+        @ctypes.WINFUNCTYPE(u32, u32, ctypes.c_void_p)
+        def get_state(slot, out):
+            asked.append(slot)
+            ctypes.memmove(out, struct.pack('<I', 100 + slot) + bytes([slot]) * 12, 16)
+            return 0
+
+        stock = ctypes.string_at(XI_GET_STATE, 8)
+        self.f.twin.poke(XI_GET_STATE, struct.pack('<Q', ctypes.cast(get_state, ctypes.c_void_p).value))
+        self.addCleanup(self.f.twin.poke, XI_GET_STATE, stock)
+        self.d.ILCT_FocusSetKeep(1)
+        self.d.ILCT_FocusSetOwnPad(1)
+        real = struct.pack('<I', 0x1234) + bytes(range(1, 13))
+        for foreground, zf in ((1, 0x40), (0, 0), (2, 0)):
+            for index in range(4):
+                with self.subTest(foreground=foreground, index=index):
+                    asked.clear()
+                    self.d.ILCT_FocusSetForeground(foreground)
+                    frame, dev, c = self.xinput_frame(), Buffer(0x470), iso.Ctx()
+                    dev.put(XI_INDEX, struct.pack('<I', index))
+                    c.rsp, c.rbx, c.rflags = frame.addr, dev.addr, 0x202 | zf
+                    self.assertEqual(self.f.call(6, c), RUN_ORIGINAL if zf else RESUME)
+                    mine = struct.pack('<I', 101) + bytes([1]) * 12
+                    self.assertEqual((frame.get(0x28, 16), c.rdi, asked), (mine, 0, [1]) if index == 0 else (bytes(16), 1167, []))
+                    self.assertEqual(frame.get(0x38, 8), b'\xEE' * 8, 'nothing beside it')
+        self.d.ILCT_FocusSetOwnPad(0)
+        frame, dev, c = self.xinput_frame(), Buffer(0x470), iso.Ctx()
+        c.rsp, c.rbx, c.rflags = frame.addr, dev.addr, 0x202
+        self.f.call(6, c)
+        self.assertEqual(frame.get(0x28, 16), real, 'the first controller: what the game read itself')
+
+    def test_the_own_controller_comes_from_the_launchers_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'scripts/config/IvaliceLegacy/controller.txt'
+            path.parent.mkdir(parents=True)
+            for text, slot in ((None, -1), ('', -1), ('0', -1), ('5', -1), ('pad', -1), ('1', 0), ('2\r\n', 1), ('4', 3)):
+                with self.subTest(text=text):
+                    self.d.ILCT_FocusSetOwnPad(-1)
+                    if text is not None:
+                        path.write_text(text, newline='')
+                    self.assertEqual(self.d.ILCT_FocusReadOwnPad(folder), slot)
+            self.d.ILCT_FocusSetReady(0)
+            self.assertEqual(self.d.ILCT_FocusReadOwnPad(folder), -1, 'without the hook the rule does not exist')
 
     def device_case(self, which, area, size, finalize):
         dev = Buffer(0x470)

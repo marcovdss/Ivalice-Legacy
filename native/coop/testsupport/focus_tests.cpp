@@ -25,6 +25,14 @@ void ILCT_FocusSetKeep(int32_t on) { focus::test_set_keep_running(on != 0); }
 
 void ILCT_FocusSetForeground(int32_t forced) { focus::test_set_foreground(forced); }
 
+void ILCT_FocusSetOwnPad(int32_t slot) { focus::test_set_own_pad(slot); }
+
+int32_t ILCT_FocusReadOwnPad(const wchar_t* x64_dir)
+{
+    focus::read_own_pad(x64_dir);
+    return focus::own_pad();
+}
+
 void ILCT_FocusSetReady(int32_t ready) { focus::test_set_neutral_ready(ready != 0); }
 
 int32_t ILCT_FocusKeep(void) { return focus::keep_running() ? 1 : 0; }

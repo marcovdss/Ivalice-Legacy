@@ -229,6 +229,11 @@ void log_attach()
         log::post(log::ERR, "guest interactions could not attach (game code differs at their rows): guests cannot "
                             "use doors, chests, crystals, NPCs or loot; everything else runs");
     }
+    if (focus::own_pad() >= 0) {
+        log::line l;
+        l.s("this copy reads controller ").u(static_cast<uint32_t>(focus::own_pad()) + 1).s(" only, in front or not");
+        log::post(log::INFO, l);
+    }
 }
 
 void log_applied(const ilc_settings& s)
@@ -764,6 +769,7 @@ bool run_steps()
     }
     // Its rows stay stock if it cannot attach; no fault bit.
     focus::attach();
+    focus::read_own_pad(g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr);
     // RENDER is latched faulted unless the frame hook's draw functions hold the pinned bytes.
     if (!hud::attach(g_host.image_base)) {
         patch::fault_subsystem(ILC_SUBSYS_RENDER);
