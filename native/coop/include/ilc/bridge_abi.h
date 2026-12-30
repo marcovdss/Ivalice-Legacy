@@ -496,7 +496,6 @@
     X(ILC_CAPT_, TIMEOUT, 3, "no fresh press within 20 s")                                                  \
     X(ILC_CAPT_, NO_INPUT, 4, "the seat has no connected pad and does not own the keyboard (never for seat 0)")
 
-// E(json name, C++ type, underlying type, item list).
 #define ILC_ONLINE_ACTIONS(X)                                                                             \
     X(ILC_ONLINE_, HOST, 1, "route: opens this game under a new party code and copies the code")          \
     X(ILC_ONLINE_, CONNECT, 2, "route: joins the game whose party code is on the clipboard")              \
@@ -554,6 +553,7 @@
     X(ILC_ONLINE_RIGHT_, PLAY, 1, "always given")                                                         \
     X(ILC_ONLINE_RIGHT_, EXTRA, 2, "shops, equipment, story talks")
 
+// E(json name, C++ type, underlying type, item list).
 #define ILC_ENUMS(E)                                                                                        \
     E(op, ilc_op, uint32_t, ILC_OPS)                                                                        \
     E(error, ilc_error, int32_t, ILC_ERRORS)                                                                \

@@ -12,7 +12,7 @@ namespace ilc::online {
 // signs of text tags, Lua patterns and markup become "?". A name without a letter or digit becomes "Player".
 void clean_name(const char* raw, size_t cap, uint8_t (&out)[ILC_ONLINE_NAME_MAX]);
 
-// For the side that joins, and for whatever ends the host's own session.
+// What a player reads about their own session.
 const char* sentence(uint32_t reason);
 
 // What the host reads about one friend: the name, then this. nullptr for a reason without one.
