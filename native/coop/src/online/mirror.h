@@ -1,0 +1,28 @@
+// Gives the units of a friend's game what the host told about theirs. Game thread only.
+#pragma once
+
+#include <stdint.h>
+
+#include "online/scene.h"
+#include "session/reader.h"
+
+namespace ilc::online {
+
+constexpr uintptr_t STATUS_CHANGE = 0x30E360;   // VA
+
+// The game's own status change. `op`: 0 and 1 take a timed or a lasting status away, 3 and 4 give one.
+using status_fn = void (*)(void* record, void* source, uint8_t id, int32_t ticks, int32_t period, uint32_t flags, int32_t op);
+
+struct mirror_counts {
+    uint32_t matched;
+    uint32_t missing;       // told by the host, not found here
+    uint32_t extra;         // here, never told by the host
+};
+
+void mirror_clear();
+// Does nothing while the two games stand in different places. Only for a game whose own decisions are held.
+bool mirror_step(session::game_reader& r, const scene& s, status_fn status, mirror_counts* out);
+// The host's unit that stands behind one of this game's actors, or null.
+const scene_unit* mirror_of(const scene& s, uintptr_t actor);
+
+}

@@ -1,0 +1,257 @@
+// See mirror.h.
+#include "online/mirror.h"
+
+#include <string.h>
+
+#include "hud/snapshot_facts.h"
+#include "online/unit_facts.h"
+#include "online/units_here.h"
+#include "runtime/probe.h"
+
+namespace ilc::online {
+namespace {
+
+namespace sf = hud::snapfacts;
+using namespace unit_facts;
+using session::game_reader;
+
+constexpr uint32_t HERE_MAX = 128;
+constexpr float OTHER_LETTER = 1.0e6f;       // in square metres: a foe with the same letter comes first
+
+// Flags of 0x30E360.
+constexpr uint32_t ANYWAY = 1u << 0;         // past the test the world hold answers
+constexpr uint32_t NOT_COUNTED = 1u << 1;    // the statistics leave it out
+constexpr uint32_t NO_NAME = 1u << 4;        // the status name does not pop up
+constexpr int32_t TAKE_TIMED = 0;
+constexpr int32_t TAKE_LASTING = 1;
+constexpr int32_t GIVE_TIMED = 3;
+constexpr int32_t GIVE_LASTING = 4;
+constexpr int32_t USUAL_PERIOD = -1;
+constexpr uint32_t KO = 1u << 0;
+
+struct local {
+    unit_here here;
+    unit_in_record who;
+    bool taken;
+};
+
+struct twin {
+    uint32_t theirs;        // the host's number, 0 none
+    uint32_t ours;
+    uint32_t told;          // the last UNIT whose statuses went in
+    uintptr_t actor;
+};
+
+twin g_twins[UNITS_MAX];    // the same places as scene::units
+local g_here[HERE_MAX];
+uint32_t g_here_count = 0;
+
+struct gatherer {
+    game_reader& r;
+    uint16_t layout[PARTY_LAYOUT];
+};
+
+void gather(void* self, const unit_here& u)
+{
+    gatherer& g = *static_cast<gatherer*>(self);
+    move_entry place = {};
+    if (g_here_count == HERE_MAX) {
+        return;
+    }
+    local& l = g_here[g_here_count];
+    l = {};
+    l.here = u;
+    if (who_is(g.r, u, g.layout, &l.who) && read_place(g.r, u.actor, &place)) {
+        memcpy(l.who.at, place.at, sizeof(place.at));
+        ++g_here_count;
+    }
+}
+
+local* find_here(uint32_t number)
+{
+    for (uint32_t i = 0; i < g_here_count; ++i) {
+        if (g_here[i].here.number == number) {
+            return &g_here[i];
+        }
+    }
+    return nullptr;
+}
+
+// Below zero: another kind of unit.
+float distance(const scene_unit& theirs, const local& ours)
+{
+    const unit_in_record& a = theirs.who;
+    const unit_in_record& b = ours.who;
+    if (a.member != b.member || a.foe != b.foe || a.type != b.type) {
+        return -1;
+    }
+    if (a.member != NO_MEMBER) {
+        return 0;
+    }
+    const float* const at = theirs.moved ? theirs.move.at : a.at;
+    float sum = a.copy == b.copy ? 0 : OTHER_LETTER;
+    for (uint32_t k = 0; k < 3; ++k) {
+        sum += (at[k] - b.at[k]) * (at[k] - b.at[k]);
+    }
+    return sum;
+}
+
+struct offer {
+    local* mate;
+    float apart;
+};
+
+offer closest(const scene_unit& theirs)
+{
+    offer best = {};
+    for (uint32_t k = 0; k < g_here_count; ++k) {
+        const float apart = g_here[k].taken ? -1 : distance(theirs, g_here[k]);
+        if (apart >= 0 && (best.mate == nullptr || apart < best.apart)) {
+            best = {&g_here[k], apart};
+        }
+    }
+    return best;
+}
+
+// The closest pair first, so one far foe does not take the partner of a near one.
+void pair_up(const scene& s)
+{
+    offer offers[UNITS_MAX] = {};
+    for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+        if (s.units[i].taken && g_twins[i].theirs == 0) {
+            offers[i] = closest(s.units[i]);
+        }
+    }
+    for (;;) {
+        uint32_t best = UNITS_MAX;
+        for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+            if (offers[i].mate != nullptr && offers[i].mate->taken) {
+                offers[i] = closest(s.units[i]);
+            }
+            if (offers[i].mate != nullptr && (best == UNITS_MAX || offers[i].apart < offers[best].apart)) {
+                best = i;
+            }
+        }
+        if (best == UNITS_MAX) {
+            return;
+        }
+        local& mate = *offers[best].mate;
+        mate.taken = true;
+        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor};
+        offers[best] = {};
+    }
+}
+
+template <typename T>
+void keep(uintptr_t at, T now, T want)
+{
+    if (now != want) {
+        store_game(reinterpret_cast<void*>(at), &want, sizeof(want));
+    }
+}
+
+void statuses(uintptr_t battle, const unit_record& now, const unit_record& want, uint32_t scale, bool first, status_fn status)
+{
+    void* const record = reinterpret_cast<void*>(battle);
+    const uint32_t flags = ANYWAY | NOT_COUNTED | (first ? NO_NAME : 0);
+    for (uint32_t i = 0; i < STATUSES; ++i) {
+        const uint8_t id = static_cast<uint8_t>(i);
+        const uint32_t bit = 1u << i;
+        const int32_t ticks = static_cast<int32_t>(static_cast<uint64_t>(want.left_ms[i]) * 3 * scale / 10);
+        if ((now.timed & ~want.timed & bit) != 0) {
+            status(record, nullptr, id, 0, USUAL_PERIOD, flags, TAKE_TIMED);
+        }
+        if ((now.lasting & ~want.lasting & bit) != 0) {
+            status(record, nullptr, id, 0, USUAL_PERIOD, flags, TAKE_LASTING);
+        }
+        if ((~now.lasting & want.lasting & bit) != 0) {
+            status(record, nullptr, id, 0, USUAL_PERIOD, flags | NO_NAME, GIVE_LASTING);
+        }
+        if ((~now.timed & want.timed & bit) != 0) {
+            status(record, nullptr, id, ticks, USUAL_PERIOD, flags, GIVE_TIMED);
+        } else if ((want.timed & bit) != 0) {
+            store_game(reinterpret_cast<void*>(battle + sf::REC_DURATIONS + 4 * i), &ticks, sizeof(ticks));
+        }
+    }
+}
+
+// A fall is told by the status, so the HP must be 0 before it; somebody who gets up has HP after it.
+void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint32_t scale, status_fn status)
+{
+    unit_record now = {};
+    const unit_record& want = u.values;
+    if (u.told == 0 || !read_values(r, battle, scale, &now)) {
+        return;
+    }
+    keep(battle + sf::REC_LEVEL, now.level, want.level);
+    keep(battle + sf::REC_HP_MAX, now.hp_max, want.hp_max);
+    keep(battle + REC_MP_MAX, now.mp_max, want.mp_max);
+    keep(battle + REC_MP, now.mp, want.mp);
+    keep(battle + REC_MIST, now.mist, want.mist);
+    const bool falls = (want.timed & KO) != 0;
+    if (falls) {
+        keep(battle + sf::REC_HP, now.hp, want.hp);
+    }
+    if (t.told != u.told) {
+        statuses(battle, now, want, scale, t.told == 0, status);
+        t.told = u.told;
+    }
+    if (!falls && r.u32(battle + sf::REC_HP, &now.hp)) {
+        keep(battle + sf::REC_HP, now.hp, want.hp);
+    }
+}
+
+}
+
+void mirror_clear()
+{
+    memset(static_cast<void*>(g_twins), 0, sizeof(g_twins));
+}
+
+const scene_unit* mirror_of(const scene& s, uintptr_t actor)
+{
+    for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+        const twin& t = g_twins[i];
+        if (t.theirs != 0 && t.actor == actor && s.units[i].taken && s.units[i].who.number == t.theirs) {
+            return &s.units[i];
+        }
+    }
+    return nullptr;
+}
+
+bool mirror_step(game_reader& r, const scene& s, status_fn status, mirror_counts* out)
+{
+    uint32_t location = 0;
+    const uint32_t scale = time_scale(r);
+    gatherer g = {r, {}};
+    *out = {};
+    if (!s.entered || !area_here(r, &location) || location != s.area.location || scale == 0 || !layout_here(r, g.layout)) {
+        return false;
+    }
+    g_here_count = 0;
+    if (!each_unit(r, gather, &g)) {
+        return false;
+    }
+    for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+        twin& t = g_twins[i];
+        local* const l = t.theirs != 0 && s.units[i].taken && s.units[i].who.number == t.theirs ? find_here(t.ours) : nullptr;
+        if (l == nullptr || l->here.actor != t.actor) {
+            t = {};
+        } else {
+            l->taken = true;
+        }
+    }
+    pair_up(s);
+    for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+        const local* const l = g_twins[i].theirs != 0 ? find_here(g_twins[i].ours) : nullptr;
+        if (l != nullptr) {
+            ++out->matched;
+            values(r, g_twins[i], s.units[i], l->here.battle, scale, status);
+        }
+    }
+    out->missing = s.count - out->matched;
+    out->extra = g_here_count - out->matched;
+    return true;
+}
+
+}

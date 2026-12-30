@@ -4,6 +4,7 @@
 
 #include <string.h>
 
+#include "online/mirror.h"
 #include "online/online.h"
 #include "online/party_code.h"
 #include "online/scene.h"
@@ -195,6 +196,86 @@ void ILCT_OnlineStartAttach(void) { online::world_start_attach(); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
 uint32_t ILCT_OnlineWorldStarts(void) { return online::world_starts(); }
 void ILCT_OnlineStartWorld(void) { online::test_world_started(); }
+
+static online::scene g_mirror_scene;
+static uint32_t g_status_calls[8];
+
+// What 0x30E360 does to the record, without the game around it.
+static void fake_status(void* record, void*, uint8_t id, int32_t ticks, int32_t, uint32_t flags, int32_t op)
+{
+    uint8_t* const rec = static_cast<uint8_t*>(record);
+    uint32_t* const bits = reinterpret_cast<uint32_t*>(rec + (op == 0 || op == 3 ? 0x64 : 0x3C));
+    ++g_status_calls[op];
+    g_status_calls[5] += (flags & 3) == 3 ? 0 : 1;
+    g_status_calls[6] += (flags & 0x10) != 0 ? 1 : 0;
+    g_status_calls[7] += id == 0 && op == 3 && *reinterpret_cast<uint32_t*>(rec + 0x48) != 0 ? 1 : 0;
+    if (op < 2) {
+        *bits &= ~(1u << id);
+        return;
+    }
+    *bits |= 1u << id;
+    if (op == 3) {
+        reinterpret_cast<int32_t*>(rec + 0xBC)[id] = ticks;
+    }
+}
+
+void ILCT_MirrorClear(void)
+{
+    online::mirror_clear();
+    online::scene_clear(g_mirror_scene);
+    online::watch_restart();
+    memset(g_status_calls, 0, sizeof(g_status_calls));
+}
+
+// The host's world as a friend's table. False when a record was refused.
+int32_t ILCT_MirrorHear(uint64_t image, uint64_t now)
+{
+    static bool ok;
+    ok = true;
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::watch_step(r, now, [](void* s, const online::record& rec) { ok = online::scene_apply(*static_cast<online::scene*>(s), rec) && ok; },
+                       &g_mirror_scene);
+    return ok ? 1 : 0;
+}
+
+// Out: matched, missing, extra, then the calls of each status op, calls with wrong flags, without a name, and falls with HP left.
+int32_t ILCT_MirrorStep(uint64_t image, uint32_t out[11])
+{
+    online::mirror_counts n = {};
+    session::game_reader r(static_cast<uintptr_t>(image));
+    const bool ok = online::mirror_step(r, g_mirror_scene, fake_status, &n);
+    out[0] = n.matched;
+    out[1] = n.missing;
+    out[2] = n.extra;
+    memcpy(out + 3, g_status_calls, sizeof(g_status_calls));
+    memset(g_status_calls, 0, sizeof(g_status_calls));
+    return ok ? 1 : 0;
+}
+
+uint32_t ILCT_MirrorOf(uint64_t actor)
+{
+    const online::scene_unit* const u = online::mirror_of(g_mirror_scene, static_cast<uintptr_t>(actor));
+    return u != nullptr ? u->who.number : 0;
+}
+
+// Out: mean and worst nanoseconds of a step.
+void ILCT_MirrorCost(uint64_t image, uint32_t steps, uint64_t out[2])
+{
+    LARGE_INTEGER rate, before, after;
+    QueryPerformanceFrequency(&rate);
+    out[0] = out[1] = 0;
+    for (uint32_t i = 0; i < steps; ++i) {
+        online::mirror_counts n;
+        QueryPerformanceCounter(&before);
+        session::game_reader r(static_cast<uintptr_t>(image));
+        online::mirror_step(r, g_mirror_scene, fake_status, &n);
+        QueryPerformanceCounter(&after);
+        const uint64_t ns = static_cast<uint64_t>(after.QuadPart - before.QuadPart) * 1000000000u / static_cast<uint64_t>(rate.QuadPart);
+        out[0] += ns;
+        out[1] = ns > out[1] ? ns : out[1];
+    }
+    out[0] /= steps;
+}
 
 uint32_t ILCT_OnlineLeftOut(void) { return online::watch_left_out(); }
 

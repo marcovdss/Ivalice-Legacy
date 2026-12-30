@@ -14,6 +14,7 @@ struct scene_unit {
     bool moved;             // `move` is valid
     unit_in_record who;
     unit_record values;
+    uint32_t told;          // another number for every UNIT, 0 none yet
     move_entry move;
     uint32_t move_ms;
 };
@@ -26,6 +27,7 @@ struct scene {
     uint32_t count;
     uint32_t checks_ok;
     uint32_t checks_bad;    // the table and the host disagree
+    uint32_t told;
 };
 
 void scene_clear(scene& s);

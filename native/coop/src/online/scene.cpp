@@ -102,6 +102,7 @@ bool scene_apply(scene& s, const record& r)
             return false;
         }
         u->values = r.unit;
+        u->told = ++s.told;
         return true;
     case REC_PARTY:
         s.party = r.party;

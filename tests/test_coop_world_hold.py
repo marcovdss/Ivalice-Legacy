@@ -204,6 +204,40 @@ class WorldHoldTest(unittest.TestCase):
                 open_rows = [r for r in (*ENTRIES, *CALLS) if self.d.ILCT_OnlineRowOpen(self.twin.index[r])]
                 self.assertEqual(open_rows, [])
 
+    def test_the_status_writer_as_the_mirror_calls_it(self):
+        """0x30E360 past the held test: the bit, the time and the actor's fall, no reward and no word to its script."""
+        self.install()
+        self.emulator(True)
+        writer, owner, rewards, fall, talk = (0x30E360, 0x30E88C), 0x31B860, 0x312280, 0x300FC0, 0x3299B0
+        name, recount, get_up = 0x3284D0, 0x30FED0, 0x301140
+        cases = [('slow', 5, 1234, 3, (0, 0), (1 << 5, 0), {name}), ('slow, no name', 5, 1234, 3 | 0x10, (0, 0), (1 << 5, 0), set()),
+                 ('fall', 0, 0, 3, (0, 0), (1, 0), {name, fall}), ('up', 0, 0, 3, (1, 0), (0, 0), {get_up}),
+                 ('worn', 20, 0, 3, (0, 0), (0, 1 << 20), {name}), ('taken off', 20, 0, 3, (0, 1 << 20), (0, 0), set())]
+        for what, status, ticks, flags, before, after, called in cases:
+            with self.subTest(what):
+                op = {(True, True): 3, (False, True): 0, (True, False): 4, (False, False): 1}[after > before, before[1] == after[1]]
+                self.unit()
+                uc = self.emu.uc
+                uc.mem_write(RECORD + 5, b'\x01')
+                uc.mem_write(RECORD + 0x64, struct.pack('<I', before[0]))
+                uc.mem_write(RECORD + 0x3C, struct.pack('<I', before[1]))
+                uc.mem_write(STACK_AT + 0x28, struct.pack('<iiIiii', 77, 0, flags, 0, op, 0))
+                out = self.play(writer[0], writer, answers={owner: ACTOR, RESTING: 1}, RCX=RECORD, RDX=0, R8=status, R9=ticks)
+                self.assertEqual(out['exit'], BACK)
+                now = {at: self.word_after(out, RECORD + at) for at in (0x64, 0x3C, 0xBC + 4 * status)}
+                self.assertEqual((now[0x64], now[0x3C]), after)
+                if op == 3:
+                    self.assertEqual(now[0xBC + 4 * status], ticks)
+                calls = set(out['calls'])
+                self.assertNotIn(rewards, calls)
+                self.assertNotIn(NO_EFFECT_ON, calls, 'the held test is not asked')
+                self.assertEqual(calls & {name, fall, talk, get_up}, called)
+                self.assertIn(recount, calls)
+
+    def word_after(self, out, at):
+        old = self.emu.uc.mem_read(at, 4)
+        return struct.unpack('<I', bytes(out['final'].get(at + k, old[k]) for k in range(4)))[0]
+
     def test_a_world_that_starts_is_counted(self):
         """0x36FCC0 is reached from two script calls only, so a change of area never gets here."""
         call, party = 0x36FCF2, 0x233C10
