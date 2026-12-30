@@ -332,6 +332,62 @@ function M.create(opts)
     return call(E.op.PUSH_HUD_STATES, bytes, nil)
   end
 
+  -- Online. A command returns true once it is queued; get_online tells what became of it. nil and NOT_READY: co-op is off.
+  local function online(action, fields)
+    if not E.op.ONLINE_COMMAND then return nil, 'unsupported' end
+    local size = C.size('ilc_online_command')
+    fields.header = C.header('ONLINE_COMMAND', size)
+    fields.action = E.online_action[action]
+    local r, err = call(E.op.ONLINE_COMMAND, C.encode('ilc_online_command', fields), nil)
+    if not r then return nil, err end
+    return true
+  end
+
+  local function opening(action, route)
+    local id = E.online_route and E.online_route[route]
+    if not id or route == 'NONE' then return nil, 'unknown route ' .. tostring(route) end
+    return online(action, {route = id})
+  end
+
+  -- The party code never comes through here: the module copies and reads it itself.
+  -- route: 'LAN' or 'STEAM' ('LOCAL' only with the diagnostics.localRoute setting).
+  function B.online_host(route) return opening('HOST', route) end
+  function B.online_connect_copied(route) return opening('CONNECT', route) end
+  function B.online_copy_code() return online('COPY_CODE', {}) end
+  function B.online_close() return online('CLOSE', {}) end
+
+  local function rights(extra) return E.online_right.PLAY | (extra and E.online_right.EXTRA or 0) end
+  -- extra: the friend may also use shops, equipment and story talks. To play is always allowed.
+  function B.online_answer(peer, yes, extra)
+    if not E.online_right then return nil, 'unsupported' end
+    return online('ANSWER', {peer = peer, accept = yes and 1 or 0, rights = yes and rights(extra) or 0})
+  end
+  function B.online_rights(peer, extra)
+    if not E.online_right then return nil, 'unsupported' end
+    return online('RIGHTS', {peer = peer, rights = rights(extra)})
+  end
+  function B.online_kick(peer) return online('KICK', {peer = peer}) end
+
+  -- {state, route, reason (enum names), text (one sentence or ''), notice, ready, available, returning, extra,
+  --  asks = {peer, name, waiting} or nil, peers = {{peer, name, present, extra, round_trip_ms, silent_ms}, ...}}
+  function B.get_online()
+    if not E.op.GET_ONLINE then return nil, 'unsupported' end
+    local r, err = call(E.op.GET_ONLINE, nil, 'ilc_online')
+    if not r then return nil, err end
+    local function text(v) return (v:gsub('%z.*$', '')) end
+    local function may(v) return v & E.online_right.EXTRA ~= 0 end
+    local out = {state = C.name_of('online_state', r.state), route = C.name_of('online_route', r.route),
+                 reason = C.name_of('online_reason', r.reason), text = text(r.text), notice = r.notice, ready = r.ready == 1,
+                 available = r.available == 1, returning = r.returning == 1, extra = may(r.rights), peers = {}}
+    if r.asks_peer ~= 0 then out.asks = {peer = r.asks_peer, name = text(r.asks_name), waiting = r.asks_count} end
+    for i = 1, math.min(r.peer_count, #r.peers) do
+      local p = r.peers[i]
+      out.peers[i] = {peer = p.peer, name = text(p.name), present = p.present == 1, extra = may(p.rights),
+                      round_trip_ms = p.round_trip_ms, silent_ms = p.silent_ms}
+    end
+    return out
+  end
+
   -- Class skill orders use request ids 0x5C000000 and up. Whoever empties the queue keeps the other side's events for it.
   local ORDER_IDS, orders, waiting, outcome, kept = 0x5C, 0, nil, nil, {}
   local function sort(reply, page)

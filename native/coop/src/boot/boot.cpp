@@ -11,6 +11,7 @@
 #include "ilc/bridge_defaults.h"
 #include "input/input_service.h"
 #include "movement/movement.h"
+#include "online/online.h"
 #include "patch/patch_engine.h"
 #include "runtime/diag.h"
 #include "runtime/game_thread.h"
@@ -956,6 +957,7 @@ DWORD WINAPI init_main(void*)
             if (now > last_tick + REAP_AFTER_MS) {
                 gtq::reap();
             }
+            online::log_changes();
             log_beat(watch);
             diag::beat_end(beat_started);
         }
@@ -1106,6 +1108,7 @@ void on_cleanup()
     set_flags(0, ILC_BOOTF_ARMED);
     ReleaseSRWLockExclusive(&g_arm_lock);
     record(EV_DISARMED);
+    online::shut_down();
     gtq::reap();
     SetEvent(g_stop);
     if (WaitForSingleObject(g_thread, CLEANUP_JOIN_MS) == WAIT_OBJECT_0) {

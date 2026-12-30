@@ -145,6 +145,11 @@ SOURCES += ['src/overlay/menu_aa.cpp']
 SOURCES += ['src/growth/growth.cpp']
 # Class skills on the Quickening rows (SK-01).
 SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
+# Online: the session kept by the network module, which this DLL only looks up.
+SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/text.cpp', 'src/online/party_code.cpp',
+            'src/online/clipboard.cpp']
+ONLINE_SYSTEM_LIBS = ['-lbcrypt']
+NET_HEADER = '../net/include/iln.h'
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))
 MINHOOK_LOCK = 'third_party/minhook/minhook.lock.json'
 # SDL 2.32.10, static, pinned in its lock.
@@ -199,6 +204,7 @@ TEST_SOURCES += ['testsupport/map_build_tests.cpp']
 TEST_SOURCES += ['testsupport/menu_aa_tests.cpp']
 TEST_SOURCES += ['testsupport/growth_tests.cpp']
 TEST_SOURCES += ['testsupport/skills_tests.cpp']
+TEST_SOURCES += ['testsupport/online_tests.cpp']
 SCHEMA_TOOL = 'tools/bridge_schema.cpp'
 DEF_FILE = 'coop.def'
 CXXFLAGS = ['-std=c++20', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror', '-fno-exceptions', '-fno-rtti',
@@ -212,7 +218,7 @@ LDFLAGS = ['-shared', '-s', '-static-libgcc', '-static-libstdc++', '-Wl,--entry,
 
 def source_files() -> list[str]:
     """Every file that goes into the image, as sorted paths relative to native/coop."""
-    files = {DEF_FILE, SDL2_LOCK, MINHOOK_LOCK, *SOURCES}
+    files = {DEF_FILE, SDL2_LOCK, MINHOOK_LOCK, NET_HEADER, *SOURCES}
     for folder in ('include', 'src'):
         files.update(p.relative_to(HERE).as_posix() for p in (HERE / folder).rglob('*') if p.is_file())
     return sorted(files)
@@ -295,7 +301,7 @@ def sdl2_inputs(compiler: Path, tarball: Path | None) -> tuple[dict, list[str], 
             return path.resolve().as_posix()
 
     include = ['-isystem', rel(SDL2_DIR / 'include')]
-    link = [rel(SDL2_DIR / build_sdl2.LIB_NAME), *SDL2_SYSTEM_LIBS]
+    link = [rel(SDL2_DIR / build_sdl2.LIB_NAME), *SDL2_SYSTEM_LIBS, *ONLINE_SYSTEM_LIBS]
     return manifest, include, link
 
 

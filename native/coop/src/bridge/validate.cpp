@@ -603,6 +603,29 @@ bool validate_settings(const ilc_settings& s, reject* out)
     return check_hotkey_clashes(s, out);
 }
 
+bool validate_online_command(const ilc_online_command& c, reject* out)
+{
+    using C = ilc_online_command;
+    if (!check_fields(c, 0, out)) {
+        return false;
+    }
+    const bool opens = c.action == ILC_ONLINE_HOST || c.action == ILC_ONLINE_CONNECT;
+    if (opens == (c.route == ILC_ONLINE_ROUTE_NONE)) {
+        return fail(out, ILC_E_BAD_FIELD, FID(C, route), 0, 0);
+    }
+    const bool to_peer = c.action == ILC_ONLINE_ANSWER || c.action == ILC_ONLINE_RIGHTS || c.action == ILC_ONLINE_KICK;
+    if (to_peer == (c.peer == 0)) {
+        return fail(out, ILC_E_BAD_FIELD, FID(C, peer), 0, 0);
+    }
+    if (c.accept != 0 && c.action != ILC_ONLINE_ANSWER) {
+        return fail(out, ILC_E_BAD_FIELD, FID(C, accept), 0, 0);
+    }
+    if (c.rights != 0 && c.action != ILC_ONLINE_ANSWER && c.action != ILC_ONLINE_RIGHTS) {
+        return fail(out, ILC_E_BAD_FIELD, FID(C, rights), 0, 0);
+    }
+    return true;
+}
+
 bool validate_growth(const ilc_growth& g, reject* out)
 {
     using G = ilc_growth;

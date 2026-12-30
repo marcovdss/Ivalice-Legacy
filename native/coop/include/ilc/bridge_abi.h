@@ -38,7 +38,11 @@
     X(THEME_NAME_MAX, 32u, "HUD theme: bytes of a theme's shown name in the theme list")                 \
     X(THEMES_MAX, 16u, "HUD theme: entries in a theme list reply (the three built-ins first)")           \
     X(GROWTH_LEVEL_MAX, 99u, "job growth: the highest level")                                            \
-    X(GROWTH_JOB_BYTES, 200u, "job growth: bytes of a member's per-level jobs (two per level 0..99)")
+    X(GROWTH_JOB_BYTES, 200u, "job growth: bytes of a member's per-level jobs (two per level 0..99)")     \
+    X(ONLINE_FRIENDS, 3u, "online: friends a host can have")                                              \
+    X(ONLINE_NAME_CHARS, 24u, "online: longest name shown")                                               \
+    X(ONLINE_NAME_MAX, 32u, "online: bytes of a shown name, zero-filled")                                 \
+    X(ONLINE_TEXT_MAX, 128u, "online: bytes of the sentence, zero-filled")
 
 // Enums: X(PREFIX, NAME, value, doc) declares PREFIXNAME = value.
 #define ILC_OPS(X)                                                                                          \
@@ -55,6 +59,8 @@
     X(ILC_OP_, GET_THEMES, 11, "in: nothing; out: ilc_themes_reply, the HUD themes the Mod Menu offers (built-ins, then valid player themes)") \
     X(ILC_OP_, GET_GROWTH, 12, "in: nothing; out: ilc_growth, the job growth history of members 0..5 for the save handler (a member whose history does not match its record now is left out); BUSY: ask again") \
     X(ILC_OP_, SET_GROWTH, 13, "in: ilc_growth with RESET (a new game or the title) or LOAD (a loaded save's record; members left out start at their level); out: nothing. Checked against the restored records at the first world") \
+    X(ILC_OP_, ONLINE_COMMAND, 14, "in: ilc_online_command; out: nothing. 0 = queued, GET_ONLINE says what became of it; NOT_READY while co-op is off or not running; BUSY: ask again") \
+    X(ILC_OP_, GET_ONLINE, 15, "in: nothing; out: ilc_online")                                            \
     X(ILC_OP_, TEST_SAFE_POINT, 0x7F01, "debug: run the settings safe point now; NOT_AVAILABLE once the boot started its init thread")
 
 #define ILC_ERRORS(X)                                                                                       \
@@ -91,7 +97,9 @@
     X(ILC_REC_, COUNTERS, 11, "")                                                                        \
     X(ILC_REC_, HUD_STATES, 12, "")                                                                      \
     X(ILC_REC_, THEMES, 13, "")                                                                          \
-    X(ILC_REC_, GROWTH, 14, "")
+    X(ILC_REC_, GROWTH, 14, "")                                                                           \
+    X(ILC_REC_, ONLINE_COMMAND, 15, "")                                                                   \
+    X(ILC_REC_, ONLINE, 16, "")
 
 #define ILC_STATES(X)                                                                                       \
     X(ILC_STATE_, INERT, 1, "no hooks, no threads, no game memory access: not started, unsupported build, duplicate copy, or shut down")\
@@ -489,6 +497,63 @@
     X(ILC_CAPT_, NO_INPUT, 4, "the seat has no connected pad and does not own the keyboard (never for seat 0)")
 
 // E(json name, C++ type, underlying type, item list).
+#define ILC_ONLINE_ACTIONS(X)                                                                             \
+    X(ILC_ONLINE_, HOST, 1, "route: opens this game under a new party code and copies the code")          \
+    X(ILC_ONLINE_, CONNECT, 2, "route: joins the game whose party code is on the clipboard")              \
+    X(ILC_ONLINE_, CLOSE, 3, "leaves; the others are told")                                               \
+    X(ILC_ONLINE_, ANSWER, 4, "host: peer, accept, rights: the answer to a friend who asks to join")      \
+    X(ILC_ONLINE_, RIGHTS, 5, "host: peer, rights")                                                       \
+    X(ILC_ONLINE_, KICK, 6, "host: peer")                                                                 \
+    X(ILC_ONLINE_, COPY_CODE, 7, "host: the party code goes to the clipboard again")
+
+#define ILC_ONLINE_ROUTES(X)                                                                              \
+    X(ILC_ONLINE_ROUTE_, NONE, 0, "")                                                                     \
+    X(ILC_ONLINE_ROUTE_, LAN, 1, "the same network")                                                      \
+    X(ILC_ONLINE_ROUTE_, STEAM, 2, "")                                                                    \
+    X(ILC_ONLINE_ROUTE_, LOCAL, 3, "two games on this PC; refused unless settings.network_mode is 1")
+
+#define ILC_ONLINE_STATES(X)                                                                              \
+    X(ILC_ONLINE_STATE_, OFF, 0, "")                                                                      \
+    X(ILC_ONLINE_STATE_, OPENING, 1, "host: not visible to friends yet")                                  \
+    X(ILC_ONLINE_STATE_, HOSTING, 2, "")                                                                  \
+    X(ILC_ONLINE_STATE_, FINDING, 3, "friend: looking for the host; with returning = 1 after a lost line") \
+    X(ILC_ONLINE_STATE_, PROVING, 4, "friend: checking the code")                                         \
+    X(ILC_ONLINE_STATE_, ASKING, 5, "friend: the host has the question")                                  \
+    X(ILC_ONLINE_STATE_, JOINED, 6, "")
+
+// 1 to 16 are the network module's own numbers.
+#define ILC_ONLINE_REASONS(X)                                                                             \
+    X(ILC_ONLINE_REASON_, NONE, 0, "")                                                                    \
+    X(ILC_ONLINE_REASON_, LEFT, 1, "")                                                                    \
+    X(ILC_ONLINE_REASON_, LOST, 2, "")                                                                    \
+    X(ILC_ONLINE_REASON_, KICKED, 3, "")                                                                  \
+    X(ILC_ONLINE_REASON_, REFUSED, 4, "")                                                                 \
+    X(ILC_ONLINE_REASON_, NO_ANSWER, 5, "the question stood for 60 s")                                    \
+    X(ILC_ONLINE_REASON_, WRONG_PASSWORD, 6, "")                                                          \
+    X(ILC_ONLINE_REASON_, VERSION, 7, "the build ids differ")                                             \
+    X(ILC_ONLINE_REASON_, FULL, 8, "")                                                                    \
+    X(ILC_ONLINE_REASON_, NOT_FOUND, 9, "")                                                               \
+    X(ILC_ONLINE_REASON_, BAD_DATA, 10, "")                                                               \
+    X(ILC_ONLINE_REASON_, NO_STEAM, 11, "")                                                               \
+    X(ILC_ONLINE_REASON_, STEAM_FAILED, 12, "")                                                           \
+    X(ILC_ONLINE_REASON_, PORT_TAKEN, 13, "")                                                             \
+    X(ILC_ONLINE_REASON_, SOCKET, 14, "")                                                                 \
+    X(ILC_ONLINE_REASON_, MEMORY, 15, "")                                                                 \
+    X(ILC_ONLINE_REASON_, CRYPTO, 16, "")                                                                 \
+    X(ILC_ONLINE_REASON_, MISSING, 32, "no network module, or one with another ABI")                      \
+    X(ILC_ONLINE_REASON_, COOP_OFF, 33, "")                                                               \
+    X(ILC_ONLINE_REASON_, NO_CODE, 34, "CONNECT: the clipboard has no party code")                         \
+    X(ILC_ONLINE_REASON_, CLIPBOARD_HELD, 35, "another program kept the clipboard for a second")            \
+    X(ILC_ONLINE_REASON_, IN_SESSION, 36, "HOST or CONNECT while a session is open")                      \
+    X(ILC_ONLINE_REASON_, LOCAL_OFF, 37, "LOCAL without settings.network_mode")                           \
+    X(ILC_ONLINE_REASON_, NO_PLAYER, 38, "no such peer, or this game is not the host")                    \
+    X(ILC_ONLINE_REASON_, IN_GAME, 39, "CONNECT with a save loaded")                                      \
+    X(ILC_ONLINE_REASON_, NOT_HOSTING, 40, "COPY_CODE")
+
+#define ILC_ONLINE_RIGHTS_ENUM(X)                                                                         \
+    X(ILC_ONLINE_RIGHT_, PLAY, 1, "always given")                                                         \
+    X(ILC_ONLINE_RIGHT_, EXTRA, 2, "shops, equipment, story talks")
+
 #define ILC_ENUMS(E)                                                                                        \
     E(op, ilc_op, uint32_t, ILC_OPS)                                                                        \
     E(error, ilc_error, int32_t, ILC_ERRORS)                                                                \
@@ -535,7 +600,12 @@
     E(hud_chain, ilc_hud_chain, uint8_t, ILC_HUD_CHAINS)                                                 \
     E(hud_tag, ilc_hud_tag, uint8_t, ILC_HUD_TAGS)                                                       \
     E(theme_flag, ilc_theme_flag, uint8_t, ILC_THEME_FLAGS)                                              \
-    E(growth_flag, ilc_growth_flag, uint8_t, ILC_GROWTH_FLAGS)
+    E(growth_flag, ilc_growth_flag, uint8_t, ILC_GROWTH_FLAGS)                                            \
+    E(online_action, ilc_online_action, uint8_t, ILC_ONLINE_ACTIONS)                                      \
+    E(online_route, ilc_online_route, uint8_t, ILC_ONLINE_ROUTES)                                         \
+    E(online_state, ilc_online_state, uint8_t, ILC_ONLINE_STATES)                                         \
+    E(online_reason, ilc_online_reason, uint8_t, ILC_ONLINE_REASONS)                                      \
+    E(online_right, ilc_online_right, uint8_t, ILC_ONLINE_RIGHTS_ENUM)
 
 // Fields: X(kind, type, name, count, min, max, doc). VAL/ARR integers range-checked inbound, REC/RECS nested,
 // PAD reserved zero bytes, BYTES opaque (checked by hand). Ranges on outbound-only records are informative.
@@ -595,7 +665,7 @@
     X(VAL, uint8_t, kbm_seat, 1, 0, ILC_SEATS, "seat that owns keyboard and mouse; 0 none, 1..ACTIVE_SEATS_MAX")      \
     X(VAL, uint8_t, colour_mode, 1, 0, ILC_ENUM_MAX(ILC_COLOUR_MODES), "colour mode, ilc_colour_mode")               \
     X(VAL, uint8_t, log_level, 1, 0, 1, "hook.log detail: 0 normal (start-up, faults, refusals), 1 verbose (also each applied record, co-op on/off, seat toggles)") \
-    X(VAL, uint8_t, network_mode, 1, 0, 0, "phase 1: 0 = local only")                                       \
+    X(VAL, uint8_t, network_mode, 1, 0, 1, "1 = Online also takes the LOCAL route, for tests with two games on one PC; 0 = off") \
     X(VAL, uint8_t, alias_count, 1, 0, ILC_ALIASES_MAX, "aliases in use; the rest are all zero")            \
     X(VAL, uint8_t, keep_running, 1, 0, 1, "keep running while another window has focus (windowed, borderless)") \
     X(ARR, uint8_t, character_colour, ILC_CHARACTERS, 0, ILC_ENUM_MAX(ILC_COLOURS), "colour per character, by ilc_character 0..5") \
@@ -978,6 +1048,41 @@
     X(VAL, uint32_t, canvas_declined_matrix, 1, 0, 0xFFFFFFFFu, "frames not drawn: no usable draw matrix") \
     X(VAL, uint32_t, probe_hot_failed, 1, 0, 0xFFFFFFFFu, "hot-path reads refused because their region is not readable")
 
+#define ILC_ONLINE_COMMAND_FIELDS(X)                                                                      \
+    X(REC, ilc_header, header, 1, 0, 0, "")                                                               \
+    X(VAL, uint8_t, action, 1, 1, ILC_ENUM_MAX(ILC_ONLINE_ACTIONS), "ilc_online_action; fields it does not name are zero") \
+    X(VAL, uint8_t, route, 1, 0, ILC_ENUM_MAX(ILC_ONLINE_ROUTES), "ilc_online_route")                     \
+    X(VAL, uint8_t, accept, 1, 0, 1, "")                                                                  \
+    X(VAL, uint8_t, rights, 1, 0, ILC_ENUM_OR(ILC_ONLINE_RIGHTS_ENUM), "ilc_online_right bits")           \
+    X(VAL, uint32_t, peer, 1, 0, 0xFFFFFFFFu, "as GET_ONLINE names it")
+
+#define ILC_ONLINE_PEER_FIELDS(X)                                                                         \
+    X(VAL, uint32_t, peer, 1, 0, 0xFFFFFFFFu, "for RIGHTS and KICK; 0 = the host, as a friend sees it")   \
+    X(VAL, uint32_t, round_trip_ms, 1, 0, 0xFFFFFFFFu, "")                                                \
+    X(VAL, uint32_t, silent_ms, 1, 0, 0xFFFFFFFFu, "time since the last packet; the line is lost at 30000") \
+    X(VAL, uint8_t, present, 1, 0, 1, "0 = the line is lost and the place is kept for 60 s")              \
+    X(VAL, uint8_t, rights, 1, 0, 3, "ilc_online_right bits")                                             \
+    X(PAD, uint8_t, reserved, 2, 0, 0, "")                                                                \
+    X(BYTES, uint8_t, name, ILC_ONLINE_NAME_MAX, 0, 255, "printable ASCII")
+
+#define ILC_ONLINE_FIELDS(X)                                                                              \
+    X(REC, ilc_header, header, 1, 0, 0, "")                                                               \
+    X(VAL, uint8_t, state, 1, 0, ILC_ENUM_MAX(ILC_ONLINE_STATES), "ilc_online_state")                     \
+    X(VAL, uint8_t, route, 1, 0, ILC_ENUM_MAX(ILC_ONLINE_ROUTES), "ilc_online_route of the session")      \
+    X(VAL, uint8_t, reason, 1, 0, 255, "ilc_online_reason behind text")                                   \
+    X(VAL, uint8_t, ready, 1, 0, 1, "1 = commands are accepted")                                          \
+    X(VAL, uint8_t, returning, 1, 0, 1, "friend: on the way back into the party it lost")                 \
+    X(VAL, uint8_t, rights, 1, 0, 3, "this player's own ilc_online_right bits; 0 outside a party")        \
+    X(VAL, uint8_t, peer_count, 1, 0, ILC_ONLINE_FRIENDS, "entries of peers; a friend sees the host only") \
+    X(VAL, uint8_t, asks_count, 1, 0, ILC_ONLINE_FRIENDS, "friends waiting for an answer")                \
+    X(VAL, uint32_t, asks_peer, 1, 0, 0xFFFFFFFFu, "who has waited longest, for ANSWER; 0 = nobody")      \
+    X(VAL, uint32_t, notice, 1, 0, 0xFFFFFFFFu, "changes with every new text")                            \
+    X(VAL, uint8_t, available, 1, 0, 1, "1 = the network module is there and fits")                       \
+    X(PAD, uint8_t, reserved, 3, 0, 0, "")                                                                \
+    X(BYTES, uint8_t, asks_name, ILC_ONLINE_NAME_MAX, 0, 255, "printable ASCII")                          \
+    X(BYTES, uint8_t, text, ILC_ONLINE_TEXT_MAX, 0, 255, "one sentence for the player, empty = nothing to say") \
+    X(RECS, ilc_online_peer, peers, ILC_ONLINE_FRIENDS, 0, 0, "")
+
 // Dependencies first: S(type name, struct id, field list, doc).
 #define ILC_STRUCTS(S)                                                                                      \
     S(ilc_header, 1, ILC_HEADER_FIELDS, "starts every record")                                              \
@@ -1007,7 +1112,10 @@
     S(ilc_theme_entry, 25, ILC_THEME_ENTRY_FIELDS, "")                                                   \
     S(ilc_themes_reply, 26, ILC_THEMES_REPLY_FIELDS, "GET_THEMES out")                                   \
     S(ilc_growth_member, 27, ILC_GROWTH_MEMBER_FIELDS, "")                                               \
-    S(ilc_growth, 28, ILC_GROWTH_FIELDS, "GET_GROWTH out, SET_GROWTH in")
+    S(ilc_growth, 28, ILC_GROWTH_FIELDS, "GET_GROWTH out, SET_GROWTH in")                                 \
+    S(ilc_online_command, 29, ILC_ONLINE_COMMAND_FIELDS, "ONLINE_COMMAND in")                             \
+    S(ilc_online_peer, 30, ILC_ONLINE_PEER_FIELDS, "")                                                    \
+    S(ilc_online, 31, ILC_ONLINE_FIELDS, "GET_ONLINE out")
 
 #define ILC_CONST_DECL(name, value, doc) inline constexpr uint32_t ILC_##name = value;
 ILC_CONSTANTS(ILC_CONST_DECL)
@@ -1150,6 +1258,9 @@ static_assert(sizeof(ilc_theme_entry) == ILC_THEME_ID_MAX + ILC_THEME_NAME_MAX +
 static_assert(sizeof(ilc_themes_reply) == 32 + ILC_THEMES_MAX * sizeof(ilc_theme_entry), "ilc_themes_reply");
 static_assert(sizeof(ilc_themes_reply) <= ILC_OUT_CAP_RECOMMENDED, "the theme list fits the recommended output");
 static_assert(ILC_THEMES_MAX > 3, "the theme list holds the three built-ins and player themes");
+static_assert(sizeof(ilc_online_command) == 24, "ilc_online_command");
+static_assert(sizeof(ilc_online_peer) == 48, "ilc_online_peer");
+static_assert(sizeof(ilc_online) == 340, "ilc_online");
 static_assert(ILC_SEAT_BINDINGS == ILC_ACTIONS * ILC_BINDINGS_PER_ACTION, "binding table");
 static_assert(sizeof(ilc_settings) <= ILC_OUT_CAP_RECOMMENDED, "recommended output size");
 static_assert(sizeof(ilc_devices_reply) <= ILC_OUT_CAP_RECOMMENDED, "recommended output size");

@@ -298,8 +298,8 @@ class CtypesHostTest(unittest.TestCase):
         self.assert_untouched(out)
 
     def test_unknown_ops_write_nothing(self):
-        # 14 is the first op number after the defined ones (13 is SET_GROWTH).
-        for op in (0, 14, 0x7F00, 0xFFFFFFFF):   # 11 GET_THEMES, 12/13 GET/SET_GROWTH
+        # 16 is the first op number after the defined ones (15 is GET_ONLINE).
+        for op in (0, 16, 0x7F00, 0xFFFFFFFF):
             status, out = self.call(op)
             self.assertEqual(status, UNKNOWN_OP)
             self.assert_untouched(out)
@@ -320,7 +320,7 @@ class CtypesHostTest(unittest.TestCase):
         eight = ctypes.CFUNCTYPE(ctypes.c_int32, u64, ptr, u64, ptr, u64, u64, u64, u64)(address)
         junk = (0xDEADBEEF_CAFEF00D, 0x5A5A5A5A_5A5A5A5A, 0xFFFFFFFF_FFFFFFFF)
         cases = [(1, b'', HELLO_SIZE), (1, header(), HELLO_SIZE), (1, header(magic=0), BAD_HEADER),
-                 (5, b"", 96), (14, b'', UNKNOWN_OP)]
+                 (5, b"", 96), (16, b'', UNKNOWN_OP)]
         for op, record, expected in cases:
             in_buf = ctypes.create_string_buffer(record, len(record)) if record else None
             with self.subTest(op=op, record=record.hex(), upper='clean'):

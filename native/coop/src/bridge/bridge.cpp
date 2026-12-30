@@ -15,6 +15,7 @@
 #include "growth/growth.h"
 #include "hud/battle_hud.h"
 #include "input/input_service.h"
+#include "online/online.h"
 #include "overlay/states.h"
 #include "overlay/theme.h"
 #include "patch/patch_engine.h"
@@ -40,7 +41,8 @@ constexpr uint32_t OPS_MASK = (1u << ILC_OP_HELLO) | (1u << ILC_OP_SET_SETTINGS)
                               (1u << ILC_OP_GET_STATUS) | (1u << ILC_OP_GET_SEATS) | (1u << ILC_OP_GET_DEVICES) |
                               (1u << ILC_OP_POP_EVENTS) | (1u << ILC_OP_GET_SETTINGS) | (1u << ILC_OP_GET_COUNTERS) |
                               (1u << ILC_OP_PUSH_HUD_STATES) | (1u << ILC_OP_GET_THEMES) |
-                              (1u << ILC_OP_GET_GROWTH) | (1u << ILC_OP_SET_GROWTH);
+                              (1u << ILC_OP_GET_GROWTH) | (1u << ILC_OP_SET_GROWTH) |
+                              (1u << ILC_OP_ONLINE_COMMAND) | (1u << ILC_OP_GET_ONLINE);
 
 struct bridge_state {
     SRWLOCK lock;
@@ -407,6 +409,39 @@ int32_t op_set_growth(const void* in, uint32_t in_len)
     return r.code;
 }
 
+int32_t op_online_command(const void* in, uint32_t in_len)
+{
+    reject r = {0, 0, 0, 0};
+    ilc_online_command rec;
+    memset(&rec, 0, sizeof(rec));
+    if (in_len != sizeof(ilc_online_command)) {
+        r.code = ILC_E_BAD_LENGTH;
+    } else if (!copy_from_caller(&rec, in, sizeof(rec))) {
+        r.code = ILC_E_FAULT;
+    } else if (validate_header(rec.header, in_len, ILC_REC_ONLINE_COMMAND, &r) && validate_online_command(rec, &r)) {
+        bool local_route = false;
+        {
+            locked hold;
+            local_route = g.applied.network_mode != 0;
+        }
+        return record_failure(ILC_OP_ONLINE_COMMAND, online::request(rec, local_route));
+    }
+    locked hold;
+    note_reject(ILC_OP_ONLINE_COMMAND, r);
+    return r.code;
+}
+
+int32_t op_get_online(void* out, uint32_t out_cap)
+{
+    if (out_cap < sizeof(ilc_online)) {
+        return record_failure(ILC_OP_GET_ONLINE, ILC_E_OUT_TOO_SMALL);
+    }
+    ilc_online reply;
+    online::get(&reply);
+    fill_header(reply.header, ILC_REC_ONLINE, sizeof(reply), 0);
+    return deliver(out, &reply, sizeof(reply));
+}
+
 int32_t op_get_growth(void* out, uint32_t out_cap)
 {
     if (out_cap < sizeof(ilc_growth)) {
@@ -717,7 +752,8 @@ int32_t bridge_call(uint64_t op_arg, const void* in, uint64_t in_len_arg, void* 
         return record_failure(op, ILC_E_BAD_ARGS);
     }
     const bool query = op != ILC_OP_HELLO && op != ILC_OP_SET_SETTINGS && op != ILC_OP_COMMAND &&
-                       op != ILC_OP_PUSH_HUD_STATES && op != ILC_OP_SET_GROWTH;
+                       op != ILC_OP_PUSH_HUD_STATES && op != ILC_OP_SET_GROWTH &&
+                       op != ILC_OP_ONLINE_COMMAND;
     switch (op) {
     case ILC_OP_HELLO:
     case ILC_OP_SET_SETTINGS:
@@ -732,6 +768,8 @@ int32_t bridge_call(uint64_t op_arg, const void* in, uint64_t in_len_arg, void* 
     case ILC_OP_GET_THEMES:
     case ILC_OP_GET_GROWTH:
     case ILC_OP_SET_GROWTH:
+    case ILC_OP_ONLINE_COMMAND:
+    case ILC_OP_GET_ONLINE:
     case ILC_OP_TEST_SAFE_POINT:
         break;
     default:
@@ -752,6 +790,8 @@ int32_t bridge_call(uint64_t op_arg, const void* in, uint64_t in_len_arg, void* 
         return op_push_hud_states(in, in_len);   // records its own failures
     case ILC_OP_SET_GROWTH:
         return op_set_growth(in, in_len);        // records its own failures
+    case ILC_OP_ONLINE_COMMAND:
+        return op_online_command(in, in_len);    // records its own failures
     case ILC_OP_GET_STATUS:
         status = op_get_status(out, out_cap);
         break;
@@ -775,6 +815,9 @@ int32_t bridge_call(uint64_t op_arg, const void* in, uint64_t in_len_arg, void* 
         break;
     case ILC_OP_GET_GROWTH:
         status = op_get_growth(out, out_cap);
+        break;
+    case ILC_OP_GET_ONLINE:
+        status = op_get_online(out, out_cap);
         break;
     case ILC_OP_TEST_SAFE_POINT:
         status = op_test_safe_point(out, out_cap);

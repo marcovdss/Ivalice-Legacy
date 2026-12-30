@@ -12,6 +12,7 @@
 #include "hud/target_circle.h"
 #include "hud/target_info_native.h"
 #include "input/input_service.h"
+#include "online/online.h"
 #include "overlay/hide.h"
 #include "overlay/overlay.h"
 #include "party/party.h"
@@ -180,6 +181,7 @@ int32_t ut01(patch::ctx* c, uint32_t epoch)
     overlay::hide::tick(patch::current_mode() == patch::MODE_LIVE);
     // A gameplay rule: any mode, any co-op state.
     growth::tick(epoch);
+    online::step(online::UI_TICK);
     const int32_t decision = party::after_wanted() ? patch::CALL_AROUND : patch::RUN_ORIGINAL;
     note_cost(started);
     __atomic_store_n(&g_in_tick, 0u, __ATOMIC_RELEASE);
@@ -190,7 +192,7 @@ int32_t ut01(patch::ctx* c, uint32_t epoch)
 int32_t ut01_stale(patch::ctx* c, uint32_t epoch)
 {
     (void)c;
-    // Stale liveness: give back the Wait pause, party list, target circles and native TARGET INFO; nothing else runs.
+    // Stale liveness: give back the Wait pause, party list, target circles and native TARGET INFO, and keep the line up.
     if (__atomic_exchange_n(&g_in_tick, 1u, __ATOMIC_ACQ_REL) != 0) {
         bump(g_counters.reentered);
         return patch::RUN_ORIGINAL;
@@ -203,6 +205,7 @@ int32_t ut01_stale(patch::ctx* c, uint32_t epoch)
     overlay::hide::stale();   // nothing of ours is fed without a beat
     hud::target_circle::stale_tick();
     hud::target_info::giveback::tick(patch::now_ms(), epoch);
+    online::step(online::UI_TICK);
     __atomic_store_n(&g_in_tick, 0u, __ATOMIC_RELEASE);
     return patch::RUN_ORIGINAL;
 }

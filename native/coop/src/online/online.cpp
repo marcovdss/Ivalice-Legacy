@@ -1,0 +1,679 @@
+#include "online/online.h"
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <string.h>
+
+#include "control/control.h"
+#include "ilc/version.h"
+#include "online/clipboard.h"
+#include "online/net_module.h"
+#include "online/party_code.h"
+#include "online/text.h"
+#include "patch/patch_engine.h"
+#include "runtime/log.h"
+#include "session/session.h"
+
+namespace ilc::online {
+
+volatile uint32_t g_awake = 0;
+
+namespace {
+
+constexpr uint32_t REQUESTS = 4;
+constexpr uint32_t EVENTS = 32;
+constexpr uint32_t EVENT_ROUNDS = 64;
+constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran this recently
+constexpr uint64_t PEERS_MS = 250;
+constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
+constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
+constexpr char NOT_COPIED[] = "Another program is using the clipboard. Press Copy the code again.";
+constexpr char OTHER_VERSION[] = " has another version.";   // the network module's own words after the name
+
+static_assert(static_cast<uint32_t>(ILC_ONLINE_ROUTE_LAN) == ILN_ROUTE_LAN && static_cast<uint32_t>(ILC_ONLINE_ROUTE_STEAM) == ILN_ROUTE_STEAM &&
+                  static_cast<uint32_t>(ILC_ONLINE_ROUTE_LOCAL) == ILN_ROUTE_LOCAL,
+              "routes are the network module's");
+static_assert(static_cast<uint32_t>(ILC_ONLINE_STATE_OFF) == ILN_IDLE && static_cast<uint32_t>(ILC_ONLINE_STATE_OPENING) == ILN_OPENING &&
+                  static_cast<uint32_t>(ILC_ONLINE_STATE_HOSTING) == ILN_HOSTING && static_cast<uint32_t>(ILC_ONLINE_STATE_FINDING) == ILN_FINDING &&
+                  static_cast<uint32_t>(ILC_ONLINE_STATE_PROVING) == ILN_PROVING && static_cast<uint32_t>(ILC_ONLINE_STATE_ASKING) == ILN_ASKING &&
+                  static_cast<uint32_t>(ILC_ONLINE_STATE_JOINED) == ILN_JOINED,
+              "states are the network module's");
+static_assert(static_cast<uint32_t>(ILC_ONLINE_REASON_LEFT) == ILN_LEFT && static_cast<uint32_t>(ILC_ONLINE_REASON_LOST) == ILN_LOST &&
+                  static_cast<uint32_t>(ILC_ONLINE_REASON_KICKED) == ILN_KICKED && static_cast<uint32_t>(ILC_ONLINE_REASON_VERSION) == ILN_VERSION &&
+                  static_cast<uint32_t>(ILC_ONLINE_REASON_NOT_FOUND) == ILN_NOT_FOUND && static_cast<uint32_t>(ILC_ONLINE_REASON_CRYPTO) == ILN_CRYPTO,
+              "reasons up to 16 are the network module's");
+static_assert(ILC_ONLINE_FRIENDS == ILN_FRIENDS);
+
+struct build_text {
+    char text[ILN_NAME_MAX];
+};
+
+constexpr build_text make_build_id()
+{
+    build_text b = {};
+    uint32_t n = 0;
+    for (const char* v = ILC_MOD_VERSION; *v != '\0'; ++v) {
+        b.text[n++] = *v;
+    }
+    b.text[n++] = '-';
+    for (uint32_t i = 0; i < 12; ++i) {
+        b.text[n++] = "0123456789abcdef"[ILC_SOURCE_ID0 >> (60 - 4 * i) & 15];
+    }
+    return b;
+}
+constexpr build_text BUILD_ID = make_build_id();
+
+// code and address: host tests only. A player's code comes from new_code() or the clipboard.
+struct waiting_request {
+    ilc_online_command command;
+    bool local_route;
+    char code[ILN_NAME_MAX];
+    char address[32];
+};
+
+// What the clipboard is wanted for.
+enum errand : uint32_t { NO_ERRAND = 0, COPY = 1, JOIN = 2 };
+
+struct asker {
+    uint32_t peer;   // 0 = free
+    uint8_t name[ILC_ONLINE_NAME_MAX];
+};
+
+// Guards the mailbox and g_shown. The game thread only tries it.
+SRWLOCK g_lock = SRWLOCK_INIT;
+waiting_request g_queue[REQUESTS];
+uint32_t g_queued = 0;
+ilc_online g_shown;
+
+volatile uint32_t g_busy = 0;    // held while the module is being called
+volatile uint32_t g_closed = 0;  // never undone
+volatile int32_t g_forced = -1;  // host tests only
+volatile int32_t g_forced_world = -1;
+
+// Under g_busy.
+const net_calls* g_net = nullptr;
+bool g_open = false;
+bool g_hosting = false;
+party_code g_code;               // this host's, while the session is open
+errand g_errand = NO_ERRAND;
+bool g_errand_begun = false;
+uint32_t g_join_route = 0;
+bool g_dirty = false;
+ilc_online g_view;
+asker g_askers[ILC_ONLINE_FRIENDS];
+uint64_t g_peers_at = 0;
+uint32_t g_steps = 0;
+
+volatile uint64_t g_loop_at = 0;
+
+bool ready()
+{
+    if (__atomic_load_n(&g_closed, __ATOMIC_ACQUIRE) != 0) {
+        return false;
+    }
+    const int32_t forced = __atomic_load_n(&g_forced, __ATOMIC_RELAXED);
+    if (forced >= 0) {
+        return forced != 0;
+    }
+    return patch::liveness_record()->armed == 1 && control::current_state() == control::STATE_ON;
+}
+
+bool in_a_world()
+{
+    const int32_t forced = __atomic_load_n(&g_forced_world, __ATOMIC_RELAXED);
+    if (forced >= 0) {
+        return forced != 0;
+    }
+    session::session_record s;
+    return session::epoch() != 0 && (!session::read(&s) || s.phase > session::PHASE_NO_WORLD);
+}
+
+void say(uint32_t reason, const char* a, const char* b = "")
+{
+    g_view.reason = static_cast<uint8_t>(reason);
+    set_text(g_view.text, a, b);
+    ++g_view.notice;
+    g_dirty = true;
+}
+
+void say_reason(uint32_t reason)
+{
+    say(reason, sentence(reason));
+}
+
+void forget_asker(uint32_t peer)
+{
+    uint32_t n = 0;
+    for (const asker& a : g_askers) {
+        if (a.peer != 0 && a.peer != peer) {
+            g_askers[n++] = a;
+        }
+    }
+    for (; n < ILC_ONLINE_FRIENDS; ++n) {
+        g_askers[n] = {};
+    }
+}
+
+// Back to nothing, with the last sentence kept.
+void close_session()
+{
+    if (g_open) {
+        g_net->close();
+    }
+    g_open = false;
+    g_errand = NO_ERRAND;
+    wipe(&g_code, sizeof(g_code));
+    const uint32_t notice = g_view.notice;
+    const uint8_t reason = g_view.reason;
+    uint8_t text[ILC_ONLINE_TEXT_MAX];
+    memcpy(text, g_view.text, sizeof(text));
+    g_view = {};
+    g_view.notice = notice;
+    g_view.reason = reason;
+    memcpy(g_view.text, text, sizeof(text));
+    memset(g_askers, 0, sizeof(g_askers));
+    g_dirty = true;
+}
+
+void clear_text()
+{
+    g_view.reason = ILC_ONLINE_REASON_NONE;
+    memset(g_view.text, 0, sizeof(g_view.text));
+    g_dirty = true;
+}
+
+void want_clipboard(errand what)
+{
+    g_errand = what;
+    g_errand_begun = false;
+}
+
+// True when the session opened.
+bool opened(int32_t result, uint32_t route)
+{
+    if (result == ILN_OK) {
+        g_open = true;
+        g_view.route = static_cast<uint8_t>(route);
+        g_view.rights = g_hosting ? ALL_RIGHTS : 0;
+        clear_text();
+        return true;
+    }
+    iln_status_info info = {};
+    if (result == ILN_E_START) {
+        g_net->status(&info);
+    }
+    say_reason(result == ILN_E_START ? info.last_error : static_cast<uint32_t>(ILC_ONLINE_REASON_MISSING));
+    close_session();
+    return false;
+}
+
+// Room for ONLINE_NAME_CHARS characters of four bytes, the most UTF-8 needs.
+struct own_name {
+    uint8_t shown[ILC_ONLINE_NAME_MAX];
+
+    own_name()
+    {
+        char raw[4 * ILC_ONLINE_NAME_CHARS + 1] = {};
+        g_net->own_name(raw, sizeof(raw));
+        clean_name(raw, sizeof(raw), shown);
+        wipe(raw, sizeof(raw));
+    }
+
+    const char* text() const
+    {
+        return reinterpret_cast<const char*>(shown);
+    }
+};
+
+void host(uint32_t route, const char* test_code)
+{
+    if (test_code[0] == '\0' && !new_code(&g_code)) {
+        return say_reason(ILC_ONLINE_REASON_CRYPTO);
+    }
+    g_hosting = true;
+    const char* const code = test_code[0] != '\0' ? test_code : g_code.text;
+    if (opened(g_net->host(route, code, own_name().text(), BUILD_ID.text), route) && test_code[0] == '\0') {
+        want_clipboard(COPY);
+    }
+}
+
+void join(uint32_t route, const char* code, const char* address)
+{
+    g_hosting = false;
+    opened(g_net->connect(route, code, own_name().text(), BUILD_ID.text, address), route);
+}
+
+void start(const waiting_request& r)
+{
+    const ilc_online_command& c = r.command;
+    if (g_open || g_errand == JOIN) {
+        return say_reason(ILC_ONLINE_REASON_IN_SESSION);
+    }
+    if (c.action == ILC_ONLINE_CONNECT && in_a_world()) {
+        return say_reason(ILC_ONLINE_REASON_IN_GAME);
+    }
+    if (c.route == ILC_ONLINE_ROUTE_LOCAL && !r.local_route) {
+        return say_reason(ILC_ONLINE_REASON_LOCAL_OFF);
+    }
+    g_net = find_net();
+    if (g_net == nullptr) {
+        return say_reason(ILC_ONLINE_REASON_MISSING);
+    }
+    if (c.action == ILC_ONLINE_HOST) {
+        host(c.route, r.code);
+    } else if (r.code[0] != '\0') {
+        join(c.route, r.code, r.address[0] != '\0' ? r.address : nullptr);
+    } else {
+        g_join_route = c.route;
+        g_view.state = ILC_ONLINE_STATE_FINDING;
+        g_view.route = c.route;
+        clear_text();
+        want_clipboard(JOIN);
+    }
+}
+
+// An errand whose session ended meanwhile is dropped when it comes back.
+void run_errand()
+{
+    party_code code = {};
+    const clipboard::outcome end = clipboard::finish(&code);
+    if (end == clipboard::RUNNING) {
+        return;
+    }
+    if (g_errand != NO_ERRAND && !g_errand_begun) {
+        g_errand_begun = g_errand == COPY ? clipboard::copy(g_code) : clipboard::paste();
+        if (g_errand_begun) {
+            return;
+        }
+    } else if (g_errand == NO_ERRAND || end == clipboard::IDLE) {
+        wipe(&code, sizeof(code));
+        return;
+    }
+    const errand done = g_errand;
+    g_errand = NO_ERRAND;
+    if (done == COPY) {
+        say(end == clipboard::DONE ? ILC_ONLINE_REASON_NONE : ILC_ONLINE_REASON_CLIPBOARD_HELD, end == clipboard::DONE ? COPIED : NOT_COPIED);
+    } else if (end == clipboard::DONE) {
+        join(g_join_route, code.text, nullptr);
+    } else {
+        say_reason(end == clipboard::NOT_A_CODE ? ILC_ONLINE_REASON_NO_CODE : ILC_ONLINE_REASON_CLIPBOARD_HELD);
+        close_session();
+    }
+    wipe(&code, sizeof(code));
+}
+
+void run(const waiting_request& r)
+{
+    const ilc_online_command& c = r.command;
+    if (!ready()) {
+        return say_reason(ILC_ONLINE_REASON_COOP_OFF);
+    }
+    const uint32_t rights = (c.rights & ALL_RIGHTS) | ILC_ONLINE_RIGHT_PLAY;
+    int32_t result = ILN_E_PEER;
+    switch (c.action) {
+    case ILC_ONLINE_HOST:
+    case ILC_ONLINE_CONNECT:
+        return start(r);
+    case ILC_ONLINE_CLOSE:
+        clear_text();
+        return close_session();
+    case ILC_ONLINE_COPY_CODE:
+        if (!g_open || !g_hosting || g_code.text[0] == '\0') {
+            return say_reason(ILC_ONLINE_REASON_NOT_HOSTING);
+        }
+        return want_clipboard(COPY);
+    case ILC_ONLINE_ANSWER:
+        result = g_open ? g_net->answer(c.peer, c.accept, rights) : result;
+        break;
+    case ILC_ONLINE_RIGHTS:
+        result = g_open ? g_net->rights(c.peer, rights) : result;
+        g_peers_at = 0;
+        break;
+    case ILC_ONLINE_KICK:
+        result = g_open ? g_net->kick(c.peer) : result;
+        break;
+    default:
+        break;
+    }
+    if (result != ILN_OK) {
+        say_reason(ILC_ONLINE_REASON_NO_PLAYER);
+    }
+}
+
+void on_state(const iln_event& e)
+{
+    g_view.state = static_cast<uint8_t>(e.state);
+    g_view.returning = e.state == ILN_FINDING && e.reason == ILN_LOST ? 1 : 0;
+    g_dirty = true;
+    if (g_view.returning != 0) {
+        g_view.rights = 0;
+        say(ILC_ONLINE_REASON_LOST, "The connection was lost. Trying to get back in.");
+    } else if (e.state == ILN_JOINED) {
+        clear_text();
+    } else if (e.state == ILN_IDLE) {
+        say_reason(e.reason);
+    }
+}
+
+// The names in these events come from other computers.
+void on_friend(const iln_event& e)
+{
+    uint8_t name[ILC_ONLINE_NAME_MAX];
+    size_t len = strnlen(e.text, sizeof(e.text));
+    if (e.kind == ILN_EV_ERROR) {
+        const size_t tail = sizeof(OTHER_VERSION) - 1;
+        if (e.reason != ILN_VERSION || len < tail || memcmp(e.text + len - tail, OTHER_VERSION, tail) != 0) {
+            return;
+        }
+        len -= tail;
+    }
+    clean_name(e.text, len, name);
+    const char* const shown = reinterpret_cast<const char*>(name);
+    if (e.kind == ILN_EV_ASKS) {
+        for (asker& a : g_askers) {
+            if (a.peer == 0) {
+                a.peer = e.peer;
+                memcpy(a.name, name, sizeof(name));
+                break;
+            }
+        }
+        g_dirty = true;
+        return;
+    }
+    forget_asker(e.peer);
+    if (e.kind == ILN_EV_PEER_IN) {
+        say(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
+    } else if (e.kind == ILN_EV_PLACE_FREE) {
+        say(ILC_ONLINE_REASON_LOST, shown, " did not come back.");
+    } else if (about_friend(e.reason) != nullptr) {
+        say(e.reason, shown, about_friend(e.reason));
+    }
+}
+
+void on_event(const iln_event& e)
+{
+    switch (e.kind) {
+    case ILN_EV_STATE:
+        on_state(e);
+        break;
+    case ILN_EV_ASKS:
+    case ILN_EV_PEER_IN:
+    case ILN_EV_PEER_OUT:
+    case ILN_EV_PLACE_FREE:
+    case ILN_EV_ERROR:
+        if (g_hosting) {
+            on_friend(e);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+void read_peers(uint64_t now)
+{
+    static iln_status_info info;
+    g_peers_at = now;
+    g_net->status(&info);
+    memset(g_view.peers, 0, sizeof(g_view.peers));
+    g_view.peer_count = static_cast<uint8_t>(info.peers <= ILC_ONLINE_FRIENDS ? info.peers : ILC_ONLINE_FRIENDS);
+    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
+        const iln_peer_status& from = info.peer[i];
+        ilc_online_peer& to = g_view.peers[i];
+        to.peer = from.peer;
+        to.round_trip_ms = from.round_trip_ms;
+        to.silent_ms = from.silent_ms;
+        to.present = from.present != 0 ? 1 : 0;
+        to.rights = static_cast<uint8_t>(from.rights & ALL_RIGHTS);
+        clean_name(from.name, sizeof(from.name), to.name);
+        if (!g_hosting) {
+            g_view.rights = to.rights;
+        }
+    }
+    g_view.asks_count = 0;
+    for (const asker& a : g_askers) {
+        g_view.asks_count = static_cast<uint8_t>(g_view.asks_count + (a.peer != 0 ? 1 : 0));
+    }
+    g_view.asks_peer = g_askers[0].peer;
+    memcpy(g_view.asks_name, g_askers[0].name, sizeof(g_view.asks_name));
+    g_dirty = true;
+}
+
+// The poll sends what waits as well as reading what came.
+void pump(uint64_t now)
+{
+    static iln_event events[EVENTS];
+    bool news = false;
+    for (uint32_t round = 0; round < EVENT_ROUNDS; ++round) {
+        const int32_t n = g_net->poll(events, EVENTS);
+        for (int32_t i = 0; i < n; ++i) {
+            on_event(events[i]);
+        }
+        news = news || n > 0;
+        if (n < static_cast<int32_t>(EVENTS)) {
+            break;
+        }
+    }
+    if (g_view.state == ILC_ONLINE_STATE_OFF) {
+        close_session();
+    } else if (news || now - g_peers_at >= PEERS_MS) {
+        read_peers(now);
+    }
+}
+
+bool take(waiting_request* out)
+{
+    if (!TryAcquireSRWLockExclusive(&g_lock)) {
+        return false;
+    }
+    const bool any = g_queued != 0;
+    if (any) {
+        memcpy(out, &g_queue[0], sizeof(*out));
+        --g_queued;
+        memmove(&g_queue[0], &g_queue[1], g_queued * sizeof(g_queue[0]));
+        wipe(&g_queue[g_queued], sizeof(g_queue[0]));
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return any;
+}
+
+void publish()
+{
+    if ((!g_dirty && g_open) || !TryAcquireSRWLockExclusive(&g_lock)) {
+        return;
+    }
+    g_shown = g_view;
+    g_dirty = false;
+    if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
+        __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+}
+
+void wipe(void* bytes, uint32_t n)
+{
+    volatile uint8_t* p = static_cast<volatile uint8_t*>(bytes);
+    while (n-- != 0) {
+        *p++ = 0;
+    }
+}
+
+void step_awake(source from)
+{
+    const uint64_t now = patch::now_ms();
+    if (from == MAIN_LOOP) {
+        g_loop_at = now;
+    } else if (now - g_loop_at < LOOP_FRESH_MS) {
+        return;
+    }
+    if (__atomic_exchange_n(&g_busy, 1u, __ATOMIC_ACQUIRE) != 0) {
+        return;
+    }
+    if (__atomic_load_n(&g_closed, __ATOMIC_ACQUIRE) == 0) {
+        ++g_steps;
+        if ((g_open || g_errand != NO_ERRAND) && !ready()) {
+            say_reason(ILC_ONLINE_REASON_COOP_OFF);
+            close_session();
+        }
+        waiting_request r;
+        while (take(&r)) {
+            run(r);
+            wipe(&r, sizeof(r));
+        }
+        if (g_errand != NO_ERRAND || clipboard::busy()) {
+            run_errand();
+        }
+        if (g_open) {
+            pump(now);
+        }
+        publish();
+    }
+    __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
+}
+
+namespace {
+
+int32_t post(const waiting_request& r)
+{
+    if (!ready()) {
+        return ILC_E_NOT_READY;
+    }
+    int32_t result = ILC_E_BUSY;
+    AcquireSRWLockExclusive(&g_lock);
+    if (__atomic_load_n(&g_closed, __ATOMIC_ACQUIRE) != 0) {
+        result = ILC_E_NOT_READY;
+    } else if (g_queued < REQUESTS) {
+        g_queue[g_queued++] = r;
+        __atomic_store_n(&g_awake, 1u, __ATOMIC_RELEASE);
+        result = 0;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return result;
+}
+
+}
+
+int32_t request(const ilc_online_command& command, bool local_route)
+{
+    waiting_request r = {};
+    r.command = command;
+    r.local_route = local_route;
+    return post(r);
+}
+
+void get(ilc_online* out)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    *out = g_shown;
+    ReleaseSRWLockExclusive(&g_lock);
+    out->ready = ready() ? 1 : 0;
+    out->available = find_net() != nullptr ? 1 : 0;
+    if (out->state != ILC_ONLINE_STATE_OFF) {
+        return;
+    }
+    if (out->ready == 0 && out->reason == ILC_ONLINE_REASON_NONE) {
+        out->reason = ILC_ONLINE_REASON_COOP_OFF;
+        set_text(out->text, sentence(ILC_ONLINE_REASON_COOP_OFF));
+    } else if (out->ready != 0 && out->reason == ILC_ONLINE_REASON_COOP_OFF) {
+        out->reason = ILC_ONLINE_REASON_NONE;
+        memset(out->text, 0, sizeof(out->text));
+    }
+}
+
+void shut_down()
+{
+    __atomic_store_n(&g_closed, 1u, __ATOMIC_RELEASE);
+    const uint64_t began = GetTickCount64();
+    do {
+        if (__atomic_exchange_n(&g_busy, 1u, __ATOMIC_ACQUIRE) == 0) {
+            if (g_open) {   // g_busy stays taken: nothing calls the module again
+                g_net->close();
+                g_open = false;
+            }
+            break;
+        }
+        Sleep(1);
+    } while (GetTickCount64() - began < SHUT_DOWN_WAIT_MS);
+    wipe(&g_code, sizeof(g_code));
+    AcquireSRWLockExclusive(&g_lock);
+    wipe(g_queue, sizeof(g_queue));
+    g_queued = 0;
+    g_shown = {};
+    ReleaseSRWLockExclusive(&g_lock);
+    __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
+}
+
+void log_changes()
+{
+    static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the code", "asking", "joined"};
+    static uint32_t notice = 0;
+    static uint8_t state = 0;
+    AcquireSRWLockExclusive(&g_lock);
+    const uint32_t new_notice = g_shown.notice;
+    const uint8_t new_state = g_shown.state;
+    const uint8_t reason = g_shown.reason;
+    const uint8_t route = g_shown.route;
+    const uint8_t peers = g_shown.peer_count;
+    ReleaseSRWLockExclusive(&g_lock);
+    if ((new_notice == notice && new_state == state) || new_state >= sizeof(STATES) / sizeof(STATES[0])) {
+        return;
+    }
+    notice = new_notice;
+    state = new_state;
+    log::line l;
+    log::post(log::INFO, l.s("online: ").s(STATES[new_state]).s(", route ").u(route).s(", players ").u(peers).s(", reason ").u(reason));
+}
+
+const char* build_id()
+{
+    return BUILD_ID.text;
+}
+
+void test_force_ready(int32_t forced)
+{
+    __atomic_store_n(&g_forced, forced, __ATOMIC_RELAXED);
+}
+
+void test_force_world(int32_t forced)
+{
+    __atomic_store_n(&g_forced_world, forced, __ATOMIC_RELAXED);
+}
+
+namespace {
+
+template <size_t N>
+void fill(char (&out)[N], const char* text)
+{
+    for (size_t i = 0; i + 1 < N && text[i] != '\0'; ++i) {
+        out[i] = text[i];
+    }
+}
+
+}
+
+int32_t test_open(const ilc_online_command& command, const char* code, const char* address)
+{
+    waiting_request r = {};
+    r.command = command;
+    r.local_route = true;
+    fill(r.code, code);
+    fill(r.address, address);
+    const int32_t result = post(r);
+    wipe(&r, sizeof(r));
+    return result;
+}
+
+void test_hold()
+{
+    __atomic_store_n(&g_busy, 1u, __ATOMIC_RELEASE);
+}
+
+uint32_t test_steps()
+{
+    return g_steps;
+}
+
+}

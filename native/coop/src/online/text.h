@@ -1,0 +1,36 @@
+// What the player reads about Online, and names from Steam and from other computers made harmless.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "ilc/bridge_abi.h"
+
+namespace ilc::online {
+
+// Printable ASCII only, without the characters the game's text tags, Lua patterns and markup use; at most
+// ILC_ONLINE_NAME_CHARS characters. A name without a letter or digit becomes "Player".
+void clean_name(const char* raw, size_t cap, uint8_t (&out)[ILC_ONLINE_NAME_MAX]);
+
+// For the side that joins, and for whatever ends the host's own session.
+const char* sentence(uint32_t reason);
+
+// What the host reads about one friend: the name, then this. nullptr for a reason without one.
+const char* about_friend(uint32_t reason);
+
+template <size_t N>
+void set_text(uint8_t (&out)[N], const char* a, const char* b = "")
+{
+    const char* const parts[] = {a, b};
+    size_t n = 0;
+    for (const char* part : parts) {
+        for (; *part != '\0' && n + 1 < N; ++part) {
+            out[n++] = static_cast<uint8_t>(*part);
+        }
+    }
+    for (; n < N; ++n) {
+        out[n] = 0;
+    }
+}
+
+}

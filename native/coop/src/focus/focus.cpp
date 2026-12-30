@@ -4,6 +4,7 @@
 
 #include <string.h>
 
+#include "online/online.h"
 #include "patch/patch_engine.h"
 #include "runtime/probe.h"
 
@@ -130,6 +131,8 @@ bool running_unfocused()
 int32_t fp01(patch::ctx* c, uint32_t epoch)
 {
     (void)epoch;
+    // Menus have a loop of their own that never reaches UT-01; this hook runs there too.
+    online::step(online::MAIN_LOOP);
     if (!keep_running() || !neutral_ready()) {
         count(g_counters.declined);
         return patch::RUN_ORIGINAL;

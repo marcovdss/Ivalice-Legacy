@@ -60,6 +60,7 @@ def _build_key() -> str:
         if path.is_file() and rel.parts[0] != 'build' and '__pycache__' not in rel.parts:
             h.update(f'{rel.as_posix()}\0{path.stat().st_size}\0'.encode())
             h.update(path.read_bytes())
+    h.update((COOP / coop_build.NET_HEADER).read_bytes())
     for tool in (COMPILER, COMPILER.parent / 'ld.exe', COMPILER.parent / 'as.exe'):
         h.update(tool.read_bytes() if tool.is_file() else b'-')
     for library in (coop_build.SDL2_DIR / coop_build.build_sdl2.LIB_NAME,

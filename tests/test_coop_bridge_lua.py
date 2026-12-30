@@ -1,6 +1,7 @@
 """bridge.lua against a stand-in for the loader's memory API: discovery, refused calls and the timed revive."""
 from __future__ import annotations
 
+import sys
 import unittest
 from pathlib import Path
 
@@ -10,6 +11,10 @@ except ImportError:
     LuaRuntime = None
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'native/coop/schema'))
+from codec import Schema  # noqa: E402
+
+S = Schema()
 LUA = ROOT / 'package/x64/scripts/IvaliceLegacy/coop'
 
 LOADER = r'''
@@ -144,6 +149,65 @@ class BridgeLuaTest(unittest.TestCase):
           return first, #page, page[1].generation, page[2].generation, #rest, rest[1].generation, B.use_result(second), B.use_result(rid)
         ''')
         self.assertEqual(tuple(got), ('ACTING', 2, 5, 6, 1, 7, 'SENT', None))
+
+
+    ONLINE = '''
+      local B, C, env = ...
+      local WRITES, REPLY, RESULT = {}, '', 0
+      local function bytes(t) local s = {} for i, v in ipairs(t) do s[i] = string.char(v) end return table.concat(s) end
+      B.start()
+      env.memory.writeArray = function(_, t) WRITES[#WRITES + 1] = bytes(t) return true end
+      env.memory.readArray = function(_, n) return {REPLY:byte(1, n)} end
+      env.memory.execute = function() if RESULT ~= 0 then return RESULT end return #REPLY end
+    '''
+
+    def online(self, code):
+        run = self.lua.eval('function(src, ...) return assert(load(src, "@online", "t", setmetatable({}, {__index = _G})))(...) end')
+        return run(self.ONLINE + code, self.B, self.C, self.env)
+
+    def test_online_commands_carry_their_fields(self):
+        got = self.online('''
+          local out = {}
+          local function hex(s) return (s:gsub('.', function(c) return string.format('%02x', c:byte()) end)) end
+          local function run(ok, why)
+            out[#out + 1] = tostring(ok) .. '|' .. tostring(why) .. '|' .. hex(WRITES[1] or '') .. '|' .. #WRITES
+            WRITES = {}
+          end
+          run(B.online_host('LAN')); run(B.online_connect_copied('STEAM')); run(B.online_copy_code())
+          run(B.online_answer(5, true, true)); run(B.online_answer(5, false, true)); run(B.online_rights(5, false))
+          run(B.online_kick(5)); run(B.online_close())
+          RESULT = C.enums.error.NOT_READY
+          run(B.online_host('LAN')); run(B.online_host('PIGEON')); run(B.online_connect_copied('NONE'))
+          return table.concat(out, ' ')
+        ''')
+        rows = [row.split('|') for row in got.split(' ') if row.count('|') == 3]
+        self.assertEqual(len(rows), 9)
+        records = [S.decode('ilc_online_command', bytes.fromhex(row[2])) for row in rows]
+        action = {v: k for k, v in S.enums['online_action'].items()}
+        self.assertEqual([(action[r['action']], r['route'], r['peer'], r['accept'], r['rights']) for r in records],
+                         [('HOST', 1, 0, 0, 0), ('CONNECT', 2, 0, 0, 0), ('COPY_CODE', 0, 0, 0, 0), ('ANSWER', 0, 5, 1, 3), ('ANSWER', 0, 5, 0, 0),
+                          ('RIGHTS', 0, 5, 0, 1), ('KICK', 0, 5, 0, 0), ('CLOSE', 0, 0, 0, 0), ('HOST', 1, 0, 0, 0)])
+        self.assertEqual([row[0] for row in rows], ['true'] * 8 + ['nil'])
+        self.assertEqual(rows[8][1], 'NOT_READY')
+        self.assertIn('nil|unknown route PIGEON|', got)
+        self.assertIn('nil|unknown route NONE|', got)
+
+    def test_the_online_status_in_words(self):
+        got = self.online('''
+          local E = C.enums
+          local record = {state = E.online_state.HOSTING, route = E.online_route.LAN, reason = E.online_reason.LEFT, text = 'Party One left.',
+                          notice = 7, ready = 1, available = 1, rights = 3, peer_count = 1, asks_peer = 9, asks_count = 2, asks_name = 'Party Two',
+                          peers = {{peer = 4, name = 'Party Three', present = 1, rights = 1, round_trip_ms = 31, silent_ms = 12}}}
+          REPLY = C.encode('ilc_online', record)
+          local s = B.get_online()
+          local p = s.peers[1]
+          record.asks_peer = 0
+          REPLY = C.encode('ilc_online', record)
+          return s.state, s.route, s.reason, s.text, s.notice, s.ready, s.available, s.returning, s.extra, s.asks.peer, s.asks.name, s.asks.waiting,
+                 #s.peers, p.peer, p.name, p.present, p.extra, p.round_trip_ms, p.silent_ms, B.get_online().asks
+        ''')
+        self.assertEqual(tuple(got), ('HOSTING', 'LAN', 'LEFT', 'Party One left.', 7, True, True, False, True, 9, 'Party Two', 2,
+                                      1, 4, 'Party Three', True, False, 31, 12, None))
 
 
 if __name__ == '__main__':

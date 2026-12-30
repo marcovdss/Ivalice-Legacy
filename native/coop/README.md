@@ -1,7 +1,8 @@
 # Co-op module
 
 `ivalice-legacy-coop.dll` is Legacy's couch co-op, HUD and main menu. It is a module for the FF12 External File
-Loader, which loads it from `x64/modules/`. It does not touch the network, Steam or any launcher.
+Loader, which loads it from `x64/modules/`. It does not touch the network, Steam or any
+launcher; Online goes through `ivalice-legacy-net.dll` (`native/net/`), which this module only looks up.
 
 Everything is configured in game through the Mod Menu pages in `package/x64/scripts/IvaliceLegacyCoop.lua`, which
 talk to the DLL through one exported function, `ILC_Bridge`.
@@ -36,6 +37,7 @@ talk to the DLL through one exported function, `ILC_Bridge`.
 | `src/party/` | Seat changes when members join or leave the party |
 | `src/movement/`, `src/towns/`, `src/interaction/` | Guests moving, being visible in town, talking and looting |
 | `src/camera/` | Shared camera |
+| `src/online/` | Online: the session kept by the network module, its status and sentences for the Mod Menu |
 | `src/menu/`, `src/targets/`, `src/submit/`, `src/frontend/` | Guest battle menus: catalogues, costs, targets, sending the action to the game |
 | `src/firewall/` | Keeps player 1's input out of the menus a guest owns |
 | `src/wait/` | Wait mode: time stops while every seat has its menu open |
@@ -57,6 +59,26 @@ SHA-256 so the Lua side can refuse a DLL built from a different one.
 `ILC_Bridge(op, in, inLen, out, outCap)` returns the number of bytes written or a negative error code, and writes
 nothing on error. The main ops are `HELLO`, `SET_SETTINGS`, `COMMAND` (seat moves, pairing, kill switch),
 `GET_STATUS`, `GET_SEATS`, `GET_DEVICES`, `POP_EVENTS`, `GET_SETTINGS` and `GET_COUNTERS`.
+
+## Online
+
+`ONLINE_COMMAND` hosts, joins, copies the party code, leaves, answers a friend who asks to join, changes rights and
+removes a friend. `GET_ONLINE` returns the state, one sentence for the player, the open question and up to three
+players. In Lua these are the `online_*` functions and `get_online` in `bridge.lua`; the Online page uses them.
+
+The session lives on the game thread: FP-01 polls it once per main loop pass, in the field and in every menu, and
+UT-01 does when FP-01 is not armed.
+
+Every session gets a new party code, `ILC-` and 20 random letters and digits. The host's game puts it on the
+clipboard, and the friend's game reads the clipboard once when they connect. The code never reaches Lua, a log or a
+file, and it is wiped when the session ends. Clipboard text that is not a party code is dropped.
+
+Friends see the player's Steam name, or "Player" without one. The Windows user name and the PC's name are never read.
+Names are cut to 24 characters, and anything outside plain ASCII becomes "?".
+
+Two games join only with the same build id: `ILC_MOD_VERSION` in `include/ilc/version.h`, which must match the badge
+in the main README, and the start of the source hash. Two copies on one PC can meet over the `LOCAL` route when
+`coop.json` has `"diagnostics": {"localRoute": true}`; it is for tests and has no Mod Menu row.
 
 ## Building
 

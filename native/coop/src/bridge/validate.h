@@ -27,6 +27,8 @@ bool validate_command(const ilc_command& command, reject* out);
 // Unused entries must be zero. A foe's crown element is 0..7 or 255; CROWNED needs 0..7.
 bool validate_hud_states(const ilc_hud_states& states, reject* out);
 
+// A field the action does not use is zero.
+bool validate_online_command(const ilc_online_command& command, reject* out);
 // Exactly one of RESET and LOAD; RESET carries no member. A member present: tracked_from <= max_level = fp_level,
 // max_level >= 1, a valid job pair per level in (tracked_from, max_level], 255 255 elsewhere. Absent: all zero.
 bool validate_growth(const ilc_growth& growth, reject* out);

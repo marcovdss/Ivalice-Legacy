@@ -45,7 +45,11 @@
     "THEME_NAME_MAX": 32,
     "THEMES_MAX": 16,
     "GROWTH_LEVEL_MAX": 99,
-    "GROWTH_JOB_BYTES": 200
+    "GROWTH_JOB_BYTES": 200,
+    "ONLINE_FRIENDS": 3,
+    "ONLINE_NAME_CHARS": 24,
+    "ONLINE_NAME_MAX": 32,
+    "ONLINE_TEXT_MAX": 128
   },
   "enums": {
     "op": {
@@ -116,6 +120,16 @@
           "name": "SET_GROWTH",
           "value": 13,
           "doc": "in: ilc_growth with RESET (a new game or the title) or LOAD (a loaded save's record; members left out start at their level); out: nothing. Checked against the restored records at the first world"
+        },
+        {
+          "name": "ONLINE_COMMAND",
+          "value": 14,
+          "doc": "in: ilc_online_command; out: nothing. 0 = queued, GET_ONLINE says what became of it; NOT_READY while co-op is off or not running; BUSY: ask again"
+        },
+        {
+          "name": "GET_ONLINE",
+          "value": 15,
+          "doc": "in: nothing; out: ilc_online"
         },
         {
           "name": "TEST_SAFE_POINT",
@@ -292,6 +306,16 @@
         {
           "name": "GROWTH",
           "value": 14,
+          "doc": ""
+        },
+        {
+          "name": "ONLINE_COMMAND",
+          "value": 15,
+          "doc": ""
+        },
+        {
+          "name": "ONLINE",
+          "value": 16,
           "doc": ""
         }
       ]
@@ -2063,6 +2087,266 @@
           "doc": "GET_GROWTH: the setting is on"
         }
       ]
+    },
+    "online_action": {
+      "type": "ilc_online_action",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "HOST",
+          "value": 1,
+          "doc": "route: opens this game under a new party code and copies the code"
+        },
+        {
+          "name": "CONNECT",
+          "value": 2,
+          "doc": "route: joins the game whose party code is on the clipboard"
+        },
+        {
+          "name": "CLOSE",
+          "value": 3,
+          "doc": "leaves; the others are told"
+        },
+        {
+          "name": "ANSWER",
+          "value": 4,
+          "doc": "host: peer, accept, rights: the answer to a friend who asks to join"
+        },
+        {
+          "name": "RIGHTS",
+          "value": 5,
+          "doc": "host: peer, rights"
+        },
+        {
+          "name": "KICK",
+          "value": 6,
+          "doc": "host: peer"
+        },
+        {
+          "name": "COPY_CODE",
+          "value": 7,
+          "doc": "host: the party code goes to the clipboard again"
+        }
+      ]
+    },
+    "online_route": {
+      "type": "ilc_online_route",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "NONE",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "LAN",
+          "value": 1,
+          "doc": "the same network"
+        },
+        {
+          "name": "STEAM",
+          "value": 2,
+          "doc": ""
+        },
+        {
+          "name": "LOCAL",
+          "value": 3,
+          "doc": "two games on this PC; refused unless settings.network_mode is 1"
+        }
+      ]
+    },
+    "online_state": {
+      "type": "ilc_online_state",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "OFF",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "OPENING",
+          "value": 1,
+          "doc": "host: not visible to friends yet"
+        },
+        {
+          "name": "HOSTING",
+          "value": 2,
+          "doc": ""
+        },
+        {
+          "name": "FINDING",
+          "value": 3,
+          "doc": "friend: looking for the host; with returning = 1 after a lost line"
+        },
+        {
+          "name": "PROVING",
+          "value": 4,
+          "doc": "friend: checking the code"
+        },
+        {
+          "name": "ASKING",
+          "value": 5,
+          "doc": "friend: the host has the question"
+        },
+        {
+          "name": "JOINED",
+          "value": 6,
+          "doc": ""
+        }
+      ]
+    },
+    "online_reason": {
+      "type": "ilc_online_reason",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "NONE",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "LEFT",
+          "value": 1,
+          "doc": ""
+        },
+        {
+          "name": "LOST",
+          "value": 2,
+          "doc": ""
+        },
+        {
+          "name": "KICKED",
+          "value": 3,
+          "doc": ""
+        },
+        {
+          "name": "REFUSED",
+          "value": 4,
+          "doc": ""
+        },
+        {
+          "name": "NO_ANSWER",
+          "value": 5,
+          "doc": "the question stood for 60 s"
+        },
+        {
+          "name": "WRONG_PASSWORD",
+          "value": 6,
+          "doc": ""
+        },
+        {
+          "name": "VERSION",
+          "value": 7,
+          "doc": "the build ids differ"
+        },
+        {
+          "name": "FULL",
+          "value": 8,
+          "doc": ""
+        },
+        {
+          "name": "NOT_FOUND",
+          "value": 9,
+          "doc": ""
+        },
+        {
+          "name": "BAD_DATA",
+          "value": 10,
+          "doc": ""
+        },
+        {
+          "name": "NO_STEAM",
+          "value": 11,
+          "doc": ""
+        },
+        {
+          "name": "STEAM_FAILED",
+          "value": 12,
+          "doc": ""
+        },
+        {
+          "name": "PORT_TAKEN",
+          "value": 13,
+          "doc": ""
+        },
+        {
+          "name": "SOCKET",
+          "value": 14,
+          "doc": ""
+        },
+        {
+          "name": "MEMORY",
+          "value": 15,
+          "doc": ""
+        },
+        {
+          "name": "CRYPTO",
+          "value": 16,
+          "doc": ""
+        },
+        {
+          "name": "MISSING",
+          "value": 32,
+          "doc": "no network module, or one with another ABI"
+        },
+        {
+          "name": "COOP_OFF",
+          "value": 33,
+          "doc": ""
+        },
+        {
+          "name": "NO_CODE",
+          "value": 34,
+          "doc": "CONNECT: the clipboard has no party code"
+        },
+        {
+          "name": "CLIPBOARD_HELD",
+          "value": 35,
+          "doc": "another program kept the clipboard for a second"
+        },
+        {
+          "name": "IN_SESSION",
+          "value": 36,
+          "doc": "HOST or CONNECT while a session is open"
+        },
+        {
+          "name": "LOCAL_OFF",
+          "value": 37,
+          "doc": "LOCAL without settings.network_mode"
+        },
+        {
+          "name": "NO_PLAYER",
+          "value": 38,
+          "doc": "no such peer, or this game is not the host"
+        },
+        {
+          "name": "IN_GAME",
+          "value": 39,
+          "doc": "CONNECT with a save loaded"
+        },
+        {
+          "name": "NOT_HOSTING",
+          "value": 40,
+          "doc": "COPY_CODE"
+        }
+      ]
+    },
+    "online_right": {
+      "type": "ilc_online_right",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "PLAY",
+          "value": 1,
+          "doc": "always given"
+        },
+        {
+          "name": "EXTRA",
+          "value": 2,
+          "doc": "shops, equipment, story talks"
+        }
+      ]
     }
   },
   "structs": {
@@ -2657,9 +2941,9 @@
           "size": 1,
           "elemSize": 1,
           "min": 0,
-          "max": 0,
+          "max": 1,
           "fieldId": 2054,
-          "doc": "phase 1: 0 = local only"
+          "doc": "1 = Online also takes the LOCAL route, for tests with two games on one PC; 0 = off"
         },
         {
           "name": "alias_count",
@@ -7253,6 +7537,407 @@
           "max": 0,
           "fieldId": 7171,
           "doc": "members 0..5"
+        }
+      ]
+    },
+    "ilc_online_command": {
+      "id": 29,
+      "size": 24,
+      "align": 4,
+      "doc": "ONLINE_COMMAND in",
+      "fields": [
+        {
+          "name": "header",
+          "kind": "REC",
+          "type": "ilc_header",
+          "count": 1,
+          "offset": 0,
+          "size": 16,
+          "elemSize": 16,
+          "min": 0,
+          "max": 0,
+          "fieldId": 7424,
+          "doc": ""
+        },
+        {
+          "name": "action",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 16,
+          "size": 1,
+          "elemSize": 1,
+          "min": 1,
+          "max": 7,
+          "fieldId": 7425,
+          "doc": "ilc_online_action; fields it does not name are zero"
+        },
+        {
+          "name": "route",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 17,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7426,
+          "doc": "ilc_online_route"
+        },
+        {
+          "name": "accept",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 18,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 1,
+          "fieldId": 7427,
+          "doc": ""
+        },
+        {
+          "name": "rights",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 19,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7428,
+          "doc": "ilc_online_right bits"
+        },
+        {
+          "name": "peer",
+          "kind": "VAL",
+          "type": "uint32_t",
+          "count": 1,
+          "offset": 20,
+          "size": 4,
+          "elemSize": 4,
+          "min": 0,
+          "max": 4294967295,
+          "fieldId": 7429,
+          "doc": "as GET_ONLINE names it"
+        }
+      ]
+    },
+    "ilc_online_peer": {
+      "id": 30,
+      "size": 48,
+      "align": 4,
+      "doc": "",
+      "fields": [
+        {
+          "name": "peer",
+          "kind": "VAL",
+          "type": "uint32_t",
+          "count": 1,
+          "offset": 0,
+          "size": 4,
+          "elemSize": 4,
+          "min": 0,
+          "max": 4294967295,
+          "fieldId": 7680,
+          "doc": "for RIGHTS and KICK; 0 = the host, as a friend sees it"
+        },
+        {
+          "name": "round_trip_ms",
+          "kind": "VAL",
+          "type": "uint32_t",
+          "count": 1,
+          "offset": 4,
+          "size": 4,
+          "elemSize": 4,
+          "min": 0,
+          "max": 4294967295,
+          "fieldId": 7681,
+          "doc": ""
+        },
+        {
+          "name": "silent_ms",
+          "kind": "VAL",
+          "type": "uint32_t",
+          "count": 1,
+          "offset": 8,
+          "size": 4,
+          "elemSize": 4,
+          "min": 0,
+          "max": 4294967295,
+          "fieldId": 7682,
+          "doc": "time since the last packet; the line is lost at 30000"
+        },
+        {
+          "name": "present",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 12,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 1,
+          "fieldId": 7683,
+          "doc": "0 = the line is lost and the place is kept for 60 s"
+        },
+        {
+          "name": "rights",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 13,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7684,
+          "doc": "ilc_online_right bits"
+        },
+        {
+          "name": "reserved",
+          "kind": "PAD",
+          "type": "uint8_t",
+          "count": 2,
+          "offset": 14,
+          "size": 2,
+          "elemSize": 1,
+          "min": 0,
+          "max": 0,
+          "fieldId": 7685,
+          "doc": ""
+        },
+        {
+          "name": "name",
+          "kind": "BYTES",
+          "type": "uint8_t",
+          "count": 32,
+          "offset": 16,
+          "size": 32,
+          "elemSize": 1,
+          "min": 0,
+          "max": 255,
+          "fieldId": 7686,
+          "doc": "printable ASCII"
+        }
+      ]
+    },
+    "ilc_online": {
+      "id": 31,
+      "size": 340,
+      "align": 4,
+      "doc": "GET_ONLINE out",
+      "fields": [
+        {
+          "name": "header",
+          "kind": "REC",
+          "type": "ilc_header",
+          "count": 1,
+          "offset": 0,
+          "size": 16,
+          "elemSize": 16,
+          "min": 0,
+          "max": 0,
+          "fieldId": 7936,
+          "doc": ""
+        },
+        {
+          "name": "state",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 16,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 6,
+          "fieldId": 7937,
+          "doc": "ilc_online_state"
+        },
+        {
+          "name": "route",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 17,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7938,
+          "doc": "ilc_online_route of the session"
+        },
+        {
+          "name": "reason",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 18,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 255,
+          "fieldId": 7939,
+          "doc": "ilc_online_reason behind text"
+        },
+        {
+          "name": "ready",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 19,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 1,
+          "fieldId": 7940,
+          "doc": "1 = commands are accepted"
+        },
+        {
+          "name": "returning",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 20,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 1,
+          "fieldId": 7941,
+          "doc": "friend: on the way back into the party it lost"
+        },
+        {
+          "name": "rights",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 21,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7942,
+          "doc": "this player's own ilc_online_right bits; 0 outside a party"
+        },
+        {
+          "name": "peer_count",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 22,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7943,
+          "doc": "entries of peers; a friend sees the host only"
+        },
+        {
+          "name": "asks_count",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 23,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 3,
+          "fieldId": 7944,
+          "doc": "friends waiting for an answer"
+        },
+        {
+          "name": "asks_peer",
+          "kind": "VAL",
+          "type": "uint32_t",
+          "count": 1,
+          "offset": 24,
+          "size": 4,
+          "elemSize": 4,
+          "min": 0,
+          "max": 4294967295,
+          "fieldId": 7945,
+          "doc": "who has waited longest, for ANSWER; 0 = nobody"
+        },
+        {
+          "name": "notice",
+          "kind": "VAL",
+          "type": "uint32_t",
+          "count": 1,
+          "offset": 28,
+          "size": 4,
+          "elemSize": 4,
+          "min": 0,
+          "max": 4294967295,
+          "fieldId": 7946,
+          "doc": "changes with every new text"
+        },
+        {
+          "name": "available",
+          "kind": "VAL",
+          "type": "uint8_t",
+          "count": 1,
+          "offset": 32,
+          "size": 1,
+          "elemSize": 1,
+          "min": 0,
+          "max": 1,
+          "fieldId": 7947,
+          "doc": "1 = the network module is there and fits"
+        },
+        {
+          "name": "reserved",
+          "kind": "PAD",
+          "type": "uint8_t",
+          "count": 3,
+          "offset": 33,
+          "size": 3,
+          "elemSize": 1,
+          "min": 0,
+          "max": 0,
+          "fieldId": 7948,
+          "doc": ""
+        },
+        {
+          "name": "asks_name",
+          "kind": "BYTES",
+          "type": "uint8_t",
+          "count": 32,
+          "offset": 36,
+          "size": 32,
+          "elemSize": 1,
+          "min": 0,
+          "max": 255,
+          "fieldId": 7949,
+          "doc": "printable ASCII"
+        },
+        {
+          "name": "text",
+          "kind": "BYTES",
+          "type": "uint8_t",
+          "count": 128,
+          "offset": 68,
+          "size": 128,
+          "elemSize": 1,
+          "min": 0,
+          "max": 255,
+          "fieldId": 7950,
+          "doc": "one sentence for the player, empty = nothing to say"
+        },
+        {
+          "name": "peers",
+          "kind": "RECS",
+          "type": "ilc_online_peer",
+          "count": 3,
+          "offset": 196,
+          "size": 144,
+          "elemSize": 48,
+          "min": 0,
+          "max": 0,
+          "fieldId": 7951,
+          "doc": ""
         }
       ]
     }

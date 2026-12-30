@@ -14,7 +14,7 @@ COOP = ROOT / 'package/x64/scripts/IvaliceLegacy/coop'
 EXPECT = {  # (schema struct, POSITIONS key): name -> (kind, min, max); containers have no range
     ('ilc_settings', 'settings'): {
         'moduleEnabled': ('VAL', 0, 1), 'keyboardSeat': ('VAL', 0, 4),
-        'colourMode': ('VAL', 0, 1), 'logLevel': ('VAL', 0, 1), 'networkMode': ('VAL', 0, 0),
+        'colourMode': ('VAL', 0, 1), 'logLevel': ('VAL', 0, 1), 'networkMode': ('VAL', 0, 1),
         'aliasCount': ('VAL', 0, 16), 'keepRunning': ('VAL', 0, 1), 'characterColour': ('ARR', 0, 6), 'hudTestDraw': ('VAL', 0, 1), 'developer': ('VAL', 0, 1),
         'killSwitch': ('RECS',),
         'economy': ('REC',), 'seats': ('RECS',), 'aliases': ('RECS',), 'subsystemsDisarm': ('VAL', 0, 255),

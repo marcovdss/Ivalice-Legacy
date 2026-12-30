@@ -300,7 +300,7 @@ class GenerationTest(BridgeCase):
     def test_invalid_newer_generation_keeps_the_staged_one(self):
         self.push(settings(2))
         bad = settings(3)
-        put(bad, ['network_mode'], 1)
+        put(bad, ['network_mode'], 2)
         self.reject(bad, E['BAD_FIELD'])
         self.assertEqual(self.status()['accepted_generation'], 2)
         self.safe_point()
@@ -669,7 +669,7 @@ class ProtocolTest(BridgeCase):
         for op in ('GET_STATUS', 'GET_SEATS', 'GET_DEVICES', 'POP_EVENTS', 'GET_SETTINGS', 'GET_COUNTERS',
                    'TEST_SAFE_POINT'):
             self.assertEqual(self.b.call(OP[op], b'\0' * 16)[0], E['BAD_LENGTH'], op)
-        for op in (0, 14, 0x7F00, 0x7F02, 0xFFFFFFFF):   # 11 GET_THEMES, 12/13 GET/SET_GROWTH
+        for op in (0, 16, 0x7F00, 0x7F02, 0xFFFFFFFF):   # 14/15 ONLINE_COMMAND, GET_ONLINE
             self.assertEqual(self.b.call(op)[0], E['UNKNOWN_OP'])
         sizes = {'HELLO': 'ilc_hello_reply', 'GET_STATUS': 'ilc_status', 'GET_SEATS': 'ilc_seats_reply',
                  'GET_SETTINGS': 'ilc_settings', 'TEST_SAFE_POINT': 'ilc_safe_point_result'}
@@ -816,7 +816,7 @@ class ProtocolTest(BridgeCase):
 class EventQueueTest(BridgeCase):
     def test_reject_events_name_the_seat_only_for_seat_fields(self):
         cases = [  # (path, value, expected event seat)
-            (['network_mode'], 1, 0),                          # settings level
+            (['network_mode'], 2, 0),                          # settings level
             (['alias_count'], 17, 0),
             (['economy', 'present'], 2, 0),
             (['kill_switch', 1, 'kind'], 4, 0),                # binding, but in the kill switch
@@ -837,7 +837,7 @@ class EventQueueTest(BridgeCase):
 
     def test_bounded_drop_oldest_and_partial_pops(self):
         capacity = S.const['EVENT_QUEUE']
-        bad = settings(1); put(bad, ['network_mode'], 1)
+        bad = settings(1); put(bad, ['network_mode'], 2)
         for _ in range(capacity + 10):
             self.b.call(OP['SET_SETTINGS'], bytes(bad))
         st = self.status()

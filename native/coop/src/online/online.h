@@ -1,0 +1,42 @@
+// The one owner of the network module's session. Requests wait in a mailbox; only step() talks to the module, on the
+// game thread. FP-01 runs once per main loop pass in every game mode, UT-01 stands in for it where FP-01 is not armed.
+#pragma once
+
+#include <stdint.h>
+
+#include "ilc/bridge_abi.h"
+
+namespace ilc::online {
+
+enum source : uint32_t { MAIN_LOOP = 0, UI_TICK = 1 };
+
+extern volatile uint32_t g_awake;   // a request waits, or a session is open
+void step_awake(source from);
+
+inline void step(source from)
+{
+    if (__atomic_load_n(&g_awake, __ATOMIC_ACQUIRE) != 0) {
+        step_awake(from);
+    }
+}
+
+// Any thread but the game's. 0 = queued, or an ilc_error. `local_route`: the LOCAL route is allowed.
+int32_t request(const ilc_online_command& command, bool local_route);
+void get(ilc_online* out);   // the header is the caller's
+
+// FF12Hcleanup: tells the others and refuses everything after. Waits at most SHUT_DOWN_WAIT_MS for a running step.
+void shut_down();
+constexpr uint32_t SHUT_DOWN_WAIT_MS = 300;
+
+void log_changes();   // co-op thread
+
+void wipe(void* bytes, uint32_t n);
+const char* build_id();
+
+void test_force_ready(int32_t forced);   // < 0 = the live switch
+void test_force_world(int32_t forced);   // < 0 = the session's world
+int32_t test_open(const ilc_online_command& command, const char* code, const char* address);
+uint32_t test_steps();
+void test_hold();   // as if a step never returned
+
+}
