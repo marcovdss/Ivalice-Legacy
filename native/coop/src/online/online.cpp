@@ -14,6 +14,7 @@
 #include "online/scene.h"
 #include "online/text.h"
 #include "online/watch.h"
+#include "online/world_image.h"
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
 #include "session/reader.h"
@@ -29,6 +30,7 @@ constexpr uint32_t REQUESTS = 4;
 constexpr uint32_t EVENTS = 128;
 constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran this recently
 constexpr uint64_t PEERS_MS = 250;
+constexpr uint64_t WORLD_AGAIN_MS = 500;   // a world that could not be read now
 constexpr uint64_t ERRAND_MS = 2000;      // a program that owns the clipboard can keep its text back for half a minute
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
 constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
@@ -132,9 +134,14 @@ struct picture {
     uint32_t units;
     uint32_t checks_ok;
     uint32_t checks_bad;
+    uint32_t world_bytes;        // of the last world that came, packed
+    uint32_t world_location;
     uint8_t visit;
 };
 picture g_picture;               // under g_lock
+
+uint32_t g_owed[ILC_ONLINE_FRIENDS];   // host: friends the world still has to go to
+uint64_t g_owed_at = 0;
 
 volatile uint64_t g_loop_at = 0;
 
@@ -187,6 +194,22 @@ void forget_asker(uint32_t peer)
     }
 }
 
+void owe_world(uint32_t peer, bool owed)
+{
+    for (uint32_t& p : g_owed) {
+        if (p == peer) {
+            p = 0;
+        }
+    }
+    for (uint32_t& p : g_owed) {
+        if (owed && p == 0) {
+            p = peer;
+            g_owed_at = 0;
+            return;
+        }
+    }
+}
+
 // Back to nothing, with the last sentence kept.
 void close_session()
 {
@@ -207,7 +230,9 @@ void close_session()
     g_view.reason = reason;
     memcpy(g_view.text, text, sizeof(text));
     memset(g_askers, 0, sizeof(g_askers));
+    memset(g_owed, 0, sizeof(g_owed));
     scene_clear(g_scene);
+    forget_world();
     g_damaged = false;
     g_dirty = true;
 }
@@ -437,6 +462,7 @@ void on_friend(const iln_event& e)
         return;
     }
     forget_asker(e.peer);
+    owe_world(e.peer, e.kind == ILN_EV_PEER_IN);
     if (e.kind == ILN_EV_PEER_IN) {
         watch_restart();
         say(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
@@ -463,7 +489,10 @@ void on_event(const iln_event& e)
 {
     switch (e.kind) {
     case ILN_EV_MESSAGE:
-        if (!g_hosting) {
+        if (!g_hosting && e.stream == STREAM_IMAGE) {
+            g_damaged = g_damaged || !take_world(e.data, e.len);
+            g_dirty = true;
+        } else if (!g_hosting) {
             on_records(e);
         }
         break;
@@ -547,6 +576,31 @@ bool world_stands()
     return session::read(&s) && (s.head.flags & session::GATE_WORLD) != 0;
 }
 
+// After the watch, so the AREA the world belongs to is already on its way.
+void send_worlds(session::game_reader& r, uint64_t now)
+{
+    uint32_t location = 0;
+    uint32_t visit = 0;
+    bool owed = false;
+    for (const uint32_t peer : g_owed) {
+        owed = owed || peer != 0;
+    }
+    if (!owed || now < g_owed_at || !watch_area(&location, &visit)) {
+        return;
+    }
+    g_owed_at = now + WORLD_AGAIN_MS;
+    const uint8_t* bytes = nullptr;
+    uint32_t len = 0;
+    if (pack_world(r, location, visit, &bytes, &len) != WORLD_OK) {
+        return;
+    }
+    for (uint32_t& peer : g_owed) {
+        if (peer != 0 && g_net->send(peer, STREAM_IMAGE, bytes, len, 1) != ILN_E_BUSY) {
+            peer = 0;
+        }
+    }
+}
+
 void tell_world(uint64_t now)
 {
     bool somebody = false;
@@ -557,6 +611,7 @@ void tell_world(uint64_t now)
         session::game_reader r(g_image);
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
+        send_worlds(r, now);
     }
 }
 
@@ -602,7 +657,9 @@ void publish()
     }
     g_shown = g_view;
     memcpy(g_questions, g_askers, sizeof(g_questions));
-    g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, g_scene.area.visit};
+    const world_here world = world_taken();
+    g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
+                 g_scene.area.visit};
     g_dirty = false;
     if (!g_open && g_queued == 0 && g_errand == NO_ERRAND && !clipboard::busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
@@ -743,7 +800,7 @@ void log_changes()
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
     if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
-        seen = {};
+        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, 0};
     }
     // Once per area when the first comparison is in, and whenever one fails.
     if ((p.visit != seen.visit && p.checks_ok + p.checks_bad != seen.checks_ok + seen.checks_bad) || p.checks_bad > seen.checks_bad) {
@@ -751,6 +808,14 @@ void log_changes()
         log::post(p.checks_bad > seen.checks_bad ? log::WARNING : log::INFO, l.s("online: the host's area ").u(p.location).s(", units ").u(p.units)
                       .s(", comparisons right ").u(p.checks_ok).s(", wrong ").u(p.checks_bad));
         seen = p;
+    }
+    if (p.world_bytes != seen.world_bytes || p.world_location != seen.world_location) {
+        if (p.world_bytes != 0) {
+            log::line l;
+            log::post(log::INFO, l.s("online: the host's world came, area ").u(p.world_location).s(", KB ").u((p.world_bytes + 1023) / 1024));
+        }
+        seen.world_bytes = p.world_bytes;
+        seen.world_location = p.world_location;
     }
     if ((new_notice == notice && new_state == state) || new_state >= sizeof(STATES) / sizeof(STATES[0])) {
         return;

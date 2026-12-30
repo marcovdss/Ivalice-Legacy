@@ -21,5 +21,7 @@ void watch_restart();
 void watch_step(session::game_reader& r, uint64_t now, tell_fn tell, void* self);
 // Units beyond UNITS_MAX, which friends never hear of.
 uint32_t watch_left_out();
+// The area friends were told last. False before the first.
+bool watch_area(uint32_t* location, uint32_t* visit);
 
 }

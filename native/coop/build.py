@@ -148,7 +148,7 @@ SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
 # Online: the session kept by the network module, which this DLL only looks up.
 SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/text.cpp', 'src/online/party_code.cpp',
             'src/online/clipboard.cpp', 'src/online/stream.cpp', 'src/online/scene.cpp', 'src/online/watch.cpp',
-            'src/online/save_lock.cpp']
+            'src/online/save_lock.cpp', 'src/online/world_image.cpp']
 ONLINE_SYSTEM_LIBS = ['-lbcrypt']
 NET_HEADER = '../net/include/iln.h'
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))

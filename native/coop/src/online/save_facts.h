@@ -13,6 +13,48 @@ constexpr uintptr_t DELETE_FILE = 0x3BA64C;    // VA: SV-03, call 0x862130 in th
 constexpr uintptr_t AUTOSAVE_TEST = 0x314774;  // VA: SV-04, call 0x20E500 in the map jump 0x3145E0
 constexpr uint32_t CALL_BYTES = 5;
 
+// The save image. 0x229B40 and 0x584580 gather it into the staging copy when the game saves, 0x5843E0 puts it back.
+constexpr uint32_t IMAGE_BYTES = 0x56690;
+constexpr uintptr_t WORKING = 0x2164280;       // VA: the image in use (0x2EF640)
+constexpr uint32_t IMAGE_HEAD = 0xE240;        // bytes the game keeps up to date in the image in use
+constexpr uint32_t AT_CHECK = 0x68;            // u32[2]: 0x255260 starts a new game for any other pair
+constexpr uint32_t CHECK_FIRST = 0x131F3EA;    // NOTADDR
+constexpr uint32_t CHECK_SECOND = 0x4818;
+constexpr uint32_t AT_LOCATION = 0x1244;       // u32
+constexpr uint32_t AT_PARTY_COPY = 0x2200;     // the first PARTY_COPY_BYTES of the party block, expanded on load
+constexpr uint32_t PARTY_COPY_BYTES = 0x6000;
+constexpr uint32_t AT_FLAGS = 0xE240;
+constexpr uint32_t AT_SCRIPT = 0xE440;         // u16[2], then two blocks of variables
+constexpr uint32_t AT_VARIABLES = AT_SCRIPT + 0x10;
+constexpr uint32_t AT_MORE_VARIABLES = AT_SCRIPT + 0x10010;
+constexpr uint32_t AT_TIMERS = 0x4E660;
+constexpr uint32_t AT_PARTY = 0x4E68C;
+constexpr uint32_t PARTY_BYTES = 0x8000;
+
+constexpr uintptr_t PARTY = 0x2EBF190;         // VA: pointer to the party block
+constexpr uint32_t PARTY_MAGIC = 0x05071901;   // NOTADDR: its first u32 (0x233C10)
+constexpr uint32_t PARTY_FLAGS = 0x04;         // u32
+constexpr uint32_t PARTY_SECOND_SET = 1u << 12;   // the scripts run on their second set of variables (0x236760)
+constexpr uintptr_t FLAGS = 0x2099FF0;         // VA
+constexpr uint32_t FLAGS_BYTES = 0x200;
+constexpr uintptr_t VARIABLES = 0x208E698;     // VA: pointer, null without a block
+constexpr uintptr_t MORE_VARIABLES = 0x208E690;   // VA: pointer, null without a block
+constexpr uint32_t VARIABLES_BYTES = 0x9400;
+constexpr uintptr_t SCRIPT_FIRST = 0x2089372;  // VA: u16
+constexpr uintptr_t SCRIPT_SECOND = 0x2089370;    // VA: u16
+constexpr uintptr_t TIMER_KIND = 0x208D455;    // VA: s8
+constexpr uintptr_t TIMER_AREA = 0x21B28E4;    // VA: u32
+constexpr uint32_t PARTY_TIMERS = 0x5AD0;      // two blocks of 16 bytes, saved in the other order
+constexpr uint32_t PARTY_TIMER_FLAGS = 0x5B04;    // u32
+
+// Gambit sheets: 0x234ED0 copies the sheet in use into the member's record.
+constexpr uint32_t MEMBERS = 40;
+constexpr uint32_t MEMBER_BYTES = 0x1C8;
+constexpr uint32_t MEMBER_SHEET = 0x90;
+constexpr uint32_t SHEETS = 0x5B10;            // three a member
+constexpr uint32_t SHEET_BYTES = 0x34;
+constexpr uint32_t SHEET_IN_USE = 0x7370;      // s32 a member
+
 constexpr uintptr_t RESULT = 0x2EAF8E0;        // VA: s32, how the last file call ended
 constexpr uint32_t HANDLE_MODE = 4;            // u32: 0 = write
 constexpr uint32_t MODE_READ = 1;

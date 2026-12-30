@@ -11,6 +11,7 @@
 #include "online/text.h"
 #include "online/save_lock.h"
 #include "online/watch.h"
+#include "online/world_image.h"
 #include "session/reader.h"
 
 using namespace ilc;
@@ -143,6 +144,38 @@ void ILCT_OnlineSaveAttach(uint64_t image_base) { online::save_lock_attach(stati
 int32_t ILCT_OnlineSaveLock(void) { return online::save_lock() ? 1 : 0; }
 void ILCT_OnlineSaveUnlock(void) { online::save_unlock(); }
 int32_t ILCT_OnlineSaveLocked(void) { return online::save_locked() ? 1 : 0; }
+
+uint32_t ILCT_OnlineGather(uint64_t image, uint8_t* out)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    return online::gather_world(r, out);
+}
+
+uint32_t ILCT_OnlinePackWorld(uint64_t image, uint32_t location, uint32_t visit, uint8_t* out, uint32_t* len)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    const uint8_t* bytes = nullptr;
+    const uint32_t result = online::pack_world(r, location, visit, &bytes, len);
+    if (result == online::WORLD_OK) {
+        memcpy(out, bytes, *len);
+    }
+    return result;
+}
+
+int32_t ILCT_OnlineTakeWorld(const uint8_t* bytes, uint32_t len) { return online::take_world(bytes, len) ? 1 : 0; }
+
+// Out: location, visit, packed bytes. Returns the image or null.
+const uint8_t* ILCT_OnlineWorld(uint32_t out[3])
+{
+    const online::world_here w = online::world_taken();
+    out[0] = w.location;
+    out[1] = w.visit;
+    out[2] = w.packed;
+    return w.image;
+}
+
+uint32_t ILCT_OnlinePackZeros(const uint8_t* from, uint32_t n, uint8_t* out, uint32_t room) { return online::pack_zeros(from, n, out, room); }
+int32_t ILCT_OnlineUnpackZeros(const uint8_t* from, uint32_t len, uint8_t* out, uint32_t n) { return online::unpack_zeros(from, len, out, n) ? 1 : 0; }
 
 uint32_t ILCT_OnlineLeftOut(void) { return online::watch_left_out(); }
 

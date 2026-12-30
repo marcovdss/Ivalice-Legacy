@@ -312,6 +312,13 @@ uint32_t watch_left_out()
     return g_watch.left_out;
 }
 
+bool watch_area(uint32_t* location, uint32_t* visit)
+{
+    *location = g_watch.location;
+    *visit = g_watch.visit;
+    return g_watch.running;
+}
+
 void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
 {
     uintptr_t place = 0;

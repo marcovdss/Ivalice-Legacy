@@ -17,7 +17,7 @@ enum record_kind : uint8_t {
     REC_CHECK = 7,
 };
 
-enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1 };
+enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2 };   // IMAGE: world_image.h
 
 constexpr uint32_t MOVE_UNITS = 38;       // the most that fit a message that may be lost
 constexpr uint32_t PARTY_LAYOUT = 9;
