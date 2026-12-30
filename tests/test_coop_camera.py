@@ -492,6 +492,17 @@ class CameraSessionTest(SessionCase):
         self.assertAlmostEqual(p.focus[0], 18.0, places=3, msg='seeded at the group centre')
         self.assertEqual(self.debug()['roles'], 3)
 
+    def test_a_friend_in_another_game_is_not_framed(self):
+        actors = self.start_world()
+        self.beat(8)
+        self.d.ILCT_SetOnlineSeats(1 << 2, 0)
+        actors[2].set_position((300.0, 2.0, 30.0))
+        self.beat(12)
+        d = self.debug()
+        self.assertEqual((d['active'], d['roles']), (1, 2))
+        self.assertAlmostEqual(self.pose().focus[0], 14.0, delta=1.0)
+        self.d.ILCT_SetOnlineSeats(0, 0)
+
     def test_the_game_focus_far_from_the_party_waits(self):
         self.start_world()
         self.native_camera((200.0, 0.0, 0.0))  # a new area: the game's camera has not arrived yet

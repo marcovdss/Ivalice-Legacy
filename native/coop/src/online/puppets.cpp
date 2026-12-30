@@ -60,6 +60,9 @@ int32_t on_push(patch::ctx* c, uint32_t)
         memcpy(at, way->at, sizeof(way->at));
         reinterpret_cast<put_fn>(g_base + (PUT_THERE - session::facts::IMAGE_VA))(actor, at, 0, 1);
     }
+    if (way->own) {
+        return patch::RUN_ORIGINAL;
+    }
     field<float>(actor, ACTOR_HEADING) = way->heading;
     field<float>(actor, ACTOR_FACING) = way->facing;
     field<float>(actor, ACTOR_SPEED) = way->speed;

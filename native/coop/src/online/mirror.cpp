@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "hud/snapshot_facts.h"
+#include "online/own.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
 #include "runtime/probe.h"
@@ -50,6 +51,8 @@ twin g_twins[UNITS_MAX];    // the same places as scene::units
 local g_here[HERE_MAX];
 uint32_t g_here_count = 0;
 bool g_walking = false;     // the last step went through
+uintptr_t g_own = 0;
+trail g_trail;
 
 struct gatherer {
     game_reader& r;
@@ -217,12 +220,23 @@ void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint
     }
 }
 
+// This player's own character: only put back when the host's game has it somewhere else for a while.
+void own_way(twin& t, const scene_unit& u, const float* here, bool anew, uint64_t now)
+{
+    g_trail = anew ? trail{} : g_trail;
+    t.goes = u.moved && astray(g_trail, u.move, here, now);
+    t.way = {true, true, {u.move.at[0], u.move.at[1], u.move.at[2]}, u.move.heading, u.move.facing, 0};
+    t.walk = {};
+}
+
 }
 
 void mirror_clear()
 {
     memset(static_cast<void*>(g_twins), 0, sizeof(g_twins));
     g_walking = false;
+    g_own = 0;
+    g_trail = {};
 }
 
 const scene_unit* mirror_of(const scene& s, uintptr_t actor)
@@ -246,7 +260,12 @@ const walk_order* mirror_walk(uintptr_t actor)
     return nullptr;
 }
 
-bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, mirror_counts* out)
+uintptr_t mirror_own()
+{
+    return g_walking ? g_own : 0;
+}
+
+bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, mirror_counts* out)
 {
     uint32_t location = 0;
     const uint32_t scale = time_scale(r);
@@ -270,13 +289,19 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, mirr
         }
     }
     pair_up(s);
+    const uint16_t own = own_member(r, s);
+    const uintptr_t last = g_own;
+    g_own = 0;
     for (uint32_t i = 0; i < UNITS_MAX; ++i) {
         const local* const l = g_twins[i].theirs != 0 ? find_here(g_twins[i].ours) : nullptr;
         if (l != nullptr) {
             ++out->matched;
             values(r, g_twins[i], s.units[i], l->here.battle, scale, calls.status);
             g_twins[i].goes = s.units[i].moved;
-            if (s.units[i].moved) {
+            if (own != NO_MEMBER && s.units[i].who.member == own) {
+                g_own = g_twins[i].actor;
+                own_way(g_twins[i], s.units[i], l->who.at, g_own != last, now);
+            } else if (s.units[i].moved) {
                 g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at);
             }
         }

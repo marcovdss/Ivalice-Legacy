@@ -68,7 +68,7 @@ RecordHead = S('RecordHead', [('epoch', u32), ('flags', u32), ('generation', u64
 Record = S('Record', [('head', RecordHead), ('world_epoch', u32), ('facts', u32), ('location', u32), ('leader', u16),
                       ('phase', u8), ('reason', u8), ('seat', SeatEntry * 4)])
 SeatConfig = S('SeatConfig', [('character', u8 * 4), ('has_input', u8), ('parked', u8), ('enabled', u8),
-                              ('reserved', u8)])
+                              ('remote', u8)])
 Lifecycle = S('Lifecycle', [('logical', u8), ('movement', u8), ('shared_camera', u8), ('reserved', u8)])
 DebugView = S('DebugView', [('world', WorldSample), ('view', WorldView), ('configured', Identity), ('live', Identity),
                             ('life', Lifecycle), ('world_epoch', u32), ('session_epoch', u32), ('generation', u64),
@@ -97,7 +97,7 @@ GATE = {'WORLD': 0x1, 'P1_GAMEPLAY': 0x2, 'GAMEPLAY': 0x4, 'MOVEMENT': 0x8, 'CAM
 FACT = {'TOWN': 0x1, 'CHOCOBO': 0x2, 'MENU': 0x4, 'MODAL': 0x8, 'CONTROL': 0x10, 'SUMMON': 0x20, 'SCAN_OK': 0x40}
 SEATF = {'IN_SESSION': 0x1, 'MANUAL': 0x2, 'COHERENT': 0x4, 'ACTOR': 0x8, 'ALIVE': 0x10, 'ALIVE_KNOWN': 0x20,
          'WALKS': 0x40, 'STEERS': 0x80, 'LEADER': 0x100, 'MENU': 0x200, 'KO_PROMOTED': 0x400,
-         'BENCHED': 0x800}
+         'BENCHED': 0x800, 'REMOTE': 0x1000}
 FX = {'RELEASE': 1, 'CLEAR': 2, 'ASK_FOLLOW': 3, 'ACQUIRE': 4, 'CONFIRMED': 5, 'ABANDONED': 6}
 WHY = {'NONE': 0, 'TRANSFER': 1, 'WORLD': 2, 'GENERATION': 3, 'INELIGIBLE': 4, 'ALREADY_FOLLOWING': 5,
        'ACCEPTED': 6, 'BOUNDED': 7, 'ELIGIBLE': 8, 'SHUTDOWN': 9, 'BOUNDARY': 10}

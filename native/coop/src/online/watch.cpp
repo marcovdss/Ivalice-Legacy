@@ -358,4 +358,9 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     }
 }
 
+uint8_t watch_visit()
+{
+    return g_watch.visit;
+}
+
 }

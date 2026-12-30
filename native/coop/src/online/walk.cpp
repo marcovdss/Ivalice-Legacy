@@ -2,6 +2,7 @@
 #include "online/walk.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "movement/steering.h"
 
@@ -16,6 +17,9 @@ constexpr float JUMP_STANDING = 3.0f;
 constexpr float JUMP_MOVING = 6.0f;      // one second of running
 constexpr float OTHER_FLOOR = 4.0f;      // height is only compared, walking follows the ground
 constexpr double SAME_WAY = 0.35;        // radians: the body looks where it walks
+constexpr float FOLLOW_MOST = static_cast<float>(movement::RUN_STEP) * HASTE_MOST;
+constexpr float ASTRAY = 3.0f;
+constexpr uint64_t ASTRAY_MS = 1000;
 
 bool same_way(float a, float b)
 {
@@ -30,7 +34,7 @@ walk_order walk(walk_state& w, const move_entry& host, const float* here)
     float x = host.at[0] - here[0];
     float z = host.at[2] - here[2];
     const float off = sqrtf(x * x + z * z);
-    walk_order out = {false, {host.at[0], host.at[1], host.at[2]}, host.heading, host.facing, 0};
+    walk_order out = {false, false, {host.at[0], host.at[1], host.at[2]}, host.heading, host.facing, 0};
     w.pace = moving ? host.speed : w.pace;
     const float most = moving ? JUMP_MOVING : w.pace > 0 ? JUMP_STANDING : START_AT;
     if (off > (w.placed ? most : STOP_AT) || fabsf(host.at[1] - here[1]) > OTHER_FLOOR) {
@@ -61,6 +65,46 @@ walk_order walk(walk_state& w, const move_entry& host, const float* here)
     const float haste = left / AHEAD;
     out.speed = host.speed * (haste < HASTE_MOST ? haste : HASTE_MOST);
     return out;
+}
+
+walk_order follow(walk_state& w, const move_entry& theirs, const float* here)
+{
+    w.placed = true;
+    walk_order out = walk(w, theirs, here);
+    if (out.jump) {
+        const float x = theirs.at[0] - here[0];
+        const float z = theirs.at[2] - here[2];
+        const bool under = sqrtf(x * x + z * z) < STOP_AT;   // another floor: only the way there helps, and nobody knows it here
+        out.jump = false;
+        out.heading = out.facing = under ? theirs.heading : atan2f(x, z);
+        out.speed = under ? 0 : FOLLOW_MOST;
+    }
+    out.speed = out.speed < FOLLOW_MOST ? out.speed : FOLLOW_MOST;
+    return out;
+}
+
+bool astray(trail& t, const move_entry& host, const float* here, uint64_t now)
+{
+    if (t.count == 0 || now - t.taken_ms >= TRAIL_MS) {
+        memcpy(t.at[t.next], here, sizeof(t.at[0]));
+        t.next = (t.next + 1) % TRAIL;
+        t.count += t.count < TRAIL ? 1 : 0;
+        t.taken_ms = now;
+    }
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const float x = host.at[0] - t.at[i][0];
+        const float z = host.at[2] - t.at[i][2];
+        if (x * x + z * z <= ASTRAY * ASTRAY && fabsf(host.at[1] - t.at[i][1]) <= OTHER_FLOOR) {
+            t.astray_ms = 0;
+            return false;
+        }
+    }
+    t.astray_ms = t.astray_ms != 0 ? t.astray_ms : now;
+    if (now - t.astray_ms < ASTRAY_MS) {
+        return false;
+    }
+    t = {};
+    return true;
 }
 
 }

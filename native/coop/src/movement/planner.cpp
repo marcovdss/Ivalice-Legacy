@@ -18,6 +18,17 @@ bool finite_f(float v)
     return isfinite(v);
 }
 
+steer_result told_way(const remote_input& in, bool allowed)
+{
+    steer_result r = {};
+    if (allowed && in.present && finite_f(in.heading) && finite_f(in.speed) && in.speed > 0) {
+        r.moving = 1;
+        r.heading = wrap(in.heading);
+        r.magnitude = in.speed;
+    }
+    return r;
+}
+
 }
 
 void planner_reset(planner_state& st)
@@ -98,9 +109,11 @@ void plan(planner_state& st, const plan_inputs& in, plan_outputs& out)
             out.started |= 1u << k;
         }
 
+        const bool remote = (e.flags & session::SEATF_REMOTE) != 0;
         const bool allowed = may_move && si.present && !si.hold;
-        const steer_result r = steer(axis(si.up, si.down), axis(si.right, si.left), st.camera, ss.walk != 0,
-                                     af.armed != 0, allowed);
+        const steer_result r = remote ? told_way(in.remote[s], may_move && !si.hold)
+                                      : steer(axis(si.up, si.down), axis(si.right, si.left), st.camera, ss.walk != 0,
+                                              af.armed != 0, allowed);
         double heading = ss.last_heading;
         double magnitude = 0.0;
         if (r.moving) {

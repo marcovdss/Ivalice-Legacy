@@ -37,6 +37,8 @@ struct core {
     seat_config staged;        // under g_config_lock
     seat_config cfg;           // co-op thread
     uint32_t live_parked;      // under g_config_lock
+    uint8_t remote;            // under g_config_lock
+    uint8_t alone;             // under g_config_lock
     identity configured;
     identity live;
     world_epochs worlds;
@@ -106,6 +108,21 @@ identity identity_of(const seat_config& c)
         id.member[s] = ch < REGULARS ? ch : MEMBER_NONE;  // AUTO: filled from the party
     }
     return id;
+}
+
+// A friend's seat is played whatever the settings say about its pad.
+seat_config with_friends(const seat_config& settings, uint8_t remote, bool alone)
+{
+    seat_config c = settings;
+    c.remote = remote;
+    c.has_input = static_cast<uint8_t>((alone ? c.has_input & 1u : c.has_input) | remote);
+    c.parked = static_cast<uint8_t>(c.parked & ~remote);
+    for (uint32_t s = 1; s < ACTIVE_SEATS; ++s) {
+        if ((remote & (1u << s)) != 0 && c.character[s] == ILC_CHAR_NONE) {
+            c.character[s] = ILC_CHAR_AUTO;
+        }
+    }
+    return c;
 }
 
 uint32_t manual_seats(const core& c, uint32_t live_parked)
@@ -412,6 +429,26 @@ void set_live_enabled(bool enabled)
     __atomic_store_n(&g_live_off, enabled ? 0u : 1u, __ATOMIC_RELEASE);
 }
 
+void set_online_seats(uint32_t remote, bool alone)
+{
+    const uint8_t seats = static_cast<uint8_t>(remote & ((1u << ACTIVE_SEATS) - 2u));
+    AcquireSRWLockExclusive(&g_config_lock);
+    if (g.remote != seats || (g.alone != 0) != alone) {
+        g.remote = seats;
+        g.alone = alone ? 1 : 0;
+        g.config_pending = 1;
+    }
+    ReleaseSRWLockExclusive(&g_config_lock);
+}
+
+uint32_t seats_with_pad()
+{
+    AcquireSRWLockExclusive(&g_config_lock);
+    const uint32_t seats = g.staged.has_input;
+    ReleaseSRWLockExclusive(&g_config_lock);
+    return seats;
+}
+
 void set_live_parked(uint32_t parked_seats)
 {
     AcquireSRWLockExclusive(&g_config_lock);
@@ -431,10 +468,10 @@ void step(uint64_t now)
     const bool reconfigure = c.config_pending != 0;
     const seat_config previous_cfg = c.cfg;
     if (reconfigure) {
-        c.cfg = c.staged;
+        c.cfg = with_friends(c.staged, c.remote, c.alone != 0);
         c.config_pending = 0;
     }
-    const uint32_t live_parked = c.live_parked;
+    const uint32_t live_parked = c.live_parked & ~static_cast<uint32_t>(c.cfg.remote);
     const uint8_t settings_enabled = c.staged.enabled;
     ReleaseSRWLockExclusive(&g_config_lock);
     // Kill switch: not a seat change, so it never re-resolves who controls whom.
@@ -550,6 +587,9 @@ void step(uint64_t now)
         e.flags |= SEATF_IN_SESSION;
         if (manual & (1u << s)) {
             e.flags |= SEATF_MANUAL;
+        }
+        if ((c.cfg.remote & (1u << s)) != 0) {
+            e.flags |= SEATF_REMOTE;
         }
         e.member = c.live.member[s];
         if (e.member == MEMBER_NONE) {

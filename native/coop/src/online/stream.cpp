@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "ilc/bridge_abi.h"
+
 namespace ilc::online {
 namespace {
 
@@ -139,6 +141,27 @@ void fields(C& c, act_record& r)
 }
 
 template <typename C>
+void fields(C& c, seat_record& r)
+{
+    c(r.seat);
+    c(r.member);
+    c.ok = c.ok && r.seat < ILC_ACTIVE_SEATS_MAX;
+}
+
+template <typename C>
+void fields(C& c, steer_record& r)
+{
+    c(r.visit);
+    c(r.ms);
+    for (float& v : r.at) {
+        c(v);
+    }
+    c(r.heading);
+    c(r.facing);
+    c(r.speed);
+}
+
+template <typename C>
 void body(C& c, record& r)
 {
     switch (r.kind) {
@@ -158,6 +181,10 @@ void body(C& c, record& r)
         return fields(c, r.check);
     case REC_ACT:
         return fields(c, r.act);
+    case REC_SEAT:
+        return fields(c, r.seat);
+    case REC_STEER:
+        return fields(c, r.steer);
     default:
         c.ok = false;
     }

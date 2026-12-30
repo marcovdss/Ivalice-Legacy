@@ -347,7 +347,7 @@ void step(uint64_t now_ms)
         const session::seat_entry& e = s.seat[seat];
         const bool known_dead = (e.flags & session::SEATF_ALIVE_KNOWN) != 0 && (e.flags & session::SEATF_ALIVE) == 0;
         const bool counts = seat == 0 ? (e.flags & session::SEATF_ALIVE) != 0 && (e.flags & session::SEATF_ACTOR) != 0
-                                      : (e.flags & session::SEATF_MANUAL) != 0 &&
+                                      : (e.flags & session::SEATF_MANUAL) != 0 && (e.flags & session::SEATF_REMOTE) == 0 &&
                                             (e.flags & session::SEATF_ACTOR) != 0 && !known_dead;
         float p[3];
         if (counts && e.actor != 0 && rd.read(static_cast<uintptr_t>(e.actor) + session::facts::ACTOR_POSITION, p, sizeof(p))) {

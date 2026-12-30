@@ -9,9 +9,11 @@
 #include "hud/battle_log.h"
 #include "ilc/version.h"
 #include "online/clipboard.h"
+#include "online/friends.h"
 #include "online/net_module.h"
 #include "online/party_code.h"
 #include "online/mirror.h"
+#include "online/own.h"
 #include "online/puppets.h"
 #include "online/save_lock.h"
 #include "online/scene.h"
@@ -247,6 +249,8 @@ void close_session()
     scene_clear(g_scene);
     puppets_walk(false);
     mirror_clear();
+    friends_clear();
+    own_clear();
     g_mirrored = {};
     forget_world();
     world_start_watch(false);
@@ -273,6 +277,7 @@ bool opened(int32_t result, uint32_t route)
 {
     if (result == ILN_OK) {
         g_open = true;
+        session::set_online_seats(0, !g_hosting);
         g_view.route = static_cast<uint8_t>(route);
         g_view.rights = g_hosting ? ALL_RIGHTS : 0;
         clear_text();
@@ -483,6 +488,13 @@ void on_friend(const iln_event& e)
     forget_asker(e.peer);
     owe_world(e.peer, e.kind == ILN_EV_PEER_IN);
     if (e.kind == ILN_EV_PEER_IN) {
+        friend_in(e.peer);
+    } else if (e.kind == ILN_EV_PEER_OUT && e.reason == ILN_LOST) {
+        friend_away(e.peer);
+    } else {
+        friend_out(e.peer);
+    }
+    if (e.kind == ILN_EV_PEER_IN) {
         watch_restart();
         say(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
     } else if (e.kind == ILN_EV_PLACE_FREE) {
@@ -510,7 +522,19 @@ void on_records(const iln_event& e)
     g_dirty = g_dirty || e.stream == STREAM_WORLD;
 }
 
-void on_event(const iln_event& e)
+// One thing at a time. Anything else is damage, and that friend has to go.
+void on_friend_record(const iln_event& e, uint64_t now)
+{
+    static record r;
+    const bool good = read_record(e.data, e.len, &r) == e.len && r.kind == REC_STEER && e.stream == STREAM_MOVE;
+    if (good) {
+        friend_steers(e.peer, r.steer, watch_visit(), now);
+    } else {
+        g_net->kick(e.peer);
+    }
+}
+
+void on_event(const iln_event& e, uint64_t now)
 {
     switch (e.kind) {
     case ILN_EV_MESSAGE:
@@ -519,6 +543,8 @@ void on_event(const iln_event& e)
             g_dirty = true;
         } else if (!g_hosting) {
             on_records(e);
+        } else {
+            on_friend_record(e, now);
         }
         break;
     case ILN_EV_STATE:
@@ -591,6 +617,22 @@ void tell_friends(void*, const record& r)
     g_outbox.used += write_record(r, g_outbox.bytes + g_outbox.used, sizeof(g_outbox.bytes) - g_outbox.used);
 }
 
+bool tell_friend(void*, uint32_t peer, const record& r)
+{
+    uint8_t bytes[RECORD_MAX];
+    const uint32_t n = write_record(r, bytes, sizeof(bytes));
+    return n != 0 && g_net->send(peer, STREAM_WORLD, bytes, n, 1) != ILN_E_BUSY;
+}
+
+void tell_host(void*, const record& r)
+{
+    uint8_t bytes[RECORD_MAX];
+    const uint32_t n = write_record(r, bytes, sizeof(bytes));
+    if (n != 0) {
+        g_net->send(ILN_PEER_ALL, STREAM_MOVE, bytes, n, 0);
+    }
+}
+
 bool world_stands()
 {
     const int32_t forced = __atomic_load_n(&g_forced_world, __ATOMIC_RELAXED);
@@ -654,6 +696,9 @@ void tell_world(uint64_t now)
             owe_world(g_view.peers[i].peer, true);
         }
     }
+    if (g_hosting) {
+        friends_step(now, tell_friend, nullptr);
+    }
     if (g_hosting && somebody && world_stands()) {
         session::game_reader r(g_image);
         watch_step(r, now, tell_friends, nullptr);
@@ -663,7 +708,7 @@ void tell_world(uint64_t now)
 }
 
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
-void show_world()
+void show_world(uint64_t now)
 {
     g_mirrored = {};
     bool shown = false;
@@ -673,7 +718,10 @@ void show_world()
         const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide),
                                     {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
                                      unit_facts::WAIT_COMMAND + slide}};
-        shown = mirror_step(r, g_scene, calls, &g_mirrored);
+        shown = mirror_step(r, g_scene, calls, now, &g_mirrored);
+        if (shown) {
+            own_step(r, g_scene, now, tell_host, nullptr);
+        }
     }
     puppets_walk(shown);
 }
@@ -685,7 +733,7 @@ void pump(uint64_t now)
     const int32_t n = g_net->poll(events, EVENTS);
     ++g_polls;
     for (int32_t i = 0; i < n; ++i) {
-        on_event(events[i]);
+        on_event(events[i], now);
     }
     if (g_view.state == ILC_ONLINE_STATE_OFF) {
         close_session();
@@ -768,7 +816,7 @@ void step_awake(source from)
         if (g_open) {
             tell_world(now);
             pump(now);
-            show_world();
+            show_world(now);
         }
         publish();
     }

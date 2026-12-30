@@ -16,7 +16,7 @@ from coop_native_support import native_test
 from coop_online_support import CODE, coop_dll, net_dll
 import test_coop_online as online
 
-AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT = range(1, 9)
+AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER = range(1, 11)
 
 
 def rec(kind: int, form: str, *values) -> bytes:
@@ -44,6 +44,8 @@ GOOD = {
     'party': rec(PARTY, '10H', *range(9), 0),
     'check': rec(CHECK, 'HI', 4, 0xDEADBEEF),
     'act': rec(ACT, 'IIHB', 0x10400001, 0x10400002, 0x21E, 3),
+    'seat': rec(SEAT, 'BH', 3, 5),
+    'steer': rec(STEER, 'BI6f', 4, 123456, 1.5, -2, 3, 0.5, 0.25, 0.1),
 }
 
 
@@ -71,7 +73,8 @@ class RecordTest(unittest.TestCase):
                 self.assertEqual(self.read(data[:cut])[0], 0, (name, cut))
             longer = data[:1] + struct.pack('<H', len(data) - 2) + data[3:] + b'x'
             self.assertEqual(self.read(longer)[0], 0, name)
-        bad = {'kind 0': rec(0, ''), 'kind 9': rec(9, 'I', 1), 'no step': rec(ACT, 'IIHB', 1, 2, 3, 0), 'step 4': rec(ACT, 'IIHB', 1, 2, 3, 4), 'too many': move(39), 'no number': move(1, at=float('nan')),
+        bad = {'kind 0': rec(0, ''), 'kind 11': rec(11, 'I', 1), 'no step': rec(ACT, 'IIHB', 1, 2, 3, 0), 'step 4': rec(ACT, 'IIHB', 1, 2, 3, 4),
+               'seat 4': rec(SEAT, 'BH', 4, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0), 'too many': move(39), 'no number': move(1, at=float('nan')),
                'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0, float('inf'), 0, 0)}
         for name, data in bad.items():
             self.assertEqual(self.read(data)[0], 0, name)

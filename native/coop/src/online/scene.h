@@ -25,6 +25,7 @@ struct scene {
     bool entered;           // nothing counts before the first AREA
     area_record area;
     party_record party;
+    seat_record seat;       // this friend's
     scene_unit units[UNITS_MAX];
     uint32_t count;
     uint32_t checks_ok;

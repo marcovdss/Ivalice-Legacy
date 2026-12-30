@@ -76,6 +76,15 @@ struct actor_facts {
 };
 static_assert(sizeof(actor_facts) == 32, "actor_facts layout");
 
+// A friend in another game: the way to where they stand, not a stick.
+struct remote_input {
+    uint8_t present;
+    uint8_t reserved[3];
+    float heading;
+    float speed;               // physics +0xD0, 0 stands
+};
+static_assert(sizeof(remote_input) == 12, "remote_input layout");
+
 struct plan_inputs {
     session::session_record session;
     seat_input input[SEATS];
@@ -84,6 +93,7 @@ struct plan_inputs {
     uint8_t reserved[3];
     float view[16];
     uint64_t now_ms;
+    remote_input remote[SEATS];
 };
 
 struct slot_state {

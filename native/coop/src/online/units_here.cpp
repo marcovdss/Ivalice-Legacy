@@ -75,6 +75,17 @@ bool layout_here(game_reader& r, uint16_t* out)
            r.read(battle + gf::LAYOUT_TABLE + gf::LAYOUT_CURRENT * gf::LAYOUT_STRIDE, out, PARTY_LAYOUT * sizeof(*out));
 }
 
+bool leader_here(game_reader& r, uint16_t* member)
+{
+    uintptr_t battle = 0;
+    uint32_t leader = 0;
+    if (!r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || battle == 0 || !r.u32(battle + gf::LEADER_MEMBER, &leader)) {
+        return false;
+    }
+    *member = static_cast<uint16_t>(leader);
+    return true;
+}
+
 uint32_t time_scale(game_reader& r)
 {
     uint32_t scale = 0;

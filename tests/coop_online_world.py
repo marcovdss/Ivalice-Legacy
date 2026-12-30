@@ -125,7 +125,7 @@ class World:
         if 'left' in values:
             img.put(actor.battle + 0xBC, struct.pack('<32i', *values['left']))
         if 'at' in values:
-            img.put(actor.actor + 0xD0, struct.pack('<3f', *values['at']))
+            actor.set_position(values['at'])
         if 'turn' in values:
             # The game leaves the actor's own speed at 0 for whoever is steered by a stick: only the body has it.
             speed, heading, facing = values['turn']

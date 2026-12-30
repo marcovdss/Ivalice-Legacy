@@ -102,6 +102,9 @@ seat_action_source& local_actions();
 int32_t post_command(const command_msg& m);
 uint32_t drain_events(control_event* out, uint32_t max);
 
+// Any thread: bit s = seat s belongs to a friend in another game. A pad of that seat does nothing.
+void set_remote_seats(uint32_t seats);
+
 // Thread-safe, read at the next tick. Seat 1..4.
 void set_fast(uint32_t seat, bool on);
 void set_decide_swap(bool circle_confirms);

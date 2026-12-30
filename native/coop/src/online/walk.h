@@ -13,6 +13,7 @@ struct walk_state {
 
 struct walk_order {
     bool jump;              // to `at`, too far to walk
+    bool own;               // a player walks it: only the jump counts
     float at[3];
     float heading;          // atan2(x, z), 0 = +Z
     float facing;
@@ -20,5 +21,23 @@ struct walk_order {
 };
 
 walk_order walk(walk_state& w, const move_entry& host, const float* here);
+
+// A friend's character in the host's game: the same way, but on foot whatever the friend says.
+walk_order follow(walk_state& w, const move_entry& theirs, const float* here);
+
+constexpr uint32_t TRAIL = 32;
+constexpr uint64_t TRAIL_MS = 100;
+
+// Where a friend's own character was in the last three seconds. The host's game knows it a little later.
+struct trail {
+    float at[TRAIL][3];
+    uint32_t count;
+    uint32_t next;
+    uint64_t taken_ms;
+    uint64_t astray_ms;     // since when the host's place is none of these, 0 it is one
+};
+
+// True when the host's game keeps the character somewhere else: it has to go there. Starts again then.
+bool astray(trail& t, const move_entry& host, const float* here, uint64_t now);
 
 }

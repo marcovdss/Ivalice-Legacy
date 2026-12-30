@@ -51,7 +51,18 @@ class Game:
         if self.steam:
             self.steam.standin_name(name.encode())
 
+    def play(self, *with_pad: int) -> int:
+        """Runs the seats and their steering on the world, and moves the guests' bodies the way they are steered."""
+        from coop_online_host import Seats
+        self.seats = Seats(self.dll, self.place, with_pad)
+        return 0
+
+    def seat(self, seat: int) -> dict:
+        return self.seats.show(seat)
+
     def tick(self):
+        if getattr(self, 'seats', None):
+            self.seats.beat()
         if self.steam:
             self.steam.standin_run()
         began = time.perf_counter()

@@ -32,8 +32,9 @@ SeatInput = S('SeatInput', [('present', u8), ('walk_toggle', u8), ('flee', u8), 
 ActorFacts = S('ActorFacts', [('ok', u8), ('armed', u8), ('execution', u8), ('has_target', u8), ('headings_ok', u8),
                               ('reserved', u8 * 3), ('root', u64), ('target_heading', f32), ('phys_heading', f32),
                               ('phys_visual', f32), ('reserved2', u32)])
+RemoteInput = S('RemoteInput', [('present', u8), ('reserved', u8 * 3), ('heading', f32), ('speed', f32)])
 PlanInputs = S('PlanInputs', [('session', Record), ('input', SeatInput * 4), ('actor', ActorFacts * 4),
-                              ('camera_ok', u8), ('reserved', u8 * 3), ('view', f32 * 16), ('now_ms', u64)])
+                              ('camera_ok', u8), ('reserved', u8 * 3), ('view', f32 * 16), ('now_ms', u64), ('remote', RemoteInput * 4)])
 Basis = S('Basis', [('fx', f64), ('fz', f64), ('rx', f64), ('rz', f64)])
 CameraFilter = S('CameraFilter', [('pending_heading', f64), ('pending_count', u32), ('reserved', u32)])
 SlotState = S('SlotState', [('actor', u64), ('phys', u64), ('actor_generation', u32), ('world_epoch', u32),
@@ -403,7 +404,7 @@ class PlannerTest(unittest.TestCase):
         self.d.ILCT_MovePlanReset(ctypes.byref(self.st))
         self.now = 10_000
 
-    def plan(self, rec, inputs=None, actor=None, view=None, dt_ms=16) -> PlanOutputs:
+    def plan(self, rec, inputs=None, actor=None, view=None, dt_ms=16, remote=None) -> PlanOutputs:
         self.now += dt_ms
         pin = PlanInputs()
         pin.session = rec
@@ -411,6 +412,8 @@ class PlannerTest(unittest.TestCase):
             pin.input[s] = si
         for s, f in (actor or {}).items():
             pin.actor[s] = f
+        for s, (heading, speed) in (remote or {}).items():
+            pin.remote[s] = RemoteInput(1, (u8 * 3)(), heading, speed)
         if view is not None:
             pin.camera_ok = 1
             for k, v in enumerate(view):
@@ -468,6 +471,20 @@ class PlannerTest(unittest.TestCase):
         e = out.record.slot[0]
         self.assertAlmostEqual(e.heading, -math.pi / 2, places=6, msg='no input keeps the last heading')
         self.assertEqual((e.magnitude, e.flags), (0.0, ENTRY_ACTIVE))
+
+    def test_a_friend_in_another_game_is_steered_by_the_way_they_told(self):
+        rec = self.two_guests()
+        rec.seat[1].flags |= SEATF['REMOTE']
+        a = {1: facts(ROOT2), 2: facts(ROOT3)}
+        for name, told, inputs, want in (('told', {1: (1.25, 0.13)}, {1: stick(0.0, 1.0)}, (1.25, 0.13)), ('not heard', {}, {1: stick(1.0)}, (1.25, 0.0)),
+                                         ('stands', {1: (0.5, 0.0)}, {}, (1.25, 0.0)), ('held', {1: (2.0, 0.1)}, {1: stick(1.0, hold=1)}, (1.25, 0.0)),
+                                         ('nonsense', {1: (float('nan'), 0.1)}, {}, (1.25, 0.0)), ('not a friend', {2: (0.4, 0.1)}, {}, (1.25, 0.0))):
+            with self.subTest(name):
+                e = self.plan(rec, inputs=inputs, actor=a, remote=told).record.slot[0]
+                self.assertAlmostEqual(e.heading, want[0], places=5)
+                self.assertAlmostEqual(e.magnitude, want[1], places=5)
+        self.assertEqual(self.plan(rec, inputs={2: stick(1.0)}, actor=a, remote={2: (0.4, 0.05)}).record.slot[1].magnitude, self.plan(
+            rec, inputs={2: stick(1.0)}, actor=a).record.slot[1].magnitude, 'a guest on this couch keeps the stick')
 
     def test_camera_basis_is_used_while_moving_only(self):
         rec = self.two_guests()

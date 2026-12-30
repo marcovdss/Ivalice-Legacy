@@ -31,7 +31,7 @@ class Host(ctypes.Structure):
 
 
 class Order(ctypes.Structure):
-    _fields_ = [('jump', ctypes.c_bool), ('at', F * 3), ('heading', F), ('facing', F), ('speed', F)]
+    _fields_ = [('jump', ctypes.c_bool), ('own', ctypes.c_bool), ('at', F * 3), ('heading', F), ('facing', F), ('speed', F)]
 
 
 def apart(a, b) -> float:

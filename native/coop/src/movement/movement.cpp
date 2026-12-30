@@ -7,6 +7,7 @@
 #include "input/input_service.h"
 #include "interaction/interaction.h"
 #include "movement/movement_facts.h"
+#include "online/friends.h"
 #include "runtime/probe.h"
 #include "session/game_facts.h"
 #include "session/reader.h"
@@ -352,6 +353,12 @@ void step(uint64_t now_ms)
             gather_actor(r, e, &in.actor[s]);
             if (!in.actor[s].ok) {
                 bump(g_counters.facts_failed);
+            }
+            float here[3];
+            online::walk_order way;
+            if ((e.flags & session::SEATF_REMOTE) != 0 && r.read(e.actor + sf::ACTOR_POSITION, here, sizeof(here)) &&
+                online::friend_way(s, here, now_ms, &way)) {
+                in.remote[s] = {1, {}, way.heading, way.speed};
             }
         }
     }

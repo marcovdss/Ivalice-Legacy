@@ -88,6 +88,10 @@ const scene_unit* scene_find(const scene& s, uint32_t number)
 bool scene_apply(scene& s, const record& r)
 {
     scene_unit* u = nullptr;
+    if (r.kind == REC_SEAT) {
+        s.seat = r.seat;
+        return true;
+    }
     if (!s.entered && r.kind != REC_AREA) {
         return true;
     }

@@ -4,7 +4,9 @@
 
 #include <string.h>
 
+#include "online/friends.h"
 #include "online/mirror.h"
+#include "online/own.h"
 #include "online/puppets.h"
 #include "online/online.h"
 #include "online/party_code.h"
@@ -18,6 +20,7 @@
 #include "online/world_start.h"
 #include "patch/patch_engine.h"
 #include "session/reader.h"
+#include "session/session.h"
 
 using namespace ilc;
 
@@ -208,6 +211,7 @@ void ILCT_OnlineStartWorld(void) { online::test_world_started(); }
 
 static online::scene g_mirror_scene;
 static uint32_t g_status_calls[8];
+static uint64_t g_mirror_ms = 1000;
 
 // What 0x30E360 does to the record, without the game around it.
 static void fake_status(void* record, void*, uint8_t id, int32_t ticks, int32_t, uint32_t flags, int32_t op)
@@ -291,7 +295,7 @@ int32_t ILCT_MirrorStep(uint64_t image, uint32_t out[11])
 {
     online::mirror_counts n = {};
     session::game_reader r(static_cast<uintptr_t>(image));
-    const bool ok = online::mirror_step(r, g_mirror_scene, FAKE_CALLS, &n);
+    const bool ok = online::mirror_step(r, g_mirror_scene, FAKE_CALLS, g_mirror_ms += 16, &n);
     out[0] = n.matched;
     out[1] = n.missing;
     out[2] = n.extra;
@@ -299,6 +303,50 @@ int32_t ILCT_MirrorStep(uint64_t image, uint32_t out[11])
     memset(g_status_calls, 0, sizeof(g_status_calls));
     return ok ? 1 : 0;
 }
+
+void ILCT_MirrorSeat(uint32_t seat, uint32_t member)
+{
+    g_mirror_scene.seat = {static_cast<uint8_t>(seat), static_cast<uint16_t>(member)};
+}
+
+// One step of the friend's own character. The bytes of what the host is told, 0 when nothing.
+uint32_t ILCT_MirrorOwn(uint64_t image, uint64_t now, uint8_t* out)
+{
+    struct told {
+        uint8_t* out;
+        uint32_t len;
+    } t = {out, 0};
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::own_step(r, g_mirror_scene, now, [](void* self, const online::record& rec) {
+        told& to = *static_cast<told*>(self);
+        to.len = online::write_record(rec, to.out, online::RECORD_MAX);
+    }, &t);
+    return t.len;
+}
+
+// 0 nothing, 1 it walks, 2 it is put there, 3 the player walks it and it is put there.
+uint32_t ILCT_MirrorWay(uint64_t actor)
+{
+    const online::walk_order* const w = online::mirror_walk(static_cast<uintptr_t>(actor));
+    return w == nullptr ? 0 : !w->jump ? 1 : w->own ? 3 : 2;
+}
+
+uint32_t ILCT_FreeSeat(uint32_t taken, uint32_t with_pad, uint32_t in_use) { return online::free_seat(taken, with_pad, in_use); }
+void ILCT_Follow(online::walk_state* w, const online::move_entry* theirs, const float* here, online::walk_order* out)
+{
+    *out = online::follow(*w, *theirs, here);
+}
+int32_t ILCT_Astray(online::trail* t, const online::move_entry* host, const float* here, uint64_t now)
+{
+    return online::astray(*t, *host, here, now) ? 1 : 0;
+}
+uint32_t ILCT_TrailSize(void) { return sizeof(online::trail); }
+int32_t ILCT_FriendWay(uint32_t seat, const float* here, uint64_t now, online::walk_order* out)
+{
+    return online::friend_way(seat, here, now, out) ? 1 : 0;
+}
+void ILCT_SetOnlineSeats(uint32_t remote, int32_t alone) { session::set_online_seats(remote, alone != 0); }
+uint64_t ILCT_NowMs(void) { return patch::now_ms(); }
 
 uint32_t ILCT_MirrorOf(uint64_t actor)
 {
@@ -316,7 +364,7 @@ void ILCT_MirrorCost(uint64_t image, uint32_t steps, uint64_t out[2])
         online::mirror_counts n;
         QueryPerformanceCounter(&before);
         session::game_reader r(static_cast<uintptr_t>(image));
-        online::mirror_step(r, g_mirror_scene, FAKE_CALLS, &n);
+        online::mirror_step(r, g_mirror_scene, FAKE_CALLS, g_mirror_ms += 16, &n);
         QueryPerformanceCounter(&after);
         const uint64_t ns = static_cast<uint64_t>(after.QuadPart - before.QuadPart) * 1000000000u / static_cast<uint64_t>(rate.QuadPart);
         out[0] += ns;

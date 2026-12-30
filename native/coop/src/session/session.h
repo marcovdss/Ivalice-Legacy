@@ -74,6 +74,7 @@ enum seat_flag : uint16_t {
     SEATF_MENU = 0x0200,
     SEATF_KO_PROMOTED = 0x0400,   // the game made it leader because P1 is down
     SEATF_BENCHED = 0x0800,       // playing but no character was free
+    SEATF_REMOTE = 0x1000,        // played by a friend in a game of their own
 };
 
 struct seat_entry {
@@ -115,7 +116,7 @@ struct seat_config {
     uint8_t has_input;         // bit s: seat has a pad or the keyboard
     uint8_t parked;
     uint8_t enabled;           // the kill switch clears it
-    uint8_t reserved;
+    uint8_t remote;            // bit s: a friend in another game has the seat
 };
 static_assert(sizeof(seat_config) == 8, "seat_config layout");
 
@@ -125,6 +126,9 @@ void configure(const seat_config& cfg);              // applied at the next step
 void configure_from_settings(const ilc_settings& s);
 void set_live_parked(uint32_t parked_seats);         // bit s = seat s
 void set_live_enabled(bool enabled);                 // false = co-op off from the next step
+// `remote`: bit s, seats of friends in games of their own; they need no pad. `alone`: this game is such a friend's.
+void set_online_seats(uint32_t remote, bool alone);
+uint32_t seats_with_pad();                           // bit s, from the settings
 void step(uint64_t now_ms);
 void stop();                                         // detours fall back to stock
 

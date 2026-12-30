@@ -63,6 +63,7 @@ uint64_t g_manual_now = 0;
 uint32_t g_pub_seq = 0;
 snapshot g_pub;
 volatile uint32_t g_faulted = 0;
+volatile uint32_t g_remote_seats = 0;
 
 // The writer's sections, so that a pass that faults inside one gives its lock back.
 SRWLOCK* volatile g_writer_lock = nullptr;
@@ -299,6 +300,10 @@ void tick(uint64_t now, xinput_api* xinput, sdl_api* sdl, keyboard_api* keyboard
     in.decide_swap = g_swap;
     memcpy(in.fast, g_fast, sizeof(in.fast));
     control_suppressed(g_ctl, g_settings.kbm_seat, in.suppress);
+    const uint32_t remote = __atomic_load_n(&g_remote_seats, __ATOMIC_ACQUIRE);
+    for (uint32_t s = 1; s < SEATS; ++s) {
+        in.suppress[s] = (remote & (1u << s)) != 0 ? 1 : in.suppress[s];
+    }
     in.hot_off = control_wants_all_keys(g_ctl, g_settings.kbm_seat) ? 1 : 0;  // no drop-in/out during a key capture
     memcpy(in.reseed, g_ctl.reseed_now, sizeof(in.reseed));
     memset(g_ctl.reseed_now, 0, sizeof(g_ctl.reseed_now));
@@ -737,6 +742,11 @@ uint32_t drain_events(control_event* out, uint32_t max)
     ReleaseSRWLockExclusive(&g_ctl_lock);
     ILC_LOOPBACK_EACH(FAM_EVENT, out, n);
     return n;
+}
+
+void set_remote_seats(uint32_t seats)
+{
+    __atomic_store_n(&g_remote_seats, seats, __ATOMIC_RELEASE);
 }
 
 void set_fast(uint32_t seat, bool on)

@@ -25,5 +25,6 @@ void watch_step(session::game_reader& r, uint64_t now, tell_fn tell, void* self)
 uint32_t watch_left_out();
 // The area friends were told last. False before the first.
 bool watch_area(uint32_t* location, uint32_t* world);
+uint8_t watch_visit();
 
 }

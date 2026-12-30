@@ -16,6 +16,8 @@ enum record_kind : uint8_t {
     REC_PARTY = 6,
     REC_CHECK = 7,
     REC_ACT = 8,
+    REC_SEAT = 9,       // to one friend
+    REC_STEER = 10,     // from a friend, may be lost
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2 };   // IMAGE: world_image.h
@@ -95,6 +97,23 @@ struct act_record {
     uint8_t step;
 };
 
+constexpr uint8_t NO_SEAT = 0;
+
+struct seat_record {
+    uint8_t seat;           // 1 to 3 = Player 2 to 4, NO_SEAT while none is free
+    uint16_t member;        // the character that is theirs, NO_MEMBER while none is free
+};
+
+// Where a friend's own character stands in the friend's game.
+struct steer_record {
+    uint8_t visit;
+    uint32_t ms;            // the friend's clock
+    float at[3];
+    float heading;
+    float facing;
+    float speed;
+};
+
 struct record {
     record_kind kind;
     union {
@@ -106,6 +125,8 @@ struct record {
         party_record party;
         check_record check;
         act_record act;
+        seat_record seat;
+        steer_record steer;
     };
 };
 
