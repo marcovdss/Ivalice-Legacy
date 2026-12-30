@@ -17,6 +17,8 @@ struct scene_unit {
     uint32_t told;          // another number for every UNIT, 0 none yet
     move_entry move;
     uint32_t move_ms;
+    act_record act;         // the last action
+    uint32_t acts;          // another number for every action, 0 none yet
 };
 
 struct scene {
@@ -28,6 +30,7 @@ struct scene {
     uint32_t checks_ok;
     uint32_t checks_bad;    // the table and the host disagree
     uint32_t told;
+    uint32_t acts;
 };
 
 void scene_clear(scene& s);

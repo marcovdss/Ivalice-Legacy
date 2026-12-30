@@ -129,6 +129,16 @@ void fields(C& c, check_record& r)
 }
 
 template <typename C>
+void fields(C& c, act_record& r)
+{
+    c(r.number);
+    c(r.target);
+    c(r.action);
+    c(r.step);
+    c.ok = c.ok && r.step >= ACT_BEGINS && r.step <= ACT_STOPS;
+}
+
+template <typename C>
 void body(C& c, record& r)
 {
     switch (r.kind) {
@@ -146,6 +156,8 @@ void body(C& c, record& r)
         return fields(c, r.party);
     case REC_CHECK:
         return fields(c, r.check);
+    case REC_ACT:
+        return fields(c, r.act);
     default:
         c.ok = false;
     }

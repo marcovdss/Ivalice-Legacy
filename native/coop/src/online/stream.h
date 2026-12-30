@@ -15,6 +15,7 @@ enum record_kind : uint8_t {
     REC_UNIT = 5,
     REC_PARTY = 6,
     REC_CHECK = 7,
+    REC_ACT = 8,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2 };   // IMAGE: world_image.h
@@ -85,6 +86,15 @@ struct check_record {
     uint32_t sum;
 };
 
+enum act_step : uint8_t { ACT_BEGINS = 1, ACT_GOES = 2, ACT_STOPS = 3 };   // GOES: the charge is over. STOPS: done or given up
+
+struct act_record {
+    uint32_t number;
+    uint32_t target;        // a number too
+    uint16_t action;
+    uint8_t step;
+};
+
 struct record {
     record_kind kind;
     union {
@@ -95,6 +105,7 @@ struct record {
         unit_record unit;
         party_record party;
         check_record check;
+        act_record act;
     };
 };
 

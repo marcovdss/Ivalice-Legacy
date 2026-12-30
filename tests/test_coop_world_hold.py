@@ -234,6 +234,37 @@ class WorldHoldTest(unittest.TestCase):
                 self.assertEqual(calls & {name, fall, talk, get_up}, called)
                 self.assertIn(recount, calls)
 
+    def test_an_order_from_the_host_and_who_waits_for_what(self):
+        """The three calls of perform.cpp on the game's own code: give an order, let the brain take it, stop."""
+        self.install()
+        self.emulator(True)
+        give, brain, begin, find = (0x311CF0, 0x311E0B), (0x308709, 0x308751), (0x30F760, 0x30F99A), 0x31B7E0
+        uc = self.emu.uc
+        self.unit()
+        uc.mem_write(STACK_AT + 0x28, struct.pack('<Q', 0))
+        out = self.play(give[0], give, RCX=ACTOR, RDX=0x00200013, R8=0, R9=7)
+        self.assertEqual((out['exit'], out['gpr']['RAX']), (BACK, 0))
+        self.assertEqual((self.word_after(out, ACTOR + 0xBA0) & 0xFFFF, self.word_after(out, ACTOR + 0xBA4) & 0x8000, self.word_after(out, ACTOR + 0xBB8),
+                          self.word_after(out, ACTOR) & 0x4000), (7, 0x8000, 0x00200013, 0x4000))
+        for what, phase, to_the_end, taken in (('charging, let go', 4, 0, True), ('charging', 4, 0x8000, False), ('striking', 9, 0x8000, False)):
+            with self.subTest(what):
+                self.unit(order=7)
+                uc.mem_write(ACTOR + 0x708, struct.pack('<QIH', ACTOR + 0xBA0, 0x00200012, 5))
+                uc.mem_write(ACTOR + 0x6B4, bytes([phase]))
+                uc.mem_write(ACTOR + 0xBA4, struct.pack('<H', to_the_end))
+                out = self.play(brain[0], brain, NEXT_ACTION, begin, RBX=ACTOR, answers={find: 0})
+                self.assertEqual(out['exit'], brain[1])
+                self.assertEqual((self.word_after(out, ACTOR + 0x714) & 0xFFFF, self.word_after(out, ACTOR + 0x710)), (7, 0x00200013) if taken else (5, 0x00200012))
+                self.assertEqual(self.word_after(out, ACTOR) & 0x4000, 0 if taken else 0x4000)
+        self.unit()
+        uc.mem_write(ACTOR + 0x714, struct.pack('<H', 5))
+        uc.mem_write(STACK_AT + 0x28, struct.pack('<Q', 1))
+        out = self.play(begin[0], begin, RCX=ACTOR, RDX=0x1EEC298, R8=WAIT, R9=0)
+        self.assertEqual((out['exit'], out['gpr']['RAX'], self.word_after(out, ACTOR + 0x714) & 0xFFFF), (BACK, 1, WAIT))
+        self.assertIn(0x3105D0, out['calls'], 'what ran is given up first')
+        action, _, kind = struct.unpack('<HHh', uc.mem_read(0x1EEC298, 6))
+        self.assertEqual((action, kind >= 0), (WAIT, True), 'the wait command, without the mark of a manual order')
+
     def word_after(self, out, at):
         old = self.emu.uc.mem_read(at, 4)
         return struct.unpack('<I', bytes(out['final'].get(at + k, old[k]) for k in range(4)))[0]

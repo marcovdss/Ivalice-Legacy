@@ -49,6 +49,21 @@ void move(scene& s, const move_record& r)
     }
 }
 
+bool act(scene& s, const act_record& r)
+{
+    scene_unit* const u = find(s, r.number);
+    if (u == nullptr) {
+        return false;
+    }
+    if (r.step == ACT_BEGINS) {
+        u->act = r;
+        u->acts = ++s.acts;
+    } else if (u->acts != 0) {
+        u->act.step = r.step;
+    }
+    return true;
+}
+
 void check(scene& s, const check_record& r)
 {
     uint32_t sum = sum_of(s.party);
@@ -110,6 +125,8 @@ bool scene_apply(scene& s, const record& r)
     case REC_CHECK:
         check(s, r.check);
         return true;
+    case REC_ACT:
+        return act(s, r.act);
     default:
         return false;
     }

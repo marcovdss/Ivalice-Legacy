@@ -43,6 +43,7 @@ struct twin {
     walk_state walk;
     walk_order way;
     bool goes;
+    perform_state act;
 };
 
 twin g_twins[UNITS_MAX];    // the same places as scene::units
@@ -141,9 +142,20 @@ void pair_up(const scene& s)
         }
         local& mate = *offers[best].mate;
         mate.taken = true;
-        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false};
+        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false, {}};
         offers[best] = {};
     }
+}
+
+// This game's handle of the host's unit, 0 not here.
+uint32_t ours(uint32_t theirs)
+{
+    for (const twin& t : g_twins) {
+        if (theirs != 0 && t.theirs == theirs) {
+            return t.ours;
+        }
+    }
+    return 0;
 }
 
 template <typename T>
@@ -234,7 +246,7 @@ const walk_order* mirror_walk(uintptr_t actor)
     return nullptr;
 }
 
-bool mirror_step(game_reader& r, const scene& s, status_fn status, mirror_counts* out)
+bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, mirror_counts* out)
 {
     uint32_t location = 0;
     const uint32_t scale = time_scale(r);
@@ -262,11 +274,17 @@ bool mirror_step(game_reader& r, const scene& s, status_fn status, mirror_counts
         const local* const l = g_twins[i].theirs != 0 ? find_here(g_twins[i].ours) : nullptr;
         if (l != nullptr) {
             ++out->matched;
-            values(r, g_twins[i], s.units[i], l->here.battle, scale, status);
+            values(r, g_twins[i], s.units[i], l->here.battle, scale, calls.status);
             g_twins[i].goes = s.units[i].moved;
             if (s.units[i].moved) {
                 g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at);
             }
+        }
+    }
+    // After every value: an order is refused by the statuses.
+    for (uint32_t i = 0; i < UNITS_MAX; ++i) {
+        if (g_twins[i].theirs != 0) {
+            perform(r, g_twins[i].act, s.units[i], g_twins[i].actor, ours(s.units[i].act.target), calls.act);
         }
     }
     out->missing = s.count - out->matched;

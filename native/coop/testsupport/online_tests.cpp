@@ -228,6 +228,45 @@ static void fake_status(void* record, void*, uint8_t id, int32_t ticks, int32_t,
     }
 }
 
+// What 0x311CF0 and 0x30F760 do to the actor.
+static uint32_t g_orders[2];
+
+static int32_t fake_order(uintptr_t actor, uint32_t target, uint32_t, uint32_t action, uint32_t)
+{
+    const uint8_t* const rec = *reinterpret_cast<const uint8_t* const*>(actor + 0x698);
+    const uint32_t bits = *reinterpret_cast<const uint32_t*>(rec + 0x64) | *reinterpret_cast<const uint32_t*>(rec + 0x3C);
+    ++g_orders[0];
+    if ((bits & 0x80000003) != 0) {
+        return -2;
+    }
+    if ((bits & 0x8800203B) == 0) {
+        *reinterpret_cast<uint16_t*>(actor + 0xBA0) = static_cast<uint16_t>(action);
+        *reinterpret_cast<uint16_t*>(actor + 0xBA4) |= 0x8000;
+        *reinterpret_cast<uint32_t*>(actor + 0xBB8) = target;
+        *reinterpret_cast<uint64_t*>(actor) |= 0x4000;
+    }
+    return 0;
+}
+
+static int32_t fake_start(uintptr_t actor, uintptr_t command, uint32_t action, uint32_t target, uint32_t)
+{
+    ++g_orders[1];
+    *reinterpret_cast<uint64_t*>(actor + 0x708) = command;
+    *reinterpret_cast<uint32_t*>(actor + 0x710) = target;
+    *reinterpret_cast<uint16_t*>(actor + 0x714) = static_cast<uint16_t>(action);
+    *reinterpret_cast<uint8_t*>(actor + 0x6B4) = 0;
+    return 1;
+}
+
+static constexpr online::mirror_calls FAKE_CALLS = {fake_status, {fake_order, fake_start, 0x1234}};   // NOTADDR
+
+// Out: orders and starts since the last call.
+void ILCT_MirrorOrders(uint32_t out[2])
+{
+    memcpy(out, g_orders, sizeof(g_orders));
+    memset(g_orders, 0, sizeof(g_orders));
+}
+
 void ILCT_MirrorClear(void)
 {
     online::mirror_clear();
@@ -252,7 +291,7 @@ int32_t ILCT_MirrorStep(uint64_t image, uint32_t out[11])
 {
     online::mirror_counts n = {};
     session::game_reader r(static_cast<uintptr_t>(image));
-    const bool ok = online::mirror_step(r, g_mirror_scene, fake_status, &n);
+    const bool ok = online::mirror_step(r, g_mirror_scene, FAKE_CALLS, &n);
     out[0] = n.matched;
     out[1] = n.missing;
     out[2] = n.extra;
@@ -277,7 +316,7 @@ void ILCT_MirrorCost(uint64_t image, uint32_t steps, uint64_t out[2])
         online::mirror_counts n;
         QueryPerformanceCounter(&before);
         session::game_reader r(static_cast<uintptr_t>(image));
-        online::mirror_step(r, g_mirror_scene, fake_status, &n);
+        online::mirror_step(r, g_mirror_scene, FAKE_CALLS, &n);
         QueryPerformanceCounter(&after);
         const uint64_t ns = static_cast<uint64_t>(after.QuadPart - before.QuadPart) * 1000000000u / static_cast<uint64_t>(rate.QuadPart);
         out[0] += ns;

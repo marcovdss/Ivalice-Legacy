@@ -27,6 +27,12 @@ bool layout_here(session::game_reader& r, uint16_t* out);
 // Status time counts 300 a second, times the timing scale.
 uint32_t time_scale(session::game_reader& r);
 bool read_place(session::game_reader& r, uintptr_t actor, move_entry* out);
+struct action_here {
+    uint16_t action;        // above ACTION_LAST: walks, waits or nothing
+    uint8_t phase;
+    uint32_t target;
+};
+bool read_action(session::game_reader& r, uintptr_t actor, action_here* out);
 bool read_values(session::game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out);
 
 }

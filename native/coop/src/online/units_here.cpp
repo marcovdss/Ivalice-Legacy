@@ -100,6 +100,12 @@ bool read_place(game_reader& r, uintptr_t actor, move_entry* out)
     return isfinite(out->at[0]) && isfinite(out->at[1]) && isfinite(out->at[2]) && isfinite(turn[0]) && isfinite(turn[1]) && isfinite(out->speed);
 }
 
+bool read_action(game_reader& r, uintptr_t actor, action_here* out)
+{
+    return r.u16(actor + gf::ACTOR_ACTION, &out->action) && r.u8(actor + gf::ACTOR_ACTION_STATE, &out->phase) &&
+           r.u32(actor + gf::ACTOR_TARGET, &out->target);
+}
+
 bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out)
 {
     int32_t left[STATUSES];

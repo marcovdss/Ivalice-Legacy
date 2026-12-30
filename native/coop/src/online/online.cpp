@@ -15,6 +15,7 @@
 #include "online/puppets.h"
 #include "online/save_lock.h"
 #include "online/scene.h"
+#include "online/unit_facts.h"
 #include "online/text.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
@@ -668,7 +669,11 @@ void show_world()
     bool shown = false;
     if (!g_hosting && g_scene.entered && world_held() && save_locked() && world_stands()) {
         session::game_reader r(g_image);
-        shown = mirror_step(r, g_scene, reinterpret_cast<status_fn>(g_image + (STATUS_CHANGE - session::facts::IMAGE_VA)), &g_mirrored);
+        const uintptr_t slide = g_image - session::facts::IMAGE_VA;
+        const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide),
+                                    {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
+                                     unit_facts::WAIT_COMMAND + slide}};
+        shown = mirror_step(r, g_scene, calls, &g_mirrored);
     }
     puppets_walk(shown);
 }

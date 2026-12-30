@@ -4,8 +4,10 @@
 #include <string.h>
 
 #include "online/scene.h"
+#include "online/unit_facts.h"
 #include "online/units_here.h"
 #include "session/game_facts.h"
+#include "skills/skills_facts.h"
 #include "targets/targets_facts.h"
 
 namespace ilc::online {
@@ -13,6 +15,8 @@ namespace {
 
 namespace gf = session::facts;
 namespace tf = targets::facts;
+using namespace unit_facts;
+using skills::facts::ACTION_LAST;
 using session::game_reader;
 
 constexpr float MOVED = 0.02f;
@@ -28,6 +32,9 @@ struct told_unit {
     uint64_t values_at;
     move_entry place;
     uint64_t place_at;
+    action_here act;
+    bool acting;             // friends were told that it began
+    bool goes;
 };
 
 struct watch {
@@ -143,6 +150,7 @@ bool introduce(game_reader& r, teller& t, const unit_here& here, const move_entr
     u->taken = true;
     u->party = here.slot < 4;
     u->actor = here.actor;
+    u->act.action = NO_ACTION;
     u->values.number = here.number;
     t.tell(t.self, in);
     return true;
@@ -204,6 +212,45 @@ void party_places(game_reader& r, teller& t)
         if (u.taken && u.party && r.u32(u.actor + tf::ACTOR_HANDLE, &number) && number == u.values.number && read_place(r, u.actor, &place)) {
             place.number = number;
             tell_place(t, u, place);
+        }
+    }
+}
+
+void tell_act(teller& t, const told_unit& u, act_step step)
+{
+    record a = {};
+    a.kind = REC_ACT;
+    a.act = {u.values.number, u.act.target, u.act.action, step};
+    t.tell(t.self, a);
+}
+
+// Every frame: between two actions a unit has none for one tick, and a new one starts from a lower phase.
+void actions(game_reader& r, teller& t, bool first)
+{
+    for (told_unit& u : g_watch.units) {
+        action_here now = {};
+        uint32_t number = 0;
+        if (!u.taken || !r.u32(u.actor + tf::ACTOR_HANDLE, &number) || number != u.values.number || !read_action(r, u.actor, &now)) {
+            continue;
+        }
+        const action_here before = u.act;
+        const bool real = now.action <= ACTION_LAST;
+        if (!real && u.acting) {
+            tell_act(t, u, ACT_STOPS);
+            u.acting = false;
+        }
+        u.act = now;
+        if (real && (before.action != now.action || before.target != now.target || (now.phase < before.phase && now.phase < PHASE_STRIKE))) {
+            // Somebody who comes in the middle of a stroke does not see it start.
+            u.acting = !first || now.phase < PHASE_STRIKE;
+            u.goes = !u.acting;
+            if (u.acting) {
+                tell_act(t, u, ACT_BEGINS);
+            }
+        }
+        if (real && !u.goes && now.phase > PHASE_CHARGE) {
+            u.goes = true;
+            tell_act(t, u, ACT_GOES);
         }
     }
 }
@@ -304,6 +351,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         party_places(r, t);
     }
     t.flush();
+    actions(r, t, entered);
     if (now - g_watch.check_at >= WATCH_CHECK_MS) {
         g_watch.check_at = now;
         tell_check(t);
