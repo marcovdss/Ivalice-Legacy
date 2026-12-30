@@ -355,10 +355,10 @@ new item.
 A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They sit
 in the Mist menu under Class Skills, and each has its own name, motion and effect. A skill costs one Mist Charge, cannot be
 dodged and has no cinematic. The rest of the battle holds still while the character acts, and so do the timers of statuses
-and chains.
+and chains. The acting character cannot be walked until it is over.
 
-One Class Skill licence, the former Quickening licence, opens the class skills: the first job's, and the second job's once
-the character has one. More of these licences add Mist Charges, as before.
+A Class Skill licence is the former Quickening licence. The first opens the first job's skill and the second opens the second
+job's. Each one also adds a Mist Charge, as before.
 
 | Job | Skill | Element | Strike | What else it does |
 |---|---|---|---|---|
@@ -370,7 +370,7 @@ the character has one. More of these licences add Mist Charges, as before.
 | Gunner | Piercing Flare | Fire | 1.75 | Ignores Defense; 2.25 on a Staggered foe |
 | Chemist | Contagion | Water | 1.5 | Spreads the foe's ailments to two foes within 10 metres, for half the time left |
 | Green Mage | Soul Leech | Dark | 1.5 | Burns 20% of the foe's full MP; 10% on bosses, marks and rare game |
-| Time Mage | Hastening Tide | Water | 1.5 | The party's next actions charge 25% faster; 40% if the foe is Slowed, Stopped or Staggered |
+| Time Mage | Hastening Tide | Water | 1.5 | The party gains Haste for 20 seconds; 40 if the foe is Slowed, Stopped or Staggered |
 | Mystic | Quaking Palm | Earth | 2 | Measured against Magick Resist; with a pole, the counter chance is at its highest for 10 seconds |
 | White Mage | Saint's Mercy | Holy | 1 | Heals the party for 20% of their full HP |
 | Black Mage | Cinderfall | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |

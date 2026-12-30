@@ -25,7 +25,7 @@ S.SKILLS = {
   [4] = {title = 'Holy Bulwark', element = HOLY, cast = 370, body = 0, aura = 3, strike = 1.75, lure = 1},
   [5] = {title = 'Quaking Palm', element = EARTH, cast = 288, body = 0, aura = 7, strike = 2.0, magickResist = true,
          counterFor = 10 * SECOND},
-  [6] = {title = 'Hastening Tide', element = WATER, cast = 88, body = 1, aura = 5, strike = 1.5, quicken = 0.25, quickenHeld = 0.4},
+  [6] = {title = 'Hastening Tide', element = WATER, cast = 88, body = 1, aura = 5, strike = 1.5, haste = 0.5, hasteHeld = 1},
   [7] = {title = 'Earthbreaker', element = EARTH, cast = 86, body = 0, aura = 7, strike = 2.0, breakFor = 20 * SECOND},
   [8] = {title = 'Gale Fangs', element = WIND, cast = 364, body = 0, aura = 4, strike = 1.5, perState = 0.25, states = 3},
   [9] = {title = 'Cinderfall', element = FIRE, cast = 93, body = 1, aura = 6, strike = 1.25, spell = true, splash = 0.5},
@@ -54,9 +54,9 @@ local rowSkill, filled, vanilla = {}, {}, nil
 
 local function put16(b, at, v) b[at], b[at + 1] = v & 0xFF, v >> 8 end
 
--- The bytes of a member's row for this skill, or of an empty slot when job is nil. `own`: the row's vanilla bytes,
--- `first`: those of the member's first row.
-function S.build(own, first, job, slot)
+-- The bytes of a member's row for this skill, or of an empty slot when job is nil. `own`: the row's vanilla bytes, whose
+-- content and licence rule stay: the second skill needs the second licence.
+function S.build(own, job)
   local b = {}
   for i = 0, S.ROW_SIZE - 1 do b[i] = own[i] end
   local skill = job and S.SKILLS[job]
@@ -66,9 +66,8 @@ function S.build(own, first, job, slot)
   b[0x0F] = b[0x0F] & ~0x40                                       -- no cinematic
   if skill.spell then b[0x0D] = b[0x0D] & ~0x40 | 0x20 end        -- stopped by magick immunity instead of physical
   b[0x13], b[0x1C], b[0x21] = skill.element, skill.body, skill.aura
-  b[0x22], b[0x23] = first[0x22], first[0x23]
   put16(b, 0x24, skill.cast)
-  b[0x2D] = b[0x2D] | 0x01 | (slot > 1 and 0x20 or 0)             -- the battle holds still; later slots need no licence
+  b[0x2D] = b[0x2D] | 0x01                                        -- the battle holds still
   put16(b, 0x2E, S.HELP_MENU + job)
   put16(b, 0x34, S.NAME + job)
   return b
@@ -168,7 +167,7 @@ function S.fill(on)
       for slot = 1, 3 do
         local id = first + slot - 1
         local job = key and (slot == 1 and job1 or slot == 2 and S.SKILLS[job2] and job2) or nil
-        local b = key and S.build(vanilla[id], vanilla[first], job, slot) or vanilla[id]
+        local b = key and S.build(vanilla[id], job) or vanilla[id]
         writeRow(id, b, key == nil)
         rowSkill[id] = job and S.SKILLS[job] or nil
         cast[slot] = word(b, 0x24)
@@ -188,7 +187,7 @@ local function licences(at)
   return memory.u8[at + LICENCES] | memory.u8[at + LICENCES + 1] << 8 | (memory.u8[at + LICENCES + 2] & 3) << 16
 end
 
--- A bought licence grants the ability its row names, and every filled row names the first. Grants the member's own ones.
+-- Saves from older versions can hold a Quickening licence without its ability. Grants the member's own ones.
 function S.grantOwn()
   local root = memory.u64[ROOT]
   if type(root) ~= 'number' or root <= 0 then return end
@@ -340,11 +339,11 @@ function S.leave(skill, a, x)
   if deps and deps.category(caster) == 'pole' then Family.peakFlow(caster.address, x.now, skill.counterFor) end
   if skill.burn then burn(a, x.tough and skill.burnTough or skill.burn, x) end
   if skill.partyHeal then heal(a, skill.partyHeal, x) end
-  if skill.quicken then
+  if skill.haste then
     local status = x.formula.target.statusEffects
-    local slowed = status[STATUS.slow] == 1 or status[STATUS.stop] == 1 or x.staggered
+    local held = status[STATUS.slow] == 1 or status[STATUS.stop] == 1 or x.staggered
     for _, p in ipairs(R.party(x.classes, x.helpers)) do
-      push(a, {op = 'quick', unit = p.address, fraction = slowed and skill.quickenHeld or skill.quicken})
+      push(a, {op = 'add', unit = p.address, id = STATUS.haste, scale = held and skill.hasteHeld or skill.haste})
     end
   end
   if skill.splash then
@@ -422,6 +421,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   local burnt = math.min(a.targetMpLoss or 0, target.currentMp)
   a.targetMpLoss = burnt > 0 and burnt or nil
   R.apply(a, formula, caster, classes, helpers, target)
+  memory.u8[S.NUMBER_SHOWN] = 2
   S.watchNumber(target.address, helpers)
   log(string.format('member %d %s: %d damage (%d before the element), %s%s step %d bonus %d', member, skill.title,
     formula.target.removedHp, math.floor(plain), link.kind, link.finisher and ' ' .. link.finisher or '', link.step, link.bonus))
@@ -492,8 +492,12 @@ local BARS, HP, STATUS_WORD = 0x4E, 0x48, 0x64
 -- KO, Stone, Petrify, Stop, Sleep, Confuse, Disable, Berserk, X-Zone: the member cannot choose an action.
 local UNABLE = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 5 | 1 << 13 | 1 << 27 | 1 << 31
 
--- A charge can also come from an Esper, and the game then refuses the row.
-local function licensed(at) return licences(at) ~= 0 end
+-- A member's n-th skill needs n Quickening licences; a charge alone can also come from an Esper.
+local function licensed(at)
+  local bits, n = licences(at), 0
+  while bits ~= 0 do n, bits = n + (bits & 1), bits >> 1 end
+  return n
+end
 
 -- A member's class skills when it can use one now, else nil.
 function S.ready(member)
@@ -501,9 +505,9 @@ function S.ready(member)
   if type(root) ~= 'number' or root <= 0 then return nil end
   local at = root + 8 + member * RECORD
   if memory.u8[at + BARS] < 1 or memory.u32[at + HP] == 0 or memory.u32[at + STATUS_WORD] & UNABLE ~= 0 then return nil end
-  if not licensed(at) then return nil end
-  local out = {}
-  for slot = 1, 3 do
+  local out, own = {}, licensed(at)
+  if own == 0 then return nil end
+  for slot = 1, math.min(own, 3) do
     local skill = rowSkill[S.ROWS[member] + slot - 1]
     if skill then out[#out + 1] = {slot = slot, element = skill.element, ready = true} end
   end
@@ -604,6 +608,8 @@ end
 -- ---------------------------------------------------------------- the number over the foe
 -- 64 entries of 0x50 bytes: actor 0x00, age in ticks 0x38 (it leaves at 37). NUMBER_ALPHA: how visible all of them are.
 S.NUMBERS, S.NUMBER_ALPHA, S.WATCH_TICKS = 0x02B457D0, 0x01EFE320, 12
+-- Bit 1: the numbers fade in, else out. The held battle clears it with the HUD, and the HUD's return sets it again.
+S.NUMBER_SHOWN = 0x01EFE31D
 local watched
 
 function S.watchNumber(foe, helpers)

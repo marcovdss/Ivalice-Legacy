@@ -221,13 +221,22 @@ class RowTest(SkillWorld):
         ''')
         self.assertEqual(got, (1, 0, 370, 549, 10255, 4326, 0, 1, 0, 64, 0xC000, 6, 0xFF, 0xFF))
 
-    def test_a_hybrid_gets_its_second_job_without_a_licence_of_its_own(self):
+    def test_the_second_job_keeps_the_licence_rule_of_the_second_row(self):
         got = self.run_lua('''
           hero(1, 4, {job2=2}); sit()
           local r = bpack.section14[221]
           return r.name, r.requiredContent, r.bytes[0x2D] & 0x20, r.category, bpack.section14[222].category
         ''')
-        self.assertEqual(got, (547, 0xC00C, 0x20, 6, 0xFF))
+        self.assertEqual(got, (547, 0xC00D, 0, 6, 0xFF))
+
+    def test_a_hybrid_is_ready_with_as_many_skills_as_licences(self):
+        got = self.run_lua(self.OWNED + '''
+          hero(1, 4, {job2=2}); sit()
+          BYTES[1008 + 0x1C8 + 0x4E], BLOCK[1008 + 0x1C8 + 0x48] = 3, 500
+          local function count(a, b, c) licences(1, a, b, c); local list = S.ready(1); return list and #list or 0 end
+          return count(0, 0, 0), count(0, 0, 0xFC), count(1, 0, 0), count(1, 0, 2), count(3, 1, 0)
+        ''')
+        self.assertEqual(got, (0, 0, 1, 2, 2))
 
     def test_the_rows_return_exactly_when_switched_off(self):
         same = self.run_lua('''
@@ -525,15 +534,25 @@ class EffectTest(SkillWorld):
           return keeps[1000 + 8 + 0x1C8].currentHp
         '''), 300)
 
-    def test_time_mage_quickens_the_party_and_more_on_a_slowed_foe(self):
+    def test_time_mage_gives_the_party_haste_and_twice_as_long_on_a_slowed_foe(self):
         got = self.run_lua('''
-          local mage = hero(0, 6); hero(1, 4)
+          local mage, knight = hero(0, 6), hero(1, 4)
           local seen = {}
-          R.armCharge = function(address, fraction) seen[#seen + 1] = fraction end
+          helpers.addStatusEffect = function(by, unit, id, duration)
+            seen[#seen + 1] = (unit == mage.address and 'mage' or unit == knight.address and 'knight' or '?') .. ' ' .. id
+              .. ' ' .. duration / helpers.getStatusEffectDuration(by, id)
+          end
           sit(); use(mage, enemy()); use(mage, enemy({address=901, id=10, has={[STATUS.slow]=50}}))
-          return table.unpack(seen)
+          return table.concat(seen, ', ')
         ''')
-        self.assertEqual(got, (0.25, 0.25, 0.4, 0.4))
+        self.assertEqual(got, 'mage 20 0.5, knight 20 0.5, mage 20 1.0, knight 20 1.0')
+
+    def test_a_hit_shows_its_number_while_the_hud_is_hidden(self):
+        self.assertEqual(self.run_lua('''
+          local knight = hero(0, 4); sit(); memory.u8[0x01EFE31D] = 0
+          use(knight, enemy())
+          return memory.u8[0x01EFE31D]
+        '''), 2)
 
     def test_black_mage_splashes_near_foes_only(self):
         got = self.run_lua('''
