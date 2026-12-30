@@ -17,11 +17,12 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
 
-from net_api import ALL, C, NET
+from net_api import ALL, C, NET, Net, kernel32, run_clock, stay_on_this_pc
 
 spec = importlib.util.spec_from_file_location('ivalice_net_build', NET / 'build.py')
 net_build = importlib.util.module_from_spec(spec)
@@ -174,10 +175,10 @@ class Line:
         self.thread.start()
 
     @staticmethod
-    def socket():
+    def socket(address: str = '127.0.0.1'):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 21)
-        s.bind(('127.0.0.1', 0))
+        s.bind((address, 0))
         s.setblocking(False)
         return s
 
@@ -268,9 +269,9 @@ def stretched(password: str) -> tuple[bytes, bytes]:
 class Stranger:
     """A friend written from the packet layout alone, able to send what the module never would."""
 
-    def __init__(self, port: int, password: str = PASSWORD, keys=None):
+    def __init__(self, port: int, password: str = PASSWORD, keys=None, address: str = '127.0.0.1'):
         self.tag, self.key = keys or stretched(password)
-        self.socket = Line.socket()
+        self.socket = Line.socket(address)
         self.target = ('127.0.0.1', port)
         self.nonce = os.urandom(16)
         self.number = 1
@@ -323,3 +324,102 @@ class Stranger:
         for gcm in (self.out, self.back):
             if gcm:
                 gcm.close()
+
+
+def segment(stream: int, number: int, data: bytes) -> bytes:
+    return struct.pack('<BBIH', 3, stream, number, len(data)) + data
+
+
+def loose(stream: int, order: int, data: bytes) -> bytes:
+    return struct.pack('<BBIH', 2, stream, order, len(data)) + data
+
+
+def ack(top: int, bits: bytes = bytes(32)) -> bytes:
+    return struct.pack('<BQH', 1, top, 0) + bits
+
+
+class Room:
+    """Several copies of the module in this process, polled by hand."""
+
+    def __init__(self, case):
+        self.folder = Path(tempfile.mkdtemp(prefix='iln-room-'))
+        self.port = free_port()
+        self.games: list[Net] = []
+        self.log: list[tuple[int, dict]] = []
+        self.keys = None
+        self.strangers: list[Stranger] = []
+        case.addCleanup(self.close)
+
+    def game(self, speed: float = 0, patch_send: bool = False) -> Net:
+        net = Net(shutil.copy(module_path(), self.folder / f'game{len(self.games)}.dll'))
+        stay_on_this_pc(net, self.port, [], patch_send)
+        if speed:
+            run_clock(net, speed)
+        self.games.append(net)
+        return net
+
+    def step(self) -> list[tuple[int, dict]]:
+        new = [(i, e) for i, game in enumerate(self.games) for e in game.events()]
+        self.log += new
+        return new
+
+    def run(self, until=None, seconds: float = 10, tick: float = 0.002, each=None):
+        """Polls every game until an event satisfies until(game number, event); None when the time is up."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if each:
+                each()
+            for i, e in self.step():
+                if until and until(i, e):
+                    return e
+            time.sleep(tick)
+        return None
+
+    def of(self, game: int, kind: str) -> list[dict]:
+        return [e for i, e in self.log if i == game and e['kind'] == kind]
+
+    def host(self, game: int = 0, route: int = C['ILN_ROUTE_LAN'], name: str = 'Host One'):
+        assert self.games[game].host(route, PASSWORD.encode(), name.encode(), BUILD_ID.encode()) == 0
+
+    def connect(self, game: int, name: str = 'Friend One', password: str = PASSWORD, port: int = 0):
+        address = f'127.0.0.1:{port or self.port}'.encode()
+        assert self.games[game].connect(C['ILN_ROUTE_LAN'], password.encode(), name.encode(), BUILD_ID.encode(), address) == 0
+
+    def join(self, game: int, name: str = 'Friend One') -> int:
+        self.connect(game, name)
+        asks = self.run(lambda i, e: i == 0 and e['kind'] == 'ASKS')
+        self.games[0].answer(asks['peer'], 1, 1)
+        assert self.run(lambda i, e: i == game and e['kind'] == 'PEER_IN')
+        return asks['peer']
+
+    def stranger(self, address: str = '127.0.0.1') -> 'Stranger':
+        stranger = Stranger(self.port, keys=self.keys, address=address)
+        self.keys = (stranger.tag, stranger.key)
+        self.strangers.append(stranger)
+        return stranger
+
+    def greet(self, stranger: 'Stranger', **intro):
+        """The handshake up to the proof; False when the host does not answer the greeting."""
+        stranger.send(stranger.hello())
+        end = time.time() + 2
+        while not select.select([stranger.socket], [], [], 0.001)[0]:
+            self.step()
+            if time.time() > end:
+                return False
+        stranger.send(stranger.proof(stranger.receive(), **intro))
+        return True
+
+    def enter(self, address: str = '127.0.0.1', **intro) -> tuple['Stranger', int]:
+        stranger = self.stranger(address)
+        assert self.greet(stranger, **intro)
+        asks = self.run(lambda i, e: i == 0 and e['kind'] == 'ASKS')
+        self.games[0].answer(asks['peer'], 1, 1)
+        return stranger, asks['peer']
+
+    def close(self):
+        for stranger in self.strangers:
+            stranger.close()
+        for game in self.games:
+            game.close()
+            kernel32.FreeLibrary(ctypes.c_void_p(game.dll._handle))
+        shutil.rmtree(self.folder, ignore_errors=True)

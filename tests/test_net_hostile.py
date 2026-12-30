@@ -8,22 +8,10 @@ import time
 import unittest
 
 from net_api import C
-from net_support import BUILD_ID, CAN_BUILD, Gcm, Line, Peer, Stranger, join
+from net_support import BUILD_ID, CAN_BUILD, Gcm, Line, Peer, Stranger, ack, join, loose, segment
 from test_net_join import NetCase
 
 STORM = 100_000
-
-
-def segment(stream: int, number: int, data: bytes) -> bytes:
-    return struct.pack('<BBIH', 3, stream, number, len(data)) + data
-
-
-def loose(stream: int, order: int, data: bytes) -> bytes:
-    return struct.pack('<BBIH', 2, stream, order, len(data)) + data
-
-
-def ack(top: int, bits: bytes = bytes(32)) -> bytes:
-    return struct.pack('<BQH', 1, top, 0) + bits
 
 
 def spoil(rng: random.Random, genuine: list[bytes]) -> bytes:

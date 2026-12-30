@@ -16,6 +16,7 @@ constexpr uint32_t RECORDS = 512;
 constexpr uint32_t REFS = 24;
 constexpr uint32_t WAITING_MAX = 4u << 20;
 constexpr uint32_t LOOSE_MAX = 64;
+constexpr uint32_t PACKET_MESSAGES = 64;
 
 struct Node {
     Node* next;
@@ -50,6 +51,7 @@ struct TxStream {
     uint32_t end;        // next segment to be queued
     uint32_t lost;
     uint32_t order;      // last unreliable order number
+    int64_t stuck;       // how long the oldest segment has waited while the peer was heard
     Slot ring[WINDOW];
 };
 
@@ -112,7 +114,9 @@ struct Channel {
     uint32_t turn;
     Node* ready_head;
     Node* ready_tail;
-    uint32_t inbox;        // bytes received and not yet read by the caller, the owner lowers it
+    uint32_t partial;      // bytes held for messages that are not complete
+    bool skip_loose;       // read past unreliable messages
+    int64_t ticked;
 };
 
 void channel_start(Channel& c);
@@ -130,7 +134,13 @@ bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user
 // Confirms with the next build instead of waiting for company.
 void channel_confirm_now(Channel& c);
 
-void channel_tick(Channel& c, int64_t now);
+// Takes only the confirmations out of a packet that has to come again. False like channel_read.
+bool channel_read_acks(Channel& c, const uint8_t* body, uint32_t len, int64_t now);
+bool channel_holds_reliable(const uint8_t* body, uint32_t len);
+
+// heard: the peer is talking, so a segment without a confirmation is the peer's doing.
+void channel_tick(Channel& c, bool heard, int64_t now);
+int64_t channel_stuck(const Channel& c);
 // Fills one packet body and returns its length, 0 when nothing is due.
 uint32_t channel_build(Channel& c, uint8_t* body, bool ping, int64_t now, uint64_t& number);
 bool channel_loose_waiting(const Channel& c);

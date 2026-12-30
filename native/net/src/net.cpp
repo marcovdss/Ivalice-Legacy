@@ -7,6 +7,7 @@
 #include "channel.h"
 #include "crypto.h"
 #include "iln.h"
+#include "lanes.h"
 #include "link.h"
 #include "wire.h"
 
@@ -32,7 +33,12 @@ constexpr uint32_t SEND_FIRST = 3;
 constexpr uint32_t SEND_PACKETS = 8;            // per peer and poll
 constexpr uint32_t RECEIVE_PACKETS = 128;       // per poll
 constexpr uint32_t CONFIRM_EVERY = 64;
-constexpr uint32_t INBOX_MAX = 4u << 20;
+// Above what a sender may have waiting, or two honest sides could block each other for good.
+constexpr uint32_t INBOX_MAX = WAITING_MAX + (1u << 20);
+constexpr uint32_t EVENTS_HOLD = 512;           // unread events that stop reliable messages of a peer
+constexpr uint32_t EVENTS_MAX = 1024;           // unread unreliable messages that end a peer
+constexpr int64_t STUCK_TIME = 20 * SECOND;
+constexpr int64_t TALKING = 3 * SECOND;
 constexpr uint32_t CONNS = 8;
 constexpr uint32_t PENDINGS = 8;
 constexpr uint32_t LIMITS = 16;
@@ -99,9 +105,7 @@ struct Net {
     uint64_t packets_bad;
     uint32_t next_peer;
     uint32_t turn;
-    Node* head;
-    Node* tail;
-    Node* given;           // handed to the caller, freed by the next call
+    Lanes lanes;
     int64_t find_since;
     int64_t find_next;
     bool direct;
@@ -190,16 +194,6 @@ void clean(char (&text)[ILN_NAME_MAX])
     }
 }
 
-void append(Node* node)
-{
-    node->next = nullptr;
-    if (g->tail)
-        g->tail->next = node;
-    else
-        g->head = node;
-    g->tail = node;
-}
-
 iln_event* emit(uint32_t kind, uint32_t peer, uint32_t reason, const char* text, uint32_t data = 0)
 {
     static iln_event nowhere;
@@ -210,7 +204,7 @@ iln_event* emit(uint32_t kind, uint32_t peer, uint32_t reason, const char* text,
     node->event.reason = reason;
     node->event.state = g->state;
     copy_text(node->event.text, ILN_TEXT_MAX, text);
-    append(node);
+    lane_add(g->lanes, node);
     return &node->event;
 }
 
@@ -345,14 +339,14 @@ void out(Conn& c, uint32_t reason)
 {
     emit(ILN_EV_PEER_OUT, c.peer, reason, c.name);
     Place* p = place_with(c);
-    if (!p)
-        return;
-    if (reason == ILN_LOST) {
+    if (p && reason == ILN_LOST) {
         p->conn = nullptr;
         p->until = g->now + KEEP_PLACE;
-    } else {
-        free_place(*p);
+        return;
     }
+    if (p)
+        free_place(*p);
+    lane_shut(g->lanes, c.peer);
 }
 
 // Friend: the attempt or the visit is over.
@@ -437,7 +431,7 @@ void arrived(Conn& c, const uint8_t* intro)
         taken += p.used;
     for (const Conn& other : g->conns)
         taken += other.use == Use::ASKING;
-    if (taken >= ILN_FRIENDS) {
+    if (taken >= ILN_FRIENDS || !lane_open(g->lanes, g->next_peer)) {
         end_conn(c, ILN_FULL);
         return;
     }
@@ -687,7 +681,7 @@ void on_end(Conn& c, const uint8_t* body, uint32_t len)
     }
     send_end(c, END_SEEN, 0, true);
     if (g->hosting) {
-        out(c, ILN_LEFT);
+        out(c, body[0] == ILN_LOST ? ILN_LOST : ILN_LEFT);
         free_conn(c);
         return;
     }
@@ -696,7 +690,7 @@ void on_end(Conn& c, const uint8_t* body, uint32_t len)
     memcpy(build, body + 1, ILN_NAME_MAX);
     clean(build);
     const bool known = reason == ILN_LEFT || reason == ILN_KICKED || reason == ILN_REFUSED || reason == ILN_NO_ANSWER || reason == ILN_VERSION ||
-                       reason == ILN_FULL || reason == ILN_BAD_DATA;
+                       reason == ILN_FULL || reason == ILN_BAD_DATA || reason == ILN_LOST;
     finish(known ? reason : static_cast<uint32_t>(ILN_LEFT), build);
 }
 
@@ -722,15 +716,22 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
     if (!c)
         return false;
     const uint64_t number = get<uint64_t>(bytes + 5);
-    // A full inbox looks like a lost packet to the sender, so it slows down and tries again.
-    if (!channel_fresh(c->channel, number) || c->channel.inbox > INBOX_MAX)
+    if (!channel_fresh(c->channel, number))
         return true;
     uint8_t* body = bytes + SEALED_HEAD;
     const uint32_t size = len - SEALED_HEAD - static_cast<uint32_t>(crypto::TAG);
     if (!crypto::unseal(c->in, number, bytes, SEALED_HEAD, body, size, body + size))
         return false;
-    channel_seen(c->channel, number, g->now);
     c->heard = g->now;
+    const Lane& lane = lane_of(g->lanes, g->hosting ? c->peer : ILN_PEER_HOST);
+    const bool full = lane.count > EVENTS_HOLD || lane.bytes + c->channel.partial > INBOX_MAX;
+    if (full && c->use == Use::INSIDE && bytes[0] == FRAMES && channel_holds_reliable(body, size)) {
+        // Not marked as seen: to the sender it looks lost, so it slows down and tries again.
+        if (!channel_read_acks(c->channel, body, size, g->now))
+            bad_peer(*c);
+        return true;
+    }
+    channel_seen(c->channel, number, g->now);
     if (c->use == Use::ENDING) {
         if (bytes[0] != FRAMES)
             free_conn(*c);
@@ -761,7 +762,11 @@ bool on_sealed(uint8_t* bytes, uint32_t len, const Address& from)
         }
         node->event.peer = g->hosting ? c->peer : ILN_PEER_HOST;
         node->event.state = g->state;
-        append(node);
+        lane_add(g->lanes, node);
+    }
+    if (lane.loose > EVENTS_MAX) {
+        bad_peer(*c);
+        return true;
     }
     if (g->state == ILN_PROVING)
         set_state(ILN_ASKING);
@@ -803,6 +808,18 @@ void lost(Conn& c)
     }
 }
 
+// The peer talks but does not take what it is sent.
+void give_up(Conn& c)
+{
+    if (g->hosting) {
+        out(c, ILN_LOST);
+        end_conn(c, ILN_LOST);
+    } else {
+        send_end(c, END, ILN_LOST, true);
+        finish(ILN_LOST);
+    }
+}
+
 void host_timers()
 {
     for (Pending& p : g->pending)
@@ -811,6 +828,7 @@ void host_timers()
     for (Place& p : g->places) {
         if (p.used && !p.conn && g->now > p.until) {
             emit(ILN_EV_PLACE_FREE, p.peer, ILN_LOST, p.name);
+            lane_shut(g->lanes, p.peer);
             free_place(p);
         }
     }
@@ -824,6 +842,8 @@ void host_timers()
                 send_end(c, END, c.reason);
         } else if (g->now - c.heard > SILENCE) {
             lost(c);
+        } else if (channel_stuck(c.channel) > STUCK_TIME) {
+            give_up(c);
         } else if (c.use == Use::ASKING && g->now - c.since > ANSWER_TIME) {
             out(c, ILN_NO_ANSWER);
             end_conn(c, ILN_NO_ANSWER);
@@ -859,6 +879,8 @@ void friend_timers()
     Conn& c = g->conns[0];
     if (g->now - c.heard > SILENCE) {
         lost(c);
+    } else if (channel_stuck(c.channel) > STUCK_TIME) {
+        give_up(c);
     } else if (g->state == ILN_PROVING && g->now >= g->find_next) {
         link_send(c.at, g->proof, PROOF_SIZE);
         g->find_next = g->now + 250 * MS;
@@ -894,7 +916,7 @@ void send_all()
         Conn& c = g->conns[(turn + i) % CONNS];
         if (c.use == Use::FREE || c.use == Use::ENDING || (!g->hosting && g->state == ILN_PROVING))
             continue;
-        channel_tick(c.channel, g->now);
+        channel_tick(c.channel, g->now - c.heard < TALKING, g->now);
         bool ping = g->now - c.spoke >= PING_TIME;
         for (uint32_t n = 0;; ++n) {
             if (!channel_loose_waiting(c.channel) && (n >= SEND_PACKETS || (n >= SEND_FIRST && real_time() - start > SEND_TIME)))
@@ -908,23 +930,12 @@ void send_all()
     }
 }
 
-void free_given()
-{
-    while (Node* node = g->given) {
-        g->given = node->next;
-        free(node);
-    }
-}
-
 void discard()
 {
     if (!g)
         return;
-    free_given();
-    while (Node* node = g->head) {
-        g->head = node->next;
-        free(node);
-    }
+    lanes_free_given(g->lanes);
+    lanes_clear(g->lanes);
     crypto::wipe(g, offsetof(Net, conns));
     free(g);
     g = nullptr;
@@ -1055,7 +1066,7 @@ extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
 {
     if (!g)
         return 0;
-    free_given();
+    lanes_free_given(g->lanes);
     if (g->state != ILN_IDLE) {
         const int64_t real = real_time();
         // While this game stood still, nobody else is to blame for the silence.
@@ -1076,22 +1087,11 @@ extern "C" int32_t iln_poll(iln_event* events, uint32_t max)
             send_all();
     }
     uint32_t count = 0;
-    while (events && count < max && g->head) {
-        Node* node = g->head;
-        g->head = node->next;
-        if (!g->head)
-            g->tail = nullptr;
+    while (events && count < max) {
+        const Node* node = lane_take(g->lanes);
+        if (!node)
+            break;
         memcpy(&events[count++], &node->event, sizeof node->event);
-        node->next = g->given;
-        g->given = node;
-        if (node->event.kind != ILN_EV_MESSAGE)
-            continue;
-        for (Conn& c : g->conns) {
-            if ((c.use == Use::INSIDE || c.use == Use::ASKING) && (!g->hosting || c.peer == node->event.peer)) {
-                const uint32_t cost = node->event.len + sizeof(Node);
-                c.channel.inbox -= cost < c.channel.inbox ? cost : c.channel.inbox;
-            }
-        }
     }
     return static_cast<int32_t>(count);
 }
@@ -1151,6 +1151,7 @@ extern "C" int32_t iln_kick(uint32_t peer)
         end_conn(*c, ILN_KICKED);
     } else {
         emit(ILN_EV_PEER_OUT, peer, ILN_KICKED, p->name);
+        lane_shut(g->lanes, peer);
         free_place(*p);
     }
     return ILN_OK;
@@ -1177,7 +1178,7 @@ extern "C" int32_t iln_send(uint32_t peer, uint32_t stream, const void* bytes, u
     }
     for (const Place& p : g->places)
         if (p.used && p.conn && busy(*p.conn, len, reliable))
-            return ILN_E_BUSY;
+            give_up(*p.conn);
     int32_t result = ILN_OK;
     for (const Place& p : g->places)
         if (p.used && p.conn && queue(*p.conn, stream, bytes, len, reliable) != ILN_OK)

@@ -17,8 +17,7 @@ constexpr uint32_t CONTROL_MAX = 512;
 // A confirmation waits this long for a packet to travel with, unless this many packets need it.
 constexpr int64_t ACK_WAIT = 40 * MS;
 constexpr uint32_t ACK_PACKETS = 4;
-// Bookkeeping counted per received message, so many tiny ones cannot fill the memory.
-constexpr uint32_t MESSAGE_COST = sizeof(Node);
+constexpr uint32_t LOOSE_PER_PACKET = PACKET_MESSAGES - REFS;
 
 void note_loss(Channel& c, bool lost)
 {
@@ -32,6 +31,7 @@ void release(Channel& c, TxStream& s)
 {
     while (s.base != s.next && s.ring[s.base % WINDOW].state == SLOT_DONE) {
         s.ring[s.base % WINDOW].state = SLOT_FREE;
+        s.stuck = 0;
         ++s.base;
         while (s.head && static_cast<int32_t>(s.base - s.head->last) > 0) {
             Block* done = s.head;
@@ -163,7 +163,7 @@ bool take_segment(Channel& c, uint32_t stream, const uint8_t* at, uint32_t len)
         s.message->event.stream = stream;
         s.message->event.reliable = 1;
         s.filled = 0;
-        c.inbox += total + MESSAGE_COST;
+        c.partial += total;
         at += 4;
         len -= 4;
     }
@@ -172,6 +172,7 @@ bool take_segment(Channel& c, uint32_t stream, const uint8_t* at, uint32_t len)
     memcpy(s.message->bytes() + s.filled, at, len);
     s.filled += len;
     if (s.filled == s.message->event.len) {
+        c.partial -= s.filled;
         ready(c, s.message);
         s.message = nullptr;
     }
@@ -217,14 +218,28 @@ bool read_loose(Channel& c, uint32_t stream, uint32_t order, const uint8_t* at, 
     if (static_cast<int32_t>(order - s.order) <= 0)
         return true;
     s.order = order;
+    if (c.skip_loose)
+        return true;
     Node* node = node_new(ILN_EV_MESSAGE, len);
     if (!node)
         return true;
     node->event.stream = stream;
     memcpy(node->bytes(), at, len);
-    c.inbox += len + MESSAGE_COST;
     ready(c, node);
     return true;
+}
+
+// Length of the frame at the start of these bytes, 0 when the layout is broken.
+uint32_t frame_size(const uint8_t* at, uint32_t left)
+{
+    if (*at == PING)
+        return 1;
+    if (*at == ACK)
+        return left < ACK_SIZE ? 0 : ACK_SIZE;
+    if ((*at != UNRELIABLE && *at != RELIABLE) || left < DATA_HEAD)
+        return 0;
+    const uint32_t size = get<uint16_t>(at + 6);
+    return size > SEGMENT || size > left - DATA_HEAD ? 0 : DATA_HEAD + size;
 }
 
 bool sendable(const TxStream& s)
@@ -409,39 +424,29 @@ void channel_seen(Channel& c, uint64_t number, int64_t now)
 
 bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user, bool allow_control, int64_t now)
 {
-    uint32_t at = 0;
     bool answer = false, urgent = false;
-    while (at < len) {
-        const uint8_t kind = body[at];
-        const uint32_t left = len - at;
-        if (kind == PING) {
-            answer = true;
-            at += 1;
-        } else if (kind == ACK) {
-            if (left < ACK_SIZE || !read_ack(c, body + at + 1, now))
-                return false;
-            at += ACK_SIZE;
-        } else if (kind == UNRELIABLE || kind == RELIABLE) {
-            if (left < DATA_HEAD)
-                return false;
-            const uint32_t stream = body[at + 1];
-            const uint32_t number = get<uint32_t>(body + at + 2);
-            const uint32_t size = get<uint16_t>(body + at + 6);
-            if (size > SEGMENT || size > left - DATA_HEAD)
-                return false;
-            const uint8_t* bytes = body + at + DATA_HEAD;
-            at += DATA_HEAD + size;
-            answer = true;
-            const bool control = stream == CONTROL && kind == RELIABLE;
-            urgent = urgent || control;
-            if (control ? !allow_control : stream >= ILN_STREAMS || !allow_user)
-                return false;
-            if (kind == UNRELIABLE ? !read_loose(c, stream, number, bytes, size)
-                                   : !size || !read_reliable(c, stream, number, bytes, size))
-                return false;
-        } else {
+    uint32_t messages = 0;
+    for (uint32_t at = 0, size = 0; at < len; at += size) {
+        const uint8_t* frame = body + at;
+        size = frame_size(frame, len - at);
+        if (!size)
             return false;
+        if (frame[0] == ACK) {
+            if (!read_ack(c, frame + 1, now))
+                return false;
+            continue;
         }
+        answer = true;
+        if (frame[0] == PING)
+            continue;
+        const uint32_t stream = frame[1], number = get<uint32_t>(frame + 2), bytes = size - DATA_HEAD;
+        const bool control = stream == CONTROL && frame[0] == RELIABLE;
+        urgent = urgent || control;
+        if (++messages > PACKET_MESSAGES || (control ? !allow_control : stream >= ILN_STREAMS || !allow_user))
+            return false;
+        if (frame[0] == UNRELIABLE ? !read_loose(c, stream, number, frame + DATA_HEAD, bytes)
+                                   : !bytes || !read_reliable(c, stream, number, frame + DATA_HEAD, bytes))
+            return false;
     }
     if (answer) {
         if (!c.ack_since)
@@ -451,6 +456,28 @@ bool channel_read(Channel& c, const uint8_t* body, uint32_t len, bool allow_user
     return true;
 }
 
+bool channel_read_acks(Channel& c, const uint8_t* body, uint32_t len, int64_t now)
+{
+    for (uint32_t at = 0, size = 0; at < len; at += size) {
+        size = frame_size(body + at, len - at);
+        if (!size || (body[at] == ACK && !read_ack(c, body + at + 1, now)))
+            return false;
+    }
+    return true;
+}
+
+bool channel_holds_reliable(const uint8_t* body, uint32_t len)
+{
+    for (uint32_t at = 0, size = 0; at < len; at += size) {
+        size = frame_size(body + at, len - at);
+        if (!size)
+            return false;
+        if (body[at] == RELIABLE)
+            return true;
+    }
+    return false;
+}
+
 void channel_confirm_now(Channel& c)
 {
     if (!c.ack_since)
@@ -458,8 +485,21 @@ void channel_confirm_now(Channel& c)
     c.unconfirmed += ACK_PACKETS;
 }
 
-void channel_tick(Channel& c, int64_t now)
+int64_t channel_stuck(const Channel& c)
 {
+    int64_t longest = 0;
+    for (const TxStream& s : c.tx)
+        if (s.stuck > longest)
+            longest = s.stuck;
+    return longest;
+}
+
+void channel_tick(Channel& c, bool heard, int64_t now)
+{
+    if (heard && c.ticked)
+        for (TxStream& s : c.tx)
+            s.stuck = s.base == s.next ? 0 : s.stuck + now - c.ticked;
+    c.ticked = now;
     const int64_t trip = c.round_trip ? c.round_trip : 200 * MS;
     int64_t timeout = trip + 4 * c.variation + 50 * MS;
     if (timeout > 1000 * MS)
@@ -502,7 +542,8 @@ uint32_t channel_build(Channel& c, uint8_t* body, bool ping, int64_t now, uint64
         memcpy(body + at + 11, c.seen, 32);
         at += ACK_SIZE;
     }
-    while (Loose* loose = c.loose_head) {
+    for (uint32_t i = 0; i < LOOSE_PER_PACKET && c.loose_head; ++i) {
+        Loose* loose = c.loose_head;
         if (at + DATA_HEAD + loose->len > BODY_MAX)
             break;
         body[at] = UNRELIABLE;
