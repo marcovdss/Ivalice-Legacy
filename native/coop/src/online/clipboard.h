@@ -19,6 +19,8 @@ bool paste();
 
 // The end of an errand is told once; DONE after paste() fills `out`.
 outcome finish(party_code* out);
+// A running errand touches the clipboard no more, unless Windows is already waiting for the other program.
+void give_up();
 bool busy();
 
 }

@@ -25,6 +25,7 @@ constexpr uint32_t REQUESTS = 4;
 constexpr uint32_t EVENTS = 128;
 constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran this recently
 constexpr uint64_t PEERS_MS = 250;
+constexpr uint64_t ERRAND_MS = 2000;      // a program that owns the clipboard can keep its text back for half a minute
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
 constexpr char COPIED[] = "The party code is copied. Paste it to your friend.";
 constexpr char NOT_COPIED[] = "Another program is using the clipboard. Press Copy the code again.";
@@ -97,6 +98,7 @@ bool g_hosting = false;
 party_code g_code;               // this host's, while the session is open
 errand g_errand = NO_ERRAND;
 bool g_errand_begun = false;
+uint64_t g_errand_at = 0;
 uint32_t g_join_route = 0;
 bool g_dirty = false;
 ilc_online g_view;
@@ -163,6 +165,7 @@ void close_session()
     }
     g_open = false;
     g_errand = NO_ERRAND;
+    clipboard::give_up();
     wipe(&g_code, sizeof(g_code));
     const uint32_t notice = g_view.notice;
     const uint8_t reason = g_view.reason;
@@ -187,6 +190,7 @@ void want_clipboard(errand what)
 {
     g_errand = what;
     g_errand_begun = false;
+    g_errand_at = patch::now_ms();
 }
 
 // True when the session opened.
@@ -274,14 +278,21 @@ void start(const waiting_request& r)
 }
 
 // An errand whose session ended meanwhile is dropped when it comes back.
-void run_errand()
+void run_errand(uint64_t now)
 {
     party_code code = {};
-    const clipboard::outcome end = clipboard::finish(&code);
+    clipboard::outcome end = clipboard::finish(&code);
+    if (g_errand != NO_ERRAND && (!g_errand_begun || end == clipboard::RUNNING) && now >= g_errand_at + ERRAND_MS) {
+        clipboard::give_up();
+        wipe(&code, sizeof(code));
+        g_errand_begun = true;
+        end = clipboard::HELD;
+    }
     if (end == clipboard::RUNNING) {
         return;
     }
     if (g_errand != NO_ERRAND && !g_errand_begun) {
+        wipe(&code, sizeof(code));
         g_errand_begun = g_errand == COPY ? clipboard::copy(g_code) : clipboard::paste();
         if (g_errand_begun) {
             return;
@@ -518,7 +529,7 @@ void step_awake(source from)
             wipe(&r, sizeof(r));
         }
         if (g_errand != NO_ERRAND || clipboard::busy()) {
-            run_errand();
+            run_errand(now);
         }
         if (g_open) {
             pump(now);
@@ -591,6 +602,7 @@ void shut_down()
         }
         Sleep(1);
     } while (GetTickCount64() - began < SHUT_DOWN_WAIT_MS);
+    clipboard::give_up();
     wipe(&g_code, sizeof(g_code));
     AcquireSRWLockExclusive(&g_lock);
     wipe(g_queue, sizeof(g_queue));

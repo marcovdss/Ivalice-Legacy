@@ -11,12 +11,13 @@ namespace ilc::online::clipboard {
 namespace {
 
 volatile uint32_t g_outcome = IDLE;
+volatile uint32_t g_given_up = 0;
 party_code g_code;   // the worker's while RUNNING, else the caller's
 bool g_pasting = false;
 
 bool open(HWND owner)
 {
-    for (uint32_t i = 0; i < TRIES; ++i) {
+    for (uint32_t i = 0; i < TRIES && __atomic_load_n(&g_given_up, __ATOMIC_ACQUIRE) == 0; ++i) {
         if (OpenClipboard(owner)) {
             return true;
         }
@@ -118,6 +119,7 @@ bool begin(const party_code* code)
     if (code != nullptr) {
         g_code = *code;
     }
+    __atomic_store_n(&g_given_up, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&g_outcome, static_cast<uint32_t>(RUNNING), __ATOMIC_RELEASE);
     const HANDLE thread = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
     if (thread == nullptr) {
@@ -153,6 +155,11 @@ outcome finish(party_code* out)
     wipe(&g_code, sizeof(g_code));
     __atomic_store_n(&g_outcome, static_cast<uint32_t>(IDLE), __ATOMIC_RELEASE);
     return now;
+}
+
+void give_up()
+{
+    __atomic_store_n(&g_given_up, 1u, __ATOMIC_RELEASE);
 }
 
 bool busy()

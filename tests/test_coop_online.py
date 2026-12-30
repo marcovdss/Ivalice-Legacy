@@ -497,6 +497,36 @@ class ClipboardTest(OnlineCase):
         host.do('write', 'something else')
         self.assertEqual(set(host.do('private_marks').values()), {None})
 
+    def test_a_program_that_never_hands_its_text_over(self):
+        host, code = self.hosting()
+        host.do('command', 'CLOSE')
+        host.wait(lambda s: s['state'] == 'OFF')
+        friend = self.game()
+        friend.do('promise', 5, code)
+        began = time.monotonic()
+        friend.do('command', 'CONNECT', route='LAN')
+        self.assertEqual(friend.wait(lambda s: s['state'] != 'OFF')['state'], 'FINDING')
+        friend.do('command', 'HOST', route='LAN')
+        s = friend.wait(lambda s: s['text'])
+        self.assertEqual((s['state'], s['text']), ('FINDING', 'Leave the current session first.'))
+        s = friend.wait(lambda s: s['state'] == 'OFF', 4)
+        self.assertEqual((s['reason'], s['text']), ('CLIPBOARD_HELD', 'Another program is using the clipboard. Try again.'))
+        self.assertTrue(1.9 < time.monotonic() - began < 2.8, time.monotonic() - began)
+        before = s['notice']
+        self.assertEqual(friend.do('command', 'HOST', route='LAN'), 0, 'while the clipboard thread is still waiting')
+        s = friend.wait(lambda s: s['notice'] > before, 4)
+        self.assertEqual((s['state'], s['reason'], s['text']),
+                         ('HOSTING', 'CLIPBOARD_HELD', 'Another program is using the clipboard. Press Copy the code again.'))
+        friend.do('command', 'CLOSE')
+        friend.wait(lambda s: s['state'] == 'OFF')
+        time.sleep(max(0, 5.6 - (time.monotonic() - began)))
+        s = friend.status()
+        self.assertEqual((s['state'], s['text'], friend.do('awake'), friend.do('module_data_holds', code)), ('OFF', '', 0, False), 'the late text is dropped')
+        self.assertLess(friend.do('worst_tick'), 0.5)
+        friend.do('write', code)
+        friend.do('command', 'CONNECT', route='LAN')
+        friend.wait(lambda s: s['state'] == 'FINDING' and not s['text'])
+
     def test_a_second_request_during_a_copy(self):
         host = self.game()
         host.do('hold', 0.5)
