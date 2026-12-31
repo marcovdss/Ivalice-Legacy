@@ -31,6 +31,8 @@ struct tail {
 };
 #pragma pack(pop)
 static_assert(sizeof(tail) == 0x3A);
+constexpr uint8_t JOBS = 12;       // NOTADDR
+constexpr uint8_t NO_JOB = 0xFF;   // NOTADDR
 
 uint32_t g_done[GEAR_MEMBERS];   // the host's last word that is in this game
 uint16_t g_look = 0;             // whose licences are compared again
@@ -60,11 +62,14 @@ bool counts_the_same(member_record a, const member_record& b)
     return same(a, b);
 }
 
-void take_over(uintptr_t at, const member_record& m)
+// The game reads tables by the job number without a check: an unknown one leaves the job that is here.
+void take_over(uintptr_t at, const member_record& here, const member_record& m)
 {
     tail t = {m.exp, m.lp, {}, m.level, {}};
     memcpy(t.licences, m.licences, sizeof(t.licences));
-    memcpy(t.jobs, m.jobs, sizeof(t.jobs));
+    for (uint32_t i = 0; i < MEMBER_JOBS; ++i) {
+        t.jobs[i] = m.jobs[i] < JOBS || m.jobs[i] == NO_JOB ? m.jobs[i] : here.jobs[i];
+    }
     put(at + REC_BASE_HP, m.hp);
     put(at + REC_BASE_MP, m.mp);
     put(at + REC_BASE_STATS, m.stats);
@@ -133,7 +138,7 @@ void member_follow(session::game_reader& r, const scene& s, const member_calls& 
         if (host.is.level > here.level) {
             c.level_up(at, host.is.level, 0);
         }
-        take_over(at, host.is);
+        take_over(at, here, host.is);
         if (!counts_the_same(here, host.is)) {
             c.count_again(at, 0);
         }

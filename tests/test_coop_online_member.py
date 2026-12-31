@@ -80,6 +80,16 @@ class MemberTest(unittest.TestCase):
             self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns))
         self.assertIn(self.step(), ([], [('stats', 12, 0)]), 'a licence bought here goes back')
 
+    def test_a_job_that_does_not_exist_never_comes_in(self):
+        self.step()
+        member = self.host.members[1]
+        self.grow(self.host, member, level=11)
+        self.host.image.put(self.at(self.host, member) + 0x1C3, bytes([0xC8, 5, 12]))
+        self.now += 300
+        self.assertTrue(self.dll.ILCT_MirrorHear(self.host.image.base, self.now))
+        self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns))
+        self.assertEqual(ctypes.string_at(self.at(self.friend, member) + 0x1C2, 4), bytes([11, 2, 5, 0]))
+
 
 if __name__ == '__main__':
     unittest.main()
