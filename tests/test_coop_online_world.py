@@ -29,7 +29,7 @@ def move(count: int, visit: int = 1, ms: int = 5, at: float = 1.0) -> bytes:
 
 
 def unit(number: int, timed: int = 0, *left: int) -> bytes:
-    return rec(UNIT, 'III3hB2I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, timed, 5, *left)
+    return rec(UNIT, 'III3h2B2I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, 3, timed, 5, *left)
 
 
 GOOD = {
