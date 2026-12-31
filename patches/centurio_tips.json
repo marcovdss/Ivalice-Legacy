@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "name": "CenturioTips",
+  "version": "0.1.0",
+  "description": "Traveler's Tips on second jobs, the 66 pairs, class skills, chains, breaking a big move and foe states. Shown with the Proficiency tip (flag 254). Extends the handbook after the Weapon Families tips.",
+  "listSha256": "7dc950a6687cca8ab426611d59ef9cab857ba0dac42a0ce2f2a41f0b9a4c6fe1",
+  "checksSha256": "30c309b621e76a9c37aed1caaa613fa4486a50396afd802aadc88d3bef565015",
+  "pagesSha256": "8d2581bd9d6bee7f46d4e23304fcb7374f489269326d84eb68625d27edd28055",
+  "titlesSha256": "85e694d033e088b52d74ce8eac89c3614ca56d2f718fd246ab664ff721c735ef",
+  "tips": [
+    {
+      "title": "Second Jobs",
+      "titleRow": 660,
+      "titleId": 5862,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}A second job{/}\n  A second job joins both license boards into one,\n  named for the pair.\n  The pair has a Proficiency line of its own in place\n  of the two lines, and the same Writs open it.\n\n{y}Changing your mind{/}\n  Montblanc can reset a character's jobs.\n  What each level gave you stays, as the job you held\n  then gave it. New levels grow as your new jobs do.\n\n{y}Finding a pair{/}\n  A pair is listed under whichever of its jobs comes\n  first: Knight, Lancer, Warrior, Samurai, Hunter,\n  Gunner, Chemist, Green Mage, Time Mage, Mystic,\n  White Mage, Black Mage.\n  Each line tells what the pair is built to do. Part\n  of it waits for the later Writs."
+    },
+    {
+      "title": "Knight Pairs I",
+      "titleRow": 638,
+      "titleId": 5840,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Templar{/}, with Lancer\n  A blow from a buffed foe strips its wards and draws\n  it to you, so you can pin it down.\n\n{y}Defender{/}, with Warrior\n  Struck while badly hurt, you draw the foe to you,\n  grow Brave and drive it back.\n\n{y}Sword Saint{/}, with Samurai\n  Every parry or block readies you with Haste, and\n  your first cut in reply bites harder.\n\n{y}Riskbreaker{/}, with Hunter\n  Slip a blow from an ailing foe and its ailments\n  start afresh while it turns on you.\n\n{y}Gunbreaker{/}, with Gunner\n  Hit a foe as it gathers itself to act and you draw\n  it to you and drive it back.\n\n{y}Quartermaster{/}, with Chemist\n  An item used on an ally wards and hastens them while\n  the foe turns to you."
+    },
+    {
+      "title": "Knight Pairs II",
+      "titleRow": 639,
+      "titleId": 5841,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Warden{/}, with Green Mage\n  Each ailment you land draws the foe to you, and\n  striking you then costs it its sight.\n\n{y}Chrono Knight{/}, with Time Mage\n  Cast Slow to draw the foe in, then let your parries\n  slow it again and even Stop it.\n\n{y}Dark Knight{/}, with Mystic\n  Your counters draw the foe to you, restore your\n  health and drink its MP.\n\n{y}Paladin{/}, with White Mage\n  Healing an ally draws foes to you, and frees and\n  hastens your friend while you hold.\n\n{y}Rune Knight{/}, with Black Mage\n  Your attack spells draw the foe to you behind a\n  ward, and a parry arms the next one."
+    },
+    {
+      "title": "Lancer Pairs I",
+      "titleRow": 640,
+      "titleId": 5842,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Ravager{/}, with Warrior\n  While Brave you shatter a foe's wards, and a bare\n  foe that falls slows the next one.\n\n{y}Dragoon{/}, with Samurai\n  Strikes in a row ground a foe and lift you into\n  Float, where you hit all the harder.\n\n{y}Beastslayer{/}, with Hunter\n  Made for big game, hitting fresh foes hard and\n  delaying them as they weaken.\n\n{y}Cannoneer{/}, with Gunner\n  Your first shot at each foe cracks its wards, and a\n  kill cracks those of the next.\n\n{y}Despoiler{/}, with Chemist\n  Your ailments rot wards away, and a Diseased foe\n  passes its ills to another."
+    },
+    {
+      "title": "Lancer Pairs II",
+      "titleRow": 641,
+      "titleId": 5843,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Magebreaker{/}, with Green Mage\n  A foe running low on MP loses its wards and boons to\n  your strikes.\n\n{y}Chrono Lancer{/}, with Time Mage\n  Casting Slow strips a foe's boons, and your hits on\n  it then peel more or cut deeper.\n\n{y}Hell Knight{/}, with Mystic\n  Your counters strip a foe and pin it down, then\n  blade and spell feast on it.\n\n{y}Heaven Knight{/}, with White Mage\n  Hitting a buffed foe takes its boons and leaves your\n  most hurt ally guarded.\n\n{y}Dragonkin{/}, with Black Mage\n  Your attack spells break through Shell and Reflect,\n  and your blade follows them in."
+    },
+    {
+      "title": "Warrior Pairs I",
+      "titleRow": 642,
+      "titleId": 5844,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Berserker{/}, with Samurai\n  While Brave nothing parries or dodges you, and while\n  Hasted pain feeds you.\n\n{y}Viking{/}, with Hunter\n  When hurt you plunder the boons of ailing foes, and\n  wounded prey falls to you.\n\n{y}Corsair{/}, with Gunner\n  A close fighter who grows dangerous when hurt,\n  slowing foes and driving them back.\n\n{y}Gladiator{/}, with Chemist\n  Heal yourself when badly hurt and you return Brave,\n  quicker and hitting harder.\n\n{y}Lanista{/}, with Green Mage\n  Once hurt, your blows drink the foe's MP and mend\n  you, and Oiled foes suffer most."
+    },
+    {
+      "title": "Warrior Pairs II",
+      "titleRow": 643,
+      "titleId": 5845,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Tempest{/}, with Time Mage\n  Hurt but Hasted, you turn the storm, slowing foes\n  and mending a friend.\n\n{y}Fell Knight{/}, with Mystic\n  Counters make you Brave, and the nearer you are to\n  death the more your spells give.\n\n{y}Crusader{/}, with White Mage\n  Healing and fighting feed each other, with Regen and\n  cures as you keep striking.\n\n{y}Battlemage{/}, with Black Mage\n  Switch between weapon and spell, and each one makes\n  the next strike harder."
+    },
+    {
+      "title": "Samurai Pairs",
+      "titleRow": 644,
+      "titleId": 5846,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Ninja{/}, with Hunter\n  Press an ailing foe to gain Haste, and a kill hides\n  you for a deadly strike.\n\n{y}Gunslinger{/}, with Gunner\n  Catch a foe about to act to gain Haste, then delay\n  and slow it while it lasts.\n\n{y}Ronin{/}, with Chemist\n  Items and ailments quicken you, and while Hasted you\n  spread a foe's ills around.\n\n{y}Assassin{/}, with Green Mage\n  Patient strikes blind, sleepers take terrible blows,\n  and a kill can spread Sleep.\n\n{y}Swiftblade{/}, with Time Mage\n  A Slowed foe gives you Haste and stays Slowed\n  longer, so you keep ahead of it.\n\n{y}Divine Knight{/}, with Mystic\n  Your counters bring Haste and Bravery, and your\n  spells then hit harder and Silence.\n\n{y}Sohei{/}, with White Mage\n  A heal hastens you and sharpens your next strike, so\n  mend and cut by turns.\n\n{y}Spellblade{/}, with Black Mage\n  A spell charges your blade, so your next strikes hit\n  harder and can Silence."
+    },
+    {
+      "title": "Hunter Pairs",
+      "titleRow": 645,
+      "titleId": 5847,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Sniper{/}, with Gunner\n  Hunts the ailing foe, delaying it and landing heavy\n  shots before it can act.\n\n{y}Trapper{/}, with Chemist\n  Your ailments renew the old ones, and a foe carrying\n  several passes them on.\n\n{y}Stalker{/}, with Green Mage\n  Ailing foes feed your MP, and a Blinded one is\n  delayed while you mend.\n\n{y}Ranger{/}, with Time Mage\n  A Slowed foe shot from afar is easy prey, and any\n  held foe is poisoned as you hit it.\n\n{y}Geomancer{/}, with Mystic\n  Your counters poison, and from a distance an ailing\n  foe is rooted where it stands.\n\n{y}Bard{/}, with White Mage\n  Striking ailing foes and healing friends carry each\n  other, with Faith and Haste.\n\n{y}Spellbow{/}, with Black Mage\n  Arrow and spell take turns on ailing foes, and the\n  Oiled ones burn down fast."
+    },
+    {
+      "title": "Gunner Pairs",
+      "titleRow": 646,
+      "titleId": 5848,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Engineer{/}, with Chemist\n  Your ailments mend your allies, and hits on a foe\n  about to act spread them about.\n\n{y}Trickster{/}, with Green Mage\n  Every ailment you land delays the foe, and catching\n  it mid charge drains its MP.\n\n{y}Sharpshooter{/}, with Time Mage\n  Slow a foe and keep it slow, and a shot as it\n  prepares to act may Stop it.\n\n{y}Ki Gunner{/}, with Mystic\n  Counters and well timed shots on a gathering foe\n  mend you and pin it down.\n\n{y}Chaplain{/}, with White Mage\n  Healing and shooting take turns, and a heal past\n  full health drives a foe back.\n\n{y}Artillerist{/}, with Black Mage\n  Your spells punish foes about to act, and distant\n  shots spill onto a second foe."
+    },
+    {
+      "title": "Chemist Pairs",
+      "titleRow": 647,
+      "titleId": 5849,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Alchemist{/}, with Green Mage\n  Ailments and items turn into each other, so curing a\n  friend stings a foe nearby.\n\n{y}Tinker{/}, with Time Mage\n  Items and Slow run on one clockwork, hastening\n  friends while foes fall behind.\n\n{y}Shaman{/}, with Mystic\n  A healer through counters and items, who can move an\n  ally's ailment onto the foe.\n\n{y}Bishop{/}, with White Mage\n  One heal or potion reaches past its mark, curing\n  ills and tending the others.\n\n{y}Detonator{/}, with Black Mage\n  Load a foe with ailments, then set one off with a\n  spell for a great burst."
+    },
+    {
+      "title": "Green and Time Mage Pairs",
+      "titleRow": 648,
+      "titleId": 5850,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}Oracle{/}, Green Mage and Time Mage\n  Reads a hindered foe, draining it, stretching its\n  Slow and silencing it once Stopped.\n\n{y}Monk{/}, Green Mage and Mystic\n  Your counters drain and blind, and against an ailing\n  foe they spread its ills.\n\n{y}Seer{/}, Green Mage and White Mage\n  Your hits draw MP and mend friends, and heals past\n  full health leave a ward.\n\n{y}Warlock{/}, Green Mage and Black Mage\n  Your spells grow stronger the more ails a foe,\n  draining and poisoning as they go.\n\n{y}Astrologer{/}, Time Mage and Mystic\n  Your counters Slow the foe, and countering a Slowed\n  one may Stop it outright.\n\n{y}Cleric{/}, Time Mage and White Mage\n  Heals past full health hasten your friend and slow a\n  foe, so time favors the party.\n\n{y}Arithmetician{/}, Time Mage and Black Mage\n  Cast an element twice to Slow a foe, and keep on\n  casting it to try to Stop it."
+    },
+    {
+      "title": "Mystic and White Mage Pairs",
+      "titleRow": 649,
+      "titleId": 5851,
+      "category": 2,
+      "flag": 254,
+      "body": "{y}White Monk{/}, Mystic and White Mage\n  Your counters heal you and your friends, and a run\n  of hits cures what ails them.\n\n{y}Spellfist{/}, Mystic and Black Mage\n  Counters and spells feed each other, and a change of\n  element makes a spell stronger.\n\n{y}Red Mage{/}, White Mage and Black Mage\n  Weave healing and harm, and switching between them\n  comes stronger and faster."
+    },
+    {
+      "title": "Class Skills",
+      "titleRow": 650,
+      "titleId": 5852,
+      "category": 1,
+      "flag": 254,
+      "body": "{y}Class Skills{/}\n  Your Quickenings become skills of your jobs, found\n  in the Mist menu. Each license opens one and adds a\n  Mist Charge, and a second job brings a second skill.\n  A skill costs one Mist Charge and cannot be dodged.\n\n{y}Elements{/}\n  Holy for Knight and White Mage. Fire for Gunner and\n  Black Mage. Lightning for Lancer and Wind for\n  Hunter. Earth for Warrior and Mystic.\n  Water for Chemist and Time Mage. Ice for Samurai and\n  Dark for Green Mage.\n  A foe that is immune to the element or absorbs it\n  takes a plain strike, and no chain starts.\n\n{y}The Mist gauge{/}\n  Attacks and spells that land fill it, and slow\n  weapons and long casts fill it more."
+    },
+    {
+      "title": "Skill Chains",
+      "titleRow": 651,
+      "titleId": 5853,
+      "category": 1,
+      "flag": 254,
+      "body": "{y}Opening and closing{/}\n  A skill leaves its element on the foe for a short\n  while. Another character closes the chain with its\n  partner element. No one can chain alone.\n\n{y}Partners{/}\n  Fire and Holy make Inferno, which removes a buff.\n  Wind and Lightning make Windburst, which Staggers.\n  Earth and Dark make Cataclysm, which Breaks.\n  Ice and Water make Torrent, which Slows.\n  Each finisher strikes a blow of its own too.\n\n{y}Going further{/}\n  A third skill can follow Inferno or Windburst with\n  Fire, Holy, Wind or Lightning, whichever pair is\n  missing. That is Luminescence, which heals the\n  party.\n  Cataclysm or Torrent lead the same way to Black\n  Hole, which burns the foe's MP.\n  A fourth character can end it with Ark Blast.\n\n{y}After a finisher{/}\n  Attack spells of its elements hit harder for a\n  moment. The foe then needs some time before a new\n  chain.\n  Allies with a Mist Charge answer your chains, but\n  never start one."
+    },
+    {
+      "title": "Breaking a Big Move",
+      "titleRow": 652,
+      "titleId": 5854,
+      "category": 1,
+      "flag": 254,
+      "body": "{y}The pause{/}\n  Many foes stand still for a moment before their\n  biggest moves. That is your chance to take the move\n  away.\n\n{y}What breaks it{/}\n  Hit the foe with the element it fears before the\n  move goes off.\n  Spells, Fangs, motes and Class Skills count, and so\n  do weapons or ammunition with that element.\n  Wither, Addle, Expose and Shear work too.\n\n{y}What follows{/}\n  The move is lost. The foe stands open for a few\n  seconds and is Broken for 10.\n\n{y}The limit{/}\n  A foe never loses two big moves in a row. Some moves\n  cannot be broken at all."
+    },
+    {
+      "title": "Broken, Staggered, Ailing",
+      "titleRow": 653,
+      "titleId": 5855,
+      "category": 1,
+      "flag": 254,
+      "body": "{y}Broken{/}\n  A foe whose guard has been cut open, for 10 seconds.\n  Any axe hit does it, as do Expose, Shear, a spear in\n  Brave hands, a staff spell cast with Faith, a lost\n  big move, Cataclysm and Earthbreaker, which lasts\n  longer. A badly hurt Warrior learns it with a later\n  Writ.\n\n{y}Who gains{/}\n  Whatever asks for an ailing foe, a Lancer stripping\n  wards, Gale Fangs and the Hyper Wrist. Gambits do\n  not see it.\n\n{y}Staggered{/}\n  A foe whose charge has been pushed back as far as it\n  can go, until it acts. Gunners, many pairs, Detonate\n  and Windburst can do it.\n\n{y}Who gains{/}\n  Axes dent twice as deep. Piercing Flare, Gale Fangs,\n  Hastening Tide, the Hyper Wrist and several pairs\n  gain too.\n\n{y}Ailing{/}\n  A foe under Blind, Poison, Silence, Slow, Sap,\n  Disease, Immobilize, Disable, Oil or Stop. Hunters\n  and many pairs feed on it."
+    }
+  ],
+  "resultSha256": {
+    "list": "420d83227b8f20c376f556e19a247f88fa09e3d5dd7ff0ab5318d62ed32ea685",
+    "checks": "91d4d855954e976b8bc3b8e1e8a4fcfc9ffac8a58110d9cf5ae351aea40523aa",
+    "pages": "34fd1fdfd395724fa2950dbd566a42a483f627a27edbd9d6024bb26b253909e7",
+    "titles": "972d033f91e357ebf214357fd0089208750d99491deb51353d70992e3e274f98"
+  }
+}

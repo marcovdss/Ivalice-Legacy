@@ -10,6 +10,7 @@ from ivalice_legacy import clan_primer as C
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = json.loads((ROOT/'patches/proficiency_tip.json').read_text(encoding='utf-8'))
 FAMILIES = json.loads((ROOT/'patches/families_tip.json').read_text(encoding='utf-8'))
+CENTURIO = json.loads((ROOT/'patches/centurio_tips.json').read_text(encoding='utf-8'))
 INV = {v: k for k, v in C.GLYPHS.items()}
 RESULT_KEYS = {'menuhandbook_tutorial.bin': 'list', 'menuhandbook_tutorial.dat': 'checks',
                'menuhandbook_tutorial000.dat': 'pages', 'penelosdiary.bin': 'titles'}
@@ -156,7 +157,7 @@ class TipContractTest(unittest.TestCase):
         self.assertEqual(C.check_tip(dict(ONE_TIP, flag=255))['flag'], 255)
 
     def test_shipped_patches_are_pinned_and_valid(self):
-        for patch in (PATCH, FAMILIES):
+        for patch in (PATCH, FAMILIES, CENTURIO):
             self.assertEqual(sorted(patch['resultSha256']), ['checks', 'list', 'pages', 'titles'])
             self.assertTrue(all(patch['resultSha256'].values()), 'shipped patch must pin every result hash')
             self.assertTrue(C.tips(patch))
@@ -186,6 +187,27 @@ class TipContractTest(unittest.TestCase):
             self.assertGreaterEqual(len(blocks), 4)
             for block in blocks[1:]:
                 self.assertTrue(block.startswith('{y}') and block.split('\n')[0].endswith('{/}'), block)
+
+    def test_centurio_tips_follow_the_families_and_the_writ(self):
+        tips = C.tips(CENTURIO)
+        for key in ('list', 'checks', 'pages', 'titles'):
+            self.assertEqual(CENTURIO[key + 'Sha256'], FAMILIES['resultSha256'][key])
+        self.assertEqual({t['flag'] for t in tips}, {PATCH['tip']['flag']})
+        self.assertLessEqual(16 + 1 + len(C.tips(FAMILIES)) + len(tips), C.MAX_ENTRIES)
+        taken = {t['titleRow'] for t in C.tips(FAMILIES)} | {PATCH['tip']['titleRow']}
+        self.assertFalse(taken & {t['titleRow'] for t in tips})
+
+    def test_centurio_tips_name_every_pair_once(self):
+        text = '\n'.join(t['body'] for t in C.tips(CENTURIO))
+        hybrids = json.loads((ROOT/'patches/hybrid_names.json').read_text(encoding='utf-8'))['hybrids']
+        for hybrid in hybrids:
+            self.assertEqual(text.count('{y}' + hybrid['name'] + '{/}, '), 1, hybrid['name'])
+
+    def test_the_list_stops_at_its_last_entry(self):
+        sources = synth_sources()
+        many = [dict(ONE_TIP, titleRow=100 + i, titleId=0x1700 + i) for i in range(C.MAX_ENTRIES - 15)]
+        with self.assertRaises(ValueError):
+            C.tip_list(sources['list'], patch_for(sources, tips=many))
 
     def test_markup(self):
         self.assertEqual(C.encode('{y}Axe{/} b', markup=True),
@@ -402,6 +424,23 @@ class TipResourceTest(unittest.TestCase):
                          [t['title'] for t in C.tips(FAMILIES)])
         for row in (658, 659, 660, 661, 662, 681):
             self.assertEqual(title(built, row), title(source, row))
+
+    def test_centurio_build_from_the_archive_chain(self):
+        def onto(read, patch):
+            files = C.build_files(read, patch)
+            return lambda rel: files[C.DEPLOY + rel]
+        families = onto(onto(self.archive.read, PATCH), FAMILIES)
+        files = C.build_files(families, CENTURIO)
+        listing = files[C.DEPLOY + C.BOOK + '.bin']
+        total = 21 + len(C.tips(CENTURIO))
+        self.assertEqual(struct.unpack_from('<H', listing, 0x0E)[0], total)
+        new = pages(files[C.DEPLOY + C.BOOK + '000.dat'])
+        self.assertEqual([decode(text) for _, text in new[21:]], [t['body'] for t in C.tips(CENTURIO)])
+        books = [self.read(n) for n in self.archive.names
+                 if n.startswith('ps2data/image/ff12/myoshiok/us/handbook/') and n.endswith('.bin')
+                 and self.read(n)[:4] == b'hctgf']
+        free = C.free_title_rows(families(C.TITLES), books)
+        self.assertTrue({t['titleRow'] for t in C.tips(CENTURIO)} <= set(free))
 
     def test_free_title_rows_real(self):
         books = [self.read(n) for n in self.archive.names
