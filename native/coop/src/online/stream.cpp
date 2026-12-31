@@ -198,6 +198,39 @@ void fields(C& c, chests_record& r)
 }
 
 template <typename C>
+void fields(C& c, marks_record& r)
+{
+    c(r.foes);
+    c(r.words);
+    c(r.procs);
+    c.ok = c.ok && r.foes <= MARKS_FOES && r.words <= MARKS_WORDS && r.procs <= MARKS_PROCS;
+    for (uint32_t i = 0; c.ok && i < r.foes; ++i) {
+        mark_foe& f = r.foe[i];
+        c(f.number);
+        c(f.flags);
+        c(f.broken_s);
+        c(f.dent);
+        c(f.tired);
+        c(f.spotter);
+        c(f.crown);
+        c(f.chain);
+        c(f.chain_s);
+        c.ok = c.ok && f.spotter <= ILC_ACTIVE_SEATS_MAX && f.chain <= ILC_HUD_CHAIN_ARK_BLAST;
+    }
+    for (uint32_t i = 0; c.ok && i < r.words; ++i) {
+        c(r.word[i].member);
+        c(r.word[i].kind);
+        c(r.word[i].value);
+        c.ok = c.ok && r.word[i].member < GEAR_MEMBERS;
+    }
+    for (uint32_t i = 0; c.ok && i < r.procs; ++i) {
+        c(r.proc[i].number);
+        c(r.proc[i].tag);
+        c(r.proc[i].age);
+    }
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -324,6 +357,8 @@ void body(C& c, record& r)
         return fields(c, r.line);
     case REC_CHESTS:
         return fields(c, r.chests);
+    case REC_MARKS:
+        return fields(c, r.marks);
     default:
         c.ok = false;
     }

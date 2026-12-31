@@ -67,6 +67,8 @@ struct scene {
     uint32_t bags_told;
     bool chests_told;
     uint32_t chests;        // chests_record
+    uint32_t marks_told;    // another number for every MARKS
+    marks_record marks;
 };
 
 void scene_clear(scene& s);

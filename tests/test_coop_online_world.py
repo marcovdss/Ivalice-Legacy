@@ -17,6 +17,7 @@ from coop_online_support import CODE, coop_dll, net_dll
 import test_coop_online as online
 
 AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER, WISH, REFUSED, HIT = range(1, 14)
+MARKS = 30
 
 
 def rec(kind: int, form: str, *values) -> bytes:
@@ -29,7 +30,7 @@ def move(count: int, visit: int = 1, ms: int = 5, at: float = 1.0) -> bytes:
 
 
 def unit(number: int, timed: int = 0, *left: int) -> bytes:
-    return rec(UNIT, 'III3hB2I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, timed, 5, *left)
+    return rec(UNIT, 'III3h2B2I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, 0, timed, 5, *left)
 
 
 GOOD = {
@@ -50,6 +51,7 @@ GOOD = {
     'steer': rec(STEER, 'BI6f', 4, 123456, 1.5, -2, 3, 0.5, 0.25, 0.1),
     'wish': rec(WISH, 'BBHIH', 4, 3, 0x96, 0x10400002, 0xFFFF),
     'refused': rec(REFUSED, ''),
+    'marks': rec(MARKS, '3BI8BH2BIBH', 1, 1, 1, 0x10400002, 1, 9, 20, 2, 4, 255, 15, 7, 5, 4, 9, 0x10400001, 12, 300),
 }
 
 
@@ -82,6 +84,8 @@ class RecordTest(unittest.TestCase):
                'wish 5': rec(WISH, 'BBHIH', 1, 5, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
                'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),
                'another result': rec(HIT, 'IIHHB', 2, 1, 5, 0x1000, 0), 'hit by nobody': rec(HIT, 'IIHHB', 2, 0, 5, 0, 0),
+               'nine marks': rec(MARKS, '3B' + 'I8B' * 9, 9, 0, 0, *[1, 0, 0, 0, 0, 0, 0, 0, 0] * 9), 'chain 16': rec(MARKS, '3BI8B', 1, 0, 0, 1, *[0] * 6, 16, 0),
+               'nobody\'s word': rec(MARKS, '3BH2B', 0, 1, 0, 40, 1, 1),
                'too many': move(39), 'no number': move(1, at=float('nan')),
                'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0xFF, float('inf'), 0, 0)}
         for name, data in bad.items():

@@ -5,6 +5,7 @@
 
 #include "online/bag.h"
 #include "online/chests.h"
+#include "online/marks.h"
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/lines.h"
@@ -404,6 +405,15 @@ void tell_chests(game_reader& r, teller& t)
     }
 }
 
+void tell_marks(teller& t)
+{
+    record m = {};
+    m.kind = REC_MARKS;
+    if (marks_tell(t.now, &m.marks)) {
+        t.tell(t.self, m);
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -479,6 +489,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         g_watch.location = location;
         g_watch.visit = visit;
         g_watch.check_at = now;
+        marks_again();
         record a = {};
         a.kind = REC_AREA;
         a.area.location = location;
@@ -508,6 +519,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     actions(r, t, entered);
     hits_take(tell_hit, &t);
     lines_take(tell_line, &t);
+    tell_marks(t);
     if (now - g_watch.check_at >= WATCH_CHECK_MS) {
         g_watch.check_at = now;
         tell_check(t);

@@ -201,6 +201,10 @@ bool scene_apply(scene& s, const record& r)
         s.chests = r.chests.stand;
         s.chests_told = true;
         return true;
+    case REC_MARKS:
+        s.marks = r.marks;
+        ++s.marks_told;
+        return true;
     default:
         return false;
     }

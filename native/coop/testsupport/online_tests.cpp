@@ -16,6 +16,7 @@
 #include "online/leave.h"
 #include "online/member.h"
 #include "online/mirror.h"
+#include "online/marks.h"
 #include "online/mod_check.h"
 #include "online/own.h"
 #include "online/roster.h"
@@ -34,6 +35,7 @@
 #include "online/world_hold.h"
 #include "online/world_image.h"
 #include "online/world_start.h"
+#include "overlay/states.h"
 #include "patch/patch_engine.h"
 #include "session/reader.h"
 #include "session/session.h"
@@ -498,6 +500,29 @@ void ILCT_OnlineChests(int32_t answer)
     static online::chest_answer told;
     told = static_cast<online::chest_answer>(answer);
     online::world_hold_chests([](uintptr_t row, uintptr_t thread) { return row != thread ? told : online::CHEST_OWN_ROLL; });
+}
+
+// A foe of the host's with a chain, a word of member 5 beside it; foe 0 = nothing at all.
+void ILCT_MarksGiven(uint32_t foe, uint32_t chain, uint32_t push)
+{
+    overlay::states::record r = {};
+    r.head.generation = push;
+    r.foe_count = r.word_count = foe != 0 ? 1 : 0;
+    r.foes[0].handle = foe;
+    r.foes[0].chain = static_cast<uint8_t>(chain);
+    r.words[0] = {5, 1, 2};
+    overlay::states::test_publish(r);
+}
+// Out: foes, the first one's handle and chain, the member of the first word.
+void ILCT_MarksShown(uint64_t now, uint32_t out[4])
+{
+    overlay::states::record r = {};
+    online::marks_show(g_mirror_scene, now);
+    overlay::states::test_told(&r);
+    out[0] = r.foe_count;
+    out[1] = r.foes[0].handle;
+    out[2] = r.foes[0].chain;
+    out[3] = r.words[0].member;
 }
 
 void ILCT_MirrorSeat(uint32_t seat, uint32_t member, uint32_t gambits)

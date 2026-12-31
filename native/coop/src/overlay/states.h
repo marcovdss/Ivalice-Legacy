@@ -80,6 +80,8 @@ uint8_t proc_for(const record& r, uint32_t actor, uint64_t since, uint64_t now);
 // ---- module (co-op thread) ---------------------------------------------------------------------------------------------
 // The bridge's latest push (validated): kept until the co-op thread resolves it (any thread; seqlock).
 void ingest(const ilc_hud_states& pushed, uint64_t now_ms);
+// What another player's game knows, in this game's handles. It stands before the own push until STALE_MS after built_ms. One thread.
+void told(const record& theirs);
 void start(uintptr_t image_base);
 void step(uint64_t now_ms);      // resolve and publish (after the snapshot)
 void stop();
@@ -96,6 +98,7 @@ const counters* stats();
 // ---- host tests ---------------------------------------------------------------------------------------------------------
 void test_reset();
 void test_publish(const record& r);
+bool test_told(record* out);
 // Resolves a push through `handle_of` (record address -> handle) without the game: what step() publishes.
 using resolve_fn = uint32_t (*)(void* ctx, uint64_t record_address);
 bool test_resolve(const ilc_hud_states& pushed, uint64_t now_ms, resolve_fn handle_of, void* ctx, record* out);

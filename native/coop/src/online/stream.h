@@ -28,6 +28,7 @@ enum record_kind : uint8_t {
     REC_BAG = 18,
     REC_LINE = 19,      // of the battle log
     REC_CHESTS = 20,
+    REC_MARKS = 30,     // may come four times a second
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -154,6 +155,44 @@ struct chests_record {
     uint32_t stand;         // one bit a chest number
 };
 
+constexpr uint32_t MARKS_FOES = 8;
+constexpr uint32_t MARKS_WORDS = 4;
+constexpr uint32_t MARKS_PROCS = 8;
+
+// The meanings are those of ilc_hud_foe, ilc_hud_word and ilc_hud_proc.
+struct mark_foe {
+    uint32_t number;
+    uint8_t flags;
+    uint8_t broken_s;
+    uint8_t dent;
+    uint8_t tired;
+    uint8_t spotter;
+    uint8_t crown;
+    uint8_t chain;
+    uint8_t chain_s;
+};
+
+struct mark_word {
+    uint16_t member;
+    uint8_t kind;
+    uint8_t value;
+};
+
+struct mark_proc {
+    uint32_t number;
+    uint8_t tag;
+    uint16_t age;           // ms
+};
+
+struct marks_record {
+    uint8_t foes;
+    uint8_t words;
+    uint8_t procs;
+    mark_foe foe[MARKS_FOES];
+    mark_word word[MARKS_WORDS];
+    mark_proc proc[MARKS_PROCS];
+};
+
 struct check_record {
     uint16_t units;
     uint32_t sum;
@@ -258,6 +297,7 @@ struct record {
         bag_record bag;
         line_record line;
         chests_record chests;
+        marks_record marks;
     };
 };
 

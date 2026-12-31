@@ -10,6 +10,7 @@
 #include "ilc/version.h"
 #include "online/bag.h"
 #include "online/chests.h"
+#include "online/marks.h"
 #include "online/foes.h"
 #include "online/friends.h"
 #include "online/gear.h"
@@ -1059,11 +1060,13 @@ void show_world(uint64_t now)
             bag_follow(r, g_scene, gear_calls_at(g_image).add, now);
             show_step(r, g_scene, show_calls_at(g_image), now);
             lines_show(r, g_scene, post_at(g_image));
+            marks_show(g_scene, now);
         }
     }
     if (!shown) {
         show_skip(g_scene);
         lines_skip(g_scene);
+        marks_skip(g_scene);
         gear_skip();
         member_skip();
         bag_skip();

@@ -24,6 +24,7 @@ struct pushed_slot {
 pushed_slot g_pushed = {};
 volatile uint32_t g_ingest_lock = 0;   // one writer at a time (two Lua threads could push)
 patch::record_slot<record> g_slot = {};
+patch::record_slot<record> g_told = {};
 counters g_counters = {};
 uintptr_t g_base = 0x120000;   // NOTADDR: the pinned image base until start
 bool g_published = false;
@@ -63,6 +64,11 @@ bool read_pushed(ilc_hud_states* out, uint64_t* at)
         }
     }
     return false;
+}
+
+bool near(uint64_t at, uint64_t now)
+{
+    return now >= at ? now - at <= STALE_MS : at - now <= SKEW_MS;
 }
 
 struct live_ctx {
@@ -261,6 +267,11 @@ void ingest(const ilc_hud_states& pushed, uint64_t now_ms)
     bump(g_counters.pushes);
 }
 
+void told(const record& theirs)
+{
+    g_told.publish(theirs);
+}
+
 void start(uintptr_t image_base)
 {
     g_base = image_base;
@@ -275,10 +286,16 @@ void step(uint64_t now_ms)
     const bool world = session::read(&srec) && srec.head.epoch != 0 && (srec.head.flags & session::GATE_WORLD) != 0 &&
                        control::current_state() == control::STATE_ON && patch::subsystem_live(ILC_SUBSYS_RENDER) &&
                        hud::snapshot::read(snap) && snap.head.epoch == srec.head.epoch;
+    static record next;
+    if (world && g_told.read(next) && near(next.built_ms, now_ms)) {
+        next.head.epoch = srec.head.epoch;
+        g_slot.publish(next);
+        g_published = true;
+        return;
+    }
     // The push is stamped on the script thread, the beat's clock was read before it: a push stamped a little after
     // `now_ms` is fresh too (no one-beat blink), at most SKEW_MS ahead.
-    const bool fresh = world && read_pushed(&pushed, &at) &&
-                       (now_ms >= at ? now_ms - at <= STALE_MS : at - now_ms <= SKEW_MS);
+    const bool fresh = world && read_pushed(&pushed, &at) && near(at, now_ms);
     if (!fresh) {
         if (world) {
             bump(g_counters.stale);
@@ -291,7 +308,6 @@ void step(uint64_t now_ms)
     }
     session::game_reader r(g_base);
     live_ctx ctx = {&r, &snap};
-    static record next;
     resolve(pushed, at, now_ms, live_handle, &ctx, &next);
     next.head.epoch = srec.head.epoch;
     g_slot.publish(next);
@@ -318,10 +334,16 @@ const counters* stats()
 void test_reset()
 {
     g_slot.withdraw();
+    g_told.withdraw();
     g_published = false;
     zero(&g_counters, sizeof(g_counters));
     __atomic_add_fetch(&g_pushed.seq, 2u, __ATOMIC_ACQ_REL);
     g_pushed.valid = 0;
+}
+
+bool test_told(record* out)
+{
+    return g_told.read(*out);
 }
 
 void test_publish(const record& r)

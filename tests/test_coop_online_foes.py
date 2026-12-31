@@ -230,6 +230,22 @@ class FoesTest(unittest.TestCase):
         rolled(0b00100, 0b00111)
         self.assertEqual((step(2, ctypes.byref(last)), last.value, step(2, ctypes.byref(last))), (1, 0x201, 0), 'the host opened it: once')
 
+    def test_what_the_hosts_scripts_know_stands_on_the_friends_foe(self):
+        host, friend = self.games()
+        for world in (host, friend):
+            world.comes(0, 0, [1.0, 2.0, 3.0])
+        self.play(host, friend, 1)
+        theirs, ours = (struct.unpack('<I', ctypes.string_at(w.names[20].actor + 0x08, 4))[0] for w in (host, friend))
+        out = (ctypes.c_uint32 * 4)()
+        self.dll.ILCT_MarksGiven(theirs, 15, 1)
+        self.play(host, friend, 0.05)
+        self.dll.ILCT_MarksShown(ctypes.c_uint64(self.now), out)
+        self.assertEqual(list(out), [1, ours, 15, 5])
+        self.dll.ILCT_MarksGiven(0, 0, 2)
+        self.play(host, friend, 0.05)
+        self.dll.ILCT_MarksShown(ctypes.c_uint64(self.now), out)
+        self.assertEqual(out[0], 0, 'gone there, gone here')
+
     def test_who_falls_is_left_to_the_game(self):
         host, friend = self.games()
         for world in (host, friend):
