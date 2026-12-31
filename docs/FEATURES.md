@@ -283,7 +283,7 @@ new item.
 - **Broken.** A foe is Broken for 10 seconds after a party member cuts its Defense or Magick Resist: any axe Sunder
   hit (a fresh dent, or a hit on a foe already at the Sunder floor, which renews Broken without a deeper
   dent), the party's Expose or Shear, a spear hit by a Brave wielder, or a damage spell from a staff caster who has
-  Faith. Lancer Grounding II (rank 5 and up) strips Protect or Shell from a Broken foe exactly as
+  Faith. A foe whose big move was broken is Broken too (see Breaking a big move). Lancer Grounding II (rank 5 and up) strips Protect or Shell from a Broken foe exactly as
   it does from an ailing one. Broken also counts wherever a line asks for "a foe with an ailment": Hunter Pursuit I and
   its Haste on a kill, every hybrid stage that reads "a foe with an ailment" (its text says "a foe ailing or
   Broken"; it counts as one ailment, so "2+ ailments" still needs real ones) and Hyper Wrist. It is not a status:
@@ -593,6 +593,12 @@ game's own leading rules keep priority, and each addition uses only skills that 
 | Positioning | 377 | Party members standing close together draw an area or cone attack, with wind-up and recovery |
 | Escalation | 447 | A wounded foe escalates once below 30% HP, then recovers |
 | Boss variety | 190 | Bosses, hunts and Kings switch to another move below 50% HP |
+
+**Breaking a big move.** Many foes stand still for two to four seconds before their biggest moves. Hit one with the
+element it fears in that time, or while it charges, and the move is lost: the foe stands open for a few seconds and is
+Broken for 10. Wither, Addle, Expose and Shear do the same when they land. Spells, Fangs, motes, class skills, and weapons
+or ammunition with that element all count. A foe never loses two big moves in a row. This covers 1,162 moves of 352 kinds of
+foe, with most bosses, hunts and Kings among them. A few moves cannot be broken.
 
 **Status resistance.** Bosses, hunts and Kings build up resistance to the party's control ailments. Each time Stop,
 Sleep, Confuse, Disable, Immobilize, Slow or Berserk lands on one, the next lasts shorter: full, then three quarters,

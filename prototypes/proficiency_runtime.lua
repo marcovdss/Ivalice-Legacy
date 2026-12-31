@@ -2199,8 +2199,8 @@ local function fallen(n, formula, caster, target)
   if P.lethal(blow, scale) then P.foeFell(target.address) end
 end
 
--- AI flags of a unit: 0-7 the elements that hit it, 10 a big move is coming, 15 this one cannot be broken.
-local AI_FLAGS, WINDING, STEADY = 0xB90, 1 << 10, 1 << 15
+-- AI flags of a unit: 0-7 the elements that hit it, 10 a big move is coming, 12 it was broken, 15 this one cannot be.
+local AI_FLAGS, WINDING, OPENED, STEADY = 0xB90, 1 << 10, 1 << 12, 1 << 15
 local windups = 0
 -- The element a foe fears breaks its big move. The engine marks spells and items on the foe, but not weapon elements.
 function R.windup(n, formula, caster, target)
@@ -2208,13 +2208,18 @@ function R.windup(n, formula, caster, target)
   if caster.type ~= 0 or type(removed) ~= 'number' or removed <= 0 then return end
   local work = formula.target.battleUnitWork.address
   if type(work) ~= 'number' or work == 0 then return end
-  local flags = memory.u32[work + AI_FLAGS]
-  if flags & WINDING == 0 or flags & STEADY ~= 0 then return end
-  local feared, mask = target.permanentElementalAffinities.weak, 0
-  for i, name in ipairs(ELEMENTS) do if feared[name] == 1 then mask = mask | (1 << (i - 1)) end end
-  if n == 165 then mask = mask & R.weaponElement(caster) else mask = mask & R.element(formula.action) end
-  if mask == 0 then return end
-  if n == 165 then memory.u32[work + AI_FLAGS] = flags | mask end
+  local flags, mask = memory.u32[work + AI_FLAGS], 0
+  if flags & OPENED ~= 0 then
+    if R.isBroken(target, clock()) then return end   -- else a Technick opened it: this hit makes it Broken
+  elseif flags & WINDING == 0 or flags & STEADY ~= 0 then
+    return
+  else
+    local feared = target.permanentElementalAffinities.weak
+    for i, name in ipairs(ELEMENTS) do if feared[name] == 1 then mask = mask | (1 << (i - 1)) end end
+    if n == 165 then mask = mask & R.weaponElement(caster) else mask = mask & R.element(formula.action) end
+    if mask == 0 then return end
+    if n == 165 then memory.u32[work + AI_FLAGS] = flags | mask end
+  end
   local family = rawget(_G, 'IvaliceLegacyFamily')
   if type(family) == 'table' and family.noteBroken then family.noteBroken(target, clock(), caster.address) end
   windups = windups + 1

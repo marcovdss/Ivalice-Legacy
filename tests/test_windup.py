@@ -20,7 +20,7 @@ local function hit(n, o)
   foe.permanentElementalAffinities = {weak = fear}
   local member = o.byFoe and unit({type = 1, id = 8, address = 7000}) or party(0, {weapon = 0x1003})
   BROKEN = nil
-  rawset(_G, 'IvaliceLegacyFamily', {noteBroken = function(t, now, by) BROKEN = by; return true end})
+  rawset(_G, 'IvaliceLegacyFamily', {isBroken = function() return o.already == true end, noteBroken = function(t, now, by) BROKEN = by; return true end})
   local f = F({action = n == 170 and 26 or 150, target = {removedHp = o.damage or 40, identifier = 9, work = works[5000]}})
   R.windup(n, f, member, foe)
   return memory.u32[AT], BROKEN ~= nil
@@ -35,6 +35,8 @@ case('wrong spell', 170, {flags = WIND, spell = 'ice'})
 case('no big move', 165, {flags = 1 << 9, weapon = 'fire'})
 case('steady', 165, {flags = WIND | STEADY, weapon = 'fire'})
 case('missed', 165, {flags = WIND, weapon = 'fire', damage = 0})
+case('opened by a Technick', 165, {flags = 1 << 12})
+case('open and Broken', 165, {flags = 1 << 12, already = true})
 case('by a foe', 165, {flags = WIND, weapon = 'fire', byFoe = true})
 '''
 
@@ -48,4 +50,5 @@ def test_only_the_feared_element_breaks_a_big_move():
     assert out == {
         'weapon': (wind | 1, True), 'spell': (wind, True),
         'wrong weapon': (wind, False), 'wrong spell': (wind, False), 'no big move': (1 << 9, False),
-        'steady': (wind | steady, False), 'missed': (wind, False), 'by a foe': (wind, False)}
+        'steady': (wind | steady, False), 'missed': (wind, False), 'by a foe': (wind, False),
+        'opened by a Technick': (1 << 12, True), 'open and Broken': (1 << 12, False)}
