@@ -19,7 +19,7 @@ CAPACITY, BUDGET, COMPLETIONS = 64, 16, 128
 NOW, EPOCH, GEN = 1_000_000, 7, 5
 FAULT_ALL = 0xFFFFFFFF
 MOVEMENT = 0x02
-BACKGROUND_ROWS = ('FP-01', 'FP-03', 'FP-04', 'IN-06')  # CORE rows of the background setting (src/focus)
+BACKGROUND_ROWS = ('FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06')  # CORE rows of the background setting (src/focus)
 
 
 class Completion(ctypes.Structure):

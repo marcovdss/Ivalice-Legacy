@@ -38,7 +38,7 @@ BLOCK, BLOCK_SIZE = 0x414, 0x3B
 MOUSE, MOUSE_SIZE = 0x1E8, 15
 RUN_ORIGINAL, RESUME = 0, 1
 FOCUS_STATS = ('forced', 'passed', 'declined', 'xinput', 'dinput_pad', 'dinput_mouse', 'probe_failed')
-BACKGROUND_ROWS = ('FP-01', 'FP-03', 'FP-04', 'IN-06')
+BACKGROUND_ROWS = ('FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06')
 
 
 class Counters(ctypes.Structure):
@@ -90,6 +90,7 @@ class SiteRowsTest(unittest.TestCase):
         self.assertEqual(checked(rows['FP-04'])[:7], bytes.fromhex('48 8B 4F 08 48 8B 01'))
         self.assertEqual((rows['FP-V1']['policy'], rows['FP-V1']['gate']), ('GATE', str(pe.site_rows().index(rows['FP-01']))))
         self.assertEqual(rows['FP-V1']['expected'], bytes.fromhex('88 51 27 33 c0 c3'))
+        self.assertEqual((rows['FP-05']['kind'], rows['FP-05']['policy'], rows['FP-05']['flags']), ('CALL', 'PATCH', 0x08), 'optional')
         for sid in ('FP-I1', 'FP-I2'):
             self.assertEqual(rows[sid]['policy'], 'INFO', sid)
         self.assertEqual((rows['IN-06']['policy'], rows['IN-06']['subsystem']), ('PATCH', 'CORE'))
@@ -281,6 +282,22 @@ class HandlerTest(unittest.TestCase):
         c.rsp, c.rbx, c.rflags = frame.addr, dev.addr, 0x202
         self.f.call(6, c)
         self.assertEqual(frame.get(0x28, 16), real, 'the first controller: what the game read itself')
+
+    def test_the_vibration_goes_to_the_controller_of_this_copy(self):
+        # own controller, which window is in front, the game's pad: where it goes, None = nothing is sent
+        cases = [(-1, 1, 0, 0), (-1, 1, 3, 3), (-1, 0, 0, 0), (-1, 2, 0, None), (-1, 2, 1, None),
+                 *((own, front, pad, own if pad == 0 else None) for own in (0, 1, 3) for front in (0, 1, 2) for pad in range(4))]
+        for own, front, pad, to in cases:
+            with self.subTest(own=own, front=front, pad=pad):
+                self.d.ILCT_FocusSetOwnPad(own)
+                self.d.ILCT_FocusSetForeground(front)
+                c = iso.Ctx()
+                c.rcx, c.rdx = pad, 0x5000
+                result = self.f.call(5, c)
+                if to is None:
+                    self.assertEqual((result, c.resume), (RESUME, 0x7A2229))
+                else:
+                    self.assertEqual((result, c.rcx, c.rdx), (RUN_ORIGINAL, to, 0x5000))
 
     def test_the_own_controller_comes_from_the_launchers_file(self):
         with tempfile.TemporaryDirectory() as folder:

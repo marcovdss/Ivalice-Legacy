@@ -58,5 +58,6 @@ int32_t fp01(patch::ctx* c, uint32_t epoch);
 int32_t fp03(patch::ctx* c, uint32_t epoch);
 int32_t fp04(patch::ctx* c, uint32_t epoch);
 int32_t in06(patch::ctx* c, uint32_t epoch);
+int32_t fp05(patch::ctx* c, uint32_t epoch);
 
 }

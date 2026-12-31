@@ -650,7 +650,7 @@ class BootLiveTest(Instrument):
         self.assertEqual(image, bytes(expected), 'bytes outside the jumps and rel32s changed')
         self.assertEqual((d.ILCT_PatchMode(), d.ILCT_PatchSubsystems()), (0, 0))
         gates = self.gates(d)
-        self.assertEqual({k for k, (g, _) in gates.items() if g}, {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'IN-06', 'GA-01',
+        self.assertEqual({k for k, (g, _) in gates.items() if g}, {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06', 'GA-01',
                                                                        'GA-02', 'SK-01', 'SK-02'},
                          'the tick, the background rows, job growth and class skills run dry-armed')
         live = Liveness()
@@ -672,7 +672,7 @@ class BootLiveTest(Instrument):
         self.assertEqual(d.ILCT_TickRun(1), 2, 'PARTY live: the stock tick runs from our frame (CALL_AROUND)')
         self.assertEqual((d.ILCT_PatchSubsystems(), d.ILCT_PatchMode()), (0x05, 1))
         open_now = {k: sub for k, (g, sub) in self.gates(d).items() if g}
-        self.assertTrue({'UT-01', 'FP-01', 'FP-03', 'FP-04', 'IN-06'} <= set(open_now))
+        self.assertTrue({'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06'} <= set(open_now))
         self.assertEqual(set(open_now.values()), {0, 0x01, 0x04}, 'only CORE, INPUT_ISOLATION and PARTY rows open')
         self.assert_status(d, 'READY', 'LIVE', 0)
         view = ControlView()
@@ -884,7 +884,7 @@ class BootLiveTest(Instrument):
 
     def test_live_switch_reason_and_kill_switch_after_live(self):
         d = self.booted_ready()
-        core = {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'IN-06', 'GA-01', 'GA-02', 'SK-01', 'SK-02'}
+        core = {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06', 'GA-01', 'GA-02', 'SK-01', 'SK-02'}
         self.assert_status(d, 'READY', 'DRY_ARMED', 0)
         k = self.counters(d)
         tid = threading.get_native_id()

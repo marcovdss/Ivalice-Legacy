@@ -52,6 +52,7 @@ static_assert(UT01 >= 0 && patch::SITES[UT01].policy == ILC_SITE_POLICY_PATCH &&
 constexpr bool core_allowed(const char* id)
 {
     return same_id(id, "UT-01") || same_id(id, "FP-01") || same_id(id, "FP-03") || same_id(id, "FP-04") ||
+           same_id(id, "FP-05") ||
            same_id(id, "IN-06") || same_id(id, "GA-01") || same_id(id, "GA-02") ||
            same_id(id, "SK-01") || same_id(id, "SK-02") ||
            same_id(id, "SV-01") || same_id(id, "SV-02") || same_id(id, "SV-03") || same_id(id, "SV-04") ||
@@ -68,7 +69,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 33, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..17, WS-01, WK-01, TM-01");
+static_assert(core_patch_rows() == 34, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..17, WS-01, WK-01, TM-01");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;
