@@ -75,6 +75,10 @@ class MemberTest(unittest.TestCase):
         self.assertEqual(self.step(), [], 'EXP alone counts nothing again')
         self.grow(self.host, member, level=12, hp=345, exp=5100, licences=b'\x81\x06')
         self.assertEqual(self.step(), [('stats', 12, 0)], 'a licence')
+        self.grow(self.friend, member, level=12, hp=345, exp=5100, licences=b'\x81\x0E')
+        for _ in range(39):
+            self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns))
+        self.assertIn(self.step(), ([], [('stats', 12, 0)]), 'a licence bought here goes back')
 
 
 if __name__ == '__main__':

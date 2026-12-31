@@ -87,6 +87,7 @@ class VisitTest(unittest.TestCase):
         self.assertEqual((self.step(), self.state()), (NOTHING, (GOING_HOME, 1, 1)))
         w.arrives()
         self.assertEqual((self.step(), self.state()), (OVER, (HOME, 1, 0)))
+        self.assertEqual(self.d.ILCT_VisitWord(5), 1, 'home in the own world')
         self.assertEqual(w.put_there, [(w.names[i].actor, spot, 0, 1) for i, spot in zip((1, 2, 3), spots)], 'the party where it stood')
         self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitBusy()), (NOTHING, (HOME, 0, 0), 0))
 
@@ -192,6 +193,7 @@ class VisitTest(unittest.TestCase):
         self.go_in()
         self.title(waits=0, up=1)
         self.assertEqual((self.step(field=0), self.state()), (LEFT, (HOME, 1, 0)))
+        self.assertEqual(self.d.ILCT_VisitWord(5), 0)
         self.step(stay=0)
         self.assertEqual((self.state(), len(self.world.begun)), ((HOME, 0, 0), 1), 'the files are open again for the next save')
 
@@ -237,6 +239,7 @@ class VisitTest(unittest.TestCase):
         self.d.ILCT_OnlineStartWorld()
         self.put(FILE_TASK, 3)
         self.assertEqual((self.step(), self.state()), (LEFT, (HOME, 1, 0)))
+        self.assertEqual(self.d.ILCT_VisitWord(5), 0)
         for _ in range(3):
             self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitBusy()), (NOTHING, (HOME, 1, 0), 1), 'the load is not over')
         self.put(FILE_TASK, 0)

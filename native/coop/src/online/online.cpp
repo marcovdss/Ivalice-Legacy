@@ -972,7 +972,7 @@ void go_along(uint64_t now)
     const bool joined = g_open && g_view.state == ILC_ONLINE_STATE_JOINED;
     const visit_place before = visit_where();
     const uint8_t phase = phase_now();
-    foes_free(phase == session::PHASE_CUTSCENE);
+    foes_free(phase == session::PHASE_CUTSCENE || before == VISIT_GOING_HOME);
     session::game_reader r(g_image);
     visit_wish w = {};
     w.stay = joined || (g_open && g_view.returning != 0);

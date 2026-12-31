@@ -182,13 +182,15 @@ class SecondAccessoryTest(unittest.TestCase):
           FN(true)
           SEEN[1] = U32[0x9010]
           U32[0x5000], U32[0x5000 + 156] = 7, 8
-          FN(true) FN(false)
+          FN(true) U32[0x9014] = 1 FN(false)
           SEEN[2] = U32[0x9010]
           local back = U32[0x5000] == 1000 and U32[0x5000 + 156] == 1039
           U32[0x5000] = 9 FN(false)
-          return back, U32[0x5000], U64[0x9008], SEEN[1], SEEN[2], #LATER
+          local quiet = U32[0x5000]
+          FN(true) U32[0x5000] = 5 U32[0x9014] = 0 FN(false)
+          return back, quiet, U64[0x9008], SEEN[1], SEEN[2], #LATER, U32[0x5000], U32[0x9010]
         ''')
-        self.assertEqual(got, (True, 9, 0x5000, 1, 0, 1))
+        self.assertEqual(got, (True, 9, 0x5000, 1, 0, 1, 5, 0), 'the slots of a loaded save stay')
 
 
 if __name__ == '__main__':

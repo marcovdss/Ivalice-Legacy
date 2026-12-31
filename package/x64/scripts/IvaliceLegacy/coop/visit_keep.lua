@@ -3,7 +3,8 @@ local M = {}
 
 M.SYMBOL = 'sa_saveMem'
 M.BYTES = 40 * 4   -- 40 party members, two u16 each
-M.WHERE, M.KEPT = 8, 16   -- the module's words: u64 where the slots are, u32 1 while a copy of the player's own is kept
+M.WHERE, M.KEPT, M.OWN = 8, 16, 20   -- the module's words: u64 where the slots are, u32 1 while a copy of the player's own is kept,
+                                     -- u32 1 when the last visit ended in the world the player left
 M.TRIES = 30
 
 -- opts: memory, world (world_share.lua), log(text), after(ms, fn).
@@ -43,7 +44,9 @@ function M.create(opts)
       say(at ~= nil)
     elseif not away and kept then
       say(false)
-      if at then for i, v in pairs(kept) do mem.u32[at + 4 * i] = v end end
+      -- After the title or a loaded save the slots belong to that game already.
+      local words = opts.world.words()
+      if at and words and mem.u32[words + M.OWN] == 1 then for i, v in pairs(kept) do mem.u32[at + 4 * i] = v end end
       kept = nil
     end
   end

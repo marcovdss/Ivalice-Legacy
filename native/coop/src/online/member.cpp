@@ -33,6 +33,7 @@ struct tail {
 static_assert(sizeof(tail) == 0x3A);
 
 uint32_t g_done[GEAR_MEMBERS];   // the host's last word that is in this game
+uint16_t g_look = 0;             // whose licences are compared again
 
 template <typename T>
 void put(uintptr_t at, const T& value)
@@ -43,6 +44,12 @@ void put(uintptr_t at, const T& value)
 bool same(const member_record& a, const member_record& b)
 {
     return memcmp(&a, &b, sizeof(a)) == 0;
+}
+
+// A licence bought here is the host's to give.
+bool licences_differ(const member_record& a, const member_record& b)
+{
+    return a.lp != b.lp || memcmp(a.licences, b.licences, sizeof(a.licences)) != 0;
 }
 
 // EXP and LP change nothing else.
@@ -110,10 +117,12 @@ void member_skip()
 
 void member_follow(session::game_reader& r, const scene& s, const member_calls& c)
 {
+    g_look = static_cast<uint16_t>((g_look + 1) % GEAR_MEMBERS);
     for (uint16_t m = 0; m < GEAR_MEMBERS && s.still == STILL_NO; ++m) {
         const scene_member& host = s.members[m];
         member_record here;
-        if (host.told == 0 || host.told == g_done[m] || !member_here(r, m, &here)) {
+        const bool known = host.told == g_done[m];
+        if (host.told == 0 || (known && m != g_look) || !member_here(r, m, &here) || (known && !licences_differ(here, host.is))) {
             continue;
         }
         g_done[m] = host.told;

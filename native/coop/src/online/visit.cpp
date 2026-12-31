@@ -137,9 +137,10 @@ void go_from_title(game_reader& r, const uint8_t* image, uint32_t location, cons
     started(location);
 }
 
-void arrive_home()
+void arrive_home(bool own_world)
 {
     g_state = AT_HOME;
+    __atomic_store_n(&g_words[WORD_OWN_WORLD], own_world ? 1u : 0u, __ATOMIC_RELEASE);
     say_away(false);
     release_world();
     g_unlock = true;
@@ -217,7 +218,7 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     g_title_gone = g_title_gone || !w.at_title;
     if (world_starts() != g_starts || (w.at_title && g_title_gone)) {
         const visit_event end = w.at_title && g_state == GOING_HOME ? VISIT_OVER : VISIT_LEFT;
-        arrive_home();
+        arrive_home(false);
         return end;
     }
     if (g_state == GOING_HOME && g_from_title) {
@@ -233,11 +234,12 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     if (g_state == GOING_HOME) {
         visit_calls back = calls;
         each_unit(r, to_its_place, &back);
-        arrive_home();
+        arrive_home(true);
         return VISIT_OVER;
     }
     if (!w.stay) {
         g_state = GOING_HOME;
+        foes_free(true);   // the player's own area makes its own foes
         if (g_from_title) {
             calls.to_title();
         } else {

@@ -24,6 +24,7 @@ constexpr uint32_t PARTY_LIST = 0x5A7E;        // u16[9] party ids in the battle
 constexpr uint32_t MODELS_LATER = 1;
 constexpr uint16_t NOTHING = 0xFFFF;
 constexpr uint16_t BARE_HANDS = 0x1000;        // NOTADDR: a content id
+constexpr uint16_t GEAR_IDS_END = 0x2000;      // NOTADDR: a content id
 constexpr uint32_t OWNED = 1;                  // which count `add` changes
 constexpr uint32_t AFTER_GEAR = 0x97;          // NOTADDR: the parts of a record the menus count again
 
@@ -100,13 +101,19 @@ void note(const char* what, uint16_t member, const uint16_t* worn)
     log::post(log::INFO, l);
 }
 
+// The game looks a worn item up without a lower limit.
+bool wearable(uint16_t item)
+{
+    return item == NOTHING || (item >= BARE_HANDS && item < GEAR_IDS_END && bag_place(item) < BAG_PLACES);
+}
+
 // The host's game allowed it already, so nothing is asked: this bag and these licences may be older.
 void wear(const gear_calls& c, uintptr_t record, uint16_t member, const uint16_t* here, const uint16_t* wanted)
 {
     for (uint32_t i = 0; i < GEAR_SLOTS; ++i) {
         const uint16_t item = wanted[i];
         const uintptr_t at = place_of(record, member, i);
-        if (item == here[i] || item == NO_GEAR_SLOT || here[i] == NO_GEAR_SLOT || at == 0) {
+        if (item == here[i] || !wearable(item) || here[i] == NO_GEAR_SLOT || at == 0) {
             continue;
         }
         c.back_in_bag(here[i]);

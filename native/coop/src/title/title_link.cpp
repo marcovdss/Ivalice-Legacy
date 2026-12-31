@@ -81,6 +81,10 @@ void start_joining()
 {
     static ilc_online v;
     ilc::online::get(&v);
+    if (v.state != ILC_ONLINE_STATE_OFF) {
+        ask(ILC_ONLINE_CLOSE);   // hosting goes on when a player quits to the title
+        return;
+    }
     g_notice = v.notice;
     g_opened = false;
     show(ilc::online::state_sentence(ILC_ONLINE_STATE_FINDING));
