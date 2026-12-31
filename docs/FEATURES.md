@@ -919,6 +919,8 @@ Online play is still early. Up to three friends join one host, over Steam or a l
   refused and nothing is downloaded.
 - **The same area.** Friends see the host's chests and traps, and foes that hide or wait appear for them when they do for the host.
   A door, gate, bridge or switch stands for everybody as it does for the host, also for a friend who comes in later.
+- **Films.** When a film of the story plays for the host, friends see it too. The host decides whether it is skipped. In
+  every other scene a friend waits in the field until the host is done.
 
 ## Separate saves and settings
 

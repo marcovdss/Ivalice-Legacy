@@ -225,6 +225,14 @@ void fields(C& c, traps_record& r)
 }
 
 template <typename C>
+void fields(C& c, film_record& r)
+{
+    c(r.number);
+    c(r.how);
+    c.ok = c.ok && r.how <= FILM_CUT;
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -355,6 +363,8 @@ void body(C& c, record& r)
         return fields(c, r.doors);
     case REC_TRAPS:
         return fields(c, r.traps);
+    case REC_FILM:
+        return fields(c, r.film);
     default:
         c.ok = false;
     }

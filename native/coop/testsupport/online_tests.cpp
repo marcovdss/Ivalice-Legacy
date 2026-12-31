@@ -10,6 +10,7 @@
 #include "online/doors.h"
 #include "online/bag.h"
 #include "online/foes.h"
+#include "online/film.h"
 #include "online/friends.h"
 #include "online/gear.h"
 #include "online/hits.h"
@@ -526,6 +527,20 @@ void ILCT_TrapsStep(uint64_t image, const online::trap_calls* calls)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
     online::traps_step(r, g_mirror_scene, *calls);
+}
+// Out: 1 = friends hear of it, and the friend's table has it.
+int32_t ILCT_FilmHear(uint64_t image, int32_t at_title)
+{
+    static online::record out;
+    out.kind = online::REC_FILM;
+    session::game_reader r(static_cast<uintptr_t>(image));
+    return online::film_here(r, at_title != 0, &out.film) && online::scene_apply(g_mirror_scene, out) ? 1 : 0;
+}
+// Out: 1 = it still runs. `calls`: a film_calls.
+int32_t ILCT_FilmStep(int32_t shown, int32_t loads, const online::film_calls* calls, uint64_t now)
+{
+    online::film_step(g_mirror_scene, shown != 0, loads != 0, *calls, now);
+    return online::film_busy() ? 1 : 0;
 }
 // What the hook of a chest hears while the world is held.
 void ILCT_OnlineChests(int32_t answer)

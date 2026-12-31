@@ -91,6 +91,8 @@ struct scene {
     bool traps_told;
     uint32_t traps;         // traps_record
     uint32_t traps_gone;    // stood when this area was told first
+    film_record film;
+    uint32_t films;         // another number for every FILM
 };
 
 void scene_clear(scene& s);

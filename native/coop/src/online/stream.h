@@ -30,6 +30,7 @@ enum record_kind : uint8_t {
     REC_CHESTS = 20,
     REC_DOORS = 21,
     REC_TRAPS = 22,
+    REC_FILM = 23,      // the host watches one
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -192,6 +193,14 @@ struct traps_record {
     uint32_t stand;         // one bit a trap
 };
 
+constexpr uint8_t NO_FILM = 0xFF;
+enum film_how : uint8_t { FILM_OVER = 0, FILM_PLAYS = 1, FILM_CUT = 2 };   // CUT: the host skipped it
+
+struct film_record {
+    uint8_t number;
+    film_how how;
+};
+
 struct check_record {
     uint16_t units;
     uint32_t sum;
@@ -298,6 +307,7 @@ struct record {
         chests_record chests;
         doors_record doors;
         traps_record traps;
+        film_record film;
     };
 };
 

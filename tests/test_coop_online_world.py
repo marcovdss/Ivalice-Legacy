@@ -17,7 +17,7 @@ from coop_online_support import CODE, coop_dll, net_dll
 import test_coop_online as online
 
 AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER, WISH, REFUSED, HIT = range(1, 14)
-DOORS, TRAPS = 21, 22
+DOORS, TRAPS, FILM = 21, 22, 23
 
 
 def rec(kind: int, form: str, *values) -> bytes:
@@ -51,6 +51,7 @@ GOOD = {
     'steer': rec(STEER, 'BI6f', 4, 123456, 1.5, -2, 3, 0.5, 0.25, 0.1),
     'wish': rec(WISH, 'BBHIH', 4, 3, 0x96, 0x10400002, 0xFFFF),
     'refused': rec(REFUSED, ''),
+    'film': rec(FILM, 'BB', 32, 1),
     'traps': rec(TRAPS, 'I', 0x80000005),
     'doors': rec(DOORS, 'HHBB HB2I HB HB HB4f HBI', 80, 250, 1, 5, 35, 0, 3, 1, 0x62, 0x33, 0x100, 2, 0x30B, 0x81, 0, 60, 1, 0, 0x405, 0, 1 << 31),
 }
@@ -86,7 +87,7 @@ class RecordTest(unittest.TestCase):
                'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),
                'another result': rec(HIT, 'IIHHB', 2, 1, 5, 0x1000, 0), 'hit by nobody': rec(HIT, 'IIHHB', 2, 0, 5, 0, 0),
                'too many': move(39), 'no number': move(1, at=float('nan')),
-               'no such door': rec(DOORS, 'HHBBHB', 1, 1, 0, 1, 0x5F, 0), 'an endless door': rec(DOORS, 'HHBBHB4f', 1, 1, 0, 1, 0x300, 1, 0, float('inf'), 1, 0),
+               'film shown twice': rec(FILM, 'BB', 32, 3), 'no such door': rec(DOORS, 'HHBBHB', 1, 1, 0, 1, 0x5F, 0), 'an endless door': rec(DOORS, 'HHBBHB4f', 1, 1, 0, 1, 0x300, 1, 0, float('inf'), 1, 0),
                'more doors than fit': rec(DOORS, 'HHBB' + 'HB' * 51, 1, 1, 0, 51, *[0x100, 1] * 51), 'too many parts': rec(DOORS, 'HHBB', 257, 1, 0, 0),
                'endless': rec(UNIT_IN, 'I3H2B3f', 1, 0, 0, 0, 0, 0xFF, float('inf'), 0, 0)}
         for name, data in bad.items():

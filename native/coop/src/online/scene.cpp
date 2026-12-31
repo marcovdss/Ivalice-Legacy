@@ -135,6 +135,11 @@ bool scene_apply(scene& s, const record& r)
         s.still = r.still.why;
         return true;
     }
+    if (r.kind == REC_FILM) {
+        s.film = r.film;
+        ++s.films;
+        return true;
+    }
     if (r.kind == REC_LEAVE) {
         s.leave = r.leave;
         return true;
