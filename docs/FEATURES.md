@@ -855,6 +855,13 @@ fights: Holy, Dispel and Dark Motes, Soleil Fangs, Sapping Bolts or Stink Bombs.
 bought again whenever you sell the loot again. Eight one-time chests, from the Royal Palace to the Phon Coast, hold a
 Fang or a mote for a foe nearby, and two chests on the Ozmone Plain can hold an Aero Mote for the Elder Wyrm.
 
+**Finds for the second half.** From the Tchita Uplands to the Bahamut, chests that repeated a Potion or a Knot of Rust can
+now hold what the next fight fears: Dispel Motes in Old Archades for Draklor, Aero Motes in the Feywood for Rafflesia,
+Lightning Fangs on the way to Hydro, a Gaia Fang and an Aquara Mote below Fenrir. Nine one-time chests with cheap old gear
+do the same, Judges and Mastiffs carry a Dispel Mote or a Lightning Fang, and a few steals that gave a handful of gil give a
+mote. Three more Bazaar recipes prepare for a fight: War Axe comes with five Dispel Motes and Warped Blade with five Holy
+Motes, as often as you sell the loot again, and Blindflight Quarrels adds Time Bolts, which no shop sells.
+
 **Guest gear.** Guest weapons that [The Insurgent's Companions](https://www.nexusmods.com/finalfantasy12/mods/217)
 makes reachable get proper names and descriptions.
 
