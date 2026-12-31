@@ -516,9 +516,9 @@ player could go first, and never starts a chain. The switches "Class skills" and
 Each Esper now helps in its own way. It still uses its element on every foe that does not absorb it, so the right
 Esper also breaks big moves. Do not call one whose element the foe is immune to: it strikes for nothing until you
 order it. An Esper that can heal now does so in a fight, at half HP; before, it only healed between fights. Its great
-attack comes in its last 20 seconds, or when you order it. Stats, Mist cost and the time an Esper stays are the
-original ones. Anyone may license any Esper, and none gives its owner a lasting bonus. The help line of each summon says
-what that Esper does.
+attack comes in its last 20 seconds, when it falls below 30% HP, or when you order it. After it the Esper leaves, as in
+the original game. Stats, Mist cost and the time an Esper stays are the original ones. Anyone may license any Esper, and
+none gives its owner a lasting bonus. The help line of each summon says what that Esper does.
 
 | Esper | Mist | Call it when | What it does by itself |
 |---|---|---|---|
@@ -532,11 +532,12 @@ what that Esper does.
 | Zeromus | 2 | you can let it bleed | Below 70% HP it strikes with gravity, harder the more HP it has lost |
 | Exodus | 2 | a foe hides behind buffs or thick armour | Removes the buffs, then hits past all defense |
 | Famfrit | 3 | you are worn down and need to last | Clears ailments, gives Regen and heals fully |
-| Chaos | 3 | a crowd surrounds you, or foes fear wind | Hits them all with Aeroga; spells bounce off him |
+| Chaos | 3 | a crowd surrounds you, or foes fear wind | Hits a crowd with Aeroga and a single foe with a far stronger Whirlwind; spells bounce off him |
 | Ultima | 3 | you face the undead or foes that fear holy | Gives you Protect and Shell, then strikes with holy |
 | Zodiark | 3 | the fight must end fast | Hastes you, then strikes with dark; Final Eclipse takes 60,000 HP |
 
-A saved game gets the new gambits when you load it. An Esper whose gambits you changed keeps yours.
+A saved game gets the new gambits when you load it, also from an earlier version of Legacy. An Esper whose gambits you
+changed keeps yours.
 
 ## Weapons
 
@@ -765,6 +766,7 @@ get a wind-up. Ten consumables answer them:
 | Antidote | Also cures Sap |
 | Echo Herbs | Also cures Berserk |
 | Soleil / Rime / Lightning Fang | 10% Oil / Slow / Disable |
+| Gaia Fang (new) | Earth damage, 10% Immobilize |
 | Dark / Aero / Aquara Mote | 10% Blind / Slow / Silence |
 | Serum | Costs 150 gil (was 700) |
 
@@ -874,10 +876,20 @@ Rift Feral Retriever. Every early slot they leave keeps a weapon of its own tier
 hold a Fang or a mote, matched to what the foes nearby fear. A few steals that gave a handful of gil give one too, and the
 Leviathan's Mastiffs can drop a Lightning Fang. Any job can throw them, so many of the first big moves can be broken without magick.
 
+**Gaia Fang.** A fourth Fang, for foes that fear Earth. Anyone can throw it, it hits as hard as the other three and costs
+200 gil. The Nomads of the Giza Plains, Burrogh in the Barheim Passage, Migelo's Sundries and Dyce in the Sandseas sell it.
+
 **Bazaar and finds for the fight ahead.** Six Bazaar recipes that only repeated the shops now add something for the next
 fights: Holy, Dispel and Dark Motes, Soleil Fangs, Sapping Bolts or Stink Bombs. The four with motes and Fangs can be
 bought again whenever you sell the loot again. Eight one-time chests, from the Royal Palace to the Phon Coast, hold a
 Fang or a mote for a foe nearby, and two chests on the Ozmone Plain can hold an Aero Mote for the Elder Wyrm.
+
+**Finds for the second half.** From the Tchita Uplands to the Bahamut, chests that repeated a Potion or a Knot of Rust can
+now hold what the next fight fears: Dispel Motes in Old Archades for Draklor, Aero Motes in the Feywood for Rafflesia,
+Lightning Fangs on the way to Hydro, a Gaia Fang and an Aquara Mote below Fenrir. Nine one-time chests with cheap old gear
+do the same, Judges and Mastiffs carry a Dispel Mote or a Lightning Fang, and a few steals that gave a handful of gil give a
+mote. Three more Bazaar recipes prepare for a fight: War Axe comes with five Dispel Motes and Warped Blade with five Holy
+Motes, as often as you sell the loot again, and Blindflight Quarrels adds Time Bolts, which no shop sells.
 
 **Clan Centurio.** Each of the 12 Clan ranks now arms you for the hunts of its time. The Clan Provisioner sells Fangs from
 the first rank and one or two more motes at each rank after it, where all 19 motes used to wait for the last. What he sold

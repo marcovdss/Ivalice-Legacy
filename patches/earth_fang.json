@@ -1,0 +1,43 @@
+{
+ "version": "0.1.0",
+ "description": "A fourth Fang, for Earth, on an item row the game never used. Thrown by anyone like the other three: power 25, 200 gil, 10% Immobilize. It uses the hit effect of Roxxor, stands behind the Lightning Fang in the bag and in the gambit list, and is sold near the first foes that fear Earth.",
+ "file": "ps2data/image/ff12/test_battle/us/binaryfile/battle_pack.bin",
+ "name": "Gaia Fang",
+ "action": {
+  "id": 111,
+  "copy": 101,
+  "unused": "a00f000000000a0065000000430700800712640000000000000000000200ff0000081d008b8000000000000001200000000000006f001000ffffff00",
+  "bytes": [
+   [0, 5, 15],
+   [19, 2, 8],
+   [25, 32, 64],
+   [34, 19, 29],
+   [36, 173, 86],
+   [46, 123, 134],
+   [52, 101, 111]
+  ],
+  "gambitAfter": 101,
+  "gambitLast": [10, 7]
+ },
+ "item": {
+  "id": 29,
+  "copy": 19,
+  "unused": "ff0000000000006f6f000200",
+  "bytes": [
+   [7, 101, 111],
+   [8, 101, 111]
+  ]
+ },
+ "stock": {
+  "section": 39,
+  "resultSectionSha256": "591f2aefaf69f822939d8fddc6a9690cf446633d39611313b61c418dca7228b0",
+  "shops": [
+   {"shop": 11, "rows": [{"story": 145, "add": [{"id": 29, "name": "Gaia Fang"}]}]},
+   {"shop": 12, "rows": [{"story": 0, "add": [{"id": 29, "name": "Gaia Fang"}]}]},
+   {"shop": 15, "rows": [{"story": 0, "add": [{"id": 29, "name": "Gaia Fang"}]}]},
+   {"shop": 17, "rows": [{"story": 1330, "add": [{"id": 29, "name": "Gaia Fang"}]}]},
+   {"shop": 18, "rows": [{"story": 1330, "add": [{"id": 29, "name": "Gaia Fang"}]}]},
+   {"shop": 39, "rows": [{"story": 200, "add": [{"id": 29, "name": "Gaia Fang"}]}]}
+  ]
+ }
+}
