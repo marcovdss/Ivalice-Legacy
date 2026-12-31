@@ -240,6 +240,18 @@ class DoorsTest(unittest.TestCase):
         self.run_both(host, friend, 2)
         self.assertEqual((friend.surface(WALL + 3), friend.signs(5), friend.running, friend.part(0)[3]), ((0, 0), TALK, {}, 0.0))
 
+    def test_a_gate_that_moved_while_the_connection_was_lost(self):
+        host, friend = self.map(), self.map()
+        host.write_part(0, 0.0, 60.0, 0.0, 60.0, 1)
+        self.hear(host, True)
+        self.run_both(host, friend, 5)
+        self.assertEqual(friend.part(0)[3], 60.0)
+        self.dll.ILCT_MirrorClear()
+        host.write_part(0, 0.0, 60.0, 0.0, 0.0, 1)
+        self.hear(host, True)
+        self.run_both(host, friend, 1)
+        self.assertEqual(friend.part(0)[3], 0.0)
+
     def test_a_script_of_the_friends_own_area_does_not_fight_without_end(self):
         host, friend = self.map(), self.map()
         host.surface(WALL + 3, 1, 1)

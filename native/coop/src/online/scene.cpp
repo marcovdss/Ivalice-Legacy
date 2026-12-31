@@ -111,7 +111,12 @@ void check(scene& s, const check_record& r)
 
 void scene_clear(scene& s)
 {
+    // Whoever compares these numbers may outlive a lost connection.
+    const uint32_t doors = s.doors.changes;
+    const uint32_t films = s.films;
     memset(static_cast<void*>(&s), 0, sizeof(s));
+    s.doors.changes = doors;
+    s.films = films;
 }
 
 const scene_unit* scene_find(const scene& s, uint32_t number)

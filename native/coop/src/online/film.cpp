@@ -31,6 +31,7 @@ enum film_place : uint8_t { NOTHING, LOADS, RUNS, ENDS };
 
 struct {
     film_place place;
+    uint8_t number;            // the one loaded here
     uint32_t seen;
     uint64_t since;
     uint64_t over_at;          // 0 the host still watches
@@ -93,12 +94,17 @@ bool film_here(session::game_reader& r, bool at_title, film_record* out)
 void film_step(const scene& s, bool shown, bool loads, const film_calls& calls, uint64_t now)
 {
     const bool news = shown && s.films != g.seen;
-    g.seen = s.films;
-    const bool plays = shown && s.film.how == FILM_PLAYS;
+    const bool other = s.film.number != g.number;
+    const bool plays = shown && s.film.how == FILM_PLAYS && (g.place == NOTHING || !other);
+    // One film can follow another at once: its news waits until this one is off the screen.
+    if (g.place == NOTHING || !shown) {
+        g.seen = s.films;
+    }
     if (g.place == NOTHING) {
         // A film this game plays for itself is left alone.
         if (news && plays && calls.state() == FILM_NONE) {
             calls.load(s.film.number);
+            g.number = s.film.number;
             g.place = LOADS;
             g.since = now;
             g.over_at = 0;
@@ -130,7 +136,7 @@ void film_step(const scene& s, bool shown, bool loads, const film_calls& calls, 
     }
     if (g.place == RUNS && !plays) {
         g.over_at = g.over_at != 0 ? g.over_at : now;
-        if (!shown || s.film.how == FILM_CUT || now - g.over_at >= RUNS_OUT_MS) {
+        if (!shown || other || s.film.how == FILM_CUT || now - g.over_at >= RUNS_OUT_MS) {
             calls.stop(1);
             g.place = ENDS;
         }

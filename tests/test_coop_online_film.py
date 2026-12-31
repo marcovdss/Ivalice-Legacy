@@ -142,6 +142,22 @@ class FilmTest(unittest.TestCase):
                     self.assertEqual(friend.shown, [7])
                     self.host_plays(NONE)
 
+    def test_two_films_in_a_row_are_both_seen(self):
+        for name, between in {'the first ran out': NONE, 'the host skipped it': FADES}.items():
+            for gap in (0.02, 0.3):
+                with self.subTest(name, gap=gap):
+                    friend = Player(60)
+                    self.host_plays(RUNS, 22)
+                    self.step(friend, 1)
+                    self.host_plays(between, 22)
+                    self.step(friend, gap)
+                    self.host_plays(RUNS, 24)
+                    self.step(friend, 3)
+                    self.assertEqual((friend.shown, friend.value, friend.hidden), ([22, 24], RUNS, True))
+                    self.host_plays(FADES, 24)
+                    self.assert_back(friend, self.step(friend, 1))
+                    self.host_plays(NONE)
+
     def test_a_film_that_is_not_there_or_never_loads(self):
         for friend in (Player(exists=False), Player(loads=1e9)):
             self.host_plays(RUNS, 9)
