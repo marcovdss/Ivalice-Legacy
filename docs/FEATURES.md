@@ -810,6 +810,11 @@ Rift Feral Retriever. Every early slot they leave keeps a weapon of its own tier
 hold a Fang or a mote, matched to what the foes nearby fear. A few steals that gave a handful of gil give one too, and the
 Leviathan's Mastiffs can drop a Lightning Fang. Any job can throw them, so many of the first big moves can be broken without magick.
 
+**Bazaar and finds for the fight ahead.** Six Bazaar recipes that only repeated the shops now add something for the next
+fights: Holy, Dispel and Dark Motes, Soleil Fangs, Sapping Bolts or Stink Bombs. The four with motes and Fangs can be
+bought again whenever you sell the loot again. Eight one-time chests, from the Royal Palace to the Phon Coast, hold a
+Fang or a mote for a foe nearby, and two chests on the Ozmone Plain can hold an Aero Mote for the Elder Wyrm.
+
 **Guest gear.** Guest weapons that [The Insurgent's Companions](https://www.nexusmods.com/finalfantasy12/mods/217)
 makes reachable get proper names and descriptions.
 
