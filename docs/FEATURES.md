@@ -458,7 +458,7 @@ works on any foe, whatever it fears, unless it has just lost one.
 | Ronin | Last Cup | Water | 2.25 attacks, and three quarters more for each fallen ally. |
 
 **Chains.** A skill leaves its element on the foe for 8 seconds of battle. When another character follows with a partner
-element, the chain makes a finisher. One character cannot chain alone.
+element, the chain makes a finisher. One character cannot chain alone, except with the Masamune.
 
 | Step | Elements | Finisher | Effect |
 |---|---|---|---|
@@ -477,6 +477,33 @@ chain with a finisher, the foe needs 30 seconds of battle before the next one.
 
 **Gauge.** Mist Charges are shared with Espers, as before. Restoring MP fills the gauge as in the original game. Every
 Attack and spell that lands now fills it as well, and slow weapons and long casts fill more at a time.
+
+**Gear that changes class skills.** Nineteen pieces, each the first-kill gift of a King or a boss, add something to every
+class skill of their wearer. The item's own text says what. Some are also sold later in the story.
+
+| Piece | Won from | What it adds |
+|---|---|---|
+| Blood Sword | Phyllo | Finishes a chain as if the skill were Dark |
+| Icebrand | A boss | The same, as Ice |
+| Cloud Staff | A boss | The same, as Lightning |
+| Burning Bow | Apsara | The same, as Fire |
+| Zephyr Pole | Grey Molter | The same, as Wind |
+| Jade Gown | Wood Toad | The same, as Water |
+| Holy Lance | Anubys | The same, as Holy |
+| Gaia Gear | Myath | The same, as Earth |
+| Rancor Bracelet | Anchag | Staggers the foe |
+| Staff of the Magi | Ishteen | The skill's statuses last their full time |
+| Genji Shield | Biding Mantis | The chain waits 12 seconds for the next skill instead of 8 |
+| Demon Shield | Arioch | Removes the foe's buffs |
+| Lordly Robes | Helvinek | The party recovers a tenth of its full HP |
+| Brave Suit | Vagrant Soul | Up to one attack more, the lower the wearer's HP |
+| Great Trango | Crystal Knight | A chain the wearer finishes gives one Mist Charge back |
+| Masamune | Evil Spirit | The wearer's own skills can follow each other in one chain |
+| Fomalhaut | Bombshell | Foes within 10 metres of the target take half |
+| Grand Armor | Tower | The party gains Protect for half its usual time |
+| Whale Whisker | Vishno | Breaks a big move, whatever the foe fears |
+
+A skill keeps its own element for damage and for the partner that follows. The added one only counts when it closes a chain.
 
 **In solo play** an ally with a Mist Charge can complete a chain that you started. It waits a moment, longer when another
 player could go first, and never starts a chain. The switches "Class skills" and "Allies answer chains" are under Mod Config
@@ -816,6 +843,7 @@ A King's best drop is still guaranteed, and its rare steal also fills the common
 - **Strongest pieces.** Eighteen of them are never part of a recipe, so a King gives them only on that first kill, for
   example Hermes Sandals, Masamune and Miracle Shoes.
 - **Bosses.** Nineteen bosses that gave only items or loot also drop a piece of gear the first time you beat them.
+- **Class skills.** Nineteen of these pieces change the class skills of whoever wears them ([list](#class-skills-and-chains)).
 
 
 ## Shops, loot and the world

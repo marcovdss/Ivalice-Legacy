@@ -26,7 +26,7 @@ M.FINISHERS = {
 }
 local GREAT = {inferno = 'luminescence', windburst = 'luminescence', cataclysm = 'blackHole', torrent = 'blackHole'}
 
--- foe address -> {at, hp, level, links, members, human, strikes, finished, element | finisher, elements, spells}
+-- foe address -> {at, window, hp, level, links, members, human, strikes, finished, element | finisher, elements, spells}
 local chains = {}
 function M.reset() chains = {} end
 function M.drop(foe) chains[foe] = nil end
@@ -34,7 +34,7 @@ function M.drop(foe) chains[foe] = nil end
 local function live(foe, hp, level, now)
   local c = chains[foe]
   if not c then return nil end
-  if c.hp ~= hp or c.level ~= level or now < c.at or now - c.at > M.WINDOW then return nil end
+  if c.hp ~= hp or c.level ~= level or now < c.at or now - c.at > c.window then return nil end
   return c
 end
 
@@ -42,7 +42,7 @@ end
 local function resting(foe, hp, level, now)
   local c = chains[foe]
   if not c or not c.finished or c.hp ~= hp or c.level ~= level or now < c.at then return false end
-  local ended = c.finisher == 'arkBlast' and c.at or c.at + M.WINDOW
+  local ended = c.finisher == 'arkBlast' and c.at or c.at + c.window
   return now - ended <= M.REST
 end
 
@@ -54,19 +54,22 @@ local function pair(a, b)
 end
 
 -- What a skill of this element does to chain c: 'hit' (no link) | 'open' | 'combo' | 'finisher', and the finisher's id.
-local function outcome(c, member, element, rests)
+-- how: also (mask of more elements it can finish with), twice (its member may follow its own link).
+local function outcome(c, member, element, rests, how)
   if not c then return rests and 'hit' or 'open' end
   if c.finisher == 'arkBlast' then return 'hit' end
-  if c.members[member] then return c.finished and 'hit' or 'open' end
+  if c.members[member] and not how.twice then return c.finished and 'hit' or 'open' end
   local id
+  local also = how.also or 0
   if not c.finisher then
     id = pair(c.element, element)
+    for bit = 0, 7 do id = id or also >> bit & 1 == 1 and pair(c.element, 1 << bit) or nil end
   elseif M.FINISHERS[c.finisher].tier == 3 then
     id = 'arkBlast'
   else
     local great = GREAT[c.finisher]
     local other = M.FINISHERS[great].elements & ~M.FINISHERS[c.finisher].elements
-    id = other & element ~= 0 and great or nil
+    id = other & (element | also) ~= 0 and great or nil
   end
   return id and 'finisher' or 'combo', id
 end
@@ -77,17 +80,17 @@ local function valid(foe, member, element, now)
 end
 
 -- A skill that landed. s: foe, hp and level (the foe's fingerprint), member, element, now, human (a player chose it),
--- strike (its damage before weakness), tough. Returns kind, finisher, step and the bonus damage.
+-- strike (its damage before weakness), tough, wait (its own window), also and twice. Returns kind, finisher, step and bonus.
 function M.land(s)
   if not valid(s.foe, s.member, s.element, s.now) then return nil end
   local c = live(s.foe, s.hp, s.level, s.now)
-  local kind, id = outcome(c, s.member, s.element, resting(s.foe, s.hp, s.level, s.now))
+  local kind, id = outcome(c, s.member, s.element, resting(s.foe, s.hp, s.level, s.now), s)
   if kind == 'hit' then return {kind = kind, step = 0, bonus = 0} end
   if kind == 'open' then
     c = {hp = s.hp, level = s.level, links = 0, members = {}, human = s.human == true, strikes = 0}
     chains[s.foe] = c
   end
-  c.at, c.links, c.members[s.member] = s.now, c.links + 1, true
+  c.at, c.window, c.links, c.members[s.member] = s.now, s.wait or M.WINDOW, c.links + 1, true
   c.strikes = c.strikes + math.max(0, s.strike or 0)
   c.finished = c.finished or id ~= nil
   local bonus = 0
@@ -106,22 +109,18 @@ function M.land(s)
 end
 
 -- What the same skill would do now, without landing it.
-function M.preview(foe, hp, level, member, element, now)
+function M.preview(foe, hp, level, member, element, now, how)
   if not valid(foe, member, element, now) then return nil end
   local c = live(foe, hp, level, now)
-  local kind, id = outcome(c, member, element, resting(foe, hp, level, now))
+  local kind, id = outcome(c, member, element, resting(foe, hp, level, now), how or {})
   return {kind = kind, finisher = id, step = kind == 'hit' and 0 or kind == 'open' and 1 or c.links + 1}
 end
 
 function M.state(foe, hp, level, now)
   local c = live(foe, hp, level, now)
   if not c then return nil end
-  return {element = c.element, finisher = c.finisher, step = c.links, left = M.WINDOW - (now - c.at), human = c.human,
+  return {element = c.element, finisher = c.finisher, step = c.links, left = c.window - (now - c.at), human = c.human,
           at = c.at}
-end
-function M.joined(foe, member)
-  local c = chains[foe]
-  return c ~= nil and c.members[member] == true
 end
 
 -- Every chain still open, for the screen.
@@ -129,7 +128,7 @@ function M.open(now)
   local out = {}
   for foe, c in pairs(chains) do
     if live(foe, c.hp, c.level, now) then
-      out[#out + 1] = {foe = foe, hp = c.hp, level = c.level, left = M.WINDOW - (now - c.at),
+      out[#out + 1] = {foe = foe, hp = c.hp, level = c.level, left = c.window - (now - c.at),
                        code = c.finisher and M.FINISHERS[c.finisher].code or SINGLE[c.element]}
     end
   end
@@ -154,7 +153,7 @@ function M.answer(foe, hp, level, member, skills, now)
   local c = live(foe, hp, level, now)
   if not c or not c.human then return nil end
   for _, skill in ipairs(skills) do
-    if skill.ready and SINGLE[skill.element] and outcome(c, member, skill.element) == 'finisher' then return skill.slot end
+    if skill.ready and SINGLE[skill.element] and outcome(c, member, skill.element, false, skill) == 'finisher' then return skill.slot end
   end
   return nil
 end

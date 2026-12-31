@@ -727,6 +727,92 @@ class ChainTest(SkillWorld):
         self.assertEqual(got, (None, 9))
 
 
+class GearTest(SkillWorld):
+    """Pieces that change their wearer's class skills."""
+    WEAR = """
+      function wear(member, id, slot) memory.u16[member.address + 0x50 + (slot or 0) * 2] = id end
+      MASAMUNE, BURNING_BOW, HOLY_LANCE, GENJI_SHIELD, TRANGO = 0x1022, 0x104A, 0x1032, 0x10D5, 0x10B1
+      MAGI, RANCOR, DEMON_SHIELD, FOMALHAUT, LORDLY, GRAND = 0x108A, 0x115F, 0x10D8, 0x1061, 0x1141, 0x1153
+    """
+
+    def run_lua(self, code):
+        return super().run_lua(self.WEAR + code)
+
+    def test_a_piece_lets_its_wearer_finish_with_its_element_only(self):
+        got = self.run_lua('''
+          local knight, lancer, foe = hero(0, 4), hero(1, 1), enemy(); wear(lancer, BURNING_BOW); sit()
+          use(knight, foe); later(1); use(lancer, foe)
+          local finished = S.hud(R.playClock()).foes[1].code
+          Chain.reset()
+          use(lancer, foe); later(1)
+          return finished, S.hud(R.playClock()).foes[1].code
+        ''')
+        self.assertEqual(got, (9, 2), 'inferno; the skill itself stays Lightning')
+
+    def test_one_member_chains_alone_with_the_masamune(self):
+        for worn, want in (('MASAMUNE', 9), ('0', 1)):
+            got = self.run_lua(f'''
+              local me, foe = hero(0, 4, {{job2=2}}), enemy(); wear(me, {worn}); sit()
+              use(me, foe); later(1); use(me, foe, 2)
+              return S.hud(R.playClock()).foes[1].code
+            ''')
+            self.assertEqual(got, want, worn)
+
+    def test_the_chain_waits_longer_after_the_genji_shield(self):
+        got = self.run_lua('''
+          local knight, gunner, foe = hero(0, 4), hero(1, 2), enemy(); wear(knight, GENJI_SHIELD, 1); sit()
+          use(knight, foe); later(10); use(gunner, foe)
+          local waited = S.hud(R.playClock()).foes[1].code
+          later(10)
+          return waited, #S.hud(R.playClock()).foes
+        ''')
+        self.assertEqual(got, (9, 0))
+
+    def test_a_finisher_pays_one_charge_back(self):
+        got = self.run_lua('''
+          local knight, gunner, foe = hero(0, 4), hero(1, 2), enemy(); wear(knight, TRANGO); wear(gunner, TRANGO); sit()
+          use(knight, foe); later(1); use(gunner, foe)
+          return MIST[knight.address], MIST[gunner.address] == gunner.maxMp
+        ''')
+        self.assertEqual(got, (None, True))
+
+    def test_what_a_piece_adds_comes_on_top(self):
+        got = self.run_lua('''
+          local lancer, foe = hero(0, 1), enemy({has={[STATUS.haste]=50}}); sit()
+          local function time(f) return f.target.addedStatusEffectDurations and f.target.addedStatusEffectDurations[STATUS.disable] end
+          local plain = use(lancer, foe)
+          local kept = plain.target.removedStatusEffects[STATUS.haste]
+          wear(lancer, DEMON_SHIELD, 1)
+          local shield = use(lancer, foe)
+          return kept, shield.target.removedStatusEffects[STATUS.haste], S.with({splash = 0.5}, {splash = 0.5}).splash,
+            S.with({missing = 1.5}, {missing = 1}).missing, #S.with({party = {'shell'}}, {party = {'protect'}}).party
+        ''')
+        self.assertEqual(got, (0, 1, 1.0, 1.5, 2))
+
+    def test_every_piece_works_with_every_skill(self):
+        got = self.run_lua('''
+          local n = 0
+          for id in pairs(S.GEAR) do
+            for job = 0, 11 do
+              for job2 = 0, 11 do
+                if job ~= job2 then
+                  local me = hero(0, job, {job2=job2}); hero(1, 2)
+                  local foe, near = enemy({has={[STATUS.haste]=50, [STATUS.poison]=50}}), enemy({address=1300, id=10, x=3})
+                  wear(me, id); sit(); use(me, foe, 3); n = n + 1
+                end
+              end
+            end
+          end
+          return n
+        ''')
+        self.assertEqual(got, 19 * 132)
+
+    def test_each_piece_says_what_it_does(self):
+        text = prototype('../package/x64/scripts/IvaliceLegacy/description_data')
+        for piece in self.run_lua('local out = {} for id in pairs(S.GEAR) do out[#out + 1] = id end return table.unpack(out)'):
+            self.assertRegex(text, r'\[%d\] ?= ?\{[^\n]*notes="[^"\n]*(class skill|chain)' % piece)
+
+
 class AnswerTest(SkillWorld):
     """What an ally could answer with, and whose landing counts as a player's."""
     READY = '''

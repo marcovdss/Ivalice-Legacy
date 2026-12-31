@@ -35,7 +35,62 @@ S.SKILLS = {
 }
 S.PAIRS = assert(loadfile('scripts/IvaliceLegacy/pair_skills.lua', 't', _ENV))()
 for i, skill in pairs(S.PAIRS) do S.SKILLS[S.FIRST_PAIR + i] = skill end
+-- What a worn piece adds to its wearer's class skills. also, twice and wait: rules of the chain; adds: fields of the skill.
+S.GEAR = {
+  [0x1006] = {also = DARK},       -- Blood Sword
+  [0x100A] = {also = ICE},        -- Icebrand
+  [0x104A] = {also = FIRE},       -- Burning Bow
+  [0x103D] = {also = WIND},       -- Zephyr Pole
+  [0x1032] = {also = HOLY},       -- Holy Lance
+  [0x1089] = {also = LIGHTNING},  -- Cloud Staff
+  [0x113B] = {also = WATER},      -- Jade Gown
+  [0x113C] = {also = EARTH},      -- Gaia Gear
+  [0x1022] = {twice = true},      -- Masamune
+  [0x10D5] = {wait = 12 * SECOND},             -- Genji Shield
+  [0x10B1] = {refund = true},                  -- Great Trango
+  [0x108A] = {adds = {full = true}},           -- Staff of the Magi
+  [0x115F] = {adds = {stagger = true}},        -- Rancor Bracelet
+  [0x1041] = {adds = {breaks = true}},         -- Whale Whisker
+  [0x10D8] = {adds = {strip = true}},          -- Demon Shield
+  [0x1061] = {adds = {splash = 0.5}},          -- Fomalhaut
+  [0x1141] = {adds = {partyHeal = 0.1}},       -- Lordly Robes
+  [0x112C] = {adds = {missing = 1}},           -- Brave Suit
+  [0x1153] = {adds = {party = {'protect'}}},   -- Grand Armor
+}
+local WORN, WORN_SLOTS = 0x50, 5  -- u16 each: weapon, off hand, head, body, accessory
+
+-- What the member with this record wears, put together. `also` is always there.
+function S.gear(at, member)
+  local out = {also = 0, adds = {}}
+  local function wear(id)
+    for key, v in pairs(S.GEAR[id] or {}) do
+      if key == 'also' then out.also = out.also | v
+      elseif key == 'adds' then for field, more in pairs(v) do out.adds[field] = more end
+      else out[key] = v end
+    end
+  end
+  for slot = 0, WORN_SLOTS - 1 do wear(memory.u16[at + WORN + slot * 2]) end
+  wear(R.secondAccessory({identifier = member}))
+  return out
+end
+
+-- A skill with the fields its wearer's gear adds: a share grows up to one attack, a list gets longer.
+function S.with(skill, adds)
+  if not next(adds) then return skill end
+  local out = {}
+  for key, v in pairs(skill) do out[key] = v end
+  for key, more in pairs(adds) do
+    local own = skill[key]
+    if type(more) == 'number' then out[key] = math.max(own or 0, math.min(1, (own or 0) + more))
+    elseif type(more) == 'table' and own then
+      out[key] = table.move(more, 1, #more, #own + 1, table.move(own, 1, #own, 1, {}))
+    else out[key] = more end
+  end
+  return out
+end
+
 S.HALF = 0.5  -- of a status's usual time
+local function time(skill) return skill.full and 1 or S.HALF end
 S.STRIP = {'haste', 'protect', 'shell', 'regen', 'reflect', 'bravery', 'faith'}
 S.FINISH_HEAL, S.FINISH_BURN, S.FINISH_BURN_TOUGH, S.FINISH_SLOW = 0.1, 0.1, 0.05, 0.5
 
@@ -356,7 +411,7 @@ local function helpParty(skill, a, x)
   local party = R.party(x.classes, x.helpers)
   if skill.partyHeal then heal(a, skill.partyHeal, x) end
   for _, p in ipairs(party) do
-    each(skill.party, function(id) push(a, {op = 'add', unit = p.address, id = id, scale = S.HALF}) end)
+    each(skill.party, function(id) push(a, {op = 'add', unit = p.address, id = id, scale = time(skill)}) end)
     if skill.partyMp then push(a, {op = 'mp', unit = p.address, amount = math.floor(p.maxMp * skill.partyMp)}) end
     if skill.othersHeal and p.address ~= caster.address then
       push(a, {op = 'hp', unit = p.address, amount = math.floor(p.maxHp * skill.othersHeal)})
@@ -368,7 +423,7 @@ local function helpParty(skill, a, x)
       if not p.status[name] or gone >= (skill.cure or 99) then return end
       gone = gone + 1
       push(a, {op = 'remove', unit = p.address, id = id})
-      if skill.pass and lands(x, name) then a.targetAdd[id] = S.HALF end
+      if skill.pass and lands(x, name) then a.targetAdd[id] = time(skill) end
     end)
     if skill.cureHeal and gone > 0 then
       push(a, {op = 'hp', unit = p.address, amount = math.floor(p.maxHp * skill.cureHeal * gone)})
@@ -396,14 +451,14 @@ local function reachNear(skill, a, x)
     if skill.splash and counted and takes(x.helpers, x.formula.action, keep) then
       push(a, {op = 'hp', unit = foe.address, amount = -math.max(1, math.floor(x.plain * skill.splash))})
     end
-    each(skill.near, function(id) push(a, {op = 'add', unit = foe.address, id = id, scale = S.HALF}) end)
+    each(skill.near, function(id) push(a, {op = 'add', unit = foe.address, id = id, scale = time(skill)}) end)
     if skill.breakNear then Family.noteBroken(keep, x.now, caster.address) end
     if skill.stagger then R.stagger(foe.address, caster.address, x.classes, x.helpers) end
     each(i <= (skill.spreadTo or 0) and R.Proficiency.LANDED, function(id)
       if target.temporaryStatusEffects[id] == 1 then
         local full = x.helpers.getStatusEffectDuration(caster.address, id)
         local left = math.min(full, target.statusEffectDurations[id])
-        push(a, {op = 'add', unit = foe.address, id = id, scale = full > 0 and skill.spreadTime * left / full or 1})
+        push(a, {op = 'add', unit = foe.address, id = id, scale = full > 0 and (skill.full and 1 or skill.spreadTime) * left / full or 1})
       end
     end)
   end
@@ -414,7 +469,7 @@ function S.leave(skill, a, x)
   local STATUS, target, caster = R.Proficiency.STATUS, x.target, x.caster
   a.targetRemove = a.targetRemove or {}
   a.casterAdd = {}
-  each(skill.me, function(id) a.casterAdd[id] = S.HALF end)
+  each(skill.me, function(id) a.casterAdd[id] = time(skill) end)
   if skill.lure then
     a.casterAdd[STATUS.lure] = skill.lure
     Family.freshGuard(caster.address)
@@ -423,7 +478,7 @@ function S.leave(skill, a, x)
     local held = false
     each(skill.foe, function(_, name)
       local may, id = lands(x, name)
-      if may then a.targetAdd[id], held = S.HALF, true end
+      if may then a.targetAdd[id], held = time(skill), true end
     end)
     if not held then stagger(x) end
   end
@@ -437,14 +492,16 @@ function S.leave(skill, a, x)
     local status = x.formula.target.statusEffects
     local held = status[STATUS.slow] == 1 or status[STATUS.stop] == 1 or x.staggered
     for _, p in ipairs(R.party(x.classes, x.helpers)) do
-      push(a, {op = 'add', unit = p.address, id = STATUS.haste, scale = held and skill.hasteHeld or skill.haste})
+      push(a, {op = 'add', unit = p.address, id = STATUS.haste, scale = held and skill.hasteHeld or math.max(skill.haste, skill.full and 1 or 0)})
     end
   end
+  local keeps = {}
+  each(skill.take, function(id) keeps[id] = true end)
   each(skill.strip and S.STRIP or skill.take, function(id)
     if target.temporaryStatusEffects[id] ~= 1 then return end
     a.targetRemove[#a.targetRemove + 1] = id
-    for _, p in ipairs(skill.take and R.party(x.classes, x.helpers) or {}) do
-      push(a, {op = 'add', unit = p.address, id = id, scale = S.HALF})
+    for _, p in ipairs(keeps[id] and R.party(x.classes, x.helpers) or {}) do
+      push(a, {op = 'add', unit = p.address, id = id, scale = time(skill)})
     end
     if skill.mpPerBuff then push(a, {op = 'mp', unit = caster.address, amount = math.floor(caster.maxMp * skill.mpPerBuff)}) end
   end)
@@ -514,6 +571,8 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   local member = skill and caster.type == 0 and R.partyActor(caster)
   if not member then return false end
   env = {classes = classes, helpers = helpers}
+  local gear = S.gear(caster.address, member)
+  skill = S.with(skill, gear.adds)
   R.seeFoe(target.address)
   local x = {formula = formula, caster = caster, target = target, classes = classes, helpers = helpers,
              now = R.playClock(true), tough = R.isTough(target.address, classes, helpers),
@@ -533,6 +592,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   x.plain = plain
   local link = taken and Chain.land({foe = target.address, hp = target.maxHp, level = target.level, member = member,
                                      element = skill.element, now = x.now, human = not asked,
+                                     also = gear.also, twice = gear.twice, wait = gear.wait,
                                      strike = plain, tough = x.tough}) or {kind = 'none', bonus = 0, step = 0}
   S.handles[target.address] = formula.target.battleUnitWork.focusIdentifier
   x.dealt = math.floor(damage + link.bonus)
@@ -548,6 +608,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   if link.finisher then
     if FINISH[link.finisher] then FINISH[link.finisher](a, x) end
     Family.noteProc(TAG[link.finisher], target.address, event.getClock())
+    if gear.refund then helpers.modifyMistCharges(caster.address, caster.maxMp) end
   end
   local lost = math.min(a.targetMpLoss or 0, target.currentMp)
   a.targetMpLoss = lost > 0 and lost or nil
@@ -640,10 +701,13 @@ function S.ready(member)
   if charges < 1 or memory.u32[at + HP] == 0 or memory.u32[at + STATUS_WORD] & UNABLE ~= 0 then return nil end
   local out, own = {}, licensed(at)
   if own == 0 then return nil end
+  local gear = S.gear(at, member)
   for slot = 1, math.min(own, 3) do
     local id = S.ROWS[member] + slot - 1
     local skill = rowSkill[id]
-    if skill and charges >= rowCost[id] then out[#out + 1] = {slot = slot, element = skill.element, ready = true} end
+    if skill and charges >= rowCost[id] then
+      out[#out + 1] = {slot = slot, element = skill.element, ready = true, also = gear.also, twice = gear.twice}
+    end
   end
   return out
 end
@@ -675,7 +739,7 @@ function S.hud(now)
   for _, member in ipairs(activeMembers()) do
     local tier = 0
     for _, skill in ipairs(S.ready(member) or {}) do
-      local p = Chain.preview(c.foe, c.hp, c.level, member, skill.element, now)
+      local p = Chain.preview(c.foe, c.hp, c.level, member, skill.element, now, skill)
       local f = p and p.finisher and Chain.FINISHERS[p.finisher]
       if f and f.tier > tier then tier, out.members[member] = f.tier, f.code end
     end
@@ -689,7 +753,7 @@ function S.answers(now)
   if not c then return {} end
   local state, out = Chain.state(c.foe, c.hp, c.level, now), {}
   for _, member in ipairs(activeMembers()) do
-    local slot = not Chain.joined(c.foe, member) and Chain.answer(c.foe, c.hp, c.level, member, S.ready(member) or {}, now)
+    local slot = Chain.answer(c.foe, c.hp, c.level, member, S.ready(member) or {}, now)
     if slot then
       out[#out + 1] = {member = member, action = S.ROWS[member] + slot - 1, handle = S.handles[c.foe] or 0,
                        step = state.step, age = now - state.at}
