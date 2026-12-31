@@ -489,9 +489,9 @@ player could go first, and never starts a chain. The switches "Class skills" and
 Each Esper now helps in its own way. It still uses its element on every foe that does not absorb it, so the right
 Esper also breaks big moves. Do not call one whose element the foe is immune to: it strikes for nothing until you
 order it. An Esper that can heal now does so in a fight, at half HP; before, it only healed between fights. Its great
-attack comes in its last 20 seconds, or when you order it. Stats, Mist cost and the time an Esper stays are the
-original ones. Anyone may license any Esper, and none gives its owner a lasting bonus. The help line of each summon says
-what that Esper does.
+attack comes in its last 20 seconds, when it falls below 30% HP, or when you order it. After it the Esper leaves, as in
+the original game. Stats, Mist cost and the time an Esper stays are the original ones. Anyone may license any Esper, and
+none gives its owner a lasting bonus. The help line of each summon says what that Esper does.
 
 | Esper | Mist | Call it when | What it does by itself |
 |---|---|---|---|
@@ -505,11 +505,12 @@ what that Esper does.
 | Zeromus | 2 | you can let it bleed | Below 70% HP it strikes with gravity, harder the more HP it has lost |
 | Exodus | 2 | a foe hides behind buffs or thick armour | Removes the buffs, then hits past all defense |
 | Famfrit | 3 | you are worn down and need to last | Clears ailments, gives Regen and heals fully |
-| Chaos | 3 | a crowd surrounds you, or foes fear wind | Hits them all with Aeroga; spells bounce off him |
+| Chaos | 3 | a crowd surrounds you, or foes fear wind | Hits a crowd with Aeroga and a single foe with a far stronger Whirlwind; spells bounce off him |
 | Ultima | 3 | you face the undead or foes that fear holy | Gives you Protect and Shell, then strikes with holy |
 | Zodiark | 3 | the fight must end fast | Hastes you, then strikes with dark; Final Eclipse takes 60,000 HP |
 
-A saved game gets the new gambits when you load it. An Esper whose gambits you changed keeps yours.
+A saved game gets the new gambits when you load it, also from an earlier version of Legacy. An Esper whose gambits you
+changed keeps yours.
 
 ## Weapons
 
