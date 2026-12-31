@@ -1,7 +1,7 @@
 # Ivalice Legacy: feature guide
 
-Everything Ivalice Legacy changes, system by system. The [README](../README.md) has the short version,
-requirements and installation.
+Everything Ivalice Legacy changes, system by system. See also [installing](INSTALL.md) and
+[co-op](CO-OP.md).
 
 - [Jobs](#jobs)
 - [Hybrid jobs](#hybrid-jobs)
@@ -15,7 +15,6 @@ requirements and installation.
 - [Kings of the zone](#kings-of-the-zone)
 - [Shops, loot and the world](#shops-loot-and-the-world)
 - [Interface and text](#interface-and-text)
-- [Playing online](#playing-online)
 - [Separate saves and settings](#separate-saves-and-settings)
 
 ---
@@ -674,9 +673,8 @@ balance between spells and weapons is still being calibrated from play.
   max HP (see "Leech" under the shared states). The MP economy itself is untouched.
 - Foes' spells and the listed cost in the game's tables stay native.
 
-**Chain rewards.** Legacy ships its own settings for
-[The Insurgent's Chain Benefits](https://www.nexusmods.com/finalfantasy12/mods/296), so the chain bonus works for a party
-of four. At chain level 3 the Protect and Shell rewards go to the whole party instead of only the leader. The MP a chain
+**Chain rewards.** With [The Insurgent's Chain Benefits](https://www.nexusmods.com/finalfantasy12/mods/296), set Protect and
+Shell to the party instead of the leader (see [installing](INSTALL.md#optional-mods)). The MP a chain
 restores stays at 10% of max MP at every level, which keeps it inside the MP rules above.
 
 **Technicks.** Expose and Shear now take 30% from a foe, like Wither and Addle (instead of 10%), so armoured and warded
@@ -959,27 +957,6 @@ makes reachable get proper names and descriptions.
   target window stay hidden while ours are on, through a party wipe too.
 
 
-## Playing online
-
-Online play is still early. Up to three friends join one host, over Steam or a local network ("Play over" on the page).
-
-- **Host Game and Join Game** are on the title screen and in Mod Config > Ivalice Legacy > Online. A friend needs no save of
-  their own to join from the title.
-- **The password** is the text after `password =` in `IvaliceLegacy-Password.txt` in the game folder. Host and friends
-  write the same text.
-- **The host answers for each friend.** The question shows at the top of the screen while no menu is open: hold Right on
-  the D-pad to let them in, or Left for no (Y and N on a keyboard). A friend who is let in this way plays a character.
-  Under Online the host can also let them talk to people, trade and open doors, or remove them again.
-- **One story, one save.** Everyone plays in the host's game, with the host's party, foes, gear and bag. A friend cannot
-  save there, and their own saves are never changed. Leaving brings them back to their own game.
-- **Different mods.** Once connected, both games compare the files that change how the game plays. When they differ, the
-  battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod and where to get it. Nobody is
-  refused and nothing is downloaded.
-- **The same area.** Friends see the host's chests and traps, and foes that hide or wait appear for them when they do for the host.
-  A door, gate, bridge or switch stands for everybody as it does for the host, also for a friend who comes in later.
-- **Films.** When a film of the story plays for the host, friends see it too. The host decides whether it is skipped. In
-  every other scene a friend waits in the field until the host is done.
-
 ## Separate saves and settings
 
 **Separate save files.** Ivalice Legacy lists and writes `LEGCY_000`, `LEGCY_001`, ... instead of `FFXII_###`, so a
@@ -990,10 +967,9 @@ says **FATAL** and the script undoes its own changes: stop before loading or sav
 To continue a very early Legacy game saved as `FFXII_###`, copy its `FFXII_###` file (and its `FFXII_###.dir` folder, if present)
 to `LEGCY_###` in the same save folder.
 
-**Separate settings.** While Legacy is enabled, Bountiful Bundle, Global Gameplay Settings, Vision and Orderkeeper keep
-their own copies of their settings, so your normal game's settings stay as they were. Legacy also ships its own settings
-for The Insurgent's Companions (the whole party in towns, guest equipment collected), Hunter's Insight (a foe's drop
-names show only once you have obtained them) and Chain Benefits (see Chain rewards).
+**Settings of other mods.** Other mods keep your own settings, except where Legacy needs its own: Stat Lores, Dynamic
+Description, Descriptive Inventory, Dynamic Bosses and Orderkeeper. The [install guide](INSTALL.md#optional-mods) lists the
+options that fit Legacy.
 
 **Settings warning.** Mod Config > Ivalice Legacy shows a warning row while another mod's option breaks co-op: Vision's No
 Combat Log removes the call the co-op HUD is drawn from, and Manifesto's No Auto Pause changes the part of the game that
