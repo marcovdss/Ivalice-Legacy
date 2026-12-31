@@ -119,6 +119,15 @@ void clean_name(const char* raw, size_t cap, uint8_t (&out)[ILC_ONLINE_NAME_MAX]
     set_text(out, readable(name) ? name : "Player");
 }
 
+void clean_line(char* text, size_t size)
+{
+    size_t n = 0;
+    for (; n + 1 < size && text[n] != '\0'; ++n) {
+        text[n] = harmless(static_cast<uint8_t>(text[n])) ? text[n] : '?';
+    }
+    memset(text + n, 0, size - n);
+}
+
 const char* sentence(uint32_t reason)
 {
     switch (reason) {

@@ -12,6 +12,7 @@
 #include "online/hits.h"
 #include "online/leave.h"
 #include "online/mirror.h"
+#include "online/mod_check.h"
 #include "online/own.h"
 #include "online/roster.h"
 #include "online/puppets.h"
@@ -49,6 +50,31 @@ int32_t ILCT_OnlineOpen(uint32_t action, uint32_t route, const char* code, const
 }
 
 void ILCT_OnlinePasswordFolder(const wchar_t* x64_dir) { online::attach_password_file(x64_dir); }
+void ILCT_OnlineModFolder(const wchar_t* x64_dir)
+{
+    online::attach_mod_list(x64_dir);
+    online::attach_mod_check(x64_dir);
+}
+void ILCT_OnlineReadMods(void) { online::read_mods(); }
+// Bytes, 0 = not read.
+uint32_t ILCT_OnlinePackMods(uint8_t* out)
+{
+    const online::mod_list* const own = online::own_mods();
+    return own != nullptr ? online::pack_mods(*own, out) : 0;
+}
+int32_t ILCT_OnlineDescribeMods(const uint8_t* mine, uint32_t mine_len, const uint8_t* theirs, uint32_t theirs_len, const char* name, char* out, uint32_t room)
+{
+    static online::mod_list a;
+    static online::mod_list b;
+    return online::unpack_mods(mine, mine_len, &a) && online::unpack_mods(theirs, theirs_len, &b)
+               ? static_cast<int32_t>(online::describe_mods(a, b, name, out, room)) : -1;
+}
+void ILCT_OnlineNameMod(const char* folder, uint8_t* out)
+{
+    online::mod_label l;
+    online::name_mod(folder, &l);
+    memcpy(out, &l, sizeof(l));
+}
 int32_t ILCT_OnlineAwake(void) { return online::g_awake != 0 ? 1 : 0; }
 uint32_t ILCT_OnlinePolls(void) { return online::test_polls(); }
 void ILCT_OnlineForceField(int32_t forced) { online::test_force_field(forced); }

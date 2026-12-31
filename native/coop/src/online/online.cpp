@@ -16,6 +16,7 @@
 #include "online/net_module.h"
 #include "online/password_file.h"
 #include "online/mirror.h"
+#include "online/mod_check.h"
 #include "online/own.h"
 #include "online/roster.h"
 #include "online/puppets.h"
@@ -63,6 +64,7 @@ constexpr char WAIT_FOR_FIELD[] = "You go in as soon as no menu or scene is open
 constexpr char WAIT_FOR_OWN[] = "Your own game cannot be left here. Go to another area or load another save.";
 constexpr char LOADED_OWN[] = "You loaded another save, so you left the host's game.";
 constexpr char WENT_TO_TITLE[] = "You went back to the title, so you left the host's game.";
+constexpr char OTHER_MODS[] = " has other mods: read " ILC_MODS_FILE " in the game folder.";
 constexpr char OTHER_VERSION[] = " has another version.";   // the network module's own words after the name
 
 static_assert(static_cast<uint32_t>(ILC_ONLINE_ROUTE_LAN) == ILN_ROUTE_LAN && static_cast<uint32_t>(ILC_ONLINE_ROUTE_STEAM) == ILN_ROUTE_STEAM &&
@@ -205,8 +207,13 @@ struct picture {
     bool follows;                // this game lets in the host's foes only
     uint8_t visit;
     uint8_t where;               // visit_place
+    uint32_t mods_compared;
+    uint32_t mods_differ;        // in the last comparison
 };
 picture g_picture;               // under g_lock
+
+uint32_t g_mods_compared = 0;
+uint32_t g_mods_differ = 0;
 
 uint32_t g_owed[ILC_ONLINE_FRIENDS];   // host: friends the world still has to go to
 uint64_t g_owed_at = 0;
@@ -337,6 +344,7 @@ void close_session()
     own_clear();
     roster_clear();
     gear_clear();
+    mods_clear();
     listen(false);
     g_mirrored = {};
     forget_world();
@@ -368,6 +376,7 @@ bool opened(int32_t result, uint32_t route)
 {
     if (result == ILN_OK) {
         g_open = true;
+        read_mods();
         session::set_online_seats(0, !g_hosting);
         world_hold_orders(order_to_host);
         world_hold_presses(use_at_host);
@@ -509,6 +518,7 @@ void on_state(const iln_event& e)
         g_opening_again = false;
         clear_text();
     } else if (e.state == ILN_JOINED) {
+        mods_with(ILN_PEER_HOST);
         clear_text();
     } else if (e.state == ILN_IDLE) {
         say_reason(e.reason);
@@ -544,10 +554,13 @@ void on_friend(const iln_event& e)
     owe_world(e.peer, e.kind == ILN_EV_PEER_IN);
     if (e.kind == ILN_EV_PEER_IN) {
         friend_in(e.peer);
+        mods_with(e.peer);
     } else if (e.kind == ILN_EV_PEER_OUT && e.reason == ILN_LOST) {
         friend_away(e.peer);
+        mods_forget(e.peer);
     } else {
         friend_out(e.peer);
+        mods_forget(e.peer);
     }
     if (e.kind == ILN_EV_PEER_IN) {
         watch_restart();
@@ -586,6 +599,12 @@ void on_records(const iln_event& e)
     g_dirty = g_dirty || e.stream == STREAM_WORLD;
 }
 
+void remove_for_nonsense(uint32_t peer)
+{
+    g_nonsense_from = peer;
+    g_net->kick(peer);
+}
+
 // One thing at a time. Anything else is damage, and that friend has to go.
 void on_friend_record(const iln_event& e, uint64_t now)
 {
@@ -598,8 +617,18 @@ void on_friend_record(const iln_event& e, uint64_t now)
     } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
         friend_dresses(e.peer, r.gear);
     } else {
-        g_nonsense_from = e.peer;
-        g_net->kick(e.peer);
+        remove_for_nonsense(e.peer);
+    }
+}
+
+void on_mods(const iln_event& e)
+{
+    if (!mods_came(e.peer, e.data, e.len)) {
+        if (g_hosting) {
+            remove_for_nonsense(e.peer);
+        } else {
+            g_damaged = true;
+        }
     }
 }
 
@@ -622,7 +651,9 @@ void on_event(const iln_event& e, uint64_t now)
 {
     switch (e.kind) {
     case ILN_EV_MESSAGE:
-        if (!g_hosting && e.stream == STREAM_IMAGE) {
+        if (e.stream == STREAM_MODS) {
+            on_mods(e);
+        } else if (!g_hosting && e.stream == STREAM_IMAGE) {
             on_world(e);
         } else if (!g_hosting) {
             on_records(e);
@@ -1018,6 +1049,27 @@ void show_world(uint64_t now)
     }
 }
 
+// A friend reads about it in the host's world, where the battle log is.
+void compare_mods()
+{
+    mods_send([](uint32_t peer, const uint8_t* bytes, uint32_t len) { return g_net->send(peer, STREAM_MODS, bytes, len, 1) != ILN_E_BUSY; });
+    if (!g_hosting && !visit_stands(g_number)) {
+        return;
+    }
+    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
+        const char* const name = reinterpret_cast<const char*>(g_view.peers[i].name);
+        const int32_t differ = mods_compare(g_view.peers[i].peer, name);
+        if (differ != NOT_COMPARED) {
+            ++g_mods_compared;
+            g_mods_differ = static_cast<uint32_t>(differ);
+            g_dirty = true;
+        }
+        if (differ > 0) {
+            say_about(ILC_ONLINE_REASON_NONE, name, OTHER_MODS);
+        }
+    }
+}
+
 // One poll per frame: it sends what waits, reads what came and keeps to its own time limit.
 void pump(uint64_t now)
 {
@@ -1062,7 +1114,8 @@ void publish()
     memcpy(g_questions, g_askers, sizeof(g_questions));
     const world_here world = world_taken();
     g_picture = {g_scene.area.location, g_scene.count, g_scene.checks_ok, g_scene.checks_bad, world.packed, world.location,
-                 world.count, g_mirrored, g_showing, foes_held(), g_scene.area.visit, static_cast<uint8_t>(visit_where())};
+                 world.count, g_mirrored, g_showing, foes_held(), g_scene.area.visit, static_cast<uint8_t>(visit_where()),
+                 g_mods_compared, g_mods_differ};
     memcpy(g_lines.name, g_view.peers[0].name, sizeof(g_lines.name));
     g_lines.why = g_still_told ? g_still : static_cast<uint8_t>(STILL_NO);
     g_lines.leave = g_leave;
@@ -1115,6 +1168,7 @@ void step_awake(source from)
         go_along(now);
         if (g_open) {
             show_world(now);
+            compare_mods();
         }
         __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);
         const uint64_t bodies = visit_away() ? roster_bodies(g_scene) : 0;
@@ -1261,7 +1315,8 @@ void log_changes()
     const uint8_t peers = g_shown.peer_count;
     ReleaseSRWLockExclusive(&g_lock);
     if (p.checks_ok + p.checks_bad < seen.checks_ok + seen.checks_bad) {
-        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, false, false, 0, seen.where};
+        seen = {0, 0, 0, 0, seen.world_bytes, seen.world_location, seen.worlds, {}, false, false, 0, seen.where,
+                seen.mods_compared, seen.mods_differ};
     }
     log_foes(p, GetTickCount64());
     if (p.worlds != seen.worlds) {
@@ -1270,6 +1325,11 @@ void log_changes()
             log::post(log::INFO, l.s("online: the host's world came, area ").u(p.world_location).s(", KB ").u((p.world_bytes + 1023) / 1024));
         }
         seen.worlds = p.worlds;
+    }
+    if (p.mods_compared != seen.mods_compared) {
+        log::line l;
+        log::post(log::INFO, l.s("online: mods compared, ").u(p.mods_differ).s(" do not match"));
+        seen.mods_compared = p.mods_compared;
     }
     if (p.where != seen.where) {
         static const char* const PLACES[] = {"in the own world", "on the way into the host's world", "in the host's world", "on the way home"};

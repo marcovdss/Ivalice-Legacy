@@ -74,6 +74,10 @@ module creates the file when there is none and reads it once per Host or Connect
 both games need the same text, letter case included. The password never reaches Lua, a log or a status record. On Steam
 a common password can be guessed, so the host still answers for each friend.
 
+Once a friend is in, both games compare the files that change how the game plays: battle data, scripts and settings. When
+they do not match, the battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod, what is wrong
+with it and its Nexus page. Nothing is refused and nothing is downloaded.
+
 A friend who asks to join gets two lines in the host's battle log, and again after 30 seconds without an answer.
 
 Friends see the player's Steam name, or "Player" without one. The Windows user name and the PC's name are never read.

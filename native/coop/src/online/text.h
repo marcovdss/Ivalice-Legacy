@@ -12,6 +12,15 @@ namespace ilc::online {
 // signs of text tags, Lua patterns and markup become "?". A name without a letter or digit becomes "Player".
 void clean_name(const char* raw, size_t cap, uint8_t (&out)[ILC_ONLINE_NAME_MAX]);
 
+// The same for a line of any length, which keeps its letters or gets a "?". Always ends with a zero byte.
+void clean_line(char* text, size_t size);
+
+template <size_t N>
+void clean_line(char (&text)[N])
+{
+    clean_line(text, N);
+}
+
 // What a player reads about their own session.
 const char* sentence(uint32_t reason);
 
