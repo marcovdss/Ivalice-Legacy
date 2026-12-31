@@ -10,7 +10,9 @@ from ivalice_legacy.vbf import VBF
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT/'prototypes/signature_skills.lua').read_text(encoding='utf-8')
+PAIRS = (ROOT/'prototypes/pair_skills.lua').read_text(encoding='utf-8')
 PATCH = T.recipe()
+SKILLS = PATCH['skills'] + PATCH['pairs']
 
 
 def table(texts, first_id=40000):
@@ -57,16 +59,17 @@ class ClassSkillTextTest(unittest.TestCase):
         self.assertEqual((int(battle), int(menu)), (4000 + PATCH['firstBattle'], 10000 + PATCH['firstMenu']))
 
     def test_the_texts_are_in_job_order_and_name_the_script_s_skills(self):
-        rows = re.findall(r"""\[(\d+)\] = \{title = (?:'([^']+)'|"([^"]+)"), element = (\w+)""", SCRIPT)
-        self.assertEqual([(int(j), a or b, e.lower()) for j, a, b, e in rows],
-                         [(i, s['name'], s['element']) for i, s in enumerate(PATCH['skills'])])
+        for script, skills in ((SCRIPT, PATCH['skills']), (PAIRS, PATCH['pairs'])):
+            rows = re.findall(r"""\[(\d+)\] = \{title = (?:'([^']+)'|"([^"]+)"), element = (\w+)""", script)
+            self.assertEqual([(int(j), a or b, e.lower()) for j, a, b, e in rows],
+                             [(i, s['name'], s['element']) for i, s in enumerate(skills)])
         first = re.search(r'S\.NAME = (\d+)', SCRIPT).group(1)
         self.assertEqual(int(first), PATCH['firstName'])
 
     def test_every_text_says_how_hard_the_skill_hits(self):
-        strikes = [float(x) for x in re.findall(r'\[\d+\] = \{title = [^\n]*?strike = ([\d.]+)', SCRIPT)]
-        self.assertEqual(len(strikes), 12)
-        for s, strike in zip(PATCH['skills'], strikes):
+        strikes = [float(x) for x in re.findall(r'\[\d+\] = \{title = [^\n]*?strike = ([\d.]+)', SCRIPT + PAIRS)]
+        self.assertEqual(len(strikes), len(SKILLS))
+        for s, strike in zip(SKILLS, strikes):
             for line in (s['battle'], s['menu']):
                 said = re.search(r'worth ([\d.]*\d) (?:attacks?|casts)', line)
                 self.assertIsNotNone(said, line)
@@ -117,7 +120,7 @@ class ClassSkillTextTest(unittest.TestCase):
         names = T.word_entries(out[T.ACTION_NAMES])
         before = T.word_entries(files[T.ACTION_NAMES])
         self.assertEqual([i for i, (a, b) in enumerate(zip(before, names)) if a != b], [543])
-        self.assertEqual(names[545:], [T.word(s['name']) for s in PATCH['skills']])
+        self.assertEqual(names[545:], [T.word(s['name']) for s in SKILLS])
         self.assertEqual(before[209], T.word('White Whorl'))
         for path, at in ((T.LICENSE_NAMES, 361), (T.LICENSE_GROUPS, 6)):
             a, b = T.word_entries(files[path]), T.word_entries(out[path])
@@ -142,9 +145,12 @@ class ClassSkillTextTest(unittest.TestCase):
         root = Path(os.environ['IVALICE_LEGACY_GAME'])/T.DEPLOY
         if not (root/T.ACTION_NAMES).is_file():
             self.skipTest('the installed kit has no class skill names')
-        self.assertEqual(T.word_entries((root/T.ACTION_NAMES).read_bytes())[545:], [T.word(s['name']) for s in PATCH['skills']])
+        names = T.word_entries((root/T.ACTION_NAMES).read_bytes())[545:]
+        shipped = SKILLS[:len(names)]
+        self.assertIn(len(names), (12, len(SKILLS)))
+        self.assertEqual(names, [T.word(s['name']) for s in shipped])
         battle, menu = (root/T.BATTLE_HELP).read_bytes(), (root/T.MENU_HELP).read_bytes()
-        for i, s in enumerate(PATCH['skills']):
+        for i, s in enumerate(shipped):
             self.assertEqual(lookup(battle, PATCH['firstBattle'] + i), T.text(s['battle']))
             self.assertEqual(lookup(menu, PATCH['firstMenu'] + i), T.encode(s['menu']))
 

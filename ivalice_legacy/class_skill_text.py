@@ -27,8 +27,10 @@ def icon(element):
 
 
 def check(patch):
-    skills = patch['skills']
-    require(patch.get('schemaVersion') == 2 and len(skills) == 12, 'Expected one skill per job')
+    require(patch.get('schemaVersion') == 2 and len(patch['skills']) == 12, 'Expected one skill per job')
+    require(len(patch['pairs']) == 66, 'Expected one skill per pair of jobs')
+    skills = patch['skills'] + patch['pairs']
+    require(len({s['name'] for s in skills}) == len(skills), 'Two skills share a name')
     for s in skills:
         require(len(s['name']) <= NAME, f"Name does not fit: {s['name']}")
         require(s['battle'].count('{%s}' % s['element']) == 1 and s['battle'].count('{') == 1, f"One icon expected: {s['name']}")
