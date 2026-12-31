@@ -61,3 +61,10 @@ def spell_lists(section, patch):
         struct.pack_into('<10H', row, SPELLS, *slots)
         return row
     return _edit(section, patch, change)
+
+
+def refresh_table(patch):
+    """Return the Lua lines of prototypes/esper_gambits.lua: member, old lines, new lines."""
+    def lines(pairs):
+        return '{' + ', '.join('{%d, %d}' % (t, a) for t, a in pairs) + '}'
+    return ['  [%d] = {%s, %s},' % (e['member'], *map(lines, e['gambits'])) for e in patch['espers']]

@@ -872,7 +872,7 @@ function R.register()
     end
     if from == CLAN_HALL and to ~= CLAN_HALL then pcall(remind) end
     watchTopic()
-    if campaign and not World.away() and legacyMode() then effective(); refreshWrits(); syncTip() end
+    if campaign and not World.away() and legacyMode() then effective(); refreshWrits(); syncTip(); R.refreshEspers() end
   end
   ok = event.registerEventAsync('onMapJump', arrive) == true and ok
   World.watch(function() arrive(memory.u32[LOCATION]) end)
@@ -978,6 +978,12 @@ function R.castBudget(caster, action, now)
   return b
 end
 function R.resetBudgets() budgets = {} end
+
+function R.refreshEspers()
+  local ok, changed = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/esper_gambits.lua', 't', _ENV))().refresh() end)
+  if not ok then log('esper gambits not refreshed: ' .. tostring(changed))
+  elseif changed > 0 then log('esper gambits refreshed: ' .. changed .. ' pages') end
+end
 
 function R.partyActor(unit)
   local id = unit.identifier
