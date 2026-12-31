@@ -69,6 +69,14 @@
    "reason": "Every gambit costs 100 gil"
   },
   {
+   "row": 3,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 1280,
+   "after": 2304,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 9"
+  },
+  {
    "row": 4,
    "field": "price",
    "offset": 6,
@@ -77,12 +85,28 @@
    "reason": "Every gambit costs 100 gil"
   },
   {
+   "row": 4,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 1536,
+   "after": 2560,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 10"
+  },
+  {
    "row": 5,
    "field": "price",
    "offset": 6,
    "before": 50,
    "after": 100,
    "reason": "Every gambit costs 100 gil"
+  },
+  {
+   "row": 5,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 1792,
+   "after": 2816,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 11"
   },
   {
    "row": 6,
@@ -97,8 +121,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3584,
-   "after": 1024,
-   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 4"
+   "after": 2048,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 8"
   },
   {
    "row": 7,
@@ -113,8 +137,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3840,
-   "after": 768,
-   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 3"
+   "after": 1536,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 6"
   },
   {
    "row": 8,
@@ -665,16 +689,16 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 10757,
-   "after": 3586,
-   "reason": "Legacy gambit list: row 31 becomes \"Foe: HP ≥ 70%, no Poison\" (was vanilla \"Foe: HP ≥ 2,000\")"
+   "after": 14337,
+   "reason": "Legacy gambit list: row 31 becomes \"Foe: leader's target, boss\" (was vanilla \"Foe: HP ≥ 2,000\")"
   },
   {
    "row": 31,
    "field": "secondCondition",
    "offset": 10,
    "before": 0,
-   "after": 1800,
-   "reason": "Legacy gambit list: row 31 becomes \"Foe: HP ≥ 70%, no Poison\" (was vanilla \"Foe: HP ≥ 2,000\")"
+   "after": 8717,
+   "reason": "Legacy gambit list: row 31 becomes \"Foe: leader's target, boss\" (was vanilla \"Foe: HP ≥ 2,000\")"
   },
   {
    "row": 31,
@@ -682,7 +706,7 @@
    "offset": 14,
    "before": 0,
    "after": 48,
-   "reason": "Legacy gambit list: row 31 becomes \"Foe: HP ≥ 70%, no Poison\" (was vanilla \"Foe: HP ≥ 2,000\")"
+   "reason": "Legacy gambit list: row 31 becomes \"Foe: leader's target, boss\" (was vanilla \"Foe: HP ≥ 2,000\")"
   },
   {
    "row": 31,
@@ -690,15 +714,15 @@
    "offset": 16,
    "before": 1,
    "after": 257,
-   "reason": "Legacy gambit list: row 31 becomes \"Foe: HP ≥ 70%, no Poison\" (was vanilla \"Foe: HP ≥ 2,000\")"
+   "reason": "Legacy gambit list: row 31 becomes \"Foe: leader's target, boss\" (was vanilla \"Foe: HP ≥ 2,000\")"
   },
   {
    "row": 31,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 1282,
-   "after": 4098,
-   "reason": "Approved Legacy picker: page 2 (Foe: health and MP), order 16"
+   "after": 768,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 3"
   },
   {
    "row": 32,
@@ -833,32 +857,8 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 11011,
-   "after": 14338,
-   "reason": "Legacy gambit list: row 37 becomes \"Foe: casting, without Silence\" (was vanilla \"Foe: HP < 5,000\")"
-  },
-  {
-   "row": 37,
-   "field": "secondCondition",
-   "offset": 10,
-   "before": 0,
-   "after": 1801,
-   "reason": "Legacy gambit list: row 37 becomes \"Foe: casting, without Silence\" (was vanilla \"Foe: HP < 5,000\")"
-  },
-  {
-   "row": 37,
-   "field": "flags",
-   "offset": 14,
-   "before": 0,
-   "after": 48,
-   "reason": "Legacy gambit list: row 37 becomes \"Foe: casting, without Silence\" (was vanilla \"Foe: HP < 5,000\")"
-  },
-  {
-   "row": 37,
-   "field": "targetTypes12",
-   "offset": 16,
-   "before": 1,
-   "after": 257,
-   "reason": "Legacy gambit list: row 37 becomes \"Foe: casting, without Silence\" (was vanilla \"Foe: HP < 5,000\")"
+   "after": 13827,
+   "reason": "Legacy gambit list: row 37 becomes \"Foe: winding up\" (was vanilla \"Foe: HP < 5,000\")"
   },
   {
    "row": 37,
@@ -867,6 +867,14 @@
    "before": 2818,
    "after": 1795,
    "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 7"
+  },
+  {
+   "row": 37,
+   "field": "firstParameter",
+   "offset": 24,
+   "before": 0,
+   "after": 10,
+   "reason": "Legacy gambit list: row 37 becomes \"Foe: winding up\" (was vanilla \"Foe: HP < 5,000\")"
   },
   {
    "row": 38,
@@ -905,8 +913,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3330,
-   "after": 2051,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 8"
+   "after": 2307,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 9"
   },
   {
    "row": 40,
@@ -945,8 +953,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3842,
-   "after": 2307,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 9"
+   "after": 2563,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 10"
   },
   {
    "row": 42,
@@ -1029,6 +1037,14 @@
    "reason": "Legacy gambit list: row 46 becomes \"Foe: can take ailments\" (was vanilla \"Foe: status = Petrify\")"
   },
   {
+   "row": 46,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 2563,
+   "after": 2819,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 11"
+  },
+  {
    "row": 47,
    "field": "price",
    "offset": 6,
@@ -1097,8 +1113,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3587,
-   "after": 2819,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 11"
+   "after": 3331,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 13"
   },
   {
    "row": 51,
@@ -1273,8 +1289,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2052,
-   "after": 6,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 0"
+   "after": 774,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 3"
   },
   {
    "row": 62,
@@ -1289,8 +1305,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2308,
-   "after": 262,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 1"
+   "after": 1030,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 4"
   },
   {
    "row": 63,
@@ -1305,8 +1321,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2564,
-   "after": 518,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 2"
+   "after": 1286,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 5"
   },
   {
    "row": 64,
@@ -1321,8 +1337,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2820,
-   "after": 774,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 3"
+   "after": 1542,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 6"
   },
   {
    "row": 65,
@@ -1337,8 +1353,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3076,
-   "after": 1030,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 4"
+   "after": 1798,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 7"
   },
   {
    "row": 66,
@@ -1353,8 +1369,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3332,
-   "after": 1286,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 5"
+   "after": 2054,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 8"
   },
   {
    "row": 67,
@@ -1393,8 +1409,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3854,
-   "after": 3331,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 13"
+   "after": 3843,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 15"
   },
   {
    "row": 68,
@@ -1409,8 +1425,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3588,
-   "after": 1542,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 6"
+   "after": 2310,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 9"
   },
   {
    "row": 69,
@@ -1441,8 +1457,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3844,
-   "after": 1798,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 7"
+   "after": 2566,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 10"
   },
   {
    "row": 71,
@@ -1473,8 +1489,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 4100,
-   "after": 3587,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 14"
+   "after": 6,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 0"
   },
   {
    "row": 73,
@@ -1777,8 +1793,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 4107,
-   "after": 1038,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 4"
+   "after": 1294,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 5"
   },
   {
    "row": 92,
@@ -1817,8 +1833,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 1542,
-   "after": 3843,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 15"
+   "after": 262,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 1"
   },
   {
    "row": 93,
@@ -1833,8 +1849,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 4103,
-   "after": 2824,
-   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 11"
+   "after": 782,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 3"
   },
   {
    "row": 94,
@@ -2274,23 +2290,31 @@
    "offset": 8,
    "before": 14336,
    "after": 1796,
-   "reason": "Legacy gambit list: row 109 becomes \"Foe: without Sleep\" (was vanilla \"Foe: character HP ≥ 90%\")"
+   "reason": "Legacy gambit list: row 109 becomes \"Foe: awake, not Confused\" (was vanilla \"Foe: character HP ≥ 90%\")"
   },
   {
    "row": 109,
    "field": "secondCondition",
    "offset": 10,
    "before": 3584,
-   "after": 0,
-   "reason": "Legacy gambit list: row 109 becomes \"Foe: without Sleep\" (was vanilla \"Foe: character HP ≥ 90%\")"
+   "after": 1797,
+   "reason": "Legacy gambit list: row 109 becomes \"Foe: awake, not Confused\" (was vanilla \"Foe: character HP ≥ 90%\")"
+  },
+  {
+   "row": 109,
+   "field": "flags",
+   "offset": 14,
+   "before": 0,
+   "after": 48,
+   "reason": "Legacy gambit list: row 109 becomes \"Foe: awake, not Confused\" (was vanilla \"Foe: character HP ≥ 90%\")"
   },
   {
    "row": 109,
    "field": "targetTypes12",
    "offset": 16,
    "before": 1025,
-   "after": 1,
-   "reason": "Legacy gambit list: row 109 becomes \"Foe: without Sleep\" (was vanilla \"Foe: character HP ≥ 90%\")"
+   "after": 257,
+   "reason": "Legacy gambit list: row 109 becomes \"Foe: awake, not Confused\" (was vanilla \"Foe: character HP ≥ 90%\")"
   },
   {
    "row": 109,
@@ -2569,32 +2593,40 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 14336,
-   "after": 1806,
-   "reason": "Legacy gambit list: row 117 becomes \"Foe: without Immobilize\" (was vanilla \"Foe: character HP < 30%\")"
+   "after": 8730,
+   "reason": "Legacy gambit list: row 117 becomes \"Foe: weakest on an ally\" (was vanilla \"Foe: character HP < 30%\")"
   },
   {
    "row": 117,
    "field": "secondCondition",
    "offset": 10,
    "before": 3846,
-   "after": 0,
-   "reason": "Legacy gambit list: row 117 becomes \"Foe: without Immobilize\" (was vanilla \"Foe: character HP < 30%\")"
+   "after": 772,
+   "reason": "Legacy gambit list: row 117 becomes \"Foe: weakest on an ally\" (was vanilla \"Foe: character HP < 30%\")"
+  },
+  {
+   "row": 117,
+   "field": "flags",
+   "offset": 14,
+   "before": 0,
+   "after": 48,
+   "reason": "Legacy gambit list: row 117 becomes \"Foe: weakest on an ally\" (was vanilla \"Foe: character HP < 30%\")"
   },
   {
    "row": 117,
    "field": "targetTypes12",
    "offset": 16,
    "before": 1025,
-   "after": 1,
-   "reason": "Legacy gambit list: row 117 becomes \"Foe: without Immobilize\" (was vanilla \"Foe: character HP < 30%\")"
+   "after": 257,
+   "reason": "Legacy gambit list: row 117 becomes \"Foe: weakest on an ally\" (was vanilla \"Foe: character HP < 30%\")"
   },
   {
    "row": 117,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2055,
-   "after": 2565,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 10"
+   "after": 3328,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 13"
   },
   {
    "row": 118,
@@ -2633,8 +2665,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2311,
-   "after": 2821,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 11"
+   "after": 2565,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 10"
   },
   {
    "row": 119,
@@ -2745,8 +2777,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 780,
-   "after": 3333,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 13"
+   "after": 3072,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 12"
   },
   {
    "row": 123,
@@ -2825,16 +2857,16 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 3845,
-   "after": 8729,
-   "reason": "Legacy gambit list: row 126 becomes \"Foe: on me, without Blind\" (was vanilla \"Self: HP < 40%\")"
+   "after": 13827,
+   "reason": "Legacy gambit list: row 126 becomes \"Foe: winding up on me\" (was vanilla \"Self: HP < 40%\")"
   },
   {
    "row": 126,
    "field": "secondCondition",
    "offset": 10,
    "before": 0,
-   "after": 1799,
-   "reason": "Legacy gambit list: row 126 becomes \"Foe: on me, without Blind\" (was vanilla \"Self: HP < 40%\")"
+   "after": 8729,
+   "reason": "Legacy gambit list: row 126 becomes \"Foe: winding up on me\" (was vanilla \"Self: HP < 40%\")"
   },
   {
    "row": 126,
@@ -2842,7 +2874,7 @@
    "offset": 14,
    "before": 0,
    "after": 48,
-   "reason": "Legacy gambit list: row 126 becomes \"Foe: on me, without Blind\" (was vanilla \"Self: HP < 40%\")"
+   "reason": "Legacy gambit list: row 126 becomes \"Foe: winding up on me\" (was vanilla \"Self: HP < 40%\")"
   },
   {
    "row": 126,
@@ -2850,15 +2882,23 @@
    "offset": 16,
    "before": 4,
    "after": 257,
-   "reason": "Legacy gambit list: row 126 becomes \"Foe: on me, without Blind\" (was vanilla \"Self: HP < 40%\")"
+   "reason": "Legacy gambit list: row 126 becomes \"Foe: winding up on me\" (was vanilla \"Self: HP < 40%\")"
   },
   {
    "row": 126,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 1804,
-   "after": 3077,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 12"
+   "after": 2051,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 8"
+  },
+  {
+   "row": 126,
+   "field": "firstParameter",
+   "offset": 24,
+   "before": 0,
+   "after": 10,
+   "reason": "Legacy gambit list: row 126 becomes \"Foe: winding up on me\" (was vanilla \"Self: HP < 40%\")"
   },
   {
    "row": 127,
@@ -2905,40 +2945,32 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 3848,
-   "after": 8729,
-   "reason": "Legacy gambit list: row 129 becomes \"Foe: on me, without Slow\" (was vanilla \"Self: HP < 10%\")"
-  },
-  {
-   "row": 129,
-   "field": "secondCondition",
-   "offset": 10,
-   "before": 0,
-   "after": 1807,
-   "reason": "Legacy gambit list: row 129 becomes \"Foe: on me, without Slow\" (was vanilla \"Self: HP < 10%\")"
-  },
-  {
-   "row": 129,
-   "field": "flags",
-   "offset": 14,
-   "before": 0,
-   "after": 48,
-   "reason": "Legacy gambit list: row 129 becomes \"Foe: on me, without Slow\" (was vanilla \"Self: HP < 10%\")"
+   "after": 8733,
+   "reason": "Legacy gambit list: row 129 becomes \"Foe: within 5 metres\" (was vanilla \"Self: HP < 10%\")"
   },
   {
    "row": 129,
    "field": "targetTypes12",
    "offset": 16,
    "before": 4,
-   "after": 257,
-   "reason": "Legacy gambit list: row 129 becomes \"Foe: on me, without Slow\" (was vanilla \"Self: HP < 10%\")"
+   "after": 1,
+   "reason": "Legacy gambit list: row 129 becomes \"Foe: within 5 metres\" (was vanilla \"Self: HP < 10%\")"
   },
   {
    "row": 129,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2572,
-   "after": 3589,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 14"
+   "after": 1792,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 7"
+  },
+  {
+   "row": 129,
+   "field": "firstParameter",
+   "offset": 24,
+   "before": 0,
+   "after": 5,
+   "reason": "Legacy gambit list: row 129 becomes \"Foe: within 5 metres\" (was vanilla \"Self: HP < 10%\")"
   },
   {
    "row": 130,
@@ -2985,40 +3017,32 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 16137,
-   "after": 8728,
-   "reason": "Legacy gambit list: row 131 becomes \"Foe: on leader, without Blind\" (was vanilla \"Self: MP < 90%\")"
+   "after": 14337,
+   "reason": "Legacy gambit list: row 131 becomes \"Foe: leader's foe, own MP ≥ 50%\" (was vanilla \"Self: MP < 90%\")"
   },
   {
    "row": 131,
    "field": "secondCondition",
    "offset": 10,
    "before": 0,
-   "after": 1799,
-   "reason": "Legacy gambit list: row 131 becomes \"Foe: on leader, without Blind\" (was vanilla \"Self: MP < 90%\")"
-  },
-  {
-   "row": 131,
-   "field": "flags",
-   "offset": 14,
-   "before": 0,
-   "after": 48,
-   "reason": "Legacy gambit list: row 131 becomes \"Foe: on leader, without Blind\" (was vanilla \"Self: MP < 90%\")"
+   "after": 15877,
+   "reason": "Legacy gambit list: row 131 becomes \"Foe: leader's foe, own MP ≥ 50%\" (was vanilla \"Self: MP < 90%\")"
   },
   {
    "row": 131,
    "field": "targetTypes12",
    "offset": 16,
    "before": 4,
-   "after": 257,
-   "reason": "Legacy gambit list: row 131 becomes \"Foe: on leader, without Blind\" (was vanilla \"Self: MP < 90%\")"
+   "after": 1025,
+   "reason": "Legacy gambit list: row 131 becomes \"Foe: leader's foe, own MP ≥ 50%\" (was vanilla \"Self: MP < 90%\")"
   },
   {
    "row": 131,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3084,
-   "after": 3845,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 15"
+   "after": 1280,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 5"
   },
   {
    "row": 132,
@@ -3033,16 +3057,16 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 16136,
-   "after": 1551,
-   "reason": "Legacy gambit list: row 132 becomes \"Foe: Slowed, without Oil\" (was vanilla \"Self: MP < 80%\")"
+   "after": 14337,
+   "reason": "Legacy gambit list: row 132 becomes \"Foe: leader's target, ailing\" (was vanilla \"Self: MP < 80%\")"
   },
   {
    "row": 132,
    "field": "secondCondition",
    "offset": 10,
    "before": 0,
-   "after": 1803,
-   "reason": "Legacy gambit list: row 132 becomes \"Foe: Slowed, without Oil\" (was vanilla \"Self: MP < 80%\")"
+   "after": 8734,
+   "reason": "Legacy gambit list: row 132 becomes \"Foe: leader's target, ailing\" (was vanilla \"Self: MP < 80%\")"
   },
   {
    "row": 132,
@@ -3050,7 +3074,7 @@
    "offset": 14,
    "before": 0,
    "after": 48,
-   "reason": "Legacy gambit list: row 132 becomes \"Foe: Slowed, without Oil\" (was vanilla \"Self: MP < 80%\")"
+   "reason": "Legacy gambit list: row 132 becomes \"Foe: leader's target, ailing\" (was vanilla \"Self: MP < 80%\")"
   },
   {
    "row": 132,
@@ -3058,15 +3082,15 @@
    "offset": 16,
    "before": 4,
    "after": 257,
-   "reason": "Legacy gambit list: row 132 becomes \"Foe: Slowed, without Oil\" (was vanilla \"Self: MP < 80%\")"
+   "reason": "Legacy gambit list: row 132 becomes \"Foe: leader's target, ailing\" (was vanilla \"Self: MP < 80%\")"
   },
   {
    "row": 132,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3340,
-   "after": 4101,
-   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 16"
+   "after": 1024,
+   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 4"
   },
   {
    "row": 133,
@@ -3209,8 +3233,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 525,
-   "after": 2054,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 8"
+   "after": 2822,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 11"
   },
   {
    "row": 139,
@@ -3257,8 +3281,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 1037,
-   "after": 2310,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 9"
+   "after": 3078,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 12"
   },
   {
    "row": 141,
@@ -3321,8 +3345,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 1549,
-   "after": 2566,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 10"
+   "after": 3334,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 13"
   },
   {
    "row": 143,
@@ -3369,8 +3393,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 1805,
-   "after": 2822,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 11"
+   "after": 3590,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 14"
   },
   {
    "row": 144,
@@ -3417,8 +3441,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2061,
-   "after": 3078,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 12"
+   "after": 3075,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 12"
   },
   {
    "row": 145,
@@ -3433,16 +3457,16 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 1546,
-   "after": 1556,
-   "reason": "Legacy gambit list: row 145 becomes \"Foe: Haste, without Slow\" (was vanilla \"Self: status = Sap\")"
+   "after": 8717,
+   "reason": "Legacy gambit list: row 145 becomes \"Foe: boss with a buff\" (was vanilla \"Self: status = Sap\")"
   },
   {
    "row": 145,
    "field": "secondCondition",
    "offset": 10,
    "before": 0,
-   "after": 1807,
-   "reason": "Legacy gambit list: row 145 becomes \"Foe: Haste, without Slow\" (was vanilla \"Self: status = Sap\")"
+   "after": 8735,
+   "reason": "Legacy gambit list: row 145 becomes \"Foe: boss with a buff\" (was vanilla \"Self: status = Sap\")"
   },
   {
    "row": 145,
@@ -3450,7 +3474,7 @@
    "offset": 14,
    "before": 0,
    "after": 48,
-   "reason": "Legacy gambit list: row 145 becomes \"Foe: Haste, without Slow\" (was vanilla \"Self: status = Sap\")"
+   "reason": "Legacy gambit list: row 145 becomes \"Foe: boss with a buff\" (was vanilla \"Self: status = Sap\")"
   },
   {
    "row": 145,
@@ -3458,15 +3482,15 @@
    "offset": 16,
    "before": 4,
    "after": 257,
-   "reason": "Legacy gambit list: row 145 becomes \"Foe: Haste, without Slow\" (was vanilla \"Self: status = Sap\")"
+   "reason": "Legacy gambit list: row 145 becomes \"Foe: boss with a buff\" (was vanilla \"Self: status = Sap\")"
   },
   {
    "row": 145,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2317,
-   "after": 3334,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 13"
+   "after": 518,
+   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 2"
   },
   {
    "row": 146,
@@ -3481,40 +3505,32 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 1547,
-   "after": 1557,
-   "reason": "Legacy gambit list: row 146 becomes \"Foe: Bravery, without Blind\" (was vanilla \"Self: status = Oil\")"
-  },
-  {
-   "row": 146,
-   "field": "secondCondition",
-   "offset": 10,
-   "before": 0,
-   "after": 1799,
-   "reason": "Legacy gambit list: row 146 becomes \"Foe: Bravery, without Blind\" (was vanilla \"Self: status = Oil\")"
-  },
-  {
-   "row": 146,
-   "field": "flags",
-   "offset": 14,
-   "before": 0,
-   "after": 48,
-   "reason": "Legacy gambit list: row 146 becomes \"Foe: Bravery, without Blind\" (was vanilla \"Self: status = Oil\")"
+   "after": 14850,
+   "reason": "Legacy gambit list: row 146 becomes \"Foe: in a group of 3+\" (was vanilla \"Self: status = Oil\")"
   },
   {
    "row": 146,
    "field": "targetTypes12",
    "offset": 16,
    "before": 4,
-   "after": 257,
-   "reason": "Legacy gambit list: row 146 becomes \"Foe: Bravery, without Blind\" (was vanilla \"Self: status = Oil\")"
+   "after": 1,
+   "reason": "Legacy gambit list: row 146 becomes \"Foe: in a group of 3+\" (was vanilla \"Self: status = Oil\")"
   },
   {
    "row": 146,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2573,
-   "after": 3590,
-   "reason": "Approved Legacy picker: page 6 (Foe: buffs held), order 14"
+   "after": 3848,
+   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 15"
+  },
+  {
+   "row": 146,
+   "field": "firstParameter",
+   "offset": 24,
+   "before": 0,
+   "after": 3,
+   "reason": "Legacy gambit list: row 146 becomes \"Foe: in a group of 3+\" (was vanilla \"Self: status = Oil\")"
   },
   {
    "row": 147,
@@ -3753,8 +3769,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 4109,
-   "after": 3080,
-   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 12"
+   "after": 2824,
+   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 11"
   },
   {
    "row": 153,
@@ -3833,8 +3849,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 270,
-   "after": 3849,
-   "reason": "Approved Legacy picker: page 9 (Ally: who), order 15"
+   "after": 2828,
+   "reason": "Approved Legacy picker: page 12 (Ally: buffs and states), order 11"
   },
   {
    "row": 155,
@@ -4577,8 +4593,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2569,
-   "after": 2048,
-   "reason": "Approved Legacy picker: page 0 (Foe: focus and roles), order 8"
+   "after": 2821,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 11"
   },
   {
    "row": 191,
@@ -4665,16 +4681,40 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 16130,
-   "after": 1818,
-   "reason": "Legacy gambit list: row 194 becomes \"Ally: without Float\" (was vanilla \"Ally: MP < 20%\")"
+   "after": 16133,
+   "reason": "Legacy gambit list: row 194 becomes \"Ally: best caster, MP < 50%\" (was vanilla \"Ally: MP < 20%\")"
+  },
+  {
+   "row": 194,
+   "field": "secondCondition",
+   "offset": 10,
+   "before": 0,
+   "after": 525,
+   "reason": "Legacy gambit list: row 194 becomes \"Ally: best caster, MP < 50%\" (was vanilla \"Ally: MP < 20%\")"
+  },
+  {
+   "row": 194,
+   "field": "flags",
+   "offset": 14,
+   "before": 0,
+   "after": 48,
+   "reason": "Legacy gambit list: row 194 becomes \"Ally: best caster, MP < 50%\" (was vanilla \"Ally: MP < 20%\")"
+  },
+  {
+   "row": 194,
+   "field": "targetTypes12",
+   "offset": 16,
+   "before": 2,
+   "after": 514,
+   "reason": "Legacy gambit list: row 194 becomes \"Ally: best caster, MP < 50%\" (was vanilla \"Ally: MP < 20%\")"
   },
   {
    "row": 194,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3593,
-   "after": 2572,
-   "reason": "Approved Legacy picker: page 12 (Ally: buffs and states), order 10"
+   "after": 3596,
+   "reason": "Approved Legacy picker: page 12 (Ally: buffs and states), order 14"
   },
   {
    "row": 195,
@@ -5001,8 +5041,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 11,
-   "after": 2828,
-   "reason": "Approved Legacy picker: page 12 (Ally: buffs and states), order 11"
+   "after": 2572,
+   "reason": "Approved Legacy picker: page 12 (Ally: buffs and states), order 10"
   },
   {
    "row": 215,
@@ -5113,16 +5153,16 @@
    "field": "firstCondition",
    "offset": 8,
    "before": 1557,
-   "after": 3844,
-   "reason": "Legacy gambit list: row 217 becomes \"Ally: HP < 50%, no Regen\" (was vanilla \"Ally: status = Bravery\")"
+   "after": 3842,
+   "reason": "Legacy gambit list: row 217 becomes \"Ally: most hit, HP < 70%\" (was vanilla \"Ally: status = Bravery\")"
   },
   {
    "row": 217,
    "field": "secondCondition",
    "offset": 10,
    "before": 0,
-   "after": 1817,
-   "reason": "Legacy gambit list: row 217 becomes \"Ally: HP < 50%, no Regen\" (was vanilla \"Ally: status = Bravery\")"
+   "after": 520,
+   "reason": "Legacy gambit list: row 217 becomes \"Ally: most hit, HP < 70%\" (was vanilla \"Ally: status = Bravery\")"
   },
   {
    "row": 217,
@@ -5130,7 +5170,7 @@
    "offset": 14,
    "before": 0,
    "after": 48,
-   "reason": "Legacy gambit list: row 217 becomes \"Ally: HP < 50%, no Regen\" (was vanilla \"Ally: status = Bravery\")"
+   "reason": "Legacy gambit list: row 217 becomes \"Ally: most hit, HP < 70%\" (was vanilla \"Ally: status = Bravery\")"
   },
   {
    "row": 217,
@@ -5138,15 +5178,15 @@
    "offset": 16,
    "before": 2,
    "after": 514,
-   "reason": "Legacy gambit list: row 217 becomes \"Ally: HP < 50%, no Regen\" (was vanilla \"Ally: status = Bravery\")"
+   "reason": "Legacy gambit list: row 217 becomes \"Ally: most hit, HP < 70%\" (was vanilla \"Ally: status = Bravery\")"
   },
   {
    "row": 217,
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 779,
-   "after": 3596,
-   "reason": "Approved Legacy picker: page 12 (Ally: buffs and states), order 14"
+   "after": 3849,
+   "reason": "Approved Legacy picker: page 9 (Ally: who), order 15"
   },
   {
    "row": 218,
@@ -5337,8 +5377,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2059,
-   "after": 1294,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 5"
+   "after": 1550,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 6"
   },
   {
    "row": 223,
@@ -5393,8 +5433,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2571,
-   "after": 1550,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 6"
+   "after": 1806,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 7"
   },
   {
    "row": 225,
@@ -5433,8 +5473,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2048,
-   "after": 3075,
-   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 12"
+   "after": 3587,
+   "reason": "Approved Legacy picker: page 3 (Foe: kind and defences), order 14"
   },
   {
    "row": 227,
@@ -5445,12 +5485,28 @@
    "reason": "Every gambit costs 100 gil"
   },
   {
+   "row": 227,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 2304,
+   "after": 3077,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 12"
+  },
+  {
    "row": 228,
    "field": "price",
    "offset": 6,
    "before": 50,
    "after": 100,
    "reason": "Every gambit costs 100 gil"
+  },
+  {
+   "row": 228,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 2560,
+   "after": 3333,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 13"
   },
   {
    "row": 229,
@@ -5461,6 +5517,14 @@
    "reason": "Every gambit costs 100 gil"
   },
   {
+   "row": 229,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 2816,
+   "after": 3589,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 14"
+  },
+  {
    "row": 230,
    "field": "price",
    "offset": 6,
@@ -5469,12 +5533,28 @@
    "reason": "Every gambit costs 100 gil"
   },
   {
+   "row": 230,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 3072,
+   "after": 3845,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 15"
+  },
+  {
    "row": 231,
    "field": "price",
    "offset": 6,
    "before": 50,
    "after": 100,
    "reason": "Every gambit costs 100 gil"
+  },
+  {
+   "row": 231,
+   "field": "pickerPageOrder",
+   "offset": 22,
+   "before": 3328,
+   "after": 4101,
+   "reason": "Approved Legacy picker: page 5 (Foe: open to an ailment), order 16"
   },
   {
    "row": 232,
@@ -5545,8 +5625,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3086,
-   "after": 1806,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 7"
+   "after": 2062,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 8"
   },
   {
    "row": 234,
@@ -5601,8 +5681,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3342,
-   "after": 2062,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 8"
+   "after": 2318,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 9"
   },
   {
    "row": 235,
@@ -5649,8 +5729,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3083,
-   "after": 2318,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 9"
+   "after": 2574,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 10"
   },
   {
    "row": 236,
@@ -5721,8 +5801,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3595,
-   "after": 2574,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 10"
+   "after": 2830,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 11"
   },
   {
    "row": 238,
@@ -5785,8 +5865,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3851,
-   "after": 2830,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 11"
+   "after": 4098,
+   "reason": "Approved Legacy picker: page 2 (Foe: health and MP), order 16"
   },
   {
    "row": 239,
@@ -5817,8 +5897,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2567,
-   "after": 3336,
-   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 13"
+   "after": 3080,
+   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 12"
   },
   {
    "row": 241,
@@ -5833,8 +5913,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 2823,
-   "after": 3592,
-   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 14"
+   "after": 3336,
+   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 13"
   },
   {
    "row": 242,
@@ -5849,8 +5929,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 3079,
-   "after": 3848,
-   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 15"
+   "after": 3592,
+   "reason": "Approved Legacy picker: page 8 (Foe: while the user is ready), order 14"
   },
   {
    "row": 243,
@@ -5969,8 +6049,8 @@
    "field": "pickerPageOrder",
    "offset": 22,
    "before": 4110,
-   "after": 782,
-   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 3"
+   "after": 1038,
+   "reason": "Approved Legacy picker: page 14 (Party situation and items), order 4"
   },
   {
    "row": 247,
@@ -6403,8 +6483,8 @@
    "row": 31,
    "nameIndex": 33,
    "helpIndex": 31,
-   "name": "Foe: HP ≥ 70%, no Poison",
-   "help": "Target a foe with at least 70% HP that is not\nPoisoned."
+   "name": "Foe: leader's target, boss",
+   "help": "Target the foe the party leader is targeting if\nit is a hunt mark or a boss."
   },
   {
    "row": 32,
@@ -6445,8 +6525,8 @@
    "row": 37,
    "nameIndex": 39,
    "helpIndex": 37,
-   "name": "Foe: casting, without Silence",
-   "help": "Target a foe that is casting magick and is not\nSilenced."
+   "name": "Foe: winding up",
+   "help": "Target a foe that is winding up a big move. The\nright hit breaks it."
   },
   {
    "row": 38,
@@ -6949,8 +7029,8 @@
    "row": 109,
    "nameIndex": 274,
    "helpIndex": 109,
-   "name": "Foe: without Sleep",
-   "help": "Target a foe that does not have Sleep."
+   "name": "Foe: awake, not Confused",
+   "help": "Target a foe that has neither Sleep nor Confuse.\nA hit ends both."
   },
   {
    "row": 110,
@@ -7005,8 +7085,8 @@
    "row": 117,
    "nameIndex": 282,
    "helpIndex": 117,
-   "name": "Foe: without Immobilize",
-   "help": "Target a foe that does not have Immobilize."
+   "name": "Foe: weakest on an ally",
+   "help": "Target the foe with the least HP left among\nthose targeting an ally."
   },
   {
    "row": 118,
@@ -7068,8 +7148,8 @@
    "row": 126,
    "nameIndex": 124,
    "helpIndex": 126,
-   "name": "Foe: on me, without Blind",
-   "help": "Target a foe that is targeting this character\nand is not Blind."
+   "name": "Foe: winding up on me",
+   "help": "Target a foe that is winding up a big move\nagainst this character."
   },
   {
    "row": 127,
@@ -7089,8 +7169,8 @@
    "row": 129,
    "nameIndex": 127,
    "helpIndex": 129,
-   "name": "Foe: on me, without Slow",
-   "help": "Target a foe that is targeting this character\nand is not Slowed."
+   "name": "Foe: within 5 metres",
+   "help": "Target the nearest foe within 5 metres of this\ncharacter."
   },
   {
    "row": 130,
@@ -7103,15 +7183,15 @@
    "row": 131,
    "nameIndex": 129,
    "helpIndex": 131,
-   "name": "Foe: on leader, without Blind",
-   "help": "Target a foe that is targeting the party leader\nand is not Blind."
+   "name": "Foe: leader's foe, own MP ≥ 50%",
+   "help": "Target the foe the leader is targeting while\nthis character has at least 50% MP."
   },
   {
    "row": 132,
    "nameIndex": 130,
    "helpIndex": 132,
-   "name": "Foe: Slowed, without Oil",
-   "help": "Target a foe that is Slowed and has no Oil."
+   "name": "Foe: leader's target, ailing",
+   "help": "Target the foe the party leader is targeting if\nit has any ailment."
   },
   {
    "row": 133,
@@ -7201,15 +7281,15 @@
    "row": 145,
    "nameIndex": 143,
    "helpIndex": 145,
-   "name": "Foe: Haste, without Slow",
-   "help": "Target a foe that has Haste and is not Slowed."
+   "name": "Foe: boss with a buff",
+   "help": "Target a hunt mark or a boss that has any buff.\nDispel removes buffs."
   },
   {
    "row": 146,
    "nameIndex": 144,
    "helpIndex": 146,
-   "name": "Foe: Bravery, without Blind",
-   "help": "Target a foe that has Bravery and is not Blind.\nBlind keeps a guard fresh."
+   "name": "Foe: in a group of 3+",
+   "help": "Target a foe with two or more other foes in its\nsight. Use area magick."
   },
   {
    "row": 147,
@@ -7544,8 +7624,8 @@
    "row": 194,
    "nameIndex": 192,
    "helpIndex": 194,
-   "name": "Ally: without Float",
-   "help": "Target an ally who does not have Float."
+   "name": "Ally: best caster, MP < 50%",
+   "help": "Target the ally with the highest Magick Power\namong those with less than 50% MP."
   },
   {
    "row": 195,
@@ -7705,8 +7785,8 @@
    "row": 217,
    "nameIndex": 215,
    "helpIndex": 217,
-   "name": "Ally: HP < 50%, no Regen",
-   "help": "Target an ally with less than 50% HP and no\nRegen."
+   "name": "Ally: most hit, HP < 70%",
+   "help": "Target the most targeted ally among those with\nless than 70% HP."
   },
   {
    "row": 218,
