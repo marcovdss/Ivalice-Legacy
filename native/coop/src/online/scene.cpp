@@ -152,6 +152,8 @@ bool scene_apply(scene& s, const record& r)
         s.bag.told = 0;
         s.chests_told = false;
         s.doors.told = false;
+        s.traps_told = false;
+        s.traps_gone = 0;
         s.count = 0;
         return true;
     case REC_UNIT_IN:
@@ -204,6 +206,11 @@ bool scene_apply(scene& s, const record& r)
         return true;
     case REC_DOORS:
         doors_apply(s.doors, r.doors);
+        return true;
+    case REC_TRAPS:
+        s.traps_gone |= s.traps_told ? s.traps & ~r.traps.stand : 0;
+        s.traps = r.traps.stand;
+        s.traps_told = true;
         return true;
     default:
         return false;

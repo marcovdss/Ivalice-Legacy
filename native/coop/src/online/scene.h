@@ -88,6 +88,9 @@ struct scene {
     bool chests_told;
     uint32_t chests;        // chests_record
     door_states doors;
+    bool traps_told;
+    uint32_t traps;         // traps_record
+    uint32_t traps_gone;    // stood when this area was told first
 };
 
 void scene_clear(scene& s);

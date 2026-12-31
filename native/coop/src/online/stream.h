@@ -29,6 +29,7 @@ enum record_kind : uint8_t {
     REC_LINE = 19,      // of the battle log
     REC_CHESTS = 20,
     REC_DOORS = 21,
+    REC_TRAPS = 22,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -187,6 +188,10 @@ struct doors_record {
     door_entry changed[DOOR_ENTRIES];
 };
 
+struct traps_record {
+    uint32_t stand;         // one bit a trap
+};
+
 struct check_record {
     uint16_t units;
     uint32_t sum;
@@ -292,6 +297,7 @@ struct record {
         line_record line;
         chests_record chests;
         doors_record doors;
+        traps_record traps;
     };
 };
 

@@ -17,7 +17,7 @@ from coop_online_support import CODE, coop_dll, net_dll
 import test_coop_online as online
 
 AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER, WISH, REFUSED, HIT = range(1, 14)
-DOORS = 21
+DOORS, TRAPS = 21, 22
 
 
 def rec(kind: int, form: str, *values) -> bytes:
@@ -51,6 +51,7 @@ GOOD = {
     'steer': rec(STEER, 'BI6f', 4, 123456, 1.5, -2, 3, 0.5, 0.25, 0.1),
     'wish': rec(WISH, 'BBHIH', 4, 3, 0x96, 0x10400002, 0xFFFF),
     'refused': rec(REFUSED, ''),
+    'traps': rec(TRAPS, 'I', 0x80000005),
     'doors': rec(DOORS, 'HHBB HB2I HB HB HB4f HBI', 80, 250, 1, 5, 35, 0, 3, 1, 0x62, 0x33, 0x100, 2, 0x30B, 0x81, 0, 60, 1, 0, 0x405, 0, 1 << 31),
 }
 

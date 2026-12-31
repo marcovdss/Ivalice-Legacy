@@ -32,6 +32,7 @@
 #include "online/unit_facts.h"
 #include "online/text.h"
 #include "online/units_here.h"
+#include "online/traps.h"
 #include "online/visit.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
@@ -1054,6 +1055,7 @@ void show_world(uint64_t now)
             }
             chests_step(g_scene, visit_worlds(), chest_calls_at(g_image));
             doors_step(r, g_scene, visit_worlds(), door_calls_at(g_image), now);
+            traps_step(r, g_scene, trap_calls_at(g_image));
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);

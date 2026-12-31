@@ -28,6 +28,7 @@
 #include "online/still.h"
 #include "online/stream.h"
 #include "online/text.h"
+#include "online/traps.h"
 #include "online/visit.h"
 #include "online/join_prompt.h"
 #include "online/save_lock.h"
@@ -519,6 +520,12 @@ void ILCT_DoorsStep(uint64_t image, uint32_t world, const online::door_calls* ca
 {
     session::game_reader r(static_cast<uintptr_t>(image));
     online::doors_step(r, g_mirror_scene, world, *calls, now);
+}
+// After ILCT_MirrorHear. `calls`: a trap_calls.
+void ILCT_TrapsStep(uint64_t image, const online::trap_calls* calls)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::traps_step(r, g_mirror_scene, *calls);
 }
 // What the hook of a chest hears while the world is held.
 void ILCT_OnlineChests(int32_t answer)
