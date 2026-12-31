@@ -804,6 +804,10 @@ moves from the Skyferry to a Pharos at Ridorana chest. Burning Bow moves from th
 Steppe Bellwyvern. Gladius moves from two early chests and the Westersand Lindbur Wolf to a steal from the Paramina
 Rift Feral Retriever. Every early slot they leave keeps a weapon of its own tier.
 
+**Early elemental tools.** From the Estersand to the Tomb of Raithwall, 21 chests that only held one kind of item can also
+hold a Fang or a mote, matched to what the foes nearby fear. A few steals that gave a handful of gil give one too, and the
+Leviathan's Mastiffs can drop a Lightning Fang. Any job can throw them, so many of the first big moves can be broken without magick.
+
 **Guest gear.** Guest weapons that [The Insurgent's Companions](https://www.nexusmods.com/finalfantasy12/mods/217)
 makes reachable get proper names and descriptions.
 
