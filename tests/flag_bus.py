@@ -2,7 +2,7 @@
 
 
 class FlagBus:
-    PREFIX = 'IvaliceLegacy.resist.'
+    PREFIX = ('IvaliceLegacy.resist.', 'IvaliceLegacy.foes.')
 
     def __init__(self):
         self.flags = {}

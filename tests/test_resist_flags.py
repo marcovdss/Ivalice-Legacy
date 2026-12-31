@@ -1,4 +1,4 @@
-"""The Foes page, the co-op page and the status resistance module run in separate Lua states and meet only on flags."""
+"""The co-op page, the foe layer and the status resistance module run in separate Lua states and meet only on flags."""
 import unittest
 
 import foe_layer_support as FS
@@ -26,14 +26,16 @@ class ResistFlagsTest(unittest.TestCase):
         self.foes = foe_runtime(register=False)
         for name in ('createFlag', 'setFlag'):
             self.foes.globals().event[name] = None
+        self.foes.execute('LATER = {} event.executeAfterMs = function(_, f) LATER[#LATER + 1] = f end')
         self.bus.attach(self.foes, 'foes')
         self.foes.execute('L.register()')
         self.page = PageEnv(pre=self.pre)
         self.mod = self.page.page_mod
-        self.sr.execute('S.listen()')      # the module's poll retries until the menu scripts' flags exist
+        self.sr.execute('S.listen()')      # both poll until the page's flags exist
+        self.foes.execute('for _, f in ipairs(LATER) do f() end')
 
     def pre(self, lua):
-        lua.execute('event = {}')
+        lua.execute('event = {} config = {loadJson = function() end, saveJson = function() return true end}')
         self.bus.attach(lua, 'coop')
 
     def state(self, key):
@@ -43,17 +45,19 @@ class ResistFlagsTest(unittest.TestCase):
         self.assertIsNot(self.sr, self.foes)
         self.assertEqual((self.state('mode'), self.state('enabled'), self.state('observe'), self.state('clock')),
                          ('live', 1, 0, 0))
-        row = self.foes.globals().menus[1]['schema'][3]
-        self.assertEqual((row['id'], row['default']), ('statusResist', 1))
+        self.assertEqual([self.page.row(k).default for k in ('statusResist', 'foeVariation', 'expShare')], [1, 1, 1])
 
-    def test_the_foes_switch_reaches_the_module(self):
-        row = self.foes.globals().menus[1]['schema'][3]
-        row['callback']('IvaliceLegacyFoes', 'statusResist', 0)
-        self.assertEqual(self.sr.eval('S.settings.enabled'), 0)
-        self.assertEqual((self.state('mode'), self.state('enabled')), ('off', 0))
-        self.assertEqual(self.foes.eval('L.resistEnabled()'), 0)
-        row['callback']('IvaliceLegacyFoes', 'statusResist', 1)
+    def press(self, row, value):
+        self.page.P.onChange('IvaliceLegacyCoop', row, value)
+
+    def test_the_rules_reach_their_scripts(self):
+        self.press('statusResist', 0)
+        self.assertEqual((self.sr.eval('S.settings.enabled'), self.state('mode'), self.state('enabled'), self.mod.ruleValue('statusResist')), (0, 'off', 0, 0))
+        self.press('statusResist', 1)
         self.assertEqual((self.sr.eval('S.settings.enabled'), self.state('mode')), (1, 'live'))
+        for row in ('foeVariation', 'expShare'):
+            self.press(row, 0)
+            self.assertEqual((self.foes.eval('L.settings.' + row), self.foes.eval('saved.' + row), self.mod.ruleValue(row)), (0, 0, 0), row)
 
     def test_the_developer_rows_reach_the_module_and_read_it_back(self):
         P = self.page.P
@@ -70,24 +74,22 @@ class ResistFlagsTest(unittest.TestCase):
         self.sr.execute("S.fail('test', 'boom')")
         self.assertEqual(self.state('mode'), 'broken')
         self.assertEqual((self.state('enabled'), self.state('observe')), (0, 0))
-        self.assertEqual(self.foes.eval('L.resistEnabled()'), 0, 'the Foes switch shows Off')
+        self.assertEqual(self.mod.ruleValue('statusResist'), 0, 'the switch shows Off')
         self.page.P.onChange('IvaliceLegacyCoop', 'resistObserve', 1)
         self.assertEqual((self.sr.eval('S.settings.observe'), self.mod.resistValue('observe')), (0, 0))
         self.assertIn('stopped after an error', self.page.last_note())
-        row = self.foes.globals().menus[1]['schema'][3]
-        self.assertIn('after an error', row['help'])
-        row['callback']('IvaliceLegacyFoes', 'statusResist', 1)
+        self.assertIn('After an error', self.page.row('statusResist').help)
+        self.press('statusResist', 1)
         self.assertEqual(self.state('mode'), 'broken', 'asks are ignored once it has stopped')
 
 
     def test_registrations_never_pile_up(self):
         for _ in range(5):
             self.sr.execute('S.listen()')
-            self.foes.execute('L.watchResist(3)')
+            self.foes.execute('L.startSwitches(0)')
         counts = self.bus.registrations
-        self.assertEqual({k: v for k, v in counts.items() if k.startswith('IvaliceLegacy.resist.') and not k.endswith('mode')},
-                         {'IvaliceLegacy.resist.enabled': 1, 'IvaliceLegacy.resist.observe': 1,
-                          'IvaliceLegacy.resist.clockLog': 1, 'IvaliceLegacy.resist.state.enabled': 1})
+        self.assertEqual({k: v for k, v in counts.items() if k.startswith(('IvaliceLegacy.resist.', 'IvaliceLegacy.foes.'))},
+                         {f'IvaliceLegacy.{k}': 1 for k in ('resist.enabled', 'resist.observe', 'resist.clockLog', 'foes.variation', 'foes.expShare')})
 
     def test_nothing_is_registered_on_a_flag_that_does_not_exist_yet(self):
         bus = FlagBus()
@@ -98,16 +100,6 @@ class ResistFlagsTest(unittest.TestCase):
         bus.attach(lua, 'resist')
         lua.execute('S.publish(); for i = 1, 4 do S.listen() end')
         self.assertEqual(bus.registrations, {})
-
-    def test_a_broken_module_puts_the_foes_row_back_to_off(self):
-        self.foes.execute("setCalls = {} modmenu.setValue = function(m, r, v) setCalls[#setCalls + 1] = r .. '=' .. v end")
-        self.sr.execute("S.fail('test', 'boom')")
-        row = self.foes.globals().menus[1]['schema'][3]
-        row['callback']('IvaliceLegacyFoes', 'statusResist', 1)
-        self.assertIn('statusResist=0', [self.foes.eval('setCalls[%d]' % i) for i in range(1, self.foes.eval('#setCalls') + 1)])
-        self.assertEqual(self.foes.eval("files['scripts/config/IvaliceLegacy/status_resist.json'].enabled"), 1,
-                         'the file is still written')
-
 
 @unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
 class AttachFailureTest(unittest.TestCase):
