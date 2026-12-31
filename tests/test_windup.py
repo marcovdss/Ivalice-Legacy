@@ -41,6 +41,38 @@ case('by a foe', 165, {flags = WIND, weapon = 'fire', byFoe = true})
 '''
 
 
+DISPEL = r'''
+AT = 5000 + 1 + 0xB90
+OUT = {}
+local function case(name, o)
+  memory.u32[AT] = o.flags
+  local foe = unit({type = 1, id = 9, address = 5000, maxHp = 9000})
+  foe.permanentElementalAffinities = {weak = setmetatable(o.fears and {fire = 1} or {}, {__index = function() return 0 end})}
+  BROKEN = nil
+  rawset(_G, 'IvaliceLegacyFamily', {isBroken = function() return false end, noteBroken = function(t, now, by) BROKEN = by; return true end})
+  local f = F({action = o.action or 12, target = {identifier = 9, work = works[5000]}})
+  R.wrapDispel(function(formula) formula.skipState, formula.outcomeType = 1, 6 end)(f, party(0, {}), foe)
+  OUT[name] = {memory.u32[AT] & (1 << 13) ~= 0, f.outcomeType, BROKEN ~= nil}
+end
+local WIND, STEADY = 1 << 10, 1 << 15
+case('spell', {flags = WIND})
+case('mote', {flags = WIND, action = 135})
+case('steady', {flags = WIND | STEADY})
+case('no big move', {flags = 0})
+case('fears fire', {flags = WIND, fears = true})
+case('Esuna', {flags = WIND, action = 10})
+'''
+
+
+def test_dispel_breaks_a_foe_that_fears_no_element():
+    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    world(lua, loader=lambda name: (PROTOTYPES / f'{name}.lua').read_text(encoding='utf-8'))
+    lua.execute(DISPEL)
+    out = {k: (v[1], v[2], v[3]) for k, v in lua.globals().OUT.items()}
+    broken, missed = (True, 0, True), (False, 6, False)
+    assert out == {'spell': broken, 'mote': broken, 'steady': missed, 'no big move': missed, 'fears fire': missed, 'Esuna': missed}
+
+
 def test_only_the_feared_element_breaks_a_big_move():
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
     world(lua, loader=lambda name: (PROTOTYPES / f'{name}.lua').read_text(encoding='utf-8'))

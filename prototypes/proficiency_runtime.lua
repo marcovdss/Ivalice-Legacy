@@ -2247,6 +2247,22 @@ function R.windup(n, formula, caster, target)
   end
 end
 
+-- Dispel, Dispelga and the Dispel Mote end the big move of a foe that fears no element, even when it has no buff to lose.
+local DISPELS = {[12] = true, [13] = true, [135] = true}
+function R.dispel180(formula, caster, target)
+  if not DISPELS[formula.action] or caster.type ~= 0 or target.type ~= 1 or feared(target) ~= 0 then return end
+  if R.breakMove(formula.target.battleUnitWork.address, target, caster) then
+    formula.outcomeType = 0
+    log(string.format('windup dispelled: foe=%s by=%s', tostring(formula.target.identifier), tostring(caster.identifier)))
+  end
+end
+function R.wrapDispel(original)
+  return function(formula, caster, target, functions, classes, helpers)
+    original(formula, caster, target, functions, classes, helpers)
+    R.run('dispel180', function() R.dispel180(formula, caster, target) end)
+  end
+end
+
 -- The original always runs first; the hook can never stop Forge.
 function R.wrap(n, original)
   local hook = R['hook' .. n]
