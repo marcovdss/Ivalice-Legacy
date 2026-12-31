@@ -2199,6 +2199,31 @@ local function fallen(n, formula, caster, target)
   if P.lethal(blow, scale) then P.foeFell(target.address) end
 end
 
+-- AI flags of a unit: 0-7 the elements that hit it, 10 a big move is coming, 15 this one cannot be broken.
+local AI_FLAGS, WINDING, STEADY = 0xB90, 1 << 10, 1 << 15
+local windups = 0
+-- The element a foe fears breaks its big move. The engine marks spells and items on the foe, but not weapon elements.
+function R.windup(n, formula, caster, target)
+  local removed = formula.target.removedHp
+  if caster.type ~= 0 or type(removed) ~= 'number' or removed <= 0 then return end
+  local work = formula.target.battleUnitWork.address
+  if type(work) ~= 'number' or work == 0 then return end
+  local flags = memory.u32[work + AI_FLAGS]
+  if flags & WINDING == 0 or flags & STEADY ~= 0 then return end
+  local feared, mask = target.permanentElementalAffinities.weak, 0
+  for i, name in ipairs(ELEMENTS) do if feared[name] == 1 then mask = mask | (1 << (i - 1)) end end
+  if n == 165 then mask = mask & R.weaponElement(caster) else mask = mask & R.element(formula.action) end
+  if mask == 0 then return end
+  if n == 165 then memory.u32[work + AI_FLAGS] = flags | mask end
+  local family = rawget(_G, 'IvaliceLegacyFamily')
+  if type(family) == 'table' and family.noteBroken then family.noteBroken(target, clock(), caster.address) end
+  windups = windups + 1
+  if windups <= 200 then
+    log(string.format('windup broken: foe=%s by=%s element=%d weapon=%s', tostring(formula.target.identifier),
+      tostring(caster.identifier), mask, tostring(n == 165)))
+  end
+end
+
 -- The original always runs first; the hook can never stop Forge.
 function R.wrap(n, original)
   local hook = R['hook' .. n]
@@ -2230,6 +2255,7 @@ function R.wrap(n, original)
     -- the wearer's accessories, after the Proficiency hook of the same call
     local worn = R['accessory' .. n]
     if worn then R.run('accessory' .. n, function() worn(formula, caster, target, classes, helpers, before) end) end
+    if foe and n ~= 222 then R.run('windup' .. n, function() R.windup(n, formula, caster, target) end) end
     if foe then R.run('fallen' .. n, function() fallen(n, formula, caster, target) end) end
   end
 end
