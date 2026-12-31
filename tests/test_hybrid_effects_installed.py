@@ -193,6 +193,11 @@ O.ally = function(c)
   if c.ev == 'heal' or c.ev == 'castAlly' then return c.a.targetAdd and near(c.a.targetAdd[id], scale) or 'no targetAdd on the healed ally' end
   local o = find(c.a, 'add', 200, id); return o and o.scale == scale or 'no most-hurt-ally add'
 end
+O.otherAlly = function(c)
+  local id, scale = STATUS[c.fx[2]], at(c.fx[3], c.L) or 1
+  local o = find(c.a, 'add', 200, id) or find(c.a, 'add', 300, id)
+  return o and o.scale == scale or 'no other ally add'
+end
 O.party = function(c)
   local id, scale = STATUS[c.fx[2]], at(c.fx[3], c.L) or 1
   for _, u in ipairs({100, 200, 300}) do
