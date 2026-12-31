@@ -39,6 +39,26 @@ struct scene_bag {
     uint16_t amounts[BAG_PLACES];
 };
 
+struct door_part {
+    uint8_t flags;          // door_part_bit
+    uint32_t v[4];          // floats by door_part_value
+    uint32_t told;          // the change that named it last
+};
+
+constexpr uint32_t DOOR_SIGN_TOLD = 1u << 31;   // NOTADDR
+
+struct door_states {
+    bool told;
+    uint32_t changes;       // another number for every DOORS
+    uint32_t surfaces[DOOR_GROUPS + 2][2];
+    uint8_t effects[DOOR_EFFECTS];
+    uint8_t movers[DOOR_MOVERS];
+    uint16_t part_count;
+    uint16_t object_count;
+    door_part parts[DOOR_PARTS];
+    uint32_t signs[DOOR_OBJECTS];   // DOOR_SIGN_TOLD and what a press can start there
+};
+
 struct scene {
     bool entered;           // nothing counts before the first AREA
     area_record area;
@@ -67,11 +87,13 @@ struct scene {
     uint32_t bags_told;
     bool chests_told;
     uint32_t chests;        // chests_record
+    door_states doors;
 };
 
 void scene_clear(scene& s);
 // False when the record makes no sense here: a unit nobody announced, or more than the table holds.
 bool scene_apply(scene& s, const record& r);
+void doors_apply(door_states& s, const doors_record& r);
 const scene_unit* scene_find(const scene& s, uint32_t number);
 
 }

@@ -918,7 +918,7 @@ Online play is still early. Up to three friends join one host, over Steam or a l
   battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod and where to get it. Nobody is
   refused and nothing is downloaded.
 - **The same area.** Friends see the host's chests, and foes that hide or wait appear for them when they do for the host.
-- **Not there yet.** A door the host opens stays shut on the friend's screen.
+  A door, gate, bridge or switch stands for everybody as it does for the host, also for a friend who comes in later.
 
 ## Separate saves and settings
 

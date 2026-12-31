@@ -198,6 +198,27 @@ void fields(C& c, chests_record& r)
 }
 
 template <typename C>
+void fields(C& c, doors_record& r)
+{
+    c(r.parts);
+    c(r.objects);
+    c(r.fresh);
+    c(r.count);
+    c.ok = c.ok && r.fresh <= 1 && r.count <= DOOR_ENTRIES && r.parts <= DOOR_PARTS && r.objects <= DOOR_OBJECTS;
+    for (uint32_t i = 0; c.ok && i < r.count; ++i) {
+        door_entry& e = r.changed[i];
+        c(e.id);
+        c(e.flags);
+        const uint32_t words = door_words(e.id);
+        c.ok = c.ok && words != NO_DOOR;
+        for (uint32_t k = 0; c.ok && k < words; ++k) {
+            c(e.v[k]);
+        }
+        c.ok = c.ok && door_fits(e);
+    }
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -324,6 +345,8 @@ void body(C& c, record& r)
         return fields(c, r.line);
     case REC_CHESTS:
         return fields(c, r.chests);
+    case REC_DOORS:
+        return fields(c, r.doors);
     default:
         c.ok = false;
     }

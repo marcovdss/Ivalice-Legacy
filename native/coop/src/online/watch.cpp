@@ -5,6 +5,7 @@
 
 #include "online/bag.h"
 #include "online/chests.h"
+#include "online/doors.h"
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/lines.h"
@@ -57,6 +58,8 @@ struct watch {
     bag_block bag;
     bool chests_told;
     uint32_t chests;
+    bool doors_told;
+    door_states doors;
     told_unit units[UNITS_MAX];
     uint32_t left_out;
     uint64_t scan_at;
@@ -404,6 +407,15 @@ void tell_chests(game_reader& r, teller& t)
     }
 }
 
+void tell_doors(game_reader& r, teller& t)
+{
+    static door_states here;
+    if (doors_here(r, &here)) {
+        doors_tell(here, &g_watch.doors, !g_watch.doors_told, t.tell, t.self);
+        g_watch.doors_told = true;
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -493,6 +505,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     if (entered || now - g_watch.scan_at >= WATCH_SCAN_MS) {
         g_watch.scan_at = g_watch.party_at = now;
         tell_chests(r, t);
+        tell_doors(r, t);
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);

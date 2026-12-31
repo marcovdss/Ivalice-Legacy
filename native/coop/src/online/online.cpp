@@ -10,6 +10,7 @@
 #include "ilc/version.h"
 #include "online/bag.h"
 #include "online/chests.h"
+#include "online/doors.h"
 #include "online/foes.h"
 #include "online/friends.h"
 #include "online/gear.h"
@@ -1052,6 +1053,7 @@ void show_world(uint64_t now)
                 foes_step(r, g_scene, foe_calls_at(g_image), now);
             }
             chests_step(g_scene, visit_worlds(), chest_calls_at(g_image));
+            doors_step(r, g_scene, visit_worlds(), door_calls_at(g_image), now);
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
