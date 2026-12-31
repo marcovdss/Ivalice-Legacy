@@ -673,7 +673,7 @@ element it fears in that time, or while it charges, and the move is lost: the fo
 Broken for 10. Wither, Addle, Expose and Shear do the same when they land. Spells, Fangs, motes, class skills, and weapons
 or ammunition with that element all count. A foe that fears no element, like the Judges and Vayne, loses the move to Dispel or
 a Dispel Mote, even when it has no buff to lose. Gilgamesh also loses it to a Steal that lands. A foe never loses two big
-moves in a row. This covers 1,307 moves of 364 kinds of foe, with most bosses, hunts and Kings among them, and the great
+moves in a row. This covers 1,309 moves of 364 kinds of foe, with most bosses, hunts and Kings among them, and the great
 moves of the late bosses now have such a pause too. A few moves cannot be broken.
 
 **Status resistance.** Bosses, hunts and Kings build up resistance to the party's control ailments. Each time Stop,
