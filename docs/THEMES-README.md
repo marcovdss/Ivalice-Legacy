@@ -6,7 +6,7 @@ the gauges and the status icons. It never changes what the HUD does or where thi
 
 ## Choosing a theme
 
-In game: **Mod Menu > Ivalice Legacy > Co-op > HUD > HUD theme**. The row shows the theme in use; press it to switch to
+In game: **Mod Menu > Ivalice Legacy > Screen > HUD theme**. The row shows the theme in use; press it to switch to
 the next one. The new look is built in the background and swapped in between two frames, normally within a second of
 the press. If the chosen theme cannot be used, the HUD draws Bold Modern and the row
 says so: a theme that was already broken when the folder was read is not in the list, so the row shows its folder

@@ -279,13 +279,6 @@ function L.readGuests() local _, guests = L.readParty(); return guests or 0 end
 function L.readMembers() local _, _, members = L.readParty(); return members end
 L.eligibleReader, L.guestReader, L.memberReader = L.readEligible, L.readGuests, L.readMembers
 
--- Can the EXP share act? An injected reader counts as able; the defaults need FPES live.
-function L.expAvailable()
-  if type(L.eligibleReader) ~= 'function' then return false end
-  if L.eligibleReader ~= L.readEligible then return true end
-  return L.fpesActive()
-end
-
 -- members comes from the party layout; Instanced Foes' main-character count is the fallback. Any missing or unreadable
 -- value returns nothing, so EXP is never scaled from a guess.
 function L.expInputs()
@@ -496,86 +489,34 @@ function L.onSpawn(foe, reason)
   if L.enqueue(foe.lifeId) then L.schedule() end
 end
 
-L.MENU_ID = 'IvaliceLegacyFoes'
-L.RESIST_FILE = 'scripts/config/IvaliceLegacy/status_resist.json'
--- Status resistance is another script with its own Lua state: this page asks on a flag it owns and reads the answer
--- from the flags that module owns.
-L.RESIST_REQUEST = 'IvaliceLegacy.resist.enabled'
-L.RESIST_STATE = 'IvaliceLegacy.resist.state.enabled'
-L.RESIST_MODE = 'IvaliceLegacy.resist.state.mode'
-L.RESIST_ROW = 'statusResist'
+-- Rows of the co-op page, which runs in another Lua state: it asks on flags of its own and reads the state flags made here.
+L.SWITCHES = {
+  foeVariation = {ask = 'IvaliceLegacy.foes.variation', state = 'IvaliceLegacy.foes.state.variation'},
+  expShare = {ask = 'IvaliceLegacy.foes.expShare', state = 'IvaliceLegacy.foes.state.expShare'},
+}
 
-local function readFlag(name)
-  if not (event and event.getFlag) then return nil end
-  local ok, v = pcall(event.getFlag, name)
-  return ok and v or nil
+-- Cause 2 is a deleted flag: the loader empties them all while the game closes.
+local function followSwitch(key, switch)
+  switch.watched = pcall(event.registerFlagCallback, switch.ask, function(cause, value)
+    if cause == 2 or (value ~= 0 and value ~= 1) or value == L.settings[key] then return end
+    L.settings[key] = math.tointeger(value)
+    pcall(event.setFlag, switch.state, L.settings[key])
+    L.saveOwnSettings()
+  end)
 end
 
--- The module's own answer when it is running, else its settings file (on without one).
-function L.resistEnabled()
-  local live = readFlag(L.RESIST_STATE)
-  if live == 0 or live == 1 then return live end
-  local data = config and config.loadJson and config.loadJson(L.RESIST_FILE)
-  return type(data) == 'table' and integerIn(data.enabled, 0, 1, 1) or 1
-end
-
-function L.setResist(value)
-  if event and event.setFlag then pcall(event.setFlag, L.RESIST_REQUEST, value) end
-  if readFlag(L.RESIST_MODE) == 'broken' and modmenu and modmenu.setValue then
-    pcall(modmenu.setValue, L.MENU_ID, L.RESIST_ROW, 0)
+function L.startSwitches(tries)
+  if not (event and event.createFlag and event.getFlag and event.registerFlagCallback) then return end
+  local waits = false
+  for key, switch in pairs(L.SWITCHES) do
+    pcall(event.createFlag, switch.state, L.settings[key])
+    local ok, asked = pcall(event.getFlag, switch.ask)
+    if not switch.watched and ok and asked ~= nil then followSwitch(key, switch) end
+    waits = waits or not switch.watched
   end
-  if config and config.saveJson then
-    local ok, failure = pcall(config.saveJson, L.RESIST_FILE, {enabled = value})
-    if not ok or failure == false then log('status resistance switch was not saved (' .. tostring(failure) .. ')') end
+  if waits and tries > 0 and event.executeAfterMs then
+    event.executeAfterMs(1000, function() L.startSwitches(tries - 1) end)
   end
-end
-
--- The request flag starts at what the module (or its file) says, so creating it changes nothing.
-function L.resistFlags()
-  if event and event.createFlag then pcall(event.createFlag, L.RESIST_REQUEST, L.resistEnabled()) end
-end
-
--- Keeps the row on the module's real state, including Off after an error.
-function L.watchResist(tries)
-  if L.resistWatched or not (event and event.registerFlagCallback) then return end
-  if readFlag(L.RESIST_STATE) ~= nil then
-    L.resistWatched = true
-    pcall(event.registerFlagCallback, L.RESIST_STATE, function(cause, value)
-      if cause ~= 2 and (value == 0 or value == 1) and modmenu and modmenu.setValue then
-        pcall(modmenu.setValue, L.MENU_ID, L.RESIST_ROW, value)
-      end
-    end)
-  elseif tries > 0 and event.executeAfterMs then
-    event.executeAfterMs(1000, function() L.watchResist(tries - 1) end)
-  end
-end
-
-function L.page()
-  local function row(id, label, help, default)
-    return {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = default, help = help,
-            callback = function(modId, fieldId, value) L.settings[fieldId] = value end}
-  end
-  return {
-    id = L.MENU_ID, name = 'Foes', group = {id = 'IvaliceLegacy', name = 'Ivalice Legacy'},
-    save = {label = 'Save settings', callback = function(_, values)
-      for key, value in pairs(values) do if L.settings[key] ~= nil then L.settings[key] = value end end
-      L.saveOwnSettings()
-    end},
-    schema = {
-      row('foeVariation', 'Foe variation',
-        'On: each foe rolls its own HP, MP and size, and ordinary foes also roll Vitality and Defence. Marks, bosses and Kings keep both, and Kings threaten the party.',
-        L.settings.foeVariation),
-      row('expShare', L.expAvailable() and 'EXP share' or 'EXP share (not active)',
-        'On: foe EXP is scaled so every party member earns what a native active member would. Off: foe EXP is left as it is.'
-        .. (L.expAvailable() and '' or ' This has no effect now: Full Party EXP Share is not detected.'),
-        L.settings.expShare),
-      {id = L.RESIST_ROW, label = 'Status resistance', type = 'toggle', options = {'Off', 'On'},
-       default = L.resistEnabled(), callback = function(_, _, value) L.setResist(value) end,
-       help = 'On: on bosses, hunts and Kings each control ailment lasts shorter than the last, and one that leaves '
-         .. 'gives 30 seconds of immunity to it. Silence on them lifts after 60 seconds. Takes effect at once. If it turns itself Off, it stopped after an error ' ..
-         'and stays off until the game restarts; hook.log has the details.'},
-    },
-  }
 end
 
 function L.loadKinds()
@@ -635,12 +576,7 @@ function L.begin(foes)
       L.refreshDynamic()
     end)
   end
-  L.resistFlags()
-  if modmenu and modmenu.addTable then
-    local ok = modmenu.addTable(L.page())
-    if not ok then log('Mod Menu page was not registered') end
-  end
-  L.watchResist(60)
+  L.startSwitches(60)
   local context = L.currentContext()
   log(string.format('ready (location %s%s%s, story %s, dynamic bosses %s)', tostring(context.location),
     context.town and ', town' or '', context.trial and ', trial' or '', tostring(context.story),

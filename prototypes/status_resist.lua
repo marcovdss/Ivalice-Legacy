@@ -541,7 +541,7 @@ function S.view(address)
 end
 
 -- ---------------------------------------------------------------- settings
--- The switch sits on the Foes page and the two diagnostics under Co-op > Advanced > Developer; they ask through flags.
+-- The switch and the two diagnostics stand on the co-op page, which runs in another Lua state and asks through flags.
 local function bit(value, fallback)
   if math.type(value) == 'float' and value == math.floor(value) then value = math.tointeger(value) end
   if value == 0 or value == 1 then return value end

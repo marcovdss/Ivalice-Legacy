@@ -39,7 +39,7 @@ local ok, why = pcall(function()
   local page = load('page').create({
     modmenu = modmenu, store = store, bridge = bridge, codec = codec, views = views, flows = flows, dialogs = dialogs,
     statusview = load('statusview'), after = event.executeAfterMs, log = print,
-    -- Insurgent's Vision's settings, read only (the Battle HUD page shows its minimap/overhead/combat-log toggles)
+    -- Insurgent's Vision's settings, read only: its No Combat Log breaks the co-op HUD
     vision = function()
       local path, fs = 'scripts/config/TheInsurgentsVisionConfig.json', rawget(_G, 'filesystem')
       if fs and fs.exists and fs.exists(path) ~= true then return nil end   -- not installed: no read at all

@@ -104,7 +104,7 @@ equals the base game's, so only the shape changes, never the overall power.
 - Gained stats are written into the save. Turning the feature off or removing the mod changes only the levels gained
   afterwards.
 - Guests, Espers and level 99 are untouched. Gear and job stat trainings add on top as before.
-- Setting: Mod Menu, Co-op, Play, **Job growth** (On by default). It works with co-op off, as long as the co-op module
+- Setting: Mod Menu, Dev, Rules, **Job growth** (On by default). It works with co-op off, as long as the co-op module
   starts with the game.
 
 
@@ -480,7 +480,7 @@ Attack and spell that lands now fills it as well, and slow weapons and long cast
 
 **In solo play** an ally with a Mist Charge can complete a chain that you started. It waits a moment, longer when another
 player could go first, and never starts a chain. The switches "Class skills" and "Allies answer chains" are under Mod Config
-> Ivalice Legacy > Co-op > Play. Class skills need the co-op module to start with the game, but not co-op itself.
+> Ivalice Legacy > Dev > Rules. Class skills need the co-op module to start with the game, but not co-op itself.
 
 
 
@@ -721,8 +721,8 @@ spell shows Immune. Silence on one of them lifts on the first hit after 60 secon
 source counts the same: spells, weapon riders and bombs, and Proficiency (Detonate's Stop and its Slow on other foes,
 Contagion's spread, reactions). Recasting an ailment that is still on never runs it past the end its
 landing was allowed. Poison, Oil, Sap, Reverse and Doom are unchanged, and so are ordinary foes. The switch is Mod
-Config > Ivalice Legacy > Foes > Status resistance (on by default). Two test options, Observe only and Clock log, sit under Co-op >
-Advanced > Developer and start Off at every launch.
+Config > Ivalice Legacy > Dev > Rules > Status resistance (on by default). Two test options, Observe only and Clock log, sit under
+Dev > Logs and start Off at every launch.
 
 **Monster family signatures.** Families fight in their own way. Rats go for the lowest Defense, and wounded Mimics
 turn on the party member furthest away.
@@ -905,8 +905,8 @@ makes reachable get proper names and descriptions.
 
 Online play is still early. Up to three friends join one host, over Steam or a local network ("Play over" on the page).
 
-- **Host Game and Join Game** are on the title screen, and as Host and Connect in Mod Config > Ivalice Legacy > Co-op >
-  Online. A friend needs no save of their own to join from the title.
+- **Host Game and Join Game** are on the title screen and in Mod Config > Ivalice Legacy > Online. A friend needs no save of
+  their own to join from the title.
 - **The password** is the text after `password =` in `IvaliceLegacy-Password.txt` in the game folder. Host and friends
   write the same text.
 - **The host answers for each friend.** "Let in: play only" gives a friend a character to play. "Let in: also people,
@@ -933,10 +933,8 @@ their own copies of their settings, so your normal game's settings stay as they 
 for The Insurgent's Companions (the whole party in towns, guest equipment collected), Hunter's Insight (a foe's drop
 names show only once you have obtained them) and Chain Benefits (see Chain rewards).
 
-**Safety page.** Mod Config > Ivalice Legacy > Co-op > Safety warns when another mod's option breaks co-op: Vision's No
+**Settings warning.** Mod Config > Ivalice Legacy shows a warning row while another mod's option breaks co-op: Vision's No
 Combat Log removes the call the co-op HUD is drawn from, and Manifesto's No Auto Pause changes the part of the game that
-co-op reads controllers from. While either is on, a warning row also appears on the first co-op page. **Restore Legacy
-settings** (press it twice to confirm) switches Developer options off, and puts the Legacy values back
-in the settings files of Vision, Manifesto, Companions and Hunter's Insight. Whether co-op is on, and your seats,
-controls and HUD choices, are not changed, and the other mods' files apply when you restart the game. Nothing here opens a window.
+co-op reads controllers from. Press the row twice to switch that option off in the other mod's settings file. It applies
+when you restart the game, and nothing else is changed.
 

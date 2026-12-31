@@ -12,7 +12,7 @@ M.ADVICE = {
   missing = 'The co-op module file was not loaded. Check that Vortex deployed x64/modules/ivalice-legacy-coop.dll, then restart the game.',
   unsupported = 'Co-op supports only the Steam build the mod was made for. It stays off so the game is left untouched.',
   blocked = 'Ivalice Together is installed. Legacy co-op stays off to protect it. Remove or disable Together, then restart the game.',
-  disabled = "Turn on 'Start co-op with the game' under Advanced, then restart the game.",
+  disabled = "Turn on 'Start co-op with the game' under Dev, Co-op, then restart the game.",
   fault = "Co-op stopped itself and the game carries on as normal. The loader's hook.log has the details.",
   error = 'The co-op module did not answer the way this script expects. Reinstall Legacy so the script and module match.',
 }
@@ -48,7 +48,7 @@ M.REASON_ADVICE = {
 
 -- The kill switch (status coop_switch): shown on the Status row while the module is otherwise fine.
 M.SWITCH_TEXT = {RELEASING = 'Co-op switching off', OFF = 'Co-op off (kill switch)'}
-M.SWITCH_ADVICE = 'Co-op is off for everyone: the game plays as normal. Press the on/off key (F8 by default) or turn Co-op back On on this page to resume.'
+M.SWITCH_ADVICE = 'Co-op is off for everyone: the game plays as normal. Press the on/off key (F8 by default) or turn Co-op On under Dev, Co-op to resume.'
 
 -- The input service ended on a fault: the module refuses "on" until the game restarts.
 M.STOPPED_TEXT = 'Stopped after an error (restart the game, see hook.log)'

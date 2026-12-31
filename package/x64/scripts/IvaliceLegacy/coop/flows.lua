@@ -471,7 +471,7 @@ function M.create(deps)
     if seat == 0 then
       rid, err = send('CAPTURE_START', 0, 0, slot)
       if not rid and err == 'BAD_FIELD' then
-        D.notify('This version of the co-op module cannot capture the on/off key. Use the Co-op switch on the main page.')
+        D.notify('This version of the co-op module cannot capture the on/off key. Use the Co-op switch under Dev, Co-op.')
         return
       end
     else

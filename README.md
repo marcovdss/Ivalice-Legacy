@@ -76,10 +76,10 @@ Up to four players share one game. The host's save is the only save. Each seat c
 command window, target cursor and gambits, on a pad or on keyboard and mouse. Players can join and leave mid-game.
 Guests walk around town with the party and get their own interaction prompt.
 
-Setup happens in game, under Mod Config > Ivalice Legacy > Co-op: seats, controls (rebindable, with clash checks),
-HUD and play options. There's no external tool and no config file to edit. Pads keep working when the window loses
-focus, and a kill switch ends co-op immediately. A Safety page warns you when another mod's options would break co-op
-and can put Legacy's settings back. Solo play works as before.
+Setup happens in game, under Mod Config > Ivalice Legacy: online play, players, controls (rebindable, with clash checks)
+and the battle HUD. Everything else sits under Dev. There's no external tool and no config file to edit. Pads keep working
+when the window loses focus, and one key ends co-op immediately. The page warns you when another mod's options would break
+co-op and can put them right. Solo play works as before.
 
 Online play works over Steam or a local network and is still early. The host picks Host Game and a friend picks Join
 Game, on the title screen or in the Mod Menu. Both write the same password in `IvaliceLegacy-Password.txt` in the game

@@ -96,7 +96,7 @@ class Layer(unittest.TestCase):
         text = '\n'.join(g.printed.values())
         self.assertIn('Legacy foes: ready', text)
         self.assertEqual(len(g.listeners), 2, 'this layer and the King spoils')
-        self.assertEqual(len(g.menus), 1)
+        self.assertEqual(len(g.menus), 0, 'its switches stand on the co-op page')
 
     def test_shipped_settings_file(self):
         import json
@@ -701,35 +701,23 @@ class Layer(unittest.TestCase):
         self.assertEqual(story.defaultStats.maxHp, 40000)
         self.assertIn('kind list', ' '.join(g.printed.values()))
 
-    def test_menu_page_and_save(self):
+    def test_the_switches_answer_the_page(self):
         rt = runtime()
         g = rt.globals()
-        page = g.menus[1]
-        ids = [row['id'] for row in page['schema'].values()]
-        self.assertEqual(ids, ['foeVariation', 'expShare', 'statusResist'])
-        self.assertEqual(page['group']['id'], 'IvaliceLegacy')
-        page['schema'][1]['callback']('IvaliceLegacyFoes', 'foeVariation', 0)
-        self.assertEqual(rt.eval('L.settings.foeVariation'), 0)
-        page['save']['callback']('IvaliceLegacyFoes', rt.table_from({'foeVariation': 0, 'expShare': 0}), True)
-        self.assertEqual((rt.eval('saved.foeVariation'), rt.eval('saved.expShare')), (0, 0))
-        self.assertEqual(sorted(rt.eval('(function() local k = {} for key in pairs(saved) do k[#k + 1] = key end return k end)()').values()),
-                         ['expShare', 'foeVariation'])
-
-    def test_the_status_resistance_switch_drives_the_module_or_its_file(self):
-        rt = runtime()
-        g = rt.globals()
-        page = g.menus[1]
-        row = page['schema'][3]
-        self.assertEqual((row['label'], row['default']), ('Status resistance', 1), 'on without a file')
-        row['callback']('IvaliceLegacyFoes', 'statusResist', 0)
-        self.assertEqual(rt.eval("files['scripts/config/IvaliceLegacy/status_resist.json'].enabled"), 0)
-        self.assertEqual(rt.eval('L.resistEnabled()'), 0)
-        rt.execute("calls = {} flagsSeen = {} event.getFlag = function(n) return flagsSeen[n] end "
-                   "event.setFlag = function(n, v) calls[#calls + 1] = n .. '=' .. v return true end")
-        rt.execute("flagsSeen['IvaliceLegacy.resist.state.enabled'] = 1")
-        self.assertEqual(rt.eval('L.resistEnabled()'), 1, 'the running module wins over the file')
-        row['callback']('IvaliceLegacyFoes', 'statusResist', 0)
-        self.assertEqual(rt.eval('calls[1]'), 'IvaliceLegacy.resist.enabled=0')
+        self.assertIsNone(g.menus[1], 'the rows stand on the co-op page')
+        rt.execute('''asked = {['IvaliceLegacy.foes.variation'] = 1} watch = {}
+          event.getFlag = function(n) return asked[n] end
+          event.createFlag = function(n, v) if asked[n] == nil then asked[n] = v end return true end
+          event.setFlag = function(n, v) asked[n] = v return true end
+          event.registerFlagCallback = function(n, f) watch[n] = f end''')
+        rt.execute('L.startSwitches(0)')
+        self.assertEqual((g.asked['IvaliceLegacy.foes.state.variation'], g.asked['IvaliceLegacy.foes.state.expShare']), (1, 1))
+        self.assertIsNone(g.watch['IvaliceLegacy.foes.expShare'], 'nobody asks yet')
+        g.watch['IvaliceLegacy.foes.variation'](2, 0)
+        self.assertEqual(rt.eval('L.settings.foeVariation'), 1, 'the game closes')
+        g.watch['IvaliceLegacy.foes.variation'](0, 0)
+        self.assertEqual((rt.eval('L.settings.foeVariation'), rt.eval('saved.foeVariation'), rt.eval('saved.expShare')), (0, 0, 1))
+        self.assertEqual(g.asked['IvaliceLegacy.foes.state.variation'], 0)
 
     def test_stored_settings_are_read(self):
         rt = S.lua()
@@ -974,7 +962,7 @@ class Layer(unittest.TestCase):
         rt = runtime()
         self.assertFalse(rt.eval('L.fpesActive()'))
         self.assertIsNone(rt.eval('L.readEligible()'))
-        self.assertFalse(rt.eval('L.expAvailable()'))
+        self.assertFalse(rt.eval('L.fpesActive()'))
         foe = common(rt, stats=self.exp_stats(), additive=self.exp_additive())
         spawn_and_settle(rt, foe)
         self.assertEqual((foe.defaultStats.experience, foe.additiveStats.experience), (100, 4))
@@ -1044,12 +1032,6 @@ class Layer(unittest.TestCase):
         self.assertIsNone(foe.defaultStats.experience)
 
     def test_exp_row_in_the_menu_and_the_stored_setting(self):
-        rt = runtime()
-        page = rt.globals().menus[1]
-        row = [r for r in page['schema'].values() if r['id'] == 'expShare'][0]
-        self.assertEqual(row['default'], 1)
-        page['save']['callback']('IvaliceLegacyFoes', rt.table_from({'expShare': 0}), True)
-        self.assertEqual(rt.eval('saved.expShare'), 0)
         rt = S.lua()
         g = rt.globals()
         g.files['scripts/config/IvaliceLegacy/foes.json'] = rt.table_from({'expShare': 0})
@@ -1250,16 +1232,6 @@ class Layer(unittest.TestCase):
         spawn_and_settle(rt, nan)
         self.assertNotEqual(nan.defaultStats.experience, nan.defaultStats.experience)   # still NaN: untouched
 
-    def test_exp_row_says_it_is_inactive_until_exp_share_is_available(self):
-        rt = runtime()
-        row = [r for r in rt.eval('L.page()')['schema'].values() if r['id'] == 'expShare'][0]
-        self.assertIn('not active', row['label'])
-        self.assertIn('no effect now', row['help'])
-        rt.execute('L.eligibleReader = function() return 6 end')
-        row = [r for r in rt.eval('L.page()')['schema'].values() if r['id'] == 'expShare'][0]
-        self.assertEqual(row['label'], 'EXP share')
-        self.assertNotIn('no effect', row['help'])
-
     def test_trial_predicate_hook_replaces_the_id_range(self):
         rt = runtime()
         self.assertEqual(rt.eval('L.isTrial(1200)'), True)
@@ -1400,7 +1372,7 @@ class Layer(unittest.TestCase):
         E = 0xFFFF
         rt = runtime(party=dict(PARTY, count=4))
         self.party_memory(rt, [0, 1, 2, 3, 4, 5, E, E, E])
-        self.assertTrue(rt.eval('L.expAvailable()'))
+        self.assertTrue(rt.eval('L.fpesActive()'))
         foe = common(rt, stats=self.exp_stats(), additive=self.exp_additive())
         spawn_and_settle(rt, foe)
         self.assertEqual(foe.defaultStats.experience, 200)                     # six share, a native party of three: x2

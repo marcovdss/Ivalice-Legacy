@@ -26,42 +26,34 @@ def player_page(i):
 
 TREE = [
     ('status', 'statusButton'),
-    ('coop', 'toggle'),
     ('safetyWarn', 'statusButton'),
     ('opCancel', 'button'),
-    ('players', 'submenu', [('opCancelPlayers', 'button'), player_page(1), player_page(2), player_page(3), player_page(4),
-                            ('keyboardSeat', 'carousel')]),
     ('online', 'submenu', [('onlineStatus', 'statusButton'), ('onlineAsks', 'statusButton'), ('onlineLetPlay', 'button'),
                            ('onlineLetAll', 'button'), ('onlineNo', 'button')] +
      [row for i in (1, 2, 3) for row in [(f'onlineFriend{i}', 'statusButton'), (f'onlineExtra{i}', 'toggle'), (f'onlineRemove{i}', 'statusButton')]] +
      [('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'),
       ('onlineStop', 'button'), ('onlineLeave', 'button')]),
-    ('play', 'submenu', [('sharedCamera', 'toggle'), ('guestInteractions', 'toggle'), ('townView', 'carousel'),
-                         ('waitPause', 'carousel'), ('guestPause', 'toggle'), ('jobGrowth', 'toggle'),
-                         ('classSkills', 'toggle'), ('allyAnswers', 'toggle')]),
-    ('hud', 'submenu', [
-        ('hudStatus', 'statusButton'),
-        ('hudPreset', 'carousel'),
-        ('hudTheme', 'statusButton'),
-        ('hudStatusIcons', 'carousel'),
-        ('hudElements', 'submenu', [('hud_partyTimers', 'toggle'), ('hud_guestCursors', 'toggle'),
-                                    ('hud_seatLines', 'toggle'), ('hud_circlesOff', 'toggle'),
-                                    ('hud_seatDiamonds', 'toggle'), ('hud_battleLog', 'toggle'),
-                                    ('hud_targetInfo', 'toggle')]),
-        ('hudLog', 'submenu', [('hudLogCompact', 'carousel'), ('hudLogExpanded', 'carousel'), ('hudLogFade', 'carousel'),
-                               ('hudLogExpand', 'carousel'), ('hudLogFilter', 'carousel'), ('hudLogSeat', 'carousel')]),
-        ('colourMode', 'carousel')]),
-    ('controls', 'submenu', [('killSwitch', 'statusButton'), ('opCancelControls', 'button')] +
-     [controls_page(i) for i in range(1, 5)]),
-    ('safety', 'submenu', [('safetyVision', 'statusButton'), ('safetyManifesto', 'statusButton'),
-                           ('safetyRestore', 'button'), ('safetyResult', 'statusButton')]),
-    ('advanced', 'submenu', [
-        ('keepRunning', 'toggle'), ('moduleOn', 'toggle'),
-        ('diagInteractions', 'statusButton'), ('devMode', 'toggle'),
-        ('devOptions', 'submenu', [
-            ('diagModule', 'statusButton'), ('statusArmed', 'statusButton'), ('diagFile', 'statusButton'),
-            ('logPath', 'statusButton'), ('logLevel', 'toggle'),
-            ('resistObserve', 'toggle'), ('resistClockLog', 'toggle')])]),
+    ('players', 'submenu', [('opCancelPlayers', 'button'), player_page(1), player_page(2), player_page(3), player_page(4),
+                            ('keyboardSeat', 'carousel')]),
+    ('controls', 'submenu', [('opCancelControls', 'button')] + [controls_page(i) for i in range(1, 5)]),
+    ('screen', 'submenu', [('hudPreset', 'carousel'), ('hudTheme', 'statusButton')]),
+    ('sharedCamera', 'toggle'),
+    ('guestInteractions', 'toggle'),
+    ('dev', 'submenu', [
+        ('devCoop', 'submenu', [('coop', 'toggle'), ('townView', 'carousel'), ('waitPause', 'carousel'), ('guestPause', 'toggle'),
+                                ('killSwitch', 'statusButton'), ('opCancelDev', 'button'), ('keepRunning', 'toggle'), ('moduleOn', 'toggle')]),
+        ('devRules', 'submenu', [('jobGrowth', 'toggle'), ('classSkills', 'toggle'), ('allyAnswers', 'toggle'), ('foeVariation', 'toggle'),
+                                 ('expShare', 'toggle'), ('statusResist', 'toggle')]),
+        ('devScreen', 'submenu', [
+            ('hudStatusIcons', 'carousel'),
+            ('hudElements', 'submenu', [('hud_partyTimers', 'toggle'), ('hud_guestCursors', 'toggle'),
+                                        ('hud_seatLines', 'toggle'), ('hud_circlesOff', 'toggle'),
+                                        ('hud_seatDiamonds', 'toggle'), ('hud_battleLog', 'toggle'),
+                                        ('hud_targetInfo', 'toggle')]),
+            ('hudLog', 'submenu', [('hudLogCompact', 'carousel'), ('hudLogExpanded', 'carousel'), ('hudLogFade', 'carousel'),
+                                   ('hudLogExpand', 'carousel'), ('hudLogFilter', 'carousel'), ('hudLogSeat', 'carousel')]),
+            ('colourMode', 'carousel')]),
+        ('devLogs', 'submenu', [('logLevel', 'toggle'), ('resistObserve', 'toggle'), ('resistClockLog', 'toggle')])]),
 ]
 
 # The player-facing value rows: id -> (label, options, default index). The shipped defaults are the native defaults.
@@ -106,7 +98,9 @@ VALUE_ROWS = {
     'colourMode': ('Player colours', ['By character', 'By player'], 0),
     'keepRunning': ('Keep running in background', ['Off', 'On'], 1),
     'moduleOn': ('Start co-op with the game', ['Off', 'On'], 1),
-    'devMode': ('Developer options', ['Off', 'On'], 0),
+    'foeVariation': ('Foe variation', ['Off', 'On'], 1),
+    'expShare': ('EXP share', ['Off', 'On'], 1),
+    'statusResist': ('Status resistance', ['Off', 'On'], 1),
     'logLevel': ('Log detail', ['Normal', 'Verbose'], 0),
     'resistObserve': ('Status resistance: observe only', ['Off', 'On'], 0),
     'resistClockLog': ('Status resistance: clock log', ['Off', 'On'], 0),
@@ -128,25 +122,12 @@ class TreeTest(unittest.TestCase):
     def test_the_exact_tree(self):
         self.assertEqual(self.env.tree(), TREE)
 
-    def test_the_row_counts(self):
-        tree = self.env.tree()
-        top = {r[0]: r for r in tree}
-        self.assertEqual([r[0] for r in tree if r[1] == 'submenu'], ['players', 'online', 'play', 'hud', 'controls', 'safety', 'advanced'])
-
-        def leaves(rows):
-            return [r for r in rows if r[1] not in ('submenu', 'button')]
-
-        first_level = (leaves(tree) + leaves(top['players'][2]) + leaves(top['play'][2]) + leaves(top['hud'][2]) +
-                       [x for r in top['players'][2] if r[1] == 'submenu' for x in leaves(r[2])])
-        self.assertEqual(len(first_level), 2 + 1 + 1 + 11 + 8 + 5 + 3, 'status, co-op, the hidden settings warning; keyboard; P1 two rows and 3 x 3 player rows; 8 rules; 5 HUD rows (status, preset, theme, status icons, colours); 3 guest checks')
-        player_facing = [r for r in walk([x for x in tree if x[0] not in ('controls', 'advanced')])
-                         if r[1] not in ('submenu', 'button')]
-        self.assertEqual(len(player_facing), 2 + 1 + 1 + 11 + 8 + 5 + 7 + 6 + 3 + 3 + 12,
-                         'with the Online page, the Elements and Battle log pages and the Safety page (three status rows, no button)')
-        for page_id in ('players', 'online', 'play', 'hud', 'controls', 'safety', 'advanced'):
-            for r in walk(top[page_id][2]):
-                if r[1] == 'submenu':
-                    self.assertLessEqual(len(r[2]), 25, r[0] + ' stays a page the Mod Menu takes')
+    def test_the_first_page_is_short(self):
+        rows = [r[0] for r in self.env.tree() if self.env.row(r[0]).visible is not False]
+        self.assertEqual(rows, ['players', 'controls', 'screen', 'sharedCamera', 'guestInteractions', 'dev'], 'and Online once it can be used')
+        for r in walk(self.env.tree()):
+            if r[1] == 'submenu':
+                self.assertLessEqual(len(r[2]), 25, r[0] + ' stays a page the Mod Menu takes')
 
     def test_ids_are_unique_and_registered_once(self):
         ids = [r[0] for r in walk(self.env.tree())]
@@ -179,7 +160,8 @@ class TreeTest(unittest.TestCase):
                 'diagnostics', 'seatToggleKey2', 'seatState2', 'seatPark1', 'hudIdentify1',
                 'hudIdentify2', 'hudOn', 'visionMinimap', 'visionOverheadHp', 'visionOverheadStatus', 'visionCombatLog',
                 'hudDividerVision', 'playerColour1', 'characterColour_VAAN', 'uiSounds1', 'uiSounds2', 'seatDivider1',
-                'hud_partyShrink', 'hud_aoeRing']
+                'hud_partyShrink', 'hud_aoeRing', 'play', 'hud', 'safety', 'advanced', 'hudStatus', 'devMode', 'diagModule', 'statusArmed',
+                'diagFile', 'logPath', 'diagInteractions', 'safetyRestore', 'safetyResult']
         for g in gone:
             self.assertNotIn(g, ids, g)
         self.assertFalse([i for i in ids if i.startswith(('playerColour', 'characterColour', 'uiSounds', 'vision'))])
@@ -202,15 +184,13 @@ class TreeTest(unittest.TestCase):
                       'Works solo and with co-op off too', 'Applies from the next launch.\n'):
             self.assertNotIn(wrong, everything, wrong)
         restart = [i for i, t in texts.items() if re.search(r'next launch|restart the game', t, re.I)]
-        self.assertEqual(restart, ['safetyVision', 'safetyManifesto', 'safetyRestore', 'safetyResult', 'moduleOn'],
-                         'only the start-with-the-game switch and the Safety rows (other mods apply at start) say restart')
+        self.assertEqual(restart, ['moduleOn'], 'only the start-with-the-game switch')
         self.assertIn('restart the game', texts['moduleOn'])
         self.assertIn('not when co-op is Off at start', texts['keepRunning'])
         self.assertIn('Windowed and borderless only', texts['keepRunning'])
         self.assertIn('controller keeps working', texts['keepRunning'])
         self.assertIn('no restart', texts['coop'])
         self.assertIn('F8', texts['coop'])
-        self.assertIn('hook.log', texts['logPath'])
         self.assertIn('Off at each launch', texts['resistObserve'])
         self.assertIn('Seat diamonds is Off', texts['bind1_IDENTIFY'])
         self.assertIn('Seat diamonds is Off', texts['bind2_IDENTIFY'])
@@ -226,8 +206,9 @@ class TreeTest(unittest.TestCase):
     def test_registration_holds_for_the_blocked_views_too(self):
         mod = self.env.page_mod
         hidden = list(mod.SETTINGS_ROWS.values())
-        self.assertEqual(hidden, ['coop', 'players', 'play', 'hud', 'controls', 'keepRunning'])
-        self.assertNotIn('advanced', hidden)
+        self.assertNotIn('dev', hidden)
+        self.assertNotIn('devCoop', hidden)
+        self.assertTrue(set(hidden) <= {r[0] for r in walk(self.env.tree())})
         self.assertNotIn('moduleOn', hidden, 'the start-with-the-game switch stays reachable to bring the module back')
 
 
@@ -246,7 +227,7 @@ class MenuRulesTest(unittest.TestCase):
     def test_set_active_only_on_value_rows(self):
         self.mm.setActive('IvaliceLegacyCoop', 'coop', True)                 # a toggle: fine
         self.mm.setActive('IvaliceLegacyCoop', 'hudPreset', False)           # a carousel: fine
-        for row in ('status', 'seatPad2', 'bind2_CONFIRM', 'killSwitch', 'opCancel', 'players', 'devOptions'):
+        for row in ('status', 'seatPad2', 'bind2_CONFIRM', 'killSwitch', 'opCancel', 'players', 'devLogs'):
             text = self.refused(self.mm.setActive, row, True)
             self.assertIn('it is not an owned value row', text, row)
             self.assertIn(f"IvaliceLegacyCoop.{row}", text)
@@ -314,8 +295,7 @@ class RefreshTest(unittest.TestCase):
         self.settle()
         for rid in ('sharedCamera', 'hudPreset', 'coop', 'keepRunning'):
             self.assertIs(rows[rid].active, False, f'{rid}: no module yet')
-        for rid in ('moduleOn', 'devMode'):
-            self.assertIsNone(rows[rid].active, f'{rid} is never greyed: it can bring the module back')
+        self.assertIsNone(rows['moduleOn'].active, 'never greyed: it can bring the module back')
         env.go_ready()
         self.settle()
         for rid in ('sharedCamera', 'hudPreset', 'coop', 'keepRunning', 'seatPark2'):
@@ -323,6 +303,9 @@ class RefreshTest(unittest.TestCase):
         env.store.readOnly = True
         self.settle()
         self.assertIs(rows['sharedCamera'].active, False, 'a read-only file greys the settings')
+        self.assertIs(rows['status'].visible, True)
+        env.P.view = env.lua.table_from({'kind': 'ok', 'text': 'Ready'})
+        self.assertEqual(env.P.statusText(), 'Settings cannot be changed')
         self.assertIs(rows['coop'].active, True, 'the live switch is a command, not a setting: not greyed by the file')
 
     def test_every_view_and_flag_redraws_without_refusals(self):
@@ -363,22 +346,14 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual([rows[i].value for i in ('waitPause', 'townView', 'guestPause', 'seatPark3', 'seatCharacter4',
                                                   'keyboardSeat', 'coop')], [1, 1, 0, 0, 0, 4, 0])
 
-    def test_the_developer_page_and_the_status_rows_are_shown_or_hidden(self):
-        env, rows = self.env, self.env.menu.rows
-        self.view('ok')
-        self.settle()
-        self.assertIs(rows['devOptions'].visible, False)
-        env.store.state.diagnostics.developer = True
-        self.settle()
-        self.assertIs(rows['devOptions'].visible, True)
-        self.view('missing')
-        self.settle()
-        self.assertIs(rows['players'].visible, False)
-        self.assertIs(rows['keepRunning'].visible, False)
-        self.view('disabled')
-        self.settle()
-        self.assertIs(rows['players'].visible, True)
-        self.assertIsNone(rows['advanced'].visible, 'Advanced is never hidden')
+    def test_what_is_shown_follows_the_module(self):
+        rows = self.env.menu.rows
+        shown = {'ok': (False, True), 'missing': (True, False), 'disabled': (True, True)}
+        for kind, (status, players) in shown.items():
+            self.view(kind)
+            self.settle()
+            self.assertEqual((rows['status'].visible, rows['players'].visible, rows['keepRunning'].visible), (status, players, players), kind)
+        self.assertIsNone(rows['dev'].visible, 'Dev is never hidden')
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires lupa')
@@ -536,12 +511,30 @@ class RowBehaviourTest(unittest.TestCase):
         self.assertIs(self.st.state.keepRunning, False)
         self.assertIs(self.st.state.diagnostics.developer, False)
 
-    def test_developer_rows(self):
-        self.change('devMode', 1)
+    def test_log_detail(self):
         self.change('logLevel', 1)
-        d = self.st.state.diagnostics
-        self.assertEqual((d.developer, self.st.state.logLevel), (True, 'VERBOSE'))
-        self.assertEqual((d.hudTestDraw, d.disarm.render, d.disarm.camera), (False, False, False))
+        self.assertEqual((self.st.state.diagnostics.developer, self.st.state.logLevel), (False, 'VERBOSE'))
+
+    def test_the_rules_of_other_scripts(self):
+        env = self.env
+        env.lua.execute('''FLAGS, SAVED, LOADED = {}, {}, {['scripts/config/IvaliceLegacy/foes.json'] = {expShare = 0}}
+          event = {getFlag = function(n) return FLAGS[n] end, setFlag = function(n, v) FLAGS[n] = v return true end,
+                   createFlag = function(n, v) if FLAGS[n] == nil then FLAGS[n] = v end return true end}
+          config = {loadJson = function(p) return LOADED[p] end, saveJson = function(p, t) SAVED[p] = t return true end}''')
+        mod, flags = env.page_mod, env.lua.globals().FLAGS
+        mod.rulesCreate()
+        self.assertEqual([mod.ruleValue(k) for k in ('foeVariation', 'expShare', 'statusResist')], [1, 0, 1])
+        self.assertEqual(flags['IvaliceLegacy.foes.expShare'], 0, 'asking begins with what is saved')
+        self.assertIs(mod.ruleSet('expShare', 1)[0], False, 'that script is not running')
+        for state in ('foes.state.variation', 'foes.state.expShare', 'resist.state.enabled'):
+            flags['IvaliceLegacy.' + state] = 1
+        self.assertIs(mod.ruleSet('foeVariation', 0), True)
+        self.assertEqual((flags['IvaliceLegacy.foes.variation'], mod.ruleValue('foeVariation')), (0, 1), 'shown once the script took it')
+        self.assertIs(mod.ruleSet('statusResist', 0), True)
+        saved = env.lua.globals().SAVED['scripts/config/IvaliceLegacy/status_resist.json']
+        self.assertEqual((flags['IvaliceLegacy.resist.enabled'], saved.enabled), (0, 0))
+        flags['IvaliceLegacy.resist.state.mode'] = 'broken'
+        self.assertIn('after an error', mod.ruleSet('statusResist', 1)[1])
 
     def test_the_controls_pages_use_proper_pad_names(self):
         env = self.env
@@ -604,7 +597,7 @@ class RowBehaviourTest(unittest.TestCase):
     def test_status_advice_names_the_current_rows(self):
         S = self.env.S
         self.assertNotIn('Co-op on to', S.SWITCH_ADVICE)
-        self.assertIn('Co-op back On', S.SWITCH_ADVICE)
+        self.assertIn('Co-op On under Dev', S.SWITCH_ADVICE)
         self.assertIn('Start co-op with the game', S.ADVICE.disabled)
         self.assertNotIn('The log file', S.ADVICE.fault)
         self.assertNotIn('Co-op module switch', S.ADVICE.disabled)
@@ -655,7 +648,6 @@ class InputStoppedTest(unittest.TestCase):
         note = self.env.last_note()
         self.assertIn(self.S.STOPPED_ADVICE, note)
         self.assertNotIn('turn Co-op back On', note)
-        self.assertEqual(self.P.renderOffReason()[1], self.S.STOPPED_ADVICE)
 
     def test_the_switch_still_reads_as_off_after_a_plain_kill(self):
         self.native.coopSwitch = 2
@@ -735,10 +727,12 @@ class GuestIssueTest(unittest.TestCase):
         self.st.state.keyboardSeat = 0
         env.P.refresh()
         self.assertEqual(env.calls.status['seatIssue2'], 'No controller: press Controller to pair one')
+        env.go_ready()
+        env.P.refresh()
+        self.assertIs(env.menu.rows['seatIssue2'].visible, True)
         self.seat(2).device = env.lt({'kind': 'XINPUT', 'slot': 1})
         env.P.refresh()
-        self.assertEqual(env.calls.status['seatIssue2'], 'OK')
-        env.go_ready()
+        self.assertIs(env.menu.rows['seatIssue2'].visible, False, 'nothing to say')
         env.P.view = env.lua.table_from({'kind': 'ok', 'text': 'Ready'})
         env.P.explain()
         note = env.last_note()
@@ -799,24 +793,15 @@ class TimerRefreshTest(unittest.TestCase):
 
 VISION = 'scripts/config/TheInsurgentsVisionConfig.json'
 MANIFESTO = 'scripts/config/TheInsurgentsManifestoConfig.lua'
-COMPANIONS = 'scripts/config/TheInsurgentsCompanionsConfig.lua'
-INSIGHT = 'scripts/config/HuntersInsightConfig.lua'
 VISION_TEXT = ('{\r\n    "customFieldOfView": {\r\n        "parameter": 60.0,\r\n        "state": true\r\n    },\r\n'
                '    "noCombatLog": {\r\n        "state": %s\r\n    },\r\n    "noMinimap": {\r\n        "state": true\r\n    }\r\n}\r\n')
 MANIFESTO_TEXT = ('local configStates = {\r\n  trueInvisibility = true,\r\n  noAutoPause = %s,\r\n  noAutoSave = false\r\n}\r\n\r\n'
                   'local configParameters = {\r\n  customAutoSheatheDelay = 1\r\n}\r\n\r\nreturn configStates, configParameters\r\n')
-COMPANIONS_TEXT = ('local configStates = {\r\n  partyInTowns = %s,\r\n  partyEquipmentInTowns = false,\r\n  esperWithFullParty = true,\r\n'
-                   '  collectGuestEquipment = %s\r\n}\r\n\r\nlocal configParameters = {\r\n  --0:Leader Only, 1:Full Party\r\n'
-                   '  partyInTowns = %s,\r\n\r\n  --0:Hide, 1:Show\r\n  partyEquipmentInTowns = 0\r\n}\r\n\r\n'
-                   'return configStates, configParameters\r\n')
-INSIGHT_TEXT = ('local config = {\n  x = 0,\n  scale = 0.75,\n  alwaysShowItems = %s\n}\n\nreturn config\n\n--[[ NOTES:\n'
-                '  alwaysShowItems = true\n  scale = 1.0\n]]\n')
 LOAD = 'function(src) local f = assert(load(src, "=x", "t", {})); return f() end'
 
 
-def settings_files(vision='false', manifesto='false', towns='true', guest='true', param='1', insight='false'):
-    return {VISION: VISION_TEXT % vision, MANIFESTO: MANIFESTO_TEXT % manifesto,
-            COMPANIONS: COMPANIONS_TEXT % (towns, guest, param), INSIGHT: INSIGHT_TEXT % insight}
+def settings_files(vision='false', manifesto='false'):
+    return {VISION: VISION_TEXT % vision, MANIFESTO: MANIFESTO_TEXT % manifesto}
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires lupa')
@@ -832,14 +817,12 @@ class SafetyPageTest(unittest.TestCase):
             env.P.refresh()
 
     def restore(self, env):
-        press = env.P.rows.safetyRestore.apply
-        press(None)
-        press(None)
+        press = env.P.safetyPress
+        press()
+        press()
 
     def test_no_warning_when_both_options_are_off(self):
         env = self.make()
-        self.assertEqual(env.P.visionText(), 'Off')
-        self.assertEqual(env.P.manifestoText(), 'Off')
         self.assertEqual(env.P.warnText(), 'None')
         self.settle(env)
         self.assertIs(env.menu.rows['safetyWarn'].visible, False)
@@ -849,14 +832,11 @@ class SafetyPageTest(unittest.TestCase):
         env = self.make()
         env.vision_doc.noCombatLog.state = True
         env.P.readVision()
-        self.assertEqual(env.P.visionText(), 'On: breaks co-op')
         self.assertEqual(env.P.warnText(), 'Vision No Combat Log is on')
         self.settle(env)
         self.assertIs(env.menu.rows['safetyWarn'].visible, True)
         self.assertEqual(list(env.calls.refusals.values()), [])
-        self.assertIn('No Combat Log', env.row('safetyVision').help)
-        self.assertIn('co-op cannot work', env.row('safetyVision').help)
-        self.assertIn('Safety page', env.row('safetyWarn').help)
+        self.assertIn('No Combat Log', env.row('safetyWarn').help)
         env.vision_doc.noCombatLog.state = False
         env.P.readVision()
         self.settle(env)
@@ -865,93 +845,77 @@ class SafetyPageTest(unittest.TestCase):
     def test_the_modules_live_report_also_warns(self):
         env = self.make()
         env.go_ready(hudReport=env.C.enums.hud_report.VISION_NO_COMBAT_LOG)
-        self.assertEqual(env.P.visionText(), 'On: breaks co-op')
+        self.assertEqual(env.P.warnText(), 'Vision No Combat Log is on')
 
     def test_manifesto_no_auto_pause_warns(self):
         env = self.make(manifesto='true')
-        self.assertEqual(env.P.manifestoText(), 'On: breaks co-op')
         self.assertEqual(env.P.warnText(), 'Manifesto No Auto Pause is on')
-        self.assertIn('No Auto Pause', env.row('safetyManifesto').help)
-        self.assertIn('controllers', env.row('safetyManifesto').help)
-        self.assertEqual([p.id for p in env.P.safetyProblems().values()], ['manifesto'])
+        self.assertIn('No Auto Pause', env.row('safetyWarn').help)
+        self.assertEqual(list(env.P.safetyProblems().values()), ['manifesto'])
 
     def test_both_options_on_say_so(self):
         env = self.make(manifesto='true')
         env.vision_doc.noCombatLog.state = True
         env.P.readVision()
         self.assertEqual(env.P.warnText(), 'Two settings break co-op')
-        self.assertEqual([p.id for p in env.P.safetyProblems().values()], ['vision', 'manifesto'])
+        self.assertEqual(list(env.P.safetyProblems().values()), ['vision', 'manifesto'])
 
     def test_missing_files_are_not_a_warning(self):
         env = PageEnv(files={})
         env.P.readManifesto()
-        self.assertEqual(env.P.manifestoText(), 'Not found')
         self.assertEqual(env.P.warnText(), 'None')
 
     def test_a_store_without_a_reader_does_not_break_the_page(self):
         env = PageEnv()                             # no filesystem at all
         env.P.readManifesto()
-        self.assertEqual(env.P.manifestoText(), 'Not found')
-        self.assertEqual(env.P.safetyText(), 'Not used yet')
+        self.assertEqual(env.P.warnText(), 'None')
         self.restore(env)
-        self.assertEqual(env.P.safetyText(), 'Restored. No file needed changing')
+        self.assertEqual(env.P.warnText(), 'Restored. No file needed changing')
 
     def test_the_restore_asks_twice_and_never_opens_a_window(self):
-        env = self.make(manifesto='true', guest='false')
-        press = env.P.rows.safetyRestore.apply
-        press(None)
-        self.assertEqual(env.P.safetyText(), 'Press again to restore')
+        env = self.make(manifesto='true')
+        press = env.P.safetyPress
+        press()
+        self.assertEqual(env.P.warnText(), 'Press again to put it right')
         self.assertEqual(env.files[MANIFESTO], MANIFESTO_TEXT % 'true', 'one press changes nothing')
-        press(None)
-        self.assertEqual(env.P.safetyText(), 'Restored. Restart the game to finish')
+        press()
+        self.assertEqual(env.P.warnText(), 'Restored. Restart the game to finish')
         self.assertEqual(len(env.notes), 0, 'no dialog: the result is text in a row')
         self.assertEqual(env.dialogs.opened, 0)
 
     def test_the_confirmation_runs_out(self):
         env = self.make(manifesto='true')
-        press = env.P.rows.safetyRestore.apply
-        press(None)
+        press = env.P.safetyPress
+        press()
         env.P.now = env.page_mod.SAFETY_CONFIRM_MS + 100
-        self.assertEqual(env.P.safetyText(), 'Not used yet', 'the arming expired')
-        press(None)                                 # a first press again, not a restore
+        self.assertEqual(env.P.warnText(), 'Manifesto No Auto Pause is on', 'the arming expired')
+        press()                                 # a first press again, not a restore
         self.assertEqual(env.files[MANIFESTO], MANIFESTO_TEXT % 'true')
-        self.assertEqual(env.P.safetyText(), 'Press again to restore')
+        self.assertEqual(env.P.warnText(), 'Press again to put it right')
 
     def test_the_restore_writes_only_the_required_keys(self):
-        env = self.make(vision='true', manifesto='true', towns='false', guest='false', param='0', insight='true')
+        env = self.make(vision='true', manifesto='true')
         self.restore(env)
         self.assertEqual(env.files[VISION], VISION_TEXT % 'false', 'only noCombatLog changed; the other states stay')
         self.assertEqual(env.files[MANIFESTO], MANIFESTO_TEXT % 'false', 'noAutoSave and the others are untouched')
-        self.assertEqual(env.files[COMPANIONS], COMPANIONS_TEXT % ('true', 'true', '1'),
-                         'the state and the Full Party parameter; comments and CRLF kept')
-        self.assertEqual(env.files[INSIGHT], INSIGHT_TEXT % 'false', 'the key inside the notes comment is not touched')
-        self.assertEqual(env.P.safetyText(), 'Restored. Restart the game to finish')
+        self.assertEqual(env.P.warnText(), 'Restored. Restart the game to finish')
 
-    def test_the_restored_files_still_load_as_lua(self):
-        env = self.make(manifesto='true', towns='false', guest='false', param='0', insight='true')
+    def test_the_restored_file_still_loads_as_lua(self):
+        env = self.make(manifesto='true')
         self.restore(env)
-        load = env.lua.eval(LOAD)
-        states, params = load(env.files[COMPANIONS])
-        self.assertIs(states.partyInTowns, True)
-        self.assertIs(states.collectGuestEquipment, True)
-        self.assertIs(states.partyEquipmentInTowns, False)
-        self.assertEqual(params.partyInTowns, 1)
-        self.assertEqual(params.partyEquipmentInTowns, 0)
-        self.assertIs(load(env.files[MANIFESTO])[0].noAutoPause, False)
-        self.assertIs(load(env.files[INSIGHT]).alwaysShowItems, False)
+        self.assertIs(env.lua.eval(LOAD)(env.files[MANIFESTO])[0].noAutoPause, False)
 
     def test_settings_already_right_report_no_restart(self):
         env = self.make()
         self.restore(env)
-        self.assertEqual(env.P.safetyText(), 'Restored. No file needed changing')
-        self.assertEqual(env.files[COMPANIONS], COMPANIONS_TEXT % ('true', 'true', '1'))
+        self.assertEqual(env.P.warnText(), 'Restored. No file needed changing')
 
     def test_a_missing_mod_is_skipped(self):
         env = PageEnv(files={MANIFESTO: MANIFESTO_TEXT % 'true'})
         env.P.readManifesto()
         self.restore(env)
         self.assertEqual(env.files[MANIFESTO], MANIFESTO_TEXT % 'false')
-        self.assertEqual(env.P.safetyText(), 'Restored. Restart the game to finish')
+        self.assertEqual(env.P.warnText(), 'Restored. Restart the game to finish')
         self.assertIsNone(env.files[VISION])
 
     def test_a_file_that_does_not_look_right_is_left_alone(self):
@@ -960,7 +924,7 @@ class SafetyPageTest(unittest.TestCase):
         env.P.readManifesto()
         self.restore(env)
         self.assertEqual(env.files[MANIFESTO], odd, 'a key that is not there: nothing is written')
-        self.assertEqual(env.P.safetyText(), 'Not fully restored; hook.log has the details')
+        self.assertEqual(env.P.warnText(), 'Not fully restored; hook.log has the details')
 
     def test_a_write_that_does_not_read_back_is_undone(self):
         env = self.make(manifesto='true')
@@ -968,31 +932,20 @@ class SafetyPageTest(unittest.TestCase):
         env.store.write_text = env.lua.eval('function(p, d) return true end')   # claims success, writes nothing
         self.restore(env)
         self.assertEqual(env.files[MANIFESTO], before)
-        self.assertEqual(env.P.safetyText(), 'Not fully restored; hook.log has the details')
+        self.assertEqual(env.P.warnText(), 'Not fully restored; hook.log has the details')
 
     def test_a_write_that_fails_is_reported(self):
         env = self.make(manifesto='true')
         env.store.write_text = env.lua.eval('function(p, d) return false end')
         self.restore(env)
-        self.assertEqual(env.P.safetyText(), 'Not fully restored; hook.log has the details')
+        self.assertEqual(env.P.warnText(), 'Not fully restored; hook.log has the details')
 
     def test_the_manifesto_warning_stays_until_the_restart(self):
         env = self.make(manifesto='true')
         self.restore(env)
-        self.assertEqual(env.P.manifestoText(), 'On until restart', 'the file is fixed but the running game is not')
-        self.assertEqual(env.P.warnText(), 'Manifesto No Auto Pause is on')
-
-    def test_the_restore_clears_developer_options_and_nothing_else(self):
-        env = self.make()
-        env.store.change(env.lua.eval(
-            'function(st) st.module.enabledAtStart = false; st.diagnostics.developer = true; '
-            'st.play.sharedCamera = false; st.keepRunning = false end'), None)
-        self.restore(env)
-        st = env.store.state
-        self.assertIs(st.module.enabledAtStart, False, 'whether co-op is on is the player\'s choice')
-        self.assertIs(st.diagnostics.developer, False)
-        self.assertIs(st.play.sharedCamera, False, 'player choices are not part of the restore')
-        self.assertIs(st.keepRunning, False)
+        self.settle(env)
+        self.assertIs(env.menu.rows['safetyWarn'].visible, True, 'the file is right, the running game is not')
+        self.assertIn('Restart the game', env.P.warnText())
 
     def test_the_restore_leaves_the_coop_switch_and_seats_alone(self):
         env = self.make()
@@ -1008,14 +961,6 @@ class SafetyPageTest(unittest.TestCase):
         self.assertIs(env.store.state.seats[2].parked, True)
         self.assertEqual(env.store.state.keyboardSeat, 3)
         self.assertIs(env.store.state.module.enabledAtStart, False)
-        self.assertNotIn('co-op on', env.page_mod.RESTORE_HELP.replace('Whether co-op is on', ''))
-
-    def test_the_safety_rows_stay_when_the_module_is_blocked(self):
-        env = self.make()
-        env.P.view = env.lua.table_from({'kind': 'missing', 'text': 'x'})
-        self.settle(env)
-        self.assertIsNone(env.menu.rows['safety'].visible, 'the Safety page is never hidden')
-        self.assertIsNone(env.menu.rows['safetyRestore'].visible)
 
     def test_the_helpers_read_and_set_values_outside_comments(self):
         mod = PageEnv().page_mod

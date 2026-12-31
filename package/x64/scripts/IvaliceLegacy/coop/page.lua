@@ -7,10 +7,9 @@ M.TICK_MS = 100      -- the page timer's step (ms): the bridge is polled every s
 -- The Mod Menu has no open/closed signal: redraw after a press, a controller step or a state change, else every
 -- REFRESH_EVERY steps (1 s).
 M.REFRESH_EVERY = 10
--- hidden while the module is missing, blocked, unsupported or faulted; Advanced stays for the "start with the game" switch
-M.INTERACTIONS_TEXT = 'Guests cannot use doors, chests, NPCs or loot this session (the hooks did not attach). ' ..
-                      "Everything else works. The loader's hook.log has the details."
-M.SETTINGS_ROWS = {'coop', 'players', 'play', 'hud', 'controls', 'keepRunning'}
+-- Hidden while the module is missing, blocked, unsupported or faulted. Dev stays for the "start with the game" switch.
+M.SETTINGS_ROWS = {'players', 'controls', 'screen', 'sharedCamera', 'guestInteractions', 'coop', 'killSwitch', 'keepRunning',
+                   'townView', 'waitPause', 'guestPause', 'devScreen', 'devLogs'}
 
 -- Off clears the HUD switch, the others set every element bit; Custom is shown, never applied.
 M.HUD_PRESET_LABELS = {'Off', 'Light', 'Standard', 'Full', 'Custom'}
@@ -24,7 +23,7 @@ M.HUD_PRESETS = {
 M.HUD_PRESET_HELP = "Off: the game's own battle HUD (the co-op battle menus stay: guests need them to act). " ..
                     'Light: the smaller party list with seat colours; over the world only the target circle and area ring. ' ..
                     'Standard: Light plus damage ghost, action line, target lines, seat diamonds, Target Info and the battle log. ' ..
-                    'Full: Standard plus status timers. Custom: you changed an element under Elements. ' ..
+                    'Full: Standard plus status timers. Custom: you changed a part under Dev, Screen. ' ..
                     "Every preset marks the foe a player highlights with the game's own target circle; " ..
                     'a ring shows while you aim an area spell.'
 
@@ -72,33 +71,19 @@ M.VISION_EVERY = 50   -- timer ticks between reads of Vision's file (5 s)
 M.LOG_FILTERS = {'ALL', 'PARTY', 'FOES', 'STATUSES', 'MINE'}
 M.LOG_FILTER_LABELS = {'All', 'Party', 'Foes', 'Statuses', 'One player'}
 
--- Safety page: Vision "No Combat Log" removes the HUD draw call; Manifesto "No Auto Pause" patches the controller read.
+-- The warning row: Vision "No Combat Log" removes the HUD draw call; Manifesto "No Auto Pause" patches the controller read.
 -- The restore needs a second press within SAFETY_CONFIRM_MS instead of a modal question.
 M.MANIFESTO_PATH = 'scripts/config/TheInsurgentsManifestoConfig.lua'
 M.SAFETY_CONFIRM_MS = 6000
-M.VISION_WARNING = "Insurgent's Vision has No Combat Log turned on. It removes the call the co-op HUD and the co-op " ..
-                   "battle menus are drawn from, so co-op cannot work. Turn it off on Vision's page, or use Restore " ..
-                   'Legacy settings and restart the game.'
-M.MANIFESTO_WARNING = "Insurgent's Manifesto has No Auto Pause turned on. It changes the same part of the game that co-op " ..
-                      'reads controllers from, so co-op input cannot work. Turn it off in its settings file, or use ' ..
-                      'Restore Legacy settings and restart the game.'
--- Settings Legacy relies on, per file. kind: 'lua' (key = true/false or a number) or 'json' (key.state). Only these
+-- What the restore writes. kind: 'lua' (key = true/false or a number) or 'json' (key.state). Only these
 -- keys are written; a file that does not look as expected is left alone.
 M.REQUIRED_FILES = {
   {name = 'Vision', path = M.VISION_PATH, kind = 'json', keys = {{'noCombatLog', false}}},
   {name = 'Manifesto', path = M.MANIFESTO_PATH, kind = 'lua', keys = {{'noAutoPause', false}}},
-  {name = 'Companions', path = 'scripts/config/TheInsurgentsCompanionsConfig.lua', kind = 'lua',
-   keys = {{'partyInTowns', true}, {'partyInTowns', 1}, {'esperWithFullParty', true}, {'collectGuestEquipment', true},
-           {'partyEquipmentInTowns', false}, {'partyEquipmentInTowns', 0}}},
-  {name = "Hunter's Insight", path = 'scripts/config/HuntersInsightConfig.lua', kind = 'lua',
-   keys = {{'alwaysShowItems', false}}},
 }
-M.RESTORE_HELP = 'Puts back what Legacy relies on: Developer options Off, Status icons at its default, and ' ..
-                 "the Legacy values in the settings files of Vision, Manifesto, Companions and Hunter's Insight. " ..
-                 'Whether co-op is on, your seats, controls and other HUD choices are not changed. Press twice within ' ..
-                 'a few seconds to confirm. ' ..
-                 "The other mods' files apply when you restart the game."
-M.WARN_HELP = "A setting from another mod breaks co-op. Open the Safety page to see which one, and to restore Legacy's settings."
+M.WARN_HELP = "A setting of another mod breaks co-op. Press twice within a few seconds to put it right. It is Insurgent's Vision's " ..
+              "No Combat Log (the co-op HUD and battle menus are drawn from the call it removes) or Insurgent's Manifesto's " ..
+              'No Auto Pause (guests lose their controllers). Your own choices stay as they are.'
 
 -- Status resistance runs in another script with its own Lua state: asks go out on request flags this page owns, and
 -- the answers are read from the state flags that module owns.
@@ -127,6 +112,42 @@ function M.resistSet(key, v)
   if readFlag(M.RESIST_MODE) == 'broken' then return false, 'Status resistance stopped after an error and stays off until the game restarts. hook.log has the details.' end
   local ok = pcall(event.setFlag, M.RESIST_REQUEST[key], v)
   if not ok then return false, 'Status resistance did not take the request.' end
+  return true
+end
+
+-- The foe script's switches and status resistance: the state flag while their script runs, else the settings file (on without one).
+M.RULES = {
+  foeVariation = {ask = 'IvaliceLegacy.foes.variation', state = 'IvaliceLegacy.foes.state.variation',
+                  file = 'scripts/config/IvaliceLegacy/foes.json', field = 'foeVariation'},
+  expShare = {ask = 'IvaliceLegacy.foes.expShare', state = 'IvaliceLegacy.foes.state.expShare',
+              file = 'scripts/config/IvaliceLegacy/foes.json', field = 'expShare'},
+  statusResist = {ask = 'IvaliceLegacy.resist.enabled', state = 'IvaliceLegacy.resist.state.enabled',
+                  file = 'scripts/config/IvaliceLegacy/status_resist.json', field = 'enabled'},
+}
+
+function M.ruleValue(key)
+  local rule = M.RULES[key]
+  local live = readFlag(rule.state)
+  if live == 0 or live == 1 then return math.tointeger(live) end
+  local ok, data = pcall(function() return config.loadJson(rule.file) end)
+  return ok and type(data) == 'table' and data[rule.field] == 0 and 0 or 1
+end
+
+function M.rulesCreate()
+  if not (event and event.createFlag) then return end
+  for key, rule in pairs(M.RULES) do pcall(event.createFlag, rule.ask, M.ruleValue(key)) end
+end
+
+function M.ruleSet(key, v)
+  local rule = M.RULES[key]
+  if readFlag(rule.state) == nil then return false, 'This part of Ivalice Legacy is not running.' end
+  if key == 'statusResist' then
+    if v == 1 and readFlag(M.RESIST_MODE) == 'broken' then return false, 'Status resistance stopped after an error. ' .. M.RESIST_BROKEN end
+    if not pcall(function() return assert(config.saveJson(rule.file, {enabled = v}) ~= false) end) then
+      return false, 'The choice could not be saved.'
+    end
+  end
+  if not pcall(event.setFlag, rule.ask, v) then return false, 'The change was not taken.' end
   return true
 end
 
@@ -236,7 +257,7 @@ M.FADE_SECONDS = {3, 15}
 -- Help for the binding rows, by action (the rest read "Press, then press the new button or key.").
 M.ACTION_HELP = {
   TOGGLE_CONTROL = "The button or key that drops this player in and out during play. It parks or returns the seat for now; " ..
-                   'the Joined setting under Players is not changed. Press to change it.',
+                   '"Takes part" under Players is not changed. Press to change it.',
   IDENTIFY = "Flashes this player's seat diamond over their character. Does nothing while Seat diamonds is Off. " ..
              'Player 1 has none at first: every button of your controller also reaches the game.',
 }
@@ -286,7 +307,7 @@ function M.create(deps)
   local ACTIVE = C.schema.const.ACTIVE_SEATS_MAX or 3      -- seats with a human player (fail closed: 3)
   local log = deps.log or function() end
   local P = {rows = {}, order = {}, cache = {}, native = nil, view = {kind = 'starting', text = 'Starting'},
-             cancelIds = {}, devIds = {}}
+             cancelIds = {}}
 
   local function notify(text) D.notify(text) end
 
@@ -557,9 +578,9 @@ function M.create(deps)
     when(carousel(list, 'onlineRoute', 'Play over', {'Steam', 'This network'}, sameNetwork,
                   function(st, v) st.play.sameNetwork = v == 1 end,
                   'Steam: friends anywhere. This network: PCs in your home.'), offline)
-    button('onlineHost', 'Host', 'online_host', route,
+    button('onlineHost', 'Host Game', 'online_host', route,
            'Opens your game to friends with the same password. Write it in IvaliceLegacy-Password.txt in the game folder.', offline)
-    button('onlineConnect', 'Connect', 'online_connect', route,
+    button('onlineConnect', 'Join Game', 'online_connect', route,
            'Joins the host with the same password in IvaliceLegacy-Password.txt. Load one of your saves first. You come back to it when you leave.', offline)
     button('onlineStop', 'Stop hosting', 'online_close', nil,
            'Closes your game to friends. Everyone who is in is told.', hosting)
@@ -569,16 +590,20 @@ function M.create(deps)
 
   ---- schema of the page ------------------------------------------------------------------------------------------------
   function P.build()
-    P.rows, P.order, P.cancelIds = {}, {}, {}
-    local main, players, play, hud, elements, logPage, controls, advanced, dev = {}, {}, {}, {}, {}, {}, {}, {}, {}
-    local safety, online = {}, {}
+    P.rows, P.order, P.cancelIds, P.issueIds = {}, {}, {}, {}
+    local main, online, players, controls, screen, general = {}, {}, {}, {}, {}, {}
+    local dev, devCoop, rules, devScreen, elements, logPage, logs = {}, {}, {}, {}, {}, {}, {}
 
+    -- On the first page only while something is wrong.
     statusRow(main, 'status', 'Status', function() return P.statusText() end, function() P.explain() end,
-              'State of co-op. Press for what it means, who plays, and what to do.')
-    toggle(main, 'coop', 'Co-op', {'Off', 'On'},
+              'Co-op is off or something is wrong. Press for what it means and what to do.').visible = false
+    statusRow(main, 'safetyWarn', 'Settings warning', function() return P.warnText() end, function() P.safetyPress() end,
+              M.WARN_HELP).visible = false
+
+    toggle(devCoop, 'coop', 'Co-op', {'Off', 'On'},
            function() return F.killed and 0 or 1 end, nil,
            'On: everything of co-op works. Off: switches co-op off for everyone at once, with no restart: guests become ' ..
-           'ordinary allies and the shared camera is released. The on/off key (F8 by default; see Controls) does the same during play.',
+           'ordinary allies and the shared camera is released. The on/off key below (F8 by default) does the same during play.',
            function(v) return F.set_killed(v == 0, S.STOPPED_ADVICE) end)
 
     cancelRow(players, 'opCancelPlayers')
@@ -606,7 +631,8 @@ function M.create(deps)
       if i > 1 then
         statusRow(rows, 'seatIssue' .. i, seatLabel(i) .. ' check', function() return F.seat_issue(i) or 'OK' end,
                   function() notify(seatLabel(i) .. ': ' .. (F.seat_issue(i) or 'nothing blocks this player.')) end,
-                  'Why a joined player may not be able to act: no controller, or no battle-menu key.')
+                  'This player may not be able to act: no controller, or no battle-menu key.').visible = false
+        P.issueIds[#P.issueIds + 1] = {id = 'seatIssue' .. i, seat = i}
       end
       submenu(players, 'player' .. i, seatLabel(i), rows)
     end
@@ -629,31 +655,31 @@ function M.create(deps)
              'and join/leave keys still work. Refused while one of that player\'s keys is also the on/off key or ' ..
              "another player's join/leave key.")
 
-    toggle(play, 'sharedCamera', 'Shared camera', {'Off', 'On'},
+    toggle(general, 'sharedCamera', 'Shared camera', {'Off', 'On'},
            function(st) return st.play.sharedCamera and 1 or 0 end,
            function(st, v) st.play.sharedCamera = v == 1 end,
            "On: one camera frames every player. Off: the game's own camera follows Player 1 only.")
-    toggle(play, 'guestInteractions', 'Guests use doors, chests, NPCs and shops', {'Off', 'On'},
+    toggle(general, 'guestInteractions', 'Guests use doors, chests, NPCs and shops', {'Off', 'On'},
            function(st) return st.play.guestInteractions and 1 or 0 end,
            function(st, v) st.play.guestInteractions = v == 1 end,
            'On: guests can open doors, chests and crystals, talk to NPCs and shop. Off: only Player 1 can; gateways and ' ..
            'loot a guest walks over still work. A guest already in a shop finishes there.')
-    carousel(play, 'townView', 'Towns show', {'Players only', 'Whole party'},
+    carousel(devCoop, 'townView', 'Towns show', {'Players only', 'Whole party'},
              function(st) return st.play.townView == 'PARTY' and 1 or 0 end,
              function(st, v) st.play.townView = v == 1 and 'PARTY' or 'PLAYERS' end,
              "Players only: in towns only the characters players control are shown. Whole party: nothing is hidden; the " ..
              'game (or a Companions mod) decides who appears. A town you are standing in may only change when you next enter it.')
-    carousel(play, 'waitPause', 'Wait mode pauses', {'Only when all are in a menu', 'When any player is in a menu'},
+    carousel(devCoop, 'waitPause', 'Wait mode pauses', {'Only when all are in a menu', 'When any player is in a menu'},
              function(st) return st.play.waitPause == 'ANY' and 1 or 0 end,
              function(st, v) st.play.waitPause = v == 1 and 'ANY' or 'ALL' end,
              "Only for the game's Wait battle mode. All: time stops only while every playing player is in a menu. Any: " ..
              'time stops as soon as one player is.')
-    toggle(play, 'guestPause', 'Guests may pause', {'No', 'Yes'},
+    toggle(devCoop, 'guestPause', 'Guests may pause', {'No', 'Yes'},
            function(st) return st.play.guestPause and 1 or 0 end,
            function(st, v) st.play.guestPause = v == 1 end,
            "Yes: a guest can press Pause and open the Party menu. No: a guest's Pause and Party do nothing, even inside " ..
            'a screen the guest is driving (a shop, a dialog). Player 1 can always pause.')
-    toggle(play, 'jobGrowth', 'Job growth', {'Off', 'On'},
+    toggle(rules, 'jobGrowth', 'Job growth', {'Off', 'On'},
            function(st) return st.play.jobGrowth and 1 or 0 end,
            function(st, v) st.play.jobGrowth = v == 1 end,
            "On: each level Vaan, Ashe, Fran, Balthier, Basch and Penelo gain grows by the jobs they hold at that " ..
@@ -663,7 +689,7 @@ function M.create(deps)
            'Espers always grow natively.')
     M.skillsCreate()
     local function skillRow(id, label, key, help)
-      add(play, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.skillsValue(key), help = help,
+      add(rules, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.skillsValue(key), help = help,
                  callback = P.onChange}, function() return M.skillsValue(key) end, nil, function(v) return M.skillsSet(key, v) end)
     end
     skillRow('classSkills', 'Class skills', 'enabled',
@@ -675,13 +701,26 @@ function M.create(deps)
              "On: when a player starts a chain, an ally that nobody plays may use its class skill to complete it. It " ..
              'waits a moment so that a player can go first, and it never starts a chain. Off: allies leave their Mist Charges alone.')
 
-    statusRow(hud, 'hudStatus', 'HUD status', function() return P.hudStatusText() end, function() P.explainHud() end,
-              'Whether the co-op HUD is drawing, and if not, why. Press for what to do.')
-    carousel(hud, 'hudPreset', 'Battle HUD', M.HUD_PRESET_LABELS,
+    M.rulesCreate()
+    local function ruleRow(key, label, help)
+      add(rules, {id = key, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.ruleValue(key), help = help,
+                  callback = P.onChange}, function() return M.ruleValue(key) end, nil, function(v) return M.ruleSet(key, v) end)
+    end
+    ruleRow('foeVariation', 'Foe variation',
+            'On: each foe rolls its own HP, MP and size, and ordinary foes also roll Vitality and Defence. Marks, bosses and ' ..
+            'Kings keep both, and Kings threaten the party.')
+    ruleRow('expShare', 'EXP share',
+            'On: foe EXP is scaled so every party member earns what a native active member would. Off: foe EXP is left as it ' ..
+            'is. It needs the mod Full Party EXP Share.')
+    ruleRow('statusResist', 'Status resistance',
+            'On: on bosses, hunts and Kings each control ailment lasts shorter than the last, and one that leaves gives 30 ' ..
+            'seconds of immunity to it. Silence on them lifts after 60 seconds. ' .. M.RESIST_BROKEN)
+
+    carousel(screen, 'hudPreset', 'Battle HUD', M.HUD_PRESET_LABELS,
              function(st) return P.presetIndex(st) end, nil, M.HUD_PRESET_HELP, P.applyPreset)
-    statusRow(hud, 'hudTheme', 'HUD theme', function() return P.themeText() end, function() P.nextTheme() end,
+    statusRow(screen, 'hudTheme', 'HUD theme', function() return P.themeText() end, function() P.nextTheme() end,
               M.THEME_HELP)
-    carousel(hud, 'hudStatusIcons', 'Status icons', M.STATUS_ICON_LABELS,
+    carousel(devScreen, 'hudStatusIcons', 'Status icons', M.STATUS_ICON_LABELS,
              function(st) return indexOf(M.STATUS_ICONS, st.battleHud.statusIcons or 'IMPROVED') end,
              function(st, v) st.battleHud.statusIcons = M.STATUS_ICONS[v + 1] or 'IMPROVED' end,
              M.STATUS_ICONS_HELP)
@@ -690,7 +729,7 @@ function M.create(deps)
              function(st) return st.battleHud.elements[r.key] and 1 or 0 end,
              function(st, v) st.battleHud.elements[r.key] = v == 1 end, r.help .. ' ' .. M.ELEMENTS_HELP)
     end
-    submenu(hud, 'hudElements', 'Elements', elements)
+    submenu(devScreen, 'hudElements', 'HUD parts', elements)
 
     local cLo, cHi = M.COMPACT_LINES[1], M.COMPACT_LINES[2]
     local eLo, eHi = M.EXPANDED_LINES[1], M.EXPANDED_LINES[2]
@@ -731,18 +770,19 @@ function M.create(deps)
              function(st, v) st.battleHud.log.filterSeat = v + 1 end,
              'The player whose lines "One player" shows. Shown only while the log shows One player.').visible =
       store.state.battleHud.log.filter == 'MINE'
-    submenu(hud, 'hudLog', 'Battle log', logPage)
+    submenu(devScreen, 'hudLog', 'Battle log', logPage)
 
-    carousel(hud, 'colourMode', 'Player colours', {'By character', 'By player'},
+    carousel(devScreen, 'colourMode', 'Player colours', {'By character', 'By player'},
              function(st) return st.colours.mode == 'PLAYER' and 1 or 0 end,
              function(st, v) st.colours.mode = v == 1 and 'PLAYER' or 'CHARACTER' end,
              'By character: a character keeps its colour whoever plays it. By player: a player keeps the colour of their ' ..
              'seat (sapphire, emerald, bronze and amethyst by default) whichever character they play. A guest who is not a ' ..
              'regular character uses the seat colour in both.')
 
-    statusRow(controls, 'killSwitch', 'Co-op on/off key', function(st) return F.binding_text((st or store.state).killSwitch) end,
+    statusRow(devCoop, 'killSwitch', 'Co-op on/off key', function(st) return F.binding_text((st or store.state).killSwitch) end,
               function() F.open_kill_capture() end,
               'The key that turns co-op off and on during play. A keyboard key or the right mouse button. Press to change it.')
+    cancelRow(devCoop, 'opCancelDev')
     cancelRow(controls, 'opCancelControls')
     local actions = {}
     for name, idx in pairs(E.action) do actions[#actions + 1] = {name = name, idx = idx} end
@@ -768,42 +808,25 @@ function M.create(deps)
       submenu(controls, 'controls' .. i, seatLabel(i) .. ' controls', rows)
     end
 
-    toggle(advanced, 'keepRunning', 'Keep running in background', {'Off', 'On'},
+    toggle(devCoop, 'keepRunning', 'Keep running in background', {'Off', 'On'},
            function(st) return st.keepRunning and 1 or 0 end,
            function(st, v) st.keepRunning = v == 1 end,
            'Windowed and borderless only: the game keeps running when you switch to another window. Your ' ..
            'controller keeps working, the mouse waits until you come back. A second copy of the game in front ' ..
            'takes the controller. Works with the Co-op switch Off too, ' ..
            'but not when co-op is Off at start. Exclusive fullscreen pauses as usual.')
-    toggle(advanced, 'moduleOn', 'Start co-op with the game', {'Off', 'On'},
+    toggle(devCoop, 'moduleOn', 'Start co-op with the game', {'Off', 'On'},
            function(st) return st.module.enabledAtStart and 1 or 0 end,
            function(st, v) st.module.enabledAtStart = v == 1 end,
            'Whether the co-op module loads when the game starts. Applies from the next launch: restart the game after a ' ..
            'change. Off: nothing of co-op is installed and the game plays as stock.')
-    statusRow(advanced, 'diagInteractions', 'Guest interactions', function()
-                return P.view.interactionsFailed and 'Unavailable' or 'Ready' end,
-              function() notify(M.INTERACTIONS_TEXT) end, 'Shown only when they could not start.').visible = false
-    toggle(advanced, 'devMode', 'Developer options', {'Off', 'On'},
-           function(st) return st.diagnostics.developer and 1 or 0 end,
-           function(st, v) st.diagnostics.developer = v == 1 end,
-           'On: shows the Developer page with the module, log and status resistance diagnostics. ' ..
-           'For testing only; Off is how co-op is meant to run.')
-
-    -- Developer options (hidden until the toggle above is On)
-    statusRow(dev, 'diagModule', 'Module', function() return P.moduleText() end, nil, "The module's own state and boot reason.")
-    statusRow(dev, 'statusArmed', 'Parts running', function() return P.armedText() end, nil,
-              'How many of the eight subsystems the module reports as running.')
-    statusRow(dev, 'diagFile', 'Settings file', function() return P.fileText() end, nil,
-              'Whether coop.json was read, repaired, upgraded or is read-only.')
-    statusRow(dev, 'logPath', 'Log file', function() return deps.logPath or 'x64/hook.log' end, nil,
-              "The loader's hook.log. The co-op module writes its lines there, each starting with Ivalice Legacy Co-op.")
-    toggle(dev, 'logLevel', 'Log detail', {'Normal', 'Verbose'},
+    toggle(logs, 'logLevel', 'Log detail', {'Normal', 'Verbose'},
            function(st) return st.logLevel == 'VERBOSE' and 1 or 0 end,
            function(st, v) st.logLevel = v == 1 and 'VERBOSE' or 'NORMAL' end,
            "How much the co-op module writes to hook.log: Normal (start-up, refusals, faults) or Verbose (every applied settings record too).")
     M.resistCreate()
     local function resistRow(id, label, key, help)
-      add(dev, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.resistValue(key), help = help,
+      add(logs, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.resistValue(key), help = help,
                 callback = P.onChange}, function() return M.resistValue(key) end, nil, function(v) return M.resistSet(key, v) end)
     end
     resistRow('resistObserve', 'Status resistance: observe only', 'observe',
@@ -811,35 +834,26 @@ function M.create(deps)
               'logged. Off at each launch. ' .. M.RESIST_BROKEN)
     resistRow('resistClockLog', 'Status resistance: clock log', 'clockLog',
               'On: every 10 seconds the log gets the wall and battle time that passed. Off at each launch.')
-    submenu(advanced, 'devOptions', 'Developer', dev, false)
-    P.devIds = {'devOptions'}
-
-    statusRow(safety, 'safetyVision', 'Vision: No Combat Log', function() return P.visionText() end, nil, M.VISION_WARNING)
-    statusRow(safety, 'safetyManifesto', 'Manifesto: No Auto Pause', function() return P.manifestoText() end, nil,
-              M.MANIFESTO_WARNING)
-    add(safety, {id = 'safetyRestore', label = 'Restore Legacy settings', type = 'button', callback = P.onChange,
-                 help = M.RESTORE_HELP}, nil, nil, function() return P.safetyPress() end)
-    statusRow(safety, 'safetyResult', 'Restore result', function() return P.safetyText() end, nil,
-              'What the last restore did. The settings of other mods apply when you restart the game.')
-    -- on the first page, only while a problem exists
-    statusRow(main, 'safetyWarn', 'Settings warning', function() return P.warnText() end, nil, M.WARN_HELP).visible = false
 
     cancelRow(main, 'opCancel')
-    submenu(main, 'players', 'Players', players)
     P.buildOnline(online)
     submenu(main, 'online', 'Online', online, false)
-    submenu(main, 'play', 'Play', play)
-    submenu(main, 'hud', 'HUD', hud)
+    submenu(main, 'players', 'Players', players)
     submenu(main, 'controls', 'Controls', controls)
-    submenu(main, 'safety', 'Safety', safety)
-    submenu(main, 'advanced', 'Advanced', advanced)
-    return {id = M.MOD_ID, name = 'Co-op', group = {id = 'IvaliceLegacy', name = 'Ivalice Legacy',
-            description = 'Ivalice Legacy settings.'}, schema = main}
+    submenu(main, 'screen', 'Screen', screen)
+    for _, row in ipairs(general) do main[#main + 1] = row end
+    submenu(dev, 'devCoop', 'Co-op', devCoop)
+    submenu(dev, 'devRules', 'Rules', rules)
+    submenu(dev, 'devScreen', 'Screen', devScreen)
+    submenu(dev, 'devLogs', 'Logs', logs)
+    submenu(main, 'dev', 'Dev', dev)
+    return {id = M.MOD_ID, name = 'Ivalice Legacy', schema = main}
   end
 
   -- The module's refusal beats everything.
   function P.statusText()
     if P.view.kind == 'ok' and store.lastRejection then return 'Settings refused by the module' end
+    if P.view.kind == 'ok' and store.readOnly then return 'Settings cannot be changed' end
     local text = P.view.text
     if P.view.kind == 'ok' and text:find('^Ready') then
       local n = F.player_count and F.player_count()
@@ -880,7 +894,7 @@ function M.create(deps)
     return nil
   end
 
-  -- The Battle HUD's status line: native's report (status hud_report) first, Vision's file second.
+  -- Native's report (status hud_report) first, Vision's file second.
   function P.hudReport()
     local n = P.native
     return (bridge.status.state == 'ready' and n and n.hudReport) or 0
@@ -908,34 +922,20 @@ function M.create(deps)
   function P.visionBad() return reportHas('VISION_NO_COMBAT_LOG') or P.visionState('noCombatLog') == true end
   function P.manifestoBad() return P.manifestoBoot == true end
 
-  function P.visionText()
-    if P.visionBad() then return 'On: breaks co-op' end
-    return P.vision == nil and 'Not found' or 'Off'
-  end
-
-  function P.manifestoText()
-    if P.manifestoBoot == true then return P.manifestoFile == false and 'On until restart' or 'On: breaks co-op' end
-    return P.manifestoBoot == nil and 'Not found' or 'Off'
-  end
-
   function P.safetyProblems()
     local out = {}
-    if P.visionBad() then out[#out + 1] = {id = 'vision', text = M.VISION_WARNING} end
-    if P.manifestoBad() then out[#out + 1] = {id = 'manifesto', text = M.MANIFESTO_WARNING} end
+    if P.visionBad() then out[#out + 1] = 'vision' end
+    if P.manifestoBad() then out[#out + 1] = 'manifesto' end
     return out
   end
 
   function P.warnText()
-    local list = P.safetyProblems()
+    local list, s = P.safetyProblems(), P.safety
+    if s.armedAt and (P.now or 0) - s.armedAt <= M.SAFETY_CONFIRM_MS then return 'Press again to put it right' end
+    if s.note then return s.note end
     if #list == 0 then return 'None' end
     if #list > 1 then return 'Two settings break co-op' end
-    return list[1].id == 'vision' and 'Vision No Combat Log is on' or 'Manifesto No Auto Pause is on'
-  end
-
-  function P.safetyText()
-    local s = P.safety
-    if s.armedAt and (P.now or 0) - s.armedAt <= M.SAFETY_CONFIRM_MS then return 'Press again to restore' end
-    return s.note or 'Not used yet'
+    return list[1] == 'vision' and 'Vision No Combat Log is on' or 'Manifesto No Auto Pause is on'
   end
 
   -- Written only when every key was found, the result still loads (Lua files) and reads back as written.
@@ -963,17 +963,12 @@ function M.create(deps)
   -- Every other player choice stays.
   function P.restoreSettings()
     local changed, failed = {}, {}
-    local ok, why = store.change(function(st)
-      st.diagnostics.developer = false
-      st.battleHud.statusIcons = store.defaults().battleHud.statusIcons
-    end, bridge)
-    if ok == false then failed[#failed + 1] = 'co-op settings (' .. tostring(why) .. ')' end
     for _, spec in ipairs(M.REQUIRED_FILES) do
       local r, detail = P.restoreFile(spec)
       if r == 'changed' then changed[#changed + 1] = spec.name
       elseif r == 'failed' then failed[#failed + 1] = spec.name .. ' (' .. detail .. ')' end
     end
-    log('Restore Legacy settings: changed ' .. (#changed > 0 and table.concat(changed, ', ') or 'no file') ..
+    log('settings of other mods put right: changed ' .. (#changed > 0 and table.concat(changed, ', ') or 'no file') ..
         (#failed > 0 and ('; failed: ' .. table.concat(failed, '; ')) or ''))
     P.readVision()
     P.readManifesto()
@@ -982,7 +977,7 @@ function M.create(deps)
     return 'Restored. No file needed changing'
   end
 
-  -- The restore button: the first press arms it, a second press within SAFETY_CONFIRM_MS does it.
+  -- The warning row: the first press arms it, a second press within SAFETY_CONFIRM_MS does it.
   function P.safetyPress()
     local s, now = P.safety, P.now or 0
     if not (s.armedAt and now - s.armedAt <= M.SAFETY_CONFIRM_MS) then
@@ -994,56 +989,6 @@ function M.create(deps)
     return true
   end
 
-  function P.renderOffReason()
-    local n = P.native
-    if n and S.input_stopped(n, C) then return 'Co-op stopped after an error', S.STOPPED_ADVICE end
-    if n and n.coopSwitch ~= nil and n.coopSwitch ~= 0 then
-      return 'Co-op is switched off', 'The co-op switch is Off, which stops the co-op HUD. Turn Co-op On (main page) or press the on/off key.'
-    end
-    if n and E.subsystem and n.appliedSubsystems and (n.appliedSubsystems & E.subsystem.RENDER) == 0 then
-      return 'Render is not running',
-             'The module is not running its rendering part: it is still starting, or it stopped after an error. ' ..
-             "The loader's hook.log has the details."
-    end
-    return 'The HUD could not start', "The HUD hook did not attach or stopped after an error. The loader's hook.log has the details."
-  end
-
-  function P.hudStatusText()
-    if reportHas('VISION_NO_COMBAT_LOG') or P.visionState('noCombatLog') == true then
-      return "Turn off Vision's No Combat Log"
-    end
-    if bridge.status.state ~= 'ready' or not P.native then return 'n/a' end
-    if reportHas('FRAME_HOOK_OFF') then return 'Not drawing: another mod holds the HUD hook' end
-    if not store.state.battleHud.enabled then return 'Off' end
-    if reportHas('RENDER_OFF') then return 'Not drawing: ' .. (P.renderOffReason():gsub('^%u', string.lower)) end
-    local notes = {}
-    if reportHas('PARTY_LAYOUT_FOREIGN') then notes[#notes + 1] = 'party list kept as another mod set it' end
-    if reportHas('CIRCLES_BY_VISION') then notes[#notes + 1] = 'circles hidden by Vision' end
-    if reportHas('CIRCLES_FOREIGN') then notes[#notes + 1] = 'circles left to another mod' end
-    return #notes > 0 and ('On; ' .. table.concat(notes, '; ')) or 'On'
-  end
-
-  function P.explainHud()
-    local lines = {P.hudStatusText()}
-    if reportHas('VISION_NO_COMBAT_LOG') or P.visionState('noCombatLog') == true then
-      lines[#lines + 1] = 'Insurgent\'s Vision "No Combat Log" removes the call the co-op HUD is drawn from, so neither ' ..
-                          'the HUD nor the co-op battle menus can show. Turn it off on Vision\'s page; the co-op battle log ' ..
-                          'already replaces the game\'s combat log.'
-    elseif reportHas('FRAME_HOOK_OFF') then
-      lines[#lines + 1] = "Another mod changed the code the co-op HUD is drawn from, so the game's own HUD is used. " ..
-                          "The loader's hook.log has the details."
-    elseif not store.state.battleHud.enabled then
-      lines[#lines + 1] = "The Battle HUD preset is Off: the game's own HUD is used. The co-op battle menus stay."
-    elseif reportHas('RENDER_OFF') then
-      local _, long = P.renderOffReason()
-      lines[#lines + 1] = long .. " The game's own HUD and battle menus are used meanwhile."
-    end
-    if reportHas('PARTY_LAYOUT_FOREIGN') then
-      lines[#lines + 1] = 'Another mod changed the party list layout, so it is left as that mod set it.'
-    end
-    notify(table.concat(lines, '\n'))
-  end
-
   function P.subsystemsOff()
     local n = P.native
     if bridge.status.state ~= 'ready' or not n or not E.subsystem then return nil end
@@ -1053,29 +998,6 @@ function M.create(deps)
       if bit and (n.appliedSubsystems & bit) == 0 then list[#list + 1] = title((k:gsub('(%u)', ' %1'))) end
     end
     return list
-  end
-
-  function P.armedText()
-    local n = P.native
-    if bridge.status.state ~= 'ready' or not n then return 'n/a' end
-    local count, total = 0, 0
-    for _, bit in pairs(E.subsystem) do
-      total = total + 1
-      if (n.appliedSubsystems & bit) ~= 0 then count = count + 1 end
-    end
-    return string.format('%d of %d', count, total)
-  end
-
-  function P.moduleText()
-    local n = P.native
-    if bridge.status.state ~= 'ready' or not n then return 'not connected' end
-    local text = title(n.stateName or '?')
-    if n.reason ~= 0 then text = text .. ' (' .. (P.view.reason or ('reason ' .. n.reason)) .. ')' end
-    return text
-  end
-
-  function P.fileText()
-    return store.status_text() or (store.fileStatus == 'new' and 'created' or 'OK')
   end
 
   function P.explain()
@@ -1134,9 +1056,9 @@ function M.create(deps)
   end
 
   -- Value rows usable whatever the module does.
-  local ALWAYS_ACTIVE = {moduleOn = true, devMode = true, resistObserve = true, resistClockLog = true}
+  local ALWAYS_ACTIVE = {classSkills = true, allyAnswers = true, moduleOn = true, foeVariation = true, expShare = true, statusResist = true, resistObserve = true, resistClockLog = true}
   -- Value rows that need the module but not a writable settings file.
-  local NEEDS_MODULE_ONLY = {coop = true, classSkills = true, allyAnswers = true, onlineExtra1 = true,
+  local NEEDS_MODULE_ONLY = {coop = true, onlineExtra1 = true,
                              onlineExtra2 = true, onlineExtra3 = true}
 
   function P.refresh()
@@ -1176,16 +1098,6 @@ function M.create(deps)
       P.cache.pending = pending
       for _, id in ipairs(P.cancelIds) do changes[id] = pending end
     end
-    local interactionsFailed = P.view.interactionsFailed == true
-    if P.cache.interactionsFailed ~= interactionsFailed then
-      P.cache.interactionsFailed = interactionsFailed
-      changes.diagInteractions = interactionsFailed
-    end
-    local dev = store.state.diagnostics.developer == true
-    if P.cache.dev ~= dev then
-      P.cache.dev = dev
-      for _, id in ipairs(P.devIds) do changes[id] = dev end
-    end
     local warn = #P.safetyProblems() > 0
     if P.cache.warn ~= warn then
       P.cache.warn = warn
@@ -1204,6 +1116,8 @@ function M.create(deps)
       end
     end
     shows('online', net ~= nil)
+    shows('status', P.view.kind ~= 'ok' or store.lastRejection ~= nil or store.readOnly == true)
+    for _, r in ipairs(P.issueIds) do shows(r.id, ready and F.seat_issue(r.seat) ~= nil) end
     for _, r in ipairs(P.onlineRows) do shows(r.id, net ~= nil and r.shown(net)) end
     if next(changes) ~= nil then modmenu.setVisible(M.MOD_ID, changes) end
   end
