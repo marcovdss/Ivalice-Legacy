@@ -740,13 +740,21 @@ makes reachable get proper names and descriptions.
   stats and are packed by width, so every description fits on screen even with the Proficiency lines. Notes explain
   hidden mechanics only, never visible stats.
 - **Help boxes** keep their position even with long text.
-- **Gambits.** All 255 gambit names and help texts are reworded with clear element labels. Conditions are untouched,
-  except for one row: the native "Foe: targeting Vaan" row, a gambit in Vaan's starting inventory, is now **Foe: any
-  ailment**, which uses the game's own any-ailment condition on a foe (a status the game tracks, so Broken does not
-  count). A save that already owns that gambit, or has it set, sees the new meaning. "Foe: targeting leader" is
-  unchanged. Legacy ships its own gambit list, so Gambit Rework is not needed: every gambit costs 100 gil and
-  the list is sorted into 15 pages by kind of choice. Gambits are stored by number, so check each character's gambits
-  after loading an older save.
+- **Gambits.** Legacy ships its own list of 255 gambits in 15 pages, so Gambit Rework is not needed. More than 90 rows
+  have conditions of their own, many with two parts on the same target, such as "Foe: strongest without Blind". Every
+  gambit costs 100 gil. The five big gambit sellers carry all of them except the ones characters bring along when they
+  join; Burrogh sells 45 from the start.
+  - **Big moves:** "Foe: winding up" and "Foe: winding up on me" pick a foe that is preparing a big move, in time to
+    break it. Burrogh sells the second one.
+  - **Focus:** the party leader's target if it is a boss, if it is ailing, or while the character has at least 50% MP;
+    the weakest foe on an ally; the nearest foe within 5 metres.
+  - **Care:** a foe that is awake and not Confused, a boss with a buff to Dispel, a foe with two or more others in its
+    sight for area magick, the most targeted ally below 70% HP, and the best caster below 50% MP.
+  - An ally never casts an ailment or a buff on somebody who already has it, so "Foe: any" with Sleep already looks for
+    a foe without Sleep. "Highest" and "lowest" gambits pick one target first, so those keep their "without" versions.
+  - "Foe: any ailment" reads the game's own ailments, so Broken does not count.
+  - Gambits are stored by number. A changed gambit that a save owns or has set takes the new meaning, so check each
+    character's gambits after loading an older save.
 - **Cure items'** battle help lists their new cures.
 - The native **TARGET INFO** window is drawn at 75% size.
 - **Legacy's own HUD** (with co-op on) draws the command windows, the party list, Target Info and the battle log
