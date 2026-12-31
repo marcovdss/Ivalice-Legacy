@@ -246,6 +246,49 @@ class FoesTest(unittest.TestCase):
         self.dll.ILCT_MarksShown(ctypes.c_uint64(self.now), out)
         self.assertEqual(out[0], 0, 'gone there, gone here')
 
+    def test_the_friend_has_the_hosts_traps(self):
+        area, history, note, log = 77, 0x2EC3EA0, 0x22BE948, []
+        host, friend = self.games()
+        for world, stand in ((host, 0b0111), (friend, 0b1010)):
+            rows = struct.pack('<9I2i', 5, 0xFF, 0, area, stand, 0, 0, 0, 0, 2, 2)
+            world.image.put_global(history, rows)
+            world.image.put_global(WORKING + 0x1244, struct.pack('<I', area))
+        traps = friend.image.alloc(64)
+        friend.image.put(traps, struct.pack('<5I', 4, 32, 36, 40, 44) + bytes(12) + struct.pack('<8h', 10, 20, -30, 40, 50, -60, 70, 80))
+        friend.image.put_global(note, struct.pack('<Q', traps))
+        friend.image.put_global(note - 4, struct.pack('<I', 0))
+        own = [traps]
+
+        def keep(ring, where, stand):
+            self.assertEqual((ring, where), (friend.image.va(history), area))
+            friend.image.p32(ring + 16, stand)
+            log.append(('stand', stand))
+            return 1
+
+        types = (ctypes.CFUNCTYPE(ADDRESS, INT, UINT), ctypes.CFUNCTYPE(None, INT, ctypes.c_float, ctypes.c_float),
+                 ctypes.CFUNCTYPE(None, INT, UINT), ctypes.CFUNCTYPE(ADDRESS, ADDRESS, UINT, UINT))
+        calls = (ctypes.c_void_p * 4)()
+        kept = [form(f) for form, f in zip(types, (lambda registry, block: own[0], lambda i, x, z: log.append(('place', i, x, z)),
+                                                  lambda i, face: log.append(('face', i, face)), keep))]
+        for i, call in enumerate(kept):
+            calls[i] = ctypes.cast(call, ctypes.c_void_p).value
+
+        def step() -> list:
+            log.clear()
+            self.now += 5000
+            self.dll.ILCT_MirrorHear(ctypes.c_uint64(host.image.base), ctypes.c_uint64(self.now))
+            for _ in range(3):
+                self.dll.ILCT_TrapsStep(ctypes.c_uint64(friend.image.base), calls)
+            return list(log)
+
+        own[0] = traps + 8
+        self.assertEqual(step(), [], 'the list is still that of the last area')
+        own[0] = traps
+        self.assertEqual(step(), [('place', 0, 1.0, 2.0), ('face', 0, 2), ('place', 2, 5.0, -6.0), ('face', 2, 2), ('face', 3, 2), ('stand', 0b0111)])
+        host.image.put_global(history + 16, struct.pack('<I', 0b0101))
+        self.assertEqual(step(), [('face', 1, 3), ('stand', 0b0101)], 'it went off: once')
+        self.assertEqual(step(), [])
+
     def test_who_falls_is_left_to_the_game(self):
         host, friend = self.games()
         for world in (host, friend):

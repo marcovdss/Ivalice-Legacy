@@ -5,12 +5,14 @@
 
 #include "online/bag.h"
 #include "online/chests.h"
-#include "online/marks.h"
+#include "online/doors.h"
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/lines.h"
+#include "online/marks.h"
 #include "online/member.h"
 #include "online/scene.h"
+#include "online/traps.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
 #include "session/game_facts.h"
@@ -58,6 +60,10 @@ struct watch {
     bag_block bag;
     bool chests_told;
     uint32_t chests;
+    bool doors_told;
+    door_states doors;
+    bool traps_told;
+    uint32_t traps;
     told_unit units[UNITS_MAX];
     uint32_t left_out;
     uint64_t scan_at;
@@ -414,6 +420,26 @@ void tell_marks(teller& t)
     }
 }
 
+void tell_doors(game_reader& r, teller& t)
+{
+    static door_states here;
+    if (doors_here(r, &here)) {
+        doors_tell(here, &g_watch.doors, !g_watch.doors_told, t.tell, t.self);
+        g_watch.doors_told = true;
+    }
+}
+
+void tell_traps(game_reader& r, teller& t)
+{
+    record c = {};
+    c.kind = REC_TRAPS;
+    if (traps_here(r, &c.traps.stand) && (!g_watch.traps_told || g_watch.traps != c.traps.stand)) {
+        g_watch.traps_told = true;
+        g_watch.traps = c.traps.stand;
+        t.tell(t.self, c);
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -504,6 +530,8 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     if (entered || now - g_watch.scan_at >= WATCH_SCAN_MS) {
         g_watch.scan_at = g_watch.party_at = now;
         tell_chests(r, t);
+        tell_doors(r, t);
+        tell_traps(r, t);
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);

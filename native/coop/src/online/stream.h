@@ -29,6 +29,9 @@ enum record_kind : uint8_t {
     REC_LINE = 19,      // of the battle log
     REC_CHESTS = 20,
     REC_MARKS = 30,     // may come four times a second
+    REC_DOORS = 21,
+    REC_TRAPS = 22,
+    REC_FILM = 23,      // the host watches one
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -193,6 +196,50 @@ struct marks_record {
     mark_proc proc[MARKS_PROCS];
 };
 
+// What an area's scripts can move, open, close, light and put a sign on. An id is one of these numbers plus a place.
+constexpr uint32_t DOOR_GROUPS = 80;          // of floors, walls and exits, behind them the parts forced to show and forced away
+constexpr uint32_t DOOR_EFFECTS = 64;
+constexpr uint32_t DOOR_MOVERS = 512;
+constexpr uint32_t DOOR_PARTS = 256;
+constexpr uint32_t DOOR_OBJECTS = 512;
+constexpr uint32_t DOOR_FIRST_EFFECT = 0x60;  // NOTADDR
+constexpr uint32_t DOOR_FIRST_MOVER = 0x100;  // NOTADDR
+constexpr uint32_t DOOR_FIRST_PART = 0x300;   // NOTADDR
+constexpr uint32_t DOOR_FIRST_SIGN = 0x400;   // NOTADDR
+constexpr uint32_t NO_DOOR = 0xFF;
+constexpr uint32_t DOOR_ENTRIES = 50;
+
+enum door_mover : uint8_t { DOOR_NO_MOVER = 0, DOOR_MOVER_NEVER = 1, DOOR_MOVER_ONCE = 2, DOOR_MOVER_AGAIN = 3 };   // AGAIN: over and over
+enum door_effect : uint8_t { DOOR_EFFECT_RUNS = 1, DOOR_EFFECT_ALLOWED = 2, DOOR_EFFECT_FAR = 4 };   // the upper four bits: its last event
+enum door_part_bit : uint8_t { DOOR_PART_ON = 1, DOOR_PART_REPEATS = 2, DOOR_PART_ENDED = 4, DOOR_PART_TOLD = 0x80 };
+enum door_part_value : uint8_t { DOOR_PART_FROM = 0, DOOR_PART_TO = 1, DOOR_PART_RATE = 2, DOOR_PART_TIME = 3 };   // TIME: 0 while it moves
+
+struct door_entry {
+    uint16_t id;
+    uint8_t flags;
+    uint32_t v[4];          // door_words of them travel
+};
+
+struct doors_record {
+    uint16_t parts;         // how many the area has
+    uint16_t objects;
+    uint8_t fresh;          // 1: whatever is not named from here on is as the map has it
+    uint8_t count;
+    door_entry changed[DOOR_ENTRIES];
+};
+
+struct traps_record {
+    uint32_t stand;         // one bit a trap
+};
+
+constexpr uint8_t NO_FILM = 0xFF;
+enum film_how : uint8_t { FILM_OVER = 0, FILM_PLAYS = 1, FILM_CUT = 2 };   // CUT: the host skipped it
+
+struct film_record {
+    uint8_t number;
+    film_how how;
+};
+
 struct check_record {
     uint16_t units;
     uint32_t sum;
@@ -298,6 +345,9 @@ struct record {
         line_record line;
         chests_record chests;
         marks_record marks;
+        doors_record doors;
+        traps_record traps;
+        film_record film;
     };
 };
 
@@ -308,6 +358,11 @@ uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out);
 
 // Where an id of a bag_entry stands among BAG_PLACES, BAG_PLACES for none.
 uint32_t bag_place(uint16_t id);
+
+// How many values an entry with this id has, NO_DOOR for no such id.
+uint32_t door_words(uint16_t id);
+// False when a part's values are no numbers.
+bool door_fits(const door_entry& e);
 
 // The others a friend's game writes by itself.
 bool line_travels(uint32_t id);

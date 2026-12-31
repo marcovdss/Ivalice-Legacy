@@ -135,6 +135,11 @@ bool scene_apply(scene& s, const record& r)
         s.still = r.still.why;
         return true;
     }
+    if (r.kind == REC_FILM) {
+        s.film = r.film;
+        ++s.films;
+        return true;
+    }
     if (r.kind == REC_LEAVE) {
         s.leave = r.leave;
         return true;
@@ -151,6 +156,9 @@ bool scene_apply(scene& s, const record& r)
         memset(static_cast<void*>(s.members), 0, sizeof(s.members));
         s.bag.told = 0;
         s.chests_told = false;
+        s.doors.told = false;
+        s.traps_told = false;
+        s.traps_gone = 0;
         s.count = 0;
         return true;
     case REC_UNIT_IN:
@@ -204,6 +212,14 @@ bool scene_apply(scene& s, const record& r)
     case REC_MARKS:
         s.marks = r.marks;
         ++s.marks_told;
+        return true;
+    case REC_DOORS:
+        doors_apply(s.doors, r.doors);
+        return true;
+    case REC_TRAPS:
+        s.traps_gone |= s.traps_told ? s.traps & ~r.traps.stand : 0;
+        s.traps = r.traps.stand;
+        s.traps_told = true;
         return true;
     default:
         return false;

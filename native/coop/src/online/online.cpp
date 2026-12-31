@@ -10,8 +10,9 @@
 #include "ilc/version.h"
 #include "online/bag.h"
 #include "online/chests.h"
-#include "online/marks.h"
+#include "online/doors.h"
 #include "online/foes.h"
+#include "online/film.h"
 #include "online/friends.h"
 #include "online/gear.h"
 #include "online/hits.h"
@@ -20,6 +21,7 @@
 #include "online/net_module.h"
 #include "online/password_file.h"
 #include "online/mirror.h"
+#include "online/marks.h"
 #include "online/member.h"
 #include "online/mod_check.h"
 #include "online/own.h"
@@ -32,6 +34,7 @@
 #include "online/unit_facts.h"
 #include "online/text.h"
 #include "online/units_here.h"
+#include "online/traps.h"
 #include "online/visit.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
@@ -904,6 +907,16 @@ void tell_still(still_why why)
     }
 }
 
+void tell_film(session::game_reader& r, bool at_title)
+{
+    static record out;
+    if (film_here(r, at_title, &out.film)) {
+        out.kind = REC_FILM;
+        tell_friends(nullptr, out);
+        send_outbox();
+    }
+}
+
 void tell_world(uint64_t now)
 {
     const uint32_t starts = world_starts();
@@ -929,7 +942,9 @@ void tell_world(uint64_t now)
         send_worlds(r, now);
     }
     if (g_hosting && somebody) {
-        tell_still(why_still(r, phase_now()));
+        const still_why why = why_still(r, phase_now());
+        tell_still(why);
+        tell_film(r, why == STILL_TITLE);
         tell_leave(leaving());
     } else if (g_hosting && g_leave.of != 0) {
         leave_clear();
@@ -1053,6 +1068,8 @@ void show_world(uint64_t now)
                 foes_step(r, g_scene, foe_calls_at(g_image), now);
             }
             chests_step(g_scene, visit_worlds(), chest_calls_at(g_image));
+            doors_step(r, g_scene, visit_worlds(), door_calls_at(g_image), now);
+            traps_step(r, g_scene, trap_calls_at(g_image));
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
@@ -1153,7 +1170,7 @@ void publish()
     memcpy(g_news_shown, g_news, sizeof(g_news));
     g_news_shown_count = g_news_count;
     g_dirty = false;
-    if (!g_open && g_queued == 0 && !visit_busy()) {
+    if (!g_open && g_queued == 0 && !visit_busy() && !film_busy()) {
         __atomic_store_n(&g_awake, 0u, __ATOMIC_RELEASE);
     }
     ReleaseSRWLockExclusive(&g_lock);
@@ -1200,6 +1217,8 @@ void step_awake(source from)
             show_world(now);
             compare_mods();
         }
+        const uint8_t phase = phase_now();
+        film_step(g_scene, g_open && g_showing, phase == session::PHASE_LOADING || phase == session::PHASE_NO_WORLD, film_calls_at(g_image), now);
         __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);
         const uint64_t bodies = visit_away() ? roster_bodies(g_scene) : 0;
         if (bodies != 0 || !visit_away()) {

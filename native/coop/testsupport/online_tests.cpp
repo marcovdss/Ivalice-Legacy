@@ -7,8 +7,10 @@
 #include <string.h>
 
 #include "online/chests.h"
+#include "online/doors.h"
 #include "online/bag.h"
 #include "online/foes.h"
+#include "online/film.h"
 #include "online/friends.h"
 #include "online/gear.h"
 #include "online/hits.h"
@@ -28,6 +30,7 @@
 #include "online/still.h"
 #include "online/stream.h"
 #include "online/text.h"
+#include "online/traps.h"
 #include "online/visit.h"
 #include "online/join_prompt.h"
 #include "online/save_lock.h"
@@ -493,6 +496,53 @@ uint32_t ILCT_ChestsStep(uint32_t visit, uint64_t* last)
     online::chests_step(g_mirror_scene, visit, {[](uintptr_t thread, uint8_t on) { gone += on == 0 ? 1 : 100; who = thread; }, [](uintptr_t, int32_t) {}});
     *last = who;
     return gone;
+}
+// Reads the doors of `host` and brings them over as bytes. Out: how many records, 0x100 on top when one was damaged on the way.
+uint32_t ILCT_DoorsHear(uint64_t host, int32_t fresh)
+{
+    static online::door_states here, told;
+    static uint32_t count;
+    count = 0;
+    if (fresh != 0) {
+        static online::record area;
+        area.kind = online::REC_AREA;
+        online::scene_apply(g_mirror_scene, area);
+    }
+    session::game_reader r(static_cast<uintptr_t>(host));
+    if (online::doors_here(r, &here)) {
+        online::doors_tell(here, &told, fresh != 0, [](void*, const online::record& rec) {
+            static uint8_t bytes[online::RECORD_MAX];
+            static online::record back;
+            const uint32_t n = online::write_record(rec, bytes, sizeof(bytes));
+            count += n != 0 && online::read_record(bytes, n, &back) == n && online::scene_apply(g_mirror_scene, back) ? 1 : 0x100;
+        }, nullptr);
+    }
+    return count;
+}
+void ILCT_DoorsStep(uint64_t image, uint32_t world, const online::door_calls* calls, uint64_t now)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::doors_step(r, g_mirror_scene, world, *calls, now);
+}
+// After ILCT_MirrorHear. `calls`: a trap_calls.
+void ILCT_TrapsStep(uint64_t image, const online::trap_calls* calls)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::traps_step(r, g_mirror_scene, *calls);
+}
+// Out: 1 = friends hear of it, and the friend's table has it.
+int32_t ILCT_FilmHear(uint64_t image, int32_t at_title)
+{
+    static online::record out;
+    out.kind = online::REC_FILM;
+    session::game_reader r(static_cast<uintptr_t>(image));
+    return online::film_here(r, at_title != 0, &out.film) && online::scene_apply(g_mirror_scene, out) ? 1 : 0;
+}
+// Out: 1 = it still runs. `calls`: a film_calls.
+int32_t ILCT_FilmStep(int32_t shown, int32_t loads, const online::film_calls* calls, uint64_t now)
+{
+    online::film_step(g_mirror_scene, shown != 0, loads != 0, *calls, now);
+    return online::film_busy() ? 1 : 0;
 }
 // What the hook of a chest hears while the world is held.
 void ILCT_OnlineChests(int32_t answer)
