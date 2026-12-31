@@ -478,8 +478,8 @@ chain with a finisher, the foe needs 30 seconds of battle before the next one.
 **Gauge.** Mist Charges are shared with Espers, as before. Restoring MP fills the gauge as in the original game. Every
 Attack and spell that lands now fills it as well, and slow weapons and long casts fill more at a time.
 
-**Gear that changes class skills.** Nineteen pieces, each the first-kill gift of a King or a boss, add something to every
-class skill of their wearer. The item's own text says what. Some are also sold later in the story.
+**Gear that changes class skills.** Nineteen pieces, each the first-kill gift of a King or a boss, add something to most
+class skills of their wearer. The item's own text says what. Some are also sold later in the story.
 
 | Piece | Won from | What it adds |
 |---|---|---|
@@ -498,8 +498,8 @@ class skill of their wearer. The item's own text says what. Some are also sold l
 | Lordly Robes | Helvinek | The party recovers a tenth of its full HP |
 | Brave Suit | Vagrant Soul | Up to one attack more, the lower the wearer's HP |
 | Great Trango | Crystal Knight | A chain the wearer finishes gives one Mist Charge back |
-| Masamune | Evil Spirit | The wearer's own skills can follow each other in one chain |
-| Fomalhaut | Bombshell | Foes within 10 metres of the target take half |
+| Masamune | Evil Spirit | The wearer's own skills can follow each other in one chain, up to four steps |
+| Fomalhaut | Bombshell | Foes within 10 metres of the target take half a hit more, up to a full one |
 | Grand Armor | Tower | The party gains Protect for half its usual time |
 | Whale Whisker | Vishno | Breaks a big move, whatever the foe fears |
 
@@ -757,7 +757,7 @@ turn on the party member furthest away.
 
 **Foe skills and the answers to them.** 41 enemy skills across the game gain riders or wind-ups. Elemental beast
 attacks carry a 10% rider, Sonic Fangs' KO becomes 20% Sap, Darkja's KO becomes Doom, and Self-Sacrifice and Kamikaze
-get a wind-up. Ten consumables answer them:
+get a wind-up. Twelve consumables answer them:
 
 | Item | Change |
 |---|---|

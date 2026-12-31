@@ -7,6 +7,7 @@ M.WINDOW = 8000000  -- microseconds of play to follow the last link
 M.REST = 30000000   -- after a chain with a finisher ends, its foe carries no new one this long
 M.BONUS = {[2] = 0.5, [3] = 0.75, [4] = 1.0}  -- finisher tier -> share of the chain's mean strike
 M.COMBO_BONUS = 0.15
+M.OWN_LINKS = 4  -- a member who may follow its own link adds no plain one past this
 M.TOUGH_CAP = 0.05  -- of max HP, for one finisher on a boss, mark or rare game
 
 local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
@@ -58,7 +59,8 @@ end
 local function outcome(c, member, element, rests, how)
   if not c then return rests and 'hit' or 'open' end
   if c.finisher == 'arkBlast' then return 'hit' end
-  if c.members[member] and not how.twice then return c.finished and 'hit' or 'open' end
+  local own, stale = c.members[member], c.finished and 'hit' or 'open'
+  if own and not how.twice then return stale end
   local id
   local also = how.also or 0
   if not c.finisher then
@@ -71,6 +73,7 @@ local function outcome(c, member, element, rests, how)
     local other = M.FINISHERS[great].elements & ~M.FINISHERS[c.finisher].elements
     id = other & (element | also) ~= 0 and great or nil
   end
+  if own and not id and (c.finished or c.links >= M.OWN_LINKS) then return stale end
   return id and 'finisher' or 'combo', id
 end
 
@@ -128,7 +131,7 @@ function M.open(now)
   local out = {}
   for foe, c in pairs(chains) do
     if live(foe, c.hp, c.level, now) then
-      out[#out + 1] = {foe = foe, hp = c.hp, level = c.level, left = c.window - (now - c.at),
+      out[#out + 1] = {foe = foe, hp = c.hp, level = c.level, at = c.at, left = c.window - (now - c.at),
                        code = c.finisher and M.FINISHERS[c.finisher].code or SINGLE[c.element]}
     end
   end

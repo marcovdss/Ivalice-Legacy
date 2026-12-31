@@ -837,6 +837,7 @@ function R.register()
     local name = path:match('([^/\\]+)$')
     if not (name and name:match('^LEGCY_%d%d%d$') and legacyMode()) then return end
     campaign = name
+    R.espersDue = true  -- once per load: later a player may take a line out
     -- The side file sits beside this save, so it is this save's data even when written under another slot's campaign.
     if type(data) == 'table' and data.schema == 1 and type(data.claimedRank) == 'number'
         and data.claimedRank % 1 == 0 and data.claimedRank >= 0 and data.claimedRank <= P.MAX_RANK then
@@ -872,7 +873,8 @@ function R.register()
     end
     if from == CLAN_HALL and to ~= CLAN_HALL then pcall(remind) end
     watchTopic()
-    if campaign and not World.away() and legacyMode() then effective(); refreshWrits(); syncTip(); R.refreshEspers() end
+    if campaign and not World.away() and legacyMode() then effective(); refreshWrits(); syncTip() end
+    if R.espersDue and campaign and not World.away() and legacyMode() then R.refreshEspers() end
   end
   ok = event.registerEventAsync('onMapJump', arrive) == true and ok
   World.watch(function() arrive(memory.u32[LOCATION]) end)
@@ -981,6 +983,7 @@ function R.resetBudgets() budgets = {} end
 
 function R.refreshEspers()
   local ok, changed = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/esper_gambits.lua', 't', _ENV))().refresh() end)
+  R.espersDue = not ok
   if not ok then log('esper gambits not refreshed: ' .. tostring(changed))
   elseif changed > 0 then log('esper gambits refreshed: ' .. changed .. ' pages') end
 end

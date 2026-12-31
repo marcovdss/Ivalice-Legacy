@@ -126,7 +126,7 @@ return {
     [4189] = {name="Aldebaran", notes=""},
     [4191] = {name="Antares", notes=""},
     [4192] = {name="Arcturus", notes=""},
-    [4193] = {name="Fomalhaut", notes="Your class skills also hit foes near the target for half."},
+    [4193] = {name="Fomalhaut", notes="Foes near the target take half a hit more from your class skills."},
     [4195] = {name="Broadaxe", notes=""},
     [4202] = {name="War Hammer", notes="Its Slow and Disable set up a Time Mage's Detonate."},
     [4203] = {name="Sledgehammer", notes=""},

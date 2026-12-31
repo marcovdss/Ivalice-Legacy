@@ -789,6 +789,27 @@ class GearTest(SkillWorld):
         ''')
         self.assertEqual(got, (0, 1, 1.0, 1.5, 2))
 
+    def test_the_masamune_ends_a_chain_like_everybody_else(self):
+        got = self.run_lua('''
+          local me, foe = hero(0, 4, {job2=2}), enemy(); wear(me, MASAMUNE); sit()
+          local seen = {}
+          for i = 1, 12 do use(me, foe, i % 2 + 1); later(1); seen[i] = (S.hud(R.playClock()).foes[1] or {code=0}).code end
+          return table.concat(seen, ' ')
+        ''')
+        self.assertEqual(got.split()[1:].count('9'), len([c for c in got.split() if c == '9']))
+        self.assertEqual(set(got.split()[1:8]), {'9'}, 'one finisher, and nothing links behind it')
+
+    def test_the_bracelet_staggers_the_target_only(self):
+        got = self.run_lua('''
+          local lancer, foe, near = hero(0, 1), enemy(), enemy({address=1300, id=10, x=3}); wear(lancer, RANCOR, 4); sit()
+          local hit, plain = {}, R.stagger
+          R.stagger = function(address, ...) hit[#hit + 1] = address; return plain(address, ...) end
+          use(lancer, foe)
+          R.stagger = plain
+          return #hit, hit[1] == foe.address
+        ''')
+        self.assertEqual(got, (1, True))
+
     def test_every_piece_works_with_every_skill(self):
         got = self.run_lua('''
           local n = 0
@@ -852,6 +873,17 @@ class AnswerTest(SkillWorld):
           return #list, list[1] and list[1].handle, #view.foes
         ''')
         self.assertEqual(got, (1, 77, 1))
+
+    def test_the_latest_chain_is_answered_whatever_its_window(self):
+        got = self.run_lua(GearTest.WEAR + self.READY + '''
+          local knight, gunner = hero(0, 4), hero(1, 2); hero(2, 4); pays(2)
+          local a, b = enemy(), enemy({address=901, id=10}); wear(knight, GENJI_SHIELD, 1); sit()
+          works[901].focusIdentifier = 88
+          use(knight, a); later(3); use(gunner, b); later(1)
+          local list = S.answers(R.playClock())
+          return #list, list[1] and list[1].handle
+        ''')
+        self.assertEqual(got, (1, 88))
 
     def test_an_order_counts_for_one_skill(self):
         got = self.run_lua(self.READY + '''

@@ -49,7 +49,7 @@ S.GEAR = {
   [0x10D5] = {wait = 12 * SECOND},             -- Genji Shield
   [0x10B1] = {refund = true},                  -- Great Trango
   [0x108A] = {adds = {full = true}},           -- Staff of the Magi
-  [0x115F] = {adds = {stagger = true}},        -- Rancor Bracelet
+  [0x115F] = {adds = {staggerFoe = true}},     -- Rancor Bracelet
   [0x1041] = {adds = {breaks = true}},         -- Whale Whisker
   [0x10D8] = {adds = {strip = true}},          -- Demon Shield
   [0x1061] = {adds = {splash = 0.5}},          -- Fomalhaut
@@ -482,7 +482,7 @@ function S.leave(skill, a, x)
     end)
     if not held then stagger(x) end
   end
-  if skill.stagger then stagger(x) end
+  if skill.stagger or skill.staggerFoe then stagger(x) end
   if skill.breakFor then Family.breakFor(target, x.now, caster.address, skill.breakFor) end
   if skill.tireFor then Family.tireFoe(target, x.now, skill.tireFor) end
   local deps = skill.counterFor and Family.deps()
@@ -722,11 +722,11 @@ local function openChains(now)
   return out
 end
 
--- The open chain with the most time left.
+-- The open chain with the latest link.
 local function newest(now, humanOnly)
   local best
   for _, c in ipairs(openChains(now)) do
-    if (not best or c.left > best.left) and (not humanOnly or Chain.state(c.foe, c.hp, c.level, now).human) then best = c end
+    if (not best or c.at > best.at) and (not humanOnly or Chain.state(c.foe, c.hp, c.level, now).human) then best = c end
   end
   return best
 end
