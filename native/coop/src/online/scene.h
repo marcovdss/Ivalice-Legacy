@@ -32,6 +32,12 @@ struct scene_member {
     member_record is;
 };
 
+struct scene_bag {
+    uint32_t told;          // another number for every BAG, 0 none yet
+    uint32_t gil;
+    uint16_t amounts[BAG_PLACES];
+};
+
 struct scene {
     bool entered;           // nothing counts before the first AREA
     area_record area;
@@ -54,6 +60,8 @@ struct scene {
     uint32_t gears;
     scene_member members[GEAR_MEMBERS];
     uint32_t members_told;
+    scene_bag bag;
+    uint32_t bags_told;
 };
 
 void scene_clear(scene& s);

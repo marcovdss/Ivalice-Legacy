@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "online/bag.h"
 #include "online/foes.h"
 #include "online/friends.h"
 #include "online/gear.h"
@@ -592,6 +593,12 @@ void ILCT_MemberFollow(uint64_t image, const online::member_calls* calls)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
     online::member_follow(r, g_mirror_scene, *calls);
+}
+void ILCT_BagSkip(void) { online::bag_skip(); }
+void ILCT_BagFollow(uint64_t image, online::bag_add_fn add, uint64_t now)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::bag_follow(r, g_mirror_scene, add, now);
 }
 void ILCT_GearClear(void) { online::gear_clear(); }
 void ILCT_GearSkip(void) { online::gear_skip(); }

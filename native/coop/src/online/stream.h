@@ -25,6 +25,7 @@ enum record_kind : uint8_t {
     REC_LEAVE = 15,     // who waits at an exit
     REC_GEAR = 16,      // from a friend: what they chose
     REC_MEMBER = 17,
+    REC_BAG = 18,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -43,6 +44,8 @@ constexpr uint32_t GEAR_MEMBERS = 40;
 constexpr uint32_t LICENCE_BYTES = 46;
 constexpr uint32_t MEMBER_JOBS = 3;
 constexpr uint8_t LEVEL_MOST = 99;
+constexpr uint32_t BAG_ENTRIES = 200;
+constexpr uint32_t BAG_PLACES = 1901;     // everything the party can own
 
 struct area_record {
     uint32_t location;
@@ -120,6 +123,18 @@ struct member_record {
     uint8_t reserved;
 };
 static_assert(sizeof(member_record) == 84);
+
+struct bag_entry {
+    uint16_t id;            // the game's content id
+    uint16_t amount;        // owned, worn ones too; 0 or 1 for what is only known
+};
+
+struct bag_record {
+    uint32_t gil;
+    uint8_t fresh;          // 1: whatever is not named from here on is not owned
+    uint8_t count;
+    bag_entry changed[BAG_ENTRIES];
+};
 
 struct check_record {
     uint16_t units;
@@ -222,6 +237,7 @@ struct record {
         hit_record hit;
         gear_record gear;
         member_record member;
+        bag_record bag;
     };
 };
 
@@ -229,6 +245,9 @@ struct record {
 uint32_t write_record(const record& r, uint8_t* out, uint32_t cap);
 // Bytes read, 0 when the bytes are damaged.
 uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out);
+
+// Where an id of a bag_entry stands among BAG_PLACES, BAG_PLACES for none.
+uint32_t bag_place(uint16_t id);
 
 // Sums in any order. Remaining times are left out: they run on by themselves.
 uint32_t sum_of(const unit_record& u);

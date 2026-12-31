@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "online/bag.h"
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/member.h"
@@ -50,6 +51,8 @@ struct watch {
     bool gear_told[GEAR_MEMBERS];
     uint16_t gear[GEAR_MEMBERS][GEAR_SLOTS];
     member_record members[GEAR_MEMBERS];   // level 0 = not told
+    bool bag_told;
+    bag_block bag;
     told_unit units[UNITS_MAX];
     uint32_t left_out;
     uint64_t scan_at;
@@ -346,6 +349,15 @@ void tell_members(game_reader& r, teller& t)
     }
 }
 
+void tell_bag(game_reader& r, teller& t)
+{
+    bag_block here;
+    if (bag_here(r, &here)) {
+        bag_tell(here, &g_watch.bag, !g_watch.bag_told, t.tell, t.self);
+        g_watch.bag_told = true;
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -437,6 +449,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);
             tell_members(r, t);
+            tell_bag(r, t);
             scan(r, t);
         }
     } else if (now - g_watch.party_at >= WATCH_PARTY_MS) {

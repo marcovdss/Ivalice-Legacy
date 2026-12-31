@@ -8,6 +8,7 @@
 #include "control/control.h"
 #include "hud/battle_log.h"
 #include "ilc/version.h"
+#include "online/bag.h"
 #include "online/foes.h"
 #include "online/friends.h"
 #include "online/gear.h"
@@ -347,6 +348,7 @@ void close_session()
     roster_clear();
     gear_clear();
     member_skip();
+    bag_skip();
     mods_clear();
     listen(false);
     g_mirrored = {};
@@ -1046,6 +1048,7 @@ void show_world(uint64_t now)
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
             gear_follow(r, g_scene, gear_calls_at(g_image), now, tell_host, nullptr);
+            bag_follow(r, g_scene, gear_calls_at(g_image).add, now);
             show_step(r, g_scene, show_calls_at(g_image), now);
         }
     }
@@ -1053,6 +1056,7 @@ void show_world(uint64_t now)
         show_skip(g_scene);
         gear_skip();
         member_skip();
+        bag_skip();
     }
     g_showing = shown;
     g_dirty = g_dirty || !same(before, g_mirrored);

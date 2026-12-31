@@ -74,6 +74,18 @@ bool hit(scene& s, const hit_record& r)
     return true;
 }
 
+void bag(scene& s, const bag_record& r)
+{
+    if (r.fresh != 0) {
+        memset(s.bag.amounts, 0, sizeof(s.bag.amounts));
+    }
+    for (uint32_t i = 0; i < r.count; ++i) {
+        s.bag.amounts[bag_place(r.changed[i].id)] = r.changed[i].amount;
+    }
+    s.bag.gil = r.gil;
+    s.bag.told = ++s.bags_told;
+}
+
 void check(scene& s, const check_record& r)
 {
     uint32_t sum = sum_of(s.party);
@@ -125,6 +137,7 @@ bool scene_apply(scene& s, const record& r)
         memset(static_cast<void*>(s.units), 0, sizeof(s.units));
         memset(s.gear, 0, sizeof(s.gear));
         memset(static_cast<void*>(s.members), 0, sizeof(s.members));
+        s.bag.told = 0;
         s.count = 0;
         return true;
     case REC_UNIT_IN:
@@ -165,6 +178,9 @@ bool scene_apply(scene& s, const record& r)
         return true;
     case REC_MEMBER:
         s.members[r.member.member] = {++s.members_told, r.member};
+        return true;
+    case REC_BAG:
+        bag(s, r.bag);
         return true;
     default:
         return false;

@@ -160,6 +160,20 @@ void fields(C& c, member_record& r)
 }
 
 template <typename C>
+void fields(C& c, bag_record& r)
+{
+    c(r.gil);
+    c(r.fresh);
+    c(r.count);
+    c.ok = c.ok && r.fresh <= 1 && r.count <= BAG_ENTRIES;
+    for (uint32_t i = 0; c.ok && i < r.count; ++i) {
+        c(r.changed[i].id);
+        c(r.changed[i].amount);
+        c.ok = c.ok && bag_place(r.changed[i].id) < BAG_PLACES;
+    }
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -280,6 +294,8 @@ void body(C& c, record& r)
         return fields(c, r.gear);
     case REC_MEMBER:
         return fields(c, r.member);
+    case REC_BAG:
+        return fields(c, r.bag);
     default:
         c.ok = false;
     }
