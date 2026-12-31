@@ -281,15 +281,15 @@ so a fight is a team effort. Every payoff fires by itself, so gambit allies run 
 new item.
 
 - **Broken.** A foe is Broken for 10 seconds after a party member cuts its Defense or Magick Resist: any axe Sunder
-  hit (a fresh dent, or a hit on a foe already at the Sunder floor, which renews Broken without a deeper
-  dent), the party's Expose or Shear, a spear hit by a Brave wielder, or a damage spell from a staff caster who has
-  Faith. A foe whose big move was broken is Broken too (see Breaking a big move). Lancer Grounding II (rank 5 and up) strips Protect or Shell from a Broken foe exactly as
-  it does from an ailing one. Broken also counts wherever a line asks for "a foe with an ailment": Hunter Pursuit I and
-  its Haste on a kill, every hybrid stage that reads "a foe with an ailment" (its text says "a foe ailing or
-  Broken"; it counts as one ailment, so "2+ ailments" still needs real ones) and Hyper Wrist. It is not a status:
-  Contagion's spread and Pursuit II's timer restarts ignore it, and so does the "Foe: any ailment" gambit, which
-  reads only the game's own statuses. It lives in the script only, is forgotten on load, new game and map change, and
-  belongs to one foe (a later foe at the same memory address does not inherit it).
+  hit (a fresh dent, or a hit on a foe already at the Sunder floor, which renews Broken without a deeper dent), the
+  party's Expose or Shear, a spear hit by a Brave wielder, or a damage spell from a staff caster who has Faith. A foe
+  whose big move was broken is Broken too (see Breaking a big move). Lancer Grounding II (rank 5 and up) strips
+  Protect or Shell from a Broken foe exactly as it does from an ailing one. Broken also counts wherever a line asks
+  for "a foe with an ailment": Hunter Pursuit I and its Haste on a kill, every hybrid stage that reads "a foe with an
+  ailment" (its text says "a foe ailing or Broken"; it counts as one ailment, so "2+ ailments" still needs real ones)
+  and Hyper Wrist. It is not a status: Contagion's spread and Pursuit II's timer restarts ignore it, and so does the
+  "Foe: any ailment" gambit, which reads only the game's own statuses. It lives in the script only, is forgotten on
+  load, new game and map change, and belongs to one foe (a later foe at the same memory address does not inherit it).
 - **Staggered.** A foe whose charge push-back budget for its current turn is used up (25%, or 12.5% for bosses, marks
   and rare game; the budget itself did not change) is Staggered until it acts. Sunder dents twice as deep on a
   Staggered foe (the floor stays at half), Hyper Wrist fires on a foe an ally Staggered, and three hybrid stages read it
