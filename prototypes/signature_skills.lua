@@ -537,7 +537,11 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   S.handles[target.address] = formula.target.battleUnitWork.focusIdentifier
   x.dealt = math.floor(damage + link.bonus)
   if skill.fell and not x.tough and target.currentHp <= target.maxHp * skill.fell
-     and target.permanentStatusEffectImmunities[R.Proficiency.STATUS.ko] ~= 1 then x.dealt = math.max(x.dealt, target.currentHp) end
+     and target.permanentStatusEffectImmunities[R.Proficiency.STATUS.ko] ~= 1 then
+    -- Forge 302 takes 30% off a hit on a foe with Stoneskin.
+    local stone = formula.target.augments and formula.target.augments.stoneskin == 1
+    x.dealt = math.max(x.dealt, stone and (target.currentHp * 10 + 6) // 7 or target.currentHp)
+  end
   formula.target.removedHp = x.dealt
   local a = {others = {}, targetAdd = {}, targetRemove = burnt}
   S.leave(skill, a, x)
@@ -549,6 +553,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   a.targetMpLoss = lost > 0 and lost or nil
   if skill.siphon and lost > 0 then push(a, {op = 'mp', unit = caster.address, amount = lost}) end
   R.apply(a, formula, caster, classes, helpers, target)
+  R.run('windup104', function() R.windup(104, formula, caster, target) end)
   S.watchNumber(target.address, helpers)
   log(string.format('member %d %s: %d damage (%d before the element), %s%s step %d bonus %d', member, skill.title,
     formula.target.removedHp, math.floor(plain), link.kind, link.finisher and ' ' .. link.finisher or '', link.step, link.bonus))

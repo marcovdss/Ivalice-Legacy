@@ -1527,7 +1527,10 @@ function R.apply(a, formula, member, classes, helpers, target)
           if ok then d, token = allowed, t end
         end
         if d then
+          local hp = o.id == P.STATUS.bubble and keep.temporaryStatusEffects[o.id] ~= 1 and keep.currentHp or 0
           helpers.addStatusEffect(member.address, o.unit, o.id, d, helpers.getStatusEffectTickDuration(o.id))
+          -- Bubble doubles max HP by itself; Forge 306 doubles current HP the same way.
+          if hp > 0 and keep.temporaryStatusEffects[o.id] == 1 then R.changeHp(classes, helpers, member.address, o.unit, hp) end
           landed(keep, o.id, member.address)
           if token then pcall(R.Resist.afterDirect, token, keep) end
         end
@@ -2263,7 +2266,7 @@ function R.windup(n, formula, caster, target)
   else
     mask = feared(target) & (n == 165 and R.weaponElement(caster) or R.element(formula.action))
     if mask == 0 then return end
-    if n == 165 then memory.u32[work + AI_FLAGS] = flags | mask end
+    if n ~= 170 then memory.u32[work + AI_FLAGS] = flags | mask end
   end
   local family = rawget(_G, 'IvaliceLegacyFamily')
   if type(family) == 'table' and family.noteBroken then family.noteBroken(target, clock(), caster.address) end
