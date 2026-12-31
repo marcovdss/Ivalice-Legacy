@@ -983,6 +983,12 @@ void tell_wait(bool joined, uint64_t now)
     }
 }
 
+// Also in the area the host has just left: a new one is sent once the host stands in its field, after the scene it opens with.
+bool stands_with_host()
+{
+    return g_open && visit_where() == VISIT_THERE && world_stands();
+}
+
 // Goes on after the session too, until this player is home.
 void go_along(uint64_t now)
 {
@@ -999,8 +1005,9 @@ void go_along(uint64_t now)
     w.image = w.stay && world_fits() ? world_taken().image : nullptr;
     w.location = g_scene.area.location;
     w.number = g_number;
-    w.in_field = phase == session::PHASE_FIELD;
-    w.party_down = phase == session::PHASE_PARTY_DOWN;
+    // No area loads under a film.
+    w.in_field = phase == session::PHASE_FIELD && !film_busy();
+    w.party_down = phase == session::PHASE_PARTY_DOWN && !film_busy();
     w.from_title = title::screen::waits_for_world();
     w.at_title = title::screen::up();
     w.now = now;
@@ -1024,7 +1031,7 @@ void go_along(uint64_t now)
 // The host's world stands still, so this one does. Who looks at it for longer reads why.
 void wait_with_host(bool shown, uint64_t now)
 {
-    const uint8_t why = shown ? g_scene.still : static_cast<uint8_t>(STILL_NO);
+    const uint8_t why = stands_with_host() ? g_scene.still : static_cast<uint8_t>(STILL_NO);
     const leave_record leave = shown ? g_scene.leave : leave_record{};
     wait::hold_for_host(why != STILL_NO);
     g_dirty = g_dirty || !same(g_leave, leave);
@@ -1218,7 +1225,7 @@ void step_awake(source from)
             compare_mods();
         }
         const uint8_t phase = phase_now();
-        film_step(g_scene, g_open && g_showing, phase == session::PHASE_LOADING || phase == session::PHASE_NO_WORLD, film_calls_at(g_image), now);
+        film_step(g_scene, stands_with_host(), phase == session::PHASE_LOADING || phase == session::PHASE_NO_WORLD, film_calls_at(g_image), now);
         __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);
         const uint64_t bodies = visit_away() ? roster_bodies(g_scene) : 0;
         if (bodies != 0 || !visit_away()) {

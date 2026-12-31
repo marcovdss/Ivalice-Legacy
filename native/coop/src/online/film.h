@@ -23,7 +23,7 @@ film_calls film_calls_at(uintptr_t image_base);
 
 // The host's. True when friends have to hear of it.
 bool film_here(session::game_reader& r, bool at_title, film_record* out);
-// `loads`: an area does, or there is no world.
+// `shown`: this friend stands in a world of the host's. `loads`: an area does, or there is no world.
 void film_step(const scene& s, bool shown, bool loads, const film_calls& calls, uint64_t now);
 // A film of the host's still runs here.
 bool film_busy();

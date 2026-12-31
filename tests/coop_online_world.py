@@ -176,6 +176,30 @@ class World:
         for at, form, value in ((0x2092730, '<I', id_), (0x2092734, '<I', int(id_ != 0)), (0x1FD46D4, '<I', reasons), (0x209AD28, '<Q', paused)):
             self.image.put_global(at, struct.pack(form, value))
 
+    def film(self, number: int, state: int):
+        """The host's film player."""
+        at = self.image.alloc(16)
+        self.image.put(at, struct.pack('<II', number, state))
+        self.image.put_global(0x1F81218, struct.pack('<Q', at))
+
+    def films(self):
+        """This game has a film player: 1 loads, 2 ready, 3 runs. Nothing else is behind its functions."""
+        self.player = self.image.alloc(16)
+        at = b'\x48\xB8' + struct.pack('<Q', self.player)
+        becomes = lambda state: at + b'\xC7\x00' + struct.pack('<I', state)
+        code = {0x184860: at + b'\x8B\x00', 0x1848A0: becomes(1) + b'\xFF\x40\x04\x89\x48\x08', 0x184880: becomes(2), 0x1848C0: becomes(3),
+                0x1848E0: becomes(0), **dict.fromkeys((0x2E1C40, 0x2DDC70, 0x1DBA60, 0x2EFA70), b'\x31\xC0')}
+        for va, does in code.items():
+            self.image.put_global(va, does + b'\xC3')
+            self.image.protect(self.image.va(va), 32, 0x40)
+
+    def film_ends(self):
+        self.image.put(self.player, bytes(4))
+
+    def film_here(self) -> list:
+        """Its state, how many were loaded, the last one's number."""
+        return list(struct.unpack('<III', ctypes.string_at(self.player, 12)))
+
     def go(self, location: int, loading: bool = False):
         self.game.place(location, 0xFFFFFFFF if loading else location)
 

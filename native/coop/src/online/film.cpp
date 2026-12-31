@@ -25,6 +25,7 @@ constexpr int32_t SCREEN = 0;
 constexpr int32_t FADE_FRAMES = 15;
 constexpr uint64_t LOADS_MOST_MS = 10000;
 constexpr uint64_t RUNS_OUT_MS = 3000;         // the host's film has ended by itself
+constexpr uint64_t LATE_MOST_MS = 10000;       // it began while this friend's area still loaded
 
 enum film_state : int32_t { FILM_NONE = 0, FILM_LOADS = 1, FILM_READY = 2, FILM_RUNS = 3, FILM_NEARLY_OVER = 4, FILM_FADES = 6 };
 enum film_place : uint8_t { NOTHING, LOADS, RUNS, ENDS };
@@ -33,6 +34,9 @@ struct {
     film_place place;
     uint8_t number;            // the one loaded here
     uint32_t seen;
+    uint32_t heard;
+    uint64_t heard_at;
+    uint64_t late;             // how long after the host's this one began
     uint64_t since;
     uint64_t over_at;          // 0 the host still watches
 } g;
@@ -93,19 +97,26 @@ bool film_here(session::game_reader& r, bool at_title, film_record* out)
 
 void film_step(const scene& s, bool shown, bool loads, const film_calls& calls, uint64_t now)
 {
-    const bool news = shown && s.films != g.seen;
     const bool other = s.film.number != g.number;
-    const bool plays = shown && s.film.how == FILM_PLAYS && (g.place == NOTHING || !other);
-    // One film can follow another at once: its news waits until this one is off the screen.
-    if (g.place == NOTHING || !shown) {
-        g.seen = s.films;
+    const bool plays = shown && s.film.how == FILM_PLAYS && !other;
+    if (s.films != g.heard) {
+        g.heard = s.films;
+        g.heard_at = now;
     }
+    // One film can follow another at once: its news waits until this one is off the screen.
     if (g.place == NOTHING) {
+        const uint64_t late = now - g.heard_at;
+        const bool wanted = s.films != g.seen && s.film.how == FILM_PLAYS && late < LATE_MOST_MS;
+        if (wanted && !shown) {
+            return;
+        }
+        g.seen = s.films;
         // A film this game plays for itself is left alone.
-        if (news && plays && calls.state() == FILM_NONE) {
+        if (wanted && calls.state() == FILM_NONE) {
             calls.load(s.film.number);
             g.number = s.film.number;
             g.place = LOADS;
+            g.late = late;
             g.since = now;
             g.over_at = 0;
         }
@@ -136,7 +147,7 @@ void film_step(const scene& s, bool shown, bool loads, const film_calls& calls, 
     }
     if (g.place == RUNS && !plays) {
         g.over_at = g.over_at != 0 ? g.over_at : now;
-        if (!shown || other || s.film.how == FILM_CUT || now - g.over_at >= RUNS_OUT_MS) {
+        if (!shown || other || s.film.how == FILM_CUT || now - g.over_at >= RUNS_OUT_MS + g.late) {
             calls.stop(1);
             g.place = ENDS;
         }

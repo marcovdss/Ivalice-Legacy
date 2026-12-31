@@ -158,6 +158,25 @@ class FilmTest(unittest.TestCase):
                     self.assert_back(friend, self.step(friend, 1))
                     self.host_plays(NONE)
 
+    def test_a_film_that_began_while_the_friend_loaded(self):
+        for waits, seen in ((3, [40]), (11, [])):
+            with self.subTest(waits=waits):
+                friend = Player(12)
+                self.host_plays(RUNS, 40)
+                self.step(friend, waits, shown=False, loads=True)
+                self.assertEqual(friend.shown, [])
+                self.step(friend, 8)
+                self.assertEqual(friend.shown, seen)
+                self.host_plays(NONE)
+                self.step(friend, 3.5)
+                self.assertEqual(friend.value, RUNS if seen else NONE, 'its end is not cut off')
+                self.assert_back(friend, self.step(friend, 4))
+        friend = Player()
+        self.host_plays(RUNS, 41)
+        self.step(friend, 1, shown=False)
+        self.host_plays(FADES, 41)
+        self.assertEqual((self.step(friend, 2), friend.shown), (0, []), 'it was over before')
+
     def test_a_film_that_is_not_there_or_never_loads(self):
         for friend in (Player(exists=False), Player(loads=1e9)):
             self.host_plays(RUNS, 9)
