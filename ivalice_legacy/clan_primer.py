@@ -37,6 +37,8 @@ RESTORE = bytes((0x0F, 0x29, 0x80, 0x9B))
 MARKUP = {'{y}': YELLOW, '{/}': RESTORE}
 # Native Tips pages scroll: the longest native pages run 33 and 40 lines.
 MAX_BODY_LINES = 32
+# The game keeps open and read bits for 56 entries of this book (capacity table at 0xD10640, book 4).
+MAX_ENTRIES = 56
 
 
 def _tokens(text):
@@ -156,6 +158,7 @@ def tip_list(raw, patch):
     table, count = struct.unpack_from('<H', raw, 0x0A)[0], struct.unpack_from('<H', raw, 0x0E)[0]
     end = table + 12 * count
     require(table == 0x30 and count >= 16 and raw[end:] == bytes(4), 'Unsupported Tips list layout')
+    require(count + len(new) <= MAX_ENTRIES, 'The Tips list holds at most 56 entries')
     ids = {struct.unpack_from('<I', raw, table + 12 * i)[0] for i in range(count)}
     appended = b''
     for tip in new:
