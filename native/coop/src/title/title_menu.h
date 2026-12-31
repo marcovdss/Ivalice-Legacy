@@ -13,6 +13,7 @@ void menu_attach(uintptr_t image_base);   // at boot, before the hooks are armed
 
 // Game thread only.
 void menu_own(bool on);        // off with ours open: the game's own menu opens in its place
+void menu_leave();             // the title goes away: ours closes and no other opens
 void menu_step();              // every frame, or the script waits for ever when it closes the menu
 bool menu_ready();             // the hook is in and may run
 bool menu_foreign();           // the game's own menu is open

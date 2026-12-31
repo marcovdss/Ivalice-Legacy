@@ -208,7 +208,7 @@ void left()
     }
     g_s = state{};
     g_stock = false;
-    menu_own(false);
+    menu_leave();   // the logo outlives the title by some frames
     link::clear_join();
 }
 
@@ -356,6 +356,8 @@ void log_step()
     }
     if ((fresh & SAID_LEFT) != 0) {
         log::post(log::INFO, "title: left");
+        __atomic_and_fetch(&g_said, ~now_said, __ATOMIC_RELAXED);
+        g_told = 0;
     }
 }
 

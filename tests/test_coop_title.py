@@ -138,6 +138,21 @@ class TitleScreenTest(to.HookTest):
         self.step(act_pressed=1 << CANCEL)
         self.assertEqual(joins(), (0, 1, 2))
 
+    def test_a_friend_who_leaves_from_our_list_finds_it_again(self):
+        self.title_up()
+        self.script_opens(1)
+        self.step()
+        self.put(LOCATION, '<I', 385)       # the host's save is in place, the logo closes some frames later
+        for _ in range(3):
+            self.step()
+            self.assertEqual((self.d.ILCT_TitleOpen(), self.get(MENU, '<Q')), (0, 0), "the game's menu does not open on the way out")
+        self.put(LOGO, '<Q', 0)
+        self.step()
+        self.put(LOCATION, '<I', 12)
+        self.title_up()
+        self.script_opens(1)
+        self.assertEqual(self.d.ILCT_TitleOpen(), 1)
+
     def test_without_saves_load_game_is_passed_over(self):
         self.put(SAVES, '<B', 0)
         self.title_up()

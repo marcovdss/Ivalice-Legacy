@@ -117,6 +117,14 @@ void menu_own(bool on)
     }
 }
 
+void menu_leave()
+{
+    if (g_open) {
+        close(facts::RESULT_OPEN);   // the script waits for the area to end with this one
+    }
+    menu_own(false);
+}
+
 bool menu_ready()
 {
     return patch::trampoline(OPEN) != nullptr;
