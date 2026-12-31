@@ -186,15 +186,15 @@ class HybridProficiencyTest(unittest.TestCase):
 
     def test_memory_conditions(self):
         self.lua.execute(r'''
-          -- Chaplain I: the first hit after a heal, on a Staggered foe, heals the most hurt ally; the second does not
-          P.decide('heal', S(13, {target=200, healAmount=100, overflow=0}), 1)
-          local a = P.decide('hit', S(13, {staggered=true}), 1)
+          -- Chaplain II: the first hit after a heal, on a Staggered foe, heals the most hurt ally; the second does not
+          P.decide('heal', S(13, {target=200, healAmount=100, overflow=0}), 5)
+          local a = P.decide('hit', S(13, {staggered=true}), 5)
           assert(a and a.others and a.others[1].op == 'hp' and not a.chargeTo)
-          assert(P.decide('hit', S(13, {staggered=true}), 1) == nil)
+          assert(P.decide('hit', S(13, {staggered=true}), 5) == nil)
           -- control: the heal is remembered, but a foe that is not Staggered pays nothing
           P.reset()
-          P.decide('heal', S(13, {target=200, healAmount=100, overflow=0}), 1)
-          assert(P.decide('hit', S(13), 1) == nil)
+          P.decide('heal', S(13, {target=200, healAmount=100, overflow=0}), 5)
+          assert(P.decide('hit', S(13), 5) == nil)
           -- Cannoneer I: only the first hit on each foe
           P.reset()
           a = P.decide('hit', S(23, {targetStatus={protect=true}}), 1)

@@ -303,8 +303,8 @@ class Review0145Tests(unittest.TestCase):
         check('R7: the Imbue II and Runeguard II texts say Faith or the old trigger, at every level shown',
               all('Faith' in x and ' or ' in x for x in (got[4], got[5], got[6], got[7])) and 'and Faith' not in got[4] + got[6])
         ail = got[9].split('|')
-        check('L1: the 17 ailing stages that said "a foe with an ailment" say "ailing or Broken"; three "an ailing foe" triggers stay; two-or-more/three-or-more stages keep their text',
-              got[8] == 20 and sum('ailing or Broken' in x for x in ail) == 17 and not any('with an ailment' in x for x in ail)
+        check('L1: the 18 ailing stages that said "a foe with an ailment" say "ailing or Broken"; three "an ailing foe" triggers stay; two-or-more/three-or-more stages keep their text',
+              got[8] == 21 and sum('ailing or Broken' in x for x in ail) == 18 and not any('with an ailment' in x for x in ail)
               and sum(x.endswith('an ailing foe') for x in ail) == 3 and 'Broken' not in got[10] and 'two or more ailments' in got[10])
         check('R7: neither trigger keeps Imbue II and Runeguard II quiet; either alone, or both, fires them', got[11] is False and got[14] is False
               and got[12] is True and got[15] is True and got[13] is True and got[16] is True and got[17] is True)

@@ -294,15 +294,15 @@ new item.
 - **Staggered.** A foe whose charge push-back budget for its current turn is used up (25%, or 12.5% for bosses, marks
   and rare game; the budget itself did not change) is Staggered until it acts. Sunder dents twice as deep on a
   Staggered foe (the floor stays at half), Hyper Wrist fires on a foe an ally Staggered, and three hybrid stages read it
-  and no longer push on their own: Chaplain Last Rites I (heals the most hurt ally and adds damage), Artillerist
-  Barrage I (returns MP) and Ki Gunner Hex Round I (a counter on a Staggered foe). Engineer Field Kit I does not read it
+  and no longer push on their own: Chaplain Last Rites II (heals the most hurt ally and adds damage), Artillerist
+  Barrage II (returns MP) and Ki Gunner Hex Round III (a counter on a Staggered foe). Engineer Field Kit I does not read it
   (see "Field Kit pays on any ailment" below). A Time Mage's Detonate writes it too: on a foe Stop cannot land on, a
   proc Staggers the foe, and the party's stage III payoff holds until that foe acts.
   Any turn a foe takes ends it, whatever the foe did: an attack that hit, missed or was evaded, a status or buff spell,
   a damage spell or a heal. The record belongs to one foe (its maxHp and level), so a later foe at the same memory address does not
   inherit it. An area attack or a multi-hit is one action: every target and every hit of it hears the state the action
-  started with (Hex Round I on each), and the record ends with the action.
-- **Brave and Faithful.** While the wielder holds Bravery, spear hits Break the foe. Hybrid Frenzy I and Havoc I
+  started with (Hex Round III on each), and the record ends with the action.
+- **Brave and Faithful.** While the wielder holds Bravery, spear hits Break the foe. Hybrid Frenzy I and Havoc II
   read "while Brave" instead of "below half HP", and Frenzy I-3 gives the most hurt ally Bravery, not the
   wielder. Faith is the caster's key: a staff damage spell cast with Faith Breaks the foe, and Spellblade Imbue II and
   Rune Knight Runeguard II fire on Faith or on their other trigger (an imbued blade; Lure from Knight lines), not both, and give
@@ -319,8 +319,8 @@ new item.
   them, not ten.
 - **Party element rhythm.** Black Mage Resonance I also counts another member's hit or spell of the same element on
   that foe within the last 5 seconds, so an elemental archer or gunner opens the element and the Black Mage bursts it.
-- **Magebreaker reads low MP.** Unmake I and III read "a foe with a quarter of its MP or less", since a boss never
-  runs out of MP. Mana Leech's Silence on a foe drained to 0 is unchanged.
+- **Magebreaker reads low MP.** Unmake III reads "a foe with a quarter of its MP or less", since a boss never
+  runs out of MP, and Unmake I drains it from ailing or Broken foes. Mana Leech's Silence on a foe drained to 0 is unchanged.
 - **Leech.** Every MP drain against a foe already known to have 0 MP heals the drainer's HP
   instead, at the same share, and the MP economy does not change. It covers the base Green Mage's Mana Leech and every
   hybrid `drain` (the damage share: Foresight I, Hellfire II, Dirty Trick II, Prophecy I, Leech I, Quarry I, Malediction I,

@@ -595,13 +595,13 @@ class Pass2SynergyTests(unittest.TestCase):
           local staggered = {cond('staggered', {staggered = true}, 'hit'), cond('staggered', {}, 'hit'),
                              cond('staggered', {attackerStaggered = true}, 'counter'), cond('staggered', {staggered = true}, 'counter')}
           local stages = {}
-          for _, name in ipairs({'Last Rites', 'Barrage', 'Field Kit', 'Hex Round'}) do
-            stages[#stages + 1] = hasCond(name, 1, 'staggered') and not hasOp(name, 1, 'push', 'pushOther')
+          for i, row in ipairs({{'Last Rites', 2}, {'Barrage', 2}, {'Field Kit', 1}, {'Hex Round', 3}}) do
+            stages[i] = hasCond(row[1], row[2], 'staggered') and not hasOp(row[1], row[2], 'push', 'pushOther')
           end
           -- Field Kit I does not read Staggered. It pays on any ailment you land and
           -- pushes the foe's charge from level 2.
           stages[3] = not hasCond('Field Kit', 1, 'staggered') and hasOp('Field Kit', 1, 'push')
-          local ev = {stageOf('Last Rites', 1)[1], stageOf('Barrage', 1)[1], stageOf('Field Kit', 1)[1], stageOf('Hex Round', 1)[1]}
+          local ev = {stageOf('Last Rites', 2)[1], stageOf('Barrage', 2)[1], stageOf('Field Kit', 1)[1], stageOf('Hex Round', 3)[1]}
           -- the payoffs
           local S = function(job, t)
             local s = {job = job, actorId = 1, self = 100, targetId = 9, target = 900, foe = true, kill = false, damage = 100,
@@ -616,8 +616,8 @@ class Pass2SynergyTests(unittest.TestCase):
           end
           local function fires(job, ev, t) return P.decide(ev, S(job, t), 4) ~= nil end
           local barrage, fieldKit = lineId('Barrage'), lineId('Field Kit')
-          local bOn = P.decide('magick', S(barrage, {staggered = true}), 4)
-          local bOff = P.decide('magick', S(barrage, {staggered = false}), 4)
+          local bOn = P.decide('magick', S(barrage, {staggered = true, charge = {current = 10, required = 30000, last = 10}}), 8)
+          local bOff = P.decide('magick', S(barrage, {staggered = false, charge = {current = 10, required = 30000, last = 10}}), 8)
           local fOn = P.decide('status', S(fieldKit, {staggered = true}), 4)
           local fOff = P.decide('status', S(fieldKit, {staggered = false}), 4)
           local mpBack = bOn and bOn.others and #bOn.others > 0
@@ -628,11 +628,11 @@ class Pass2SynergyTests(unittest.TestCase):
         ''')
         check('D2: the staggered condition reads the foe (a hit) or the attacker foe (a counter), and is false when not set',
               got[0] is True and got[1] is False and got[2] is True and got[3] is False)
-        check('D2: Last Rites I, Barrage I and Hex Round I read Staggered and no longer push; Field Kit I no longer reads it and pushes',
+        check('D2: Last Rites II, Barrage II and Hex Round III read Staggered and no longer push; Field Kit I no longer reads it and pushes',
               all(got[4:8]))
-        check('D2: the stages keep their events (hit, magick, status) and Hex Round I now listens to the counter',
+        check('D2: the stages keep their events (hit, magick, status) and Hex Round III listens to the counter',
               (got[8], got[9], got[10], got[11]) == ('hit', 'magick', 'status', 'counter'))
-        check('D2: Barrage I pays MP on a Staggered foe and not otherwise and does not push; Field Kit I pays with or without Staggered',
+        check('D2: Barrage II pays MP on a Staggered foe and not otherwise and does not push; Field Kit I pays with or without Staggered',
               got[12] is True and got[13] is True and got[14] is True and got[15] is True and got[16] is True and got[17] is True)
 
         # ---- Broken counts as an ailment (Pursuit I, Hunter III, the hybrid tests, dmgAiling)
@@ -745,14 +745,14 @@ class Pass2SynergyTests(unittest.TestCase):
         # ---- the hybrid conditions and stages
         got = world().execute(r'''
           local c = function(name, cs) return H.cond(name, {casterStatus = cs}, {}, 'hit') end
-          local frenzy, havoc = stageOf('Frenzy', 1), stageOf('Havoc', 1)
+          local frenzy, havoc = stageOf('Frenzy', 1), stageOf('Havoc', 2)
           local imbue, rune = stageOf('Imbue', 2), stageOf('Runeguard', 2)
           local function selfGrant(stage, id) for _, fx in ipairs(stage[5]) do if fx[1] == 'self' and fx[2] == id then return true end end return false end
           local function allyGrant(stage, id) for _, fx in ipairs(stage[5]) do if fx[1] == 'ally' and fx[2] == id then return true end end return false end
           local frenzyAlly = false
           for _, fx in ipairs(frenzy[5]) do if fx[1] == 'ally' and fx[2] == 'bravery' and fx.fresh then frenzyAlly = true end end
           return c('brave', {bravery = true}), c('brave', {}), c('faithful', {faith = true}), c('faithful', {}),
-                 hasCond('Frenzy', 1, 'brave'), hasCond('Havoc', 1, 'brave'), not hasCond('Frenzy', 1, 'low50'), not hasCond('Havoc', 1, 'low50'),
+                 hasCond('Frenzy', 1, 'brave'), hasCond('Havoc', 2, 'brave'), not hasCond('Frenzy', 1, 'low50'), not hasCond('Havoc', 2, 'low50'),
                  frenzyAlly, not selfGrant(frenzy, 'bravery'),
                  hasCond('Imbue', 2, 'imbuedOrFaith'), not hasCond('Imbue', 2, 'imbued') and not hasCond('Imbue', 2, 'faithful'),
                  allyGrant(imbue, 'faith'), not selfGrant(imbue, 'faith'),
@@ -760,7 +760,7 @@ class Pass2SynergyTests(unittest.TestCase):
                  allyGrant(rune, 'faith'), not selfGrant(rune, 'faith')
         ''')
         check('D4/D5: the brave and faithful conditions read the caster\'s Bravery and Faith', got[0] is True and got[1] is False and got[2] is True and got[3] is False)
-        check('D4: Frenzy I and Havoc I read Brave instead of "below half HP"; Frenzy I-3 gives an ally Bravery, not the wielder',
+        check('D4: Frenzy I and Havoc II read Brave instead of "below half HP"; Frenzy I-3 gives an ally Bravery, not the wielder',
               all(got[4:10]))
         check('0.1.45 R7: Imbue II and Runeguard II read Faith OR their old trigger (one condition each) and pass their Faith grant to an ally',
               all(got[10:18]))
@@ -777,15 +777,15 @@ class Pass2SynergyTests(unittest.TestCase):
           local emptyStill = c('emptyMp', {targetMp = 5, targetMaxMp = 100})        -- control: emptyMp still means an empty pool
           local u1, u3 = stageOf('Unmake', 1), stageOf('Unmake', 3)
           local function has(stage, name) for _, x in ipairs(stage[2]) do if x == name then return true end end return false end
-          local phrase1, phrase3 = u1[3], u3[3]
-          return quarter, over, zero, nopool, unknown, react, emptyStill, has(u1, 'lowMp'), has(u3, 'lowMp'), has(u3, 'buffless'),
-                 not has(u1, 'emptyMp'), not has(u3, 'emptyMp'), phrase1, phrase3
+          local phrase3, feeds = u3[3], u1[5][1][1] == 'drain'
+          return quarter, over, zero, nopool, unknown, react, emptyStill, feeds, has(u3, 'lowMp'), has(u3, 'buffless'),
+                 not has(u1, 'lowMp'), not has(u3, 'emptyMp'), phrase3
         ''')
         check('D12: lowMp is true at a quarter of the pool or less (25 of 100, 0 of 100), false above (26), never with no or unknown pool',
               got[0] is True and got[1] is False and got[2] is True and got[3] is False and got[4] is False)
         check('D12: lowMp reads the attacker on reactions; control: emptyMp still needs an empty pool', got[5] is True and got[6] is False)
-        check('D12: Unmake I and III read lowMp (III keeps "bare") and no longer emptyMp', all(got[7:12]))
-        check('D12: the stage wording says a quarter of its MP or less', 'quarter of its MP' in got[12] and 'quarter of its MP' in got[13])
+        check('D12: Unmake I drains the MP that III (lowMp and "bare") reads', all(got[7:12]))
+        check('D12: the stage wording says a quarter of its MP or less', 'quarter of its MP' in got[12])
         check('D12: Mana Leech I-2 ("drained to 0 MP: Silence") is unchanged', 'A foe drained down to 0 MP is Silenced' in rd('prototypes/proficiency.lua'))
 
         # ---- Resonance I counts an ally's same-element hit

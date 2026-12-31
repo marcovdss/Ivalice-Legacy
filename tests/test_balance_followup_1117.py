@@ -272,20 +272,21 @@ class BalanceFollowupRulesTest(unittest.TestCase):
 
     def test_a_spell_leech_has_no_hit_cap(self):
         self.lua.execute(r'''
-          local mal = jobOf('Malediction')   -- stage I: spells on an ailing foe, drain 5/5/5/8
+          local mal = jobOf('Malediction')   -- stage I: spells on an ailing foe, drain 5 from level 2
           local function spell(rank, t_)
             P.reset()
             return P.decide('magick', S(mal, t_), rank)
           end
           -- the foe has MP: drained as MP
-          local a = spell(1, {damage=1500, targetStatus={poison=true}, targetMp=500, element=1, now=T0})
+          local a = spell(2, {damage=1500, targetStatus={poison=true}, targetMp=500, element=1, now=T0})
           assert(a.drainMp == 75 and a.healHp == nil)
           -- the foe has none: 5% of 1500 = 75 HP, whatever 2% of max HP would be (20)
-          a = spell(1, {damage=1500, targetStatus={poison=true}, targetMp=0, element=1, now=T0})
+          a = spell(2, {damage=1500, targetStatus={poison=true}, targetMp=0, element=1, now=T0})
           assert(a.healHp == 75, 'uncapped on a spell, got ' .. tostring(a.healHp))
           local s = S(mal, {damage=1500, targetStatus={poison=true}, element=1, now=T0}); s.targetMp = nil
           P.reset()
-          assert(P.decide('magick', s, 1) == nil, 'unknown MP: nothing')
+          a = P.decide('magick', s, 2)
+          assert(a == nil or (a.healHp == nil and a.drainMp == nil), 'unknown MP: nothing')
         ''')
 
     def test_the_base_green_mage_leeches_a_dry_foe_too(self):
@@ -372,7 +373,8 @@ class BalanceFollowupRulesTest(unittest.TestCase):
     def test_a_hit_that_does_not_fire_a_stage_holds_nothing_back_for_the_next_hit_of_the_action(self):
         self.lua.execute(r'''
           local ls = jobOf('Last Stand')
-          -- Last Stand I level 3 (rank 3): below half HP. Hit 1 at 60 percent does not fire; hit 2 at 45 percent of the same
+          H.LINES[ls - H.FIRST_ID + 1][1][2] = {'low50'}
+          -- A stage that needs less than half HP (rank 3). Hit 1 at 60 percent does not fire; hit 2 at 45 percent of the same
           -- foe action must still pay Lure and Bravery (they were lost when the first hit set the latch).
           local function hit(hp, now) return P.decide('struck', S(ls, {attacker=901, attackerStatus={}, attackerMp=0,
               casterHpPct=hp, action=7, now=now}), 3) end
@@ -497,8 +499,8 @@ class BalanceFollowupRulesTest(unittest.TestCase):
     def test_stage_texts_say_leech(self):
         self.assertEqual(self.gear('Foresight', 1, 1), 'Your hits leech 5% of the damage')
         self.assertEqual(self.gear('Malediction', 1, 4),
-                         'Spells on a foe ailing or Broken leech 8% of the damage,\n'
-                         'inflict Poison and heal the most hurt ally for 10% of the damage')
+                         'Spells on a foe ailing or Broken inflict Poison for longer,\n'
+                         'leech 5% of the damage and heal the most hurt ally for 10% of the damage')
         self.assertEqual(self.gear('Umbra', 1, 1), 'Each counter leeches 5% of your max MP from the foe')
         self.assertEqual(self.gear('Snare', 2, 4),
                          'Taking a physical hit while you have Lure inflicts Blind on the\n'
@@ -513,11 +515,11 @@ class BalanceFollowupRulesTest(unittest.TestCase):
                          'Each counter gives you Lure at 3/4 duration,\n'
                          'heals you for 8% of max HP and leeches 5% of your max MP from the foe')
         self.assertEqual(self.gear('Last Stand', 1, 3),
-                         'Taking a physical hit below half HP gives you Lure\n'
-                         'and Bravery, pushes the foe back 10% and leeches 5% of your max MP from it')
+                         'Being struck by a physical hit gives you Lure and Bravery,\n'
+                         'pushes the foe back 10% and leeches 5% of your max MP from it')
         self.assertEqual(self.gear('Last Stand', 1, 4),
-                         'Taking a physical hit below half HP gives you Lure\n'
-                         'and Bravery, pushes the foe back 10% and leeches 8% of your max MP from it')
+                         'Being struck by a physical hit gives you Lure and Bravery,\n'
+                         'pushes the foe back 10% and leeches 8% of your max MP from it')
         self.assertEqual(self.gear('Frenzy', 1, 3),
                          'While Brave, your hits ignore parry, block and dodge,\n'
                          'leech 5% of the damage and give the most hurt ally Bravery')
