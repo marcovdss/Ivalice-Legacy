@@ -454,20 +454,22 @@ class PageTest(unittest.TestCase):
 
     def test_every_row(self):
         env = self.env
-        self.assertEqual(env.sub_ids('hud'), ['hudStatus', 'hudPreset', 'hudTheme', 'hudStatusIcons',
-                                               'hudElements', 'hudLog',
-                                               'colourMode'])
+        self.assertEqual(env.sub_ids('screen')[0], 'hudPreset')
+        dev = env.sub_ids('devScreen')
+        for there in ('hudStatusIcons', 'hudElements', 'hudLog', 'colourMode'):
+            self.assertIn(there, dev)
         self.assertEqual(env.sub_ids('hudElements'), ['hud_partyTimers', 'hud_guestCursors', 'hud_seatLines',
                                                       'hud_circlesOff', 'hud_seatDiamonds', 'hud_battleLog',
                                                       'hud_targetInfo'])
         self.assertEqual(env.sub_ids('hudLog'), ['hudLogCompact', 'hudLogExpanded', 'hudLogFade', 'hudLogExpand',
                                                  'hudLogFilter', 'hudLogSeat'])
-        for gone in ('hudOn', 'hudIdentify1', 'visionMinimap', 'visionOverheadHp', 'visionCombatLog',
+        for gone in ('hud', 'hudStatus', 'hudOn', 'hudIdentify1', 'visionMinimap', 'visionOverheadHp', 'visionCombatLog',
                      'hud_aoeRing', 'hud_partyShrink', 'hudDivider_party'):
             self.assertIsNone(env.row(gone), gone)
         for gone in ('hudTestDraw', 'mainMenu', 'menuBackdrop', 'menuFocus', 'menuAa', 'vanillaHud'):
             self.assertIsNone(env.row(gone), gone)
-        self.assertIn('hud', list(self.page_mod.SETTINGS_ROWS.values()), 'hidden with the other settings pages')
+        for page in ('screen', 'devScreen'):
+            self.assertIn(page, list(self.page_mod.SETTINGS_ROWS.values()), 'hidden with the other settings pages')
 
     def test_the_presets_set_the_element_bits(self):
         P, mod = self.P, self.page_mod
@@ -578,41 +580,6 @@ class PageTest(unittest.TestCase):
         self.assertEqual(self.store.state.colours.mode, 'PLAYER')
         for gone in ('playerColour1', 'playerColour2', 'characterColour_VAAN', 'uiSounds1', 'seatToggleKey2'):
             self.assertIsNone(self.env.row(gone), gone)
-
-    def status(self, report, ready=True, **native):
-        env = self.env
-        if ready:
-            env.go_ready(hudReport=report, **native)
-        else:
-            env.bridge.status.state = 'starting'
-            env.P.native = None
-        return env.P.hudStatusText()
-
-    def test_status_line_follows_the_report_and_vision(self):
-        self.assertEqual(self.status(0), 'On')
-        self.assertEqual(self.status(REP['VISION_NO_COMBAT_LOG'] | REP['FRAME_HOOK_OFF']),
-                         "Turn off Vision's No Combat Log")
-        self.assertEqual(self.status(REP['FRAME_HOOK_OFF']), 'Not drawing: another mod holds the HUD hook')
-        self.assertEqual(self.status(REP['PARTY_LAYOUT_FOREIGN'] | REP['CIRCLES_BY_VISION']),
-                         'On; party list kept as another mod set it; circles hidden by Vision')
-        self.assertEqual(self.status(0, ready=False), 'n/a')
-        self.env.vision_doc.noCombatLog.state = True
-        self.P.readVision()
-        self.assertEqual(self.status(0, ready=False), "Turn off Vision's No Combat Log",
-                         "Vision's file alone says it is on (even before the module answers)")
-        self.env.vision_doc.noCombatLog.state = False
-        self.P.readVision()
-        self.store.state.battleHud.enabled = False
-        self.assertEqual(self.status(0), 'Off')
-        self.assertEqual(self.status(REP['RENDER_OFF']), 'Off', 'the preset is the reason, not an error')
-
-    def test_render_off_names_the_real_reason(self):
-        render = self.env.C.enums.subsystem.RENDER
-        off = REP['RENDER_OFF']
-        no_render = 0xFF & ~render
-        self.assertEqual(self.status(off), 'Not drawing: the HUD could not start')
-        self.assertEqual(self.status(off, appliedSubsystems=no_render), 'Not drawing: render is not running')
-        self.assertEqual(self.status(off, appliedSubsystems=no_render, coopSwitch=2), 'Not drawing: co-op is switched off')
 
     def test_vision_file_is_only_read(self):
         page = (LUA / 'page.lua').read_text(encoding='utf-8')

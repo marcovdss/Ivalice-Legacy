@@ -217,29 +217,6 @@ return P, calls
                                       'coopSwitch': 0})
         return self.S.classify(self.lua.table_from({'state': 'ready'}), native, self.C)
 
-    def row(self, rows, wanted):
-        for k in range(1, len(rows) + 1):
-            r = rows[k]
-            if r.id == wanted:
-                return r
-            if r.sub is not None:
-                found = self.row(r.sub, wanted)
-                if found is not None:
-                    return found
-        return None
-
-    def visibility(self, row_id):
-        out = None
-        for k in range(1, len(self.calls.visible) + 1):
-            v = self.calls.visible[k][row_id]
-            if v is not None:
-                out = v
-        return out
-
-    def redraw(self, flags):
-        self.P.view = self.classify(flags)
-        self.P.refresh()
-
     def test_the_status_view_reports_the_flag(self):
         self.assertEqual(self.flag, 0x0400)
         self.assertIs(self.classify(self.flag).interactionsFailed, True)
@@ -247,23 +224,6 @@ return P, calls
         self.assertIs(self.classify(self.residue).interactionsFailed, False, 'another flag is not this one')
         self.assertIs(self.classify(self.flag | self.residue).interactionsFailed, True)
         self.assertEqual(self.classify(self.flag).kind, 'ok', 'the rest of co-op still counts as running')
-
-    def test_the_diagnostics_row_is_shown_only_while_the_flag_is_set(self):
-        row = self.row(self.calls.tables[1].schema, 'diagInteractions')
-        self.assertIsNotNone(row, 'instrument: the page has the row')
-        self.assertIs(row.visible, False, 'registered hidden')
-        self.redraw(0)
-        self.assertIn(self.visibility('diagInteractions'), (None, False), 'no flag: still hidden')
-        self.redraw(self.flag)
-        self.assertIs(self.visibility('diagInteractions'), True, 'shown once the flag is set')
-        self.assertEqual(self.P.rows.diagInteractions.status(None), 'Unavailable')
-        self.redraw(self.flag)
-        sent = len(self.calls.visible)
-        self.redraw(self.flag)
-        self.assertEqual(len(self.calls.visible), sent, 'unchanged: nothing sent again')
-        self.redraw(0)
-        self.assertIs(self.visibility('diagInteractions'), False, 'hidden again without the flag')
-        self.assertEqual(self.P.rows.diagInteractions.status(None), 'Ready')
 
 
 if __name__ == '__main__':

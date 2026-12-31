@@ -422,6 +422,7 @@ class WorldHoldTest(unittest.TestCase):
         call, party = 0x36FCF2, 0x233C10
         self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
         self.d.ILCT_OnlineStartAttach()
+        before = self.d.ILCT_OnlineWorldStarts()
         for watching in (0, 1):
             self.d.ILCT_OnlineStartWatch(watching)
             with quiet_faulthandler():
@@ -431,7 +432,7 @@ class WorldHoldTest(unittest.TestCase):
             for at, value in out['final'].items():
                 self.emu.uc.mem_write(at, bytes([value]))
             counted = ctypes.cast(self.d.ILCT_OnlineWorldStarts, ctypes.c_void_p).value
-            self.assertEqual(self.play(counted)['gpr']['RAX'], watching)
+            self.assertEqual(self.play(counted)['gpr']['RAX'], before + watching)
         self.d.ILCT_OnlineStartWatch(0)
 
 

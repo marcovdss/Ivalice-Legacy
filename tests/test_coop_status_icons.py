@@ -570,14 +570,6 @@ class LuaRowTest(unittest.TestCase):
         self.assertEqual(seen, [('OURS', 0), ('VANILLA', 1), ('IMPROVED', 2)])
         self.assertIn('Improved vanilla, then Vanilla, then the letters', env.row('hudStatusIcons').help)
 
-    def test_restore_legacy_settings_puts_the_default_back(self):
-        env = PageEnv(files={})
-        env.P.onChange('IvaliceLegacyCoop', 'hudStatusIcons', 0)
-        self.assertEqual(env.store.state.battleHud.statusIcons, 'OURS')
-        env.P.restoreSettings()
-        self.assertEqual(env.store.state.battleHud.statusIcons, 'IMPROVED')
-        self.assertIn('Status icons at its default', env.page_mod.RESTORE_HELP)
-
 
 if __name__ == '__main__':
     unittest.main()

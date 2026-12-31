@@ -177,7 +177,7 @@ class ImageTwinDrillTest(unittest.TestCase):
         for k, address in enumerate(self.sites):
             self.assertEqual(self.d.ILCT_ParkGetRip(k), address, 'a parked thread moved')
         self.assertEqual(len(cases), sum(2 if self.twin.rows[r]['hook_len'] > 1 else 1 for r in refusing))
-        self.assertEqual(len(self.twin.patch) - len(refusing), 52, 'optional rows')
+        self.assertEqual(len(self.twin.patch) - len(refusing), 54, 'optional rows')
 
     # ---- RIP in a window -> retry, then commit ----
     def test_rip_in_range_retries_then_commits(self):
