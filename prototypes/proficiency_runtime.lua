@@ -1690,6 +1690,7 @@ function R.hook165(formula, caster, target, classes, helpers)
     if s.job >= Hybrid.FIRST_ID then s.tough = R.isTough(target.address, classes, helpers) end
     if work.address ~= 0 then
       s.charge = {current = work.currentChargeTime, required = work.requiredChargeTime, last = work.lastChargeTime}
+      s.winding = R.isWinding(work)
       s.staggered = R.isStaggered(target.address, work, target)
       s.foeWindow = R.foeWindow(target.address, work, target)
     end
@@ -1813,12 +1814,14 @@ function R.hook170(formula, caster, target, classes, helpers)
   s.castId, s.action = R.castId(caster, formula.action), formula.action
   s.foe, s.target, s.damage = true, target.address, formula.target.removedHp
   s.targetId, s.targetMp, s.targetMaxMp = formula.target.identifier, target.currentMp, target.maxMp
+  s.broken = R.isBroken(target, clock())
   if s.job >= Hybrid.FIRST_ID then
     s.tough = R.isTough(target.address, classes, helpers)
     -- the foe's charge when the spell lands, so "about to act" can be read on spells too
     local work = formula.target.battleUnitWork
     if work and work.address ~= 0 then
       s.charge = {current = work.currentChargeTime, required = work.requiredChargeTime, last = work.lastChargeTime}
+      s.winding = R.isWinding(work)
       s.staggered = R.isStaggered(target.address, work, target)
     end
   end
@@ -2205,6 +2208,11 @@ local function feared(target)
   local mask, weak = 0, target.permanentElementalAffinities.weak
   for i, name in ipairs(ELEMENTS) do if weak[name] == 1 then mask = mask | (1 << (i - 1)) end end
   return mask
+end
+-- A foe standing still before a big move, or charging it.
+function R.isWinding(work)
+  local at = work and work.address
+  return type(at) == 'number' and at > 0 and memory.u32[at + AI_FLAGS] & WINDING ~= 0
 end
 -- Breaks the big move a foe is winding up, whatever the foe fears. False when none is coming or this one cannot be broken.
 function R.breakMove(work, target, caster)

@@ -912,6 +912,7 @@ local function cond(name, s, m, ev)
   elseif name == 'wounded' then return type(s.targetHpPct) == 'number' and s.targetHpPct < 50
   elseif name == 'healthy' then return type(s.targetHpPct) == 'number' and s.targetHpPct >= 50
   elseif name == 'about' then
+    if s.winding == true then return true end
     local c = s.charge
     return c ~= nil and type(c.current) == 'number' and type(c.required) == 'number' and c.required > 0
       and c.current < c.required and c.current * 4 >= c.required * 3

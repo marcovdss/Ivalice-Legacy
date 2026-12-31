@@ -237,7 +237,7 @@ holds.
 | Knight | Bulwark | A parry or block draws the attacker to the Knight |
 | Lancer | Grounding | Hits strip Float and Haste, then Faith, Regen and Bravery |
 | Warrior | Cleave | A kill grants Bravery |
-| Samurai | Zanshin | A combo grants Haste, and a critical hit too from level 2, but only if the Samurai is not already Hasted |
+| Samurai | Zanshin | A combo or a hit on a foe about to act grants Haste, and a critical hit too from level 2, but only if the Samurai is not already Hasted |
 | Hunter | Pursuit | More damage to targets hindered by an ailment or Broken |
 | Gunner | Suppression | Hits push back the target's next action, more for a slow weapon: hits push the charge back 10% x weapon charge time / 24, at most double, so the gun carries it best |
 | Chemist | Contagion | A status your attack lands has a 35% chance to spread to another foe, and a measure buff it lands spreads to a second ally at the same chance |
@@ -245,7 +245,7 @@ holds.
 | Time Mage | Detonate | Hits on a Slowed or Disabled foe have a 15% chance to Stop it for half as long. An Immobilized foe counts from level 2 and a Confused foe from level 3 (Chaos Bombs set it up), and the chance is 25% at level 4. When Stop cannot land, because the foe is immune, has just shaken a Stop off or has Status Immunity, the same roll Staggers a charging foe instead: its charge is pushed back by what is left of its push-back budget. Stage II Slows other foes on a Stop or a Stagger. Stage III pays on party weapon hits, not spells: Haste and 15% more damage on a Stopped foe, and on a foe Detonate Staggered until that foe acts. Only a real Stop is extended |
 | Mystic | Ki Flow | Counterattacks heal the Mystic; a complete fists Cadence streak counts as one counter |
 | White Mage | Overflow | Healing past full HP becomes Regen |
-| Black Mage | Resonance | Casting the same element twice makes the next action charge faster; another member's hit or spell of that element on the same foe in the last 5 seconds counts as the first cast |
+| Black Mage | Resonance | Casting the same element twice makes the next action charge faster; another member's hit or spell of that element on the same foe in the last 5 seconds counts as the first cast, and so does a Broken foe, whatever the element |
 
 Two rules for the later stages: Zanshin's first Haste window can only be opened while the Samurai is not
 already Hasted, so a kill while Hasted (stage III) is the way to extend it; and Zanshin stage II removes the dodge
@@ -271,8 +271,8 @@ its payoff from the other, and no two stages share a trigger and a first effect.
 - A Haste you give yourself from a frequent trigger applies only when you are not already Hasted.
 - Stages on a hit you take say "physical hit": foes' spells and status never set them off. A parry or block that
   answers with a counter also counts as a parry or block, so Counter gear does not remove guard stages.
-- "Big game" is a boss, a mark or a rare foe. "About to act" is a foe at 75% or more of its charge; the hook log counts how
-  often it fires so play can tune it.
+- "Big game" is a boss, a mark or a rare foe. "About to act" is a foe at 75% or more of its charge, or one that stands still
+  before a big move (see Breaking a big move); the hook log counts how often it fires so play can tune it.
 - A full Cadence streak counts as a counter for every line with a counter stage. A counter parries at 30% on any weapon
   but fists whose own evade is lower (a roll under 30 turns the blow aside; it is not guaranteed).
 

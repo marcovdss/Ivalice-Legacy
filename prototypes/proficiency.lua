@@ -212,9 +212,9 @@ rules[M.JOB.samurai] = {
       end
     end
     if L[1] < 1 or not s.foe then return end
-    -- Zanshin I: a combo, or from 2/4 a critical hit, gives Haste once per Attack; follow-ups carry s.comboFollow.
+    -- Zanshin I: a combo, a foe about to act, or from 2/4 a critical hit, gives Haste once per Attack.
     if not s.comboFollow then m.fired = nil end
-    if m.fired or not (s.comboFollow or (L[1] >= 2 and s.critical)) then return end
+    if m.fired or not (s.comboFollow or (L[1] >= 2 and s.critical) or M.aboutToAct(s)) then return end
     m.fired = true
     -- Zanshin I grants Haste, it does not refresh it.
     if s.casterStatus.haste then return end
@@ -230,6 +230,13 @@ rules[M.JOB.samurai] = {
   end,
 }
 
+-- A foe about to act: its charge is at least 3/4 full, or it stands still before a big move (s.winding).
+function M.aboutToAct(s)
+  local c = s.charge
+  return s.winding == true or (c ~= nil and int(c.current, 1, 0x7FFFFFFF) and int(c.required, 1, 0x7FFFFFFF)
+    and c.current < c.required and c.last == c.current and c.current * 4 >= c.required * 3) or false
+end
+
 rules[M.JOB.gunner] = {hit = function(s, a)
   if not s.foe then return end
   local L, m, c = s.L, slot(s.actorId), s.charge
@@ -238,8 +245,7 @@ rules[M.JOB.gunner] = {hit = function(s, a)
   local frac = 0
   if L[1] >= 1 then frac = L[1] >= 4 and 0.15 or 0.10 end
   if L[1] >= 2 and s.targetStatus.slow then frac = frac + 0.05 end
-  local late = c and int(c.current, 1, 0x7FFFFFFF) and int(c.required, 1, 0x7FFFFFFF)
-    and c.current < c.required and c.last == c.current and c.current * 4 >= c.required * 3
+  local late = M.aboutToAct(s)
   if late and L[2] >= 1 then
     frac = frac + 0.10
     if L[2] >= 2 and not s.targetStatus.silence and s.roll(L[2] >= 3 and 25 or 15) then
@@ -526,8 +532,9 @@ rules[M.JOB.blackMage] = {magick = function(s, a)
     end
     m.castAt, m.castId, m.castElement = s.now, s.castId, s.element
     m.full = m.element == s.element and m.chain % 3 == 0
-    -- another member's hit or spell of this element on the foe in the last 5 s counts too
-    if L[1] >= 1 and ((m.element == s.element and m.chain >= 2) or s.partyElement == true or (L[1] >= 3 and ended)) then
+    -- another member's hit or spell of this element on the foe in the last 5 s counts too, and so does a Broken foe
+    if L[1] >= 1 and ((m.element == s.element and m.chain >= 2) or s.partyElement == true or s.broken == true
+        or (L[1] >= 3 and ended)) then
       a.casterCharge = L[1] >= 4 and 0.30 or 0.20
     end
   end
@@ -789,7 +796,7 @@ M.GEAR = {
      "Your hits push a foe's charge back 10%, or 15% if Slowed\nA slower weapon pushes harder, up to twice as much",
      "Hits push a foe's charge back 10%, or 15% if Slowed\nAnother foe nearby is pushed back 5%. Slow weapons push more",
      "Hits push a foe's charge back 15%, or 20% if Slowed\nAnother foe nearby is pushed back 5%. Slow weapons push more"},
-    {'Hits on a foe about to act push it back 10% more\nAbout to act means its charge is at least 3/4 full',
+    {'Hits on a foe about to act push it back 10% more. That is at\n3/4 of its charge, or while it stands still for a big move',
      'Hits on a foe about to act push it back 10% more\nand have a 15% chance to Silence it at half duration',
      'Hits on a foe about to act push it back 10% more\nand have a 25% chance to Silence it at half duration',
      'Hits on a foe about to act push it back 10% more\nand may Silence it, 25% of the time, giving an ally Faith'},
@@ -876,10 +883,10 @@ M.GEAR = {
      'Killing an ailing or Broken foe gives you Haste and Slows\nyour next target and one other foe, all at half duration',
      'Killing an ailing or Broken foe gives you Haste\nat 3/4 duration, and Slows your next target and another foe'}},
   [M.JOB.blackMage] = {line = 'Resonance',
-    {'Repeating an element, or one an ally just hit the foe with,\nmakes your next action 20% faster',
-     'Repeating an element, or one an ally just hit the foe with,\nmakes your next action 20% faster, forgiving a stray spell',
-     'Repeating an element, or one an ally just hit the foe with,\nor ending a chain, makes your next action 20% faster',
-     'Repeating an element, or one an ally just hit the foe with,\nor ending a chain, makes your next action 30% faster'},
+    {"Repeating your or an ally's element, or a Broken target,\nmakes your next action 20% faster",
+     "Repeating your or an ally's element, or a Broken target,\nmakes your next action 20% faster, forgiving a stray spell",
+     "Repeating your or an ally's element, a Broken target or\nending a chain makes your next action 20% faster",
+     "Repeating your or an ally's element, a Broken target or\nending a chain makes your next action 30% faster"},
     {'Every 3rd cast of the same element in a row\nrefunds 30% of its MP cost',
      'Every 3rd same-element cast refunds 30% of its MP\nand deals 15% more damage',
      'Every 3rd same-element cast refunds 40% of its MP\nand deals 15% more damage',
@@ -889,10 +896,10 @@ M.GEAR = {
      'Every 3rd cast Oils the target and one other foe\nThat other foe also takes 25% of the damage',
      'Every 3rd cast Oils the target and one other foe\nThat other foe also takes 35% of the damage'}},
   [M.JOB.samurai] = {line = 'Zanshin',
-    {'Landing a combo gives you Haste, if not Hasted\nHaste at half its normal duration',
-     'A combo or a critical hit gives you Haste if not Hasted\nHaste at half its normal duration',
-     'A combo or a critical hit gives you Haste if not Hasted\nHaste at 3/4 of its normal duration',
-     'A combo or a critical hit gives you Haste if not Hasted\nHaste at 3/4 duration, and that hit deals 15% more damage'},
+    {'A combo or a hit on a foe about to act gives you Haste\nif not Hasted, at half its normal duration',
+     'A combo, a critical hit or a hit on a foe about to act\ngives you Haste if not Hasted, at half its normal duration',
+     'A combo, a critical hit or a hit on a foe about to act\ngives you Haste if not Hasted, at 3/4 of its duration',
+     'A combo, a critical hit or a hit on a foe about to act gives\nyou Haste at 3/4 duration if not Hasted, and hits 15% harder'},
     {'While Hasted, your attacks cannot be dodged',
      'While Hasted, your attacks cannot be dodged,\nparried or blocked',
      'While Hasted, your attacks cannot be evaded\nand go straight through Protect',
