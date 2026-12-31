@@ -13,6 +13,7 @@
 #include "online/friends.h"
 #include "online/gear.h"
 #include "online/hits.h"
+#include "online/lines.h"
 #include "online/leave.h"
 #include "online/net_module.h"
 #include "online/password_file.h"
@@ -315,6 +316,7 @@ void listen(bool on)
     if (g_listens != on) {
         g_listens = on;
         hits_listen(on);
+        lines_listen(on);
     }
 }
 
@@ -343,6 +345,7 @@ void close_session()
     foes_clear();
     foes_free(false);
     show_skip(g_scene);
+    lines_skip(g_scene);
     friends_clear();
     own_clear();
     roster_clear();
@@ -1050,10 +1053,12 @@ void show_world(uint64_t now)
             gear_follow(r, g_scene, gear_calls_at(g_image), now, tell_host, nullptr);
             bag_follow(r, g_scene, gear_calls_at(g_image).add, now);
             show_step(r, g_scene, show_calls_at(g_image), now);
+            lines_show(r, g_scene, post_at(g_image));
         }
     }
     if (!shown) {
         show_skip(g_scene);
+        lines_skip(g_scene);
         gear_skip();
         member_skip();
         bag_skip();

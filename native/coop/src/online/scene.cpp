@@ -74,6 +74,18 @@ bool hit(scene& s, const hit_record& r)
     return true;
 }
 
+bool line(scene& s, const line_record& r)
+{
+    const uint32_t named[] = {r.who, r.a, r.b};
+    for (const uint32_t number : named) {
+        if (number != 0 && find(s, number) == nullptr) {
+            return false;
+        }
+    }
+    s.lines[s.line_count++ % LINES_KEPT] = r;
+    return true;
+}
+
 void bag(scene& s, const bag_record& r)
 {
     if (r.fresh != 0) {
@@ -182,6 +194,8 @@ bool scene_apply(scene& s, const record& r)
     case REC_BAG:
         bag(s, r.bag);
         return true;
+    case REC_LINE:
+        return line(s, r.line);
     default:
         return false;
     }

@@ -150,6 +150,7 @@ volatile uint64_t g_unreadable = 0;
 // Written only by the thread applying hits (HR-01 opens, HR-05 closes).
 volatile uint32_t g_hit_rows = 0;      // attach; host tests
 hook_listener volatile g_listener = nullptr;
+line_listener volatile g_line_listener = nullptr;
 volatile uint32_t g_serial_next = 0;
 volatile uint32_t g_open = 0;          // 0 = none
 volatile uint64_t g_open_thread = 0;
@@ -644,6 +645,11 @@ ring_view ring_stats()
 int32_t lg01(patch::ctx* c, uint32_t epoch)
 {
     (void)epoch;
+    uint8_t args[EVENT_ARGS];
+    if (const line_listener listener = __atomic_load_n(&g_line_listener, __ATOMIC_ACQUIRE);
+        listener != nullptr && c->r8 != 0 && copy_from_caller(args, reinterpret_cast<const void*>(c->r8), EVENT_ARGS)) {
+        listener(static_cast<uint32_t>(c->rdx), c->rcx, args);
+    }
     if (__atomic_load_n(&detail::g_attached, __ATOMIC_ACQUIRE) == 0 ||
         __atomic_load_n(&detail::g_enabled, __ATOMIC_ACQUIRE) == 0) {
         bump(detail::g_counters.declined);
@@ -751,6 +757,11 @@ uint32_t open_parked(uint64_t self, uint64_t now)
 void set_hook_listener(hook_listener listener)
 {
     __atomic_store_n(&g_listener, listener, __ATOMIC_RELEASE);
+}
+
+void set_line_listener(line_listener listener)
+{
+    __atomic_store_n(&g_line_listener, listener, __ATOMIC_RELEASE);
 }
 
 // Entry of 0x307300 (cx = action, rdx = caster actor, r8 = target actor).

@@ -10,6 +10,7 @@ import test_coop_patch_engine as pe
 from coop_native_support import native_test, quiet_faulthandler
 from coop_online_support import coop_dll
 from coop_online_world import World
+from test_coop_hud_battle_log_hits import ctx
 from test_coop_online_world import HIT, rec
 
 ATTACK, FIRE, OTHER_ACTION = 0x96, 0x51, 0x97
@@ -172,6 +173,36 @@ class ShownTest(HitsCase):
         self.dll.ILCT_HitsListen(1)
         self.blow(ME, FOE)
         self.assertEqual(self.frame(400), [])
+
+
+@native_test
+class LineTest(HitsCase):
+    """The game's own log lines: 0x46AB10 with whom it is about, the line and its values."""
+    def record(self, world, i: int) -> int:
+        return world.names[i].battle if i else 0
+
+    def posts(self, line: int, who: int = 0, a: int = 0, b: int = 0, *values: int):
+        block = ctypes.create_string_buffer(struct.pack('<QQ7iI', self.record(self.host, a), self.record(self.host, b), *values, *[0] * (7 - len(values)), 1), 0x30)
+        self.assertEqual(self.dll.ILCT_BlHandler(ctypes.byref(ctx(rcx=self.record(self.host, who), rdx=line, r8=ctypes.addressof(block))), 1), 0)
+
+    def shown(self) -> list:
+        lines = []
+        post = ctypes.CFUNCTYPE(None, U64, ctypes.c_uint32, U64)(lambda who, line, at: lines.append((who, line, struct.unpack('<QQ7iI', ctypes.string_at(at, 0x30)))))
+        self.assertEqual(self.frame(), [])
+        self.dll.ILCT_LinesShow(U64(self.friend.image.base), post)
+        return lines
+
+    def test_a_theft_and_a_reward_are_told_once(self):
+        self.posts(45, ME, ME, FOE, 0, 0, 0, 0, 0x2005, 2)
+        self.posts(38, 0, 0, 0, 120)
+        me, foe = self.record(self.friend, ME), self.record(self.friend, FOE)
+        self.assertEqual(self.shown(), [(me, 45, (me, foe, 0, 0, 0, 0, 0x2005, 2, 0, 1)), (0, 38, (0, 0, 120, 0, 0, 0, 0, 0, 0, 1))])
+        self.assertEqual(self.shown(), [])
+
+    def test_what_a_friends_game_writes_itself_stays_here(self):
+        for line in (4, 13, 15, 16, 61, 97):
+            self.posts(line, ME, ME, FOE)
+        self.assertEqual(self.shown(), [])
 
 
 @native_test

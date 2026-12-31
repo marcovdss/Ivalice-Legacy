@@ -9,6 +9,7 @@ namespace ilc::online {
 
 constexpr uint32_t UNITS_MAX = 64;
 constexpr uint32_t HITS_KEPT = 64;
+constexpr uint32_t LINES_KEPT = 32;
 
 struct scene_unit {
     bool taken;
@@ -56,6 +57,8 @@ struct scene {
     uint32_t acts;
     hit_record hits[HITS_KEPT];   // hit n is in place n % HITS_KEPT
     uint32_t hit_count;
+    line_record lines[LINES_KEPT];   // the same way
+    uint32_t line_count;
     scene_gear gear[GEAR_MEMBERS];
     uint32_t gears;
     scene_member members[GEAR_MEMBERS];

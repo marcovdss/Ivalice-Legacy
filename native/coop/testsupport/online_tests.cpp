@@ -11,6 +11,7 @@
 #include "online/friends.h"
 #include "online/gear.h"
 #include "online/hits.h"
+#include "online/lines.h"
 #include "online/leave.h"
 #include "online/member.h"
 #include "online/mirror.h"
@@ -367,6 +368,8 @@ void ILCT_MirrorClear(void)
     online::scene_clear(g_mirror_scene);
     online::roster_clear();
     online::show_skip(g_mirror_scene);
+    online::lines_listen(false);
+    online::lines_skip(g_mirror_scene);
     online::watch_restart();
     memset(g_status_calls, 0, sizeof(g_status_calls));
 }
@@ -398,7 +401,11 @@ static constexpr online::show_calls FAKE_SHOW = {
 void ILCT_ShowBlow(uint64_t caster, uint64_t target, uint64_t now) { online::show_blow(static_cast<uintptr_t>(caster), static_cast<uintptr_t>(target), now); }
 void ILCT_ShowEffectOf(int32_t effect) { g_effect_of = effect; }
 void ILCT_ShowSkip(void) { online::show_skip(g_mirror_scene); }
-void ILCT_HitsListen(int32_t on) { online::hits_listen(on != 0); }
+void ILCT_HitsListen(int32_t on)
+{
+    online::hits_listen(on != 0);
+    online::lines_listen(on != 0);
+}
 
 // After ILCT_MirrorStep. Returns the lines, good until the next call.
 const char* ILCT_ShowStep(uint64_t image, uint64_t now)
@@ -593,6 +600,11 @@ void ILCT_MemberFollow(uint64_t image, const online::member_calls* calls)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
     online::member_follow(r, g_mirror_scene, *calls);
+}
+void ILCT_LinesShow(uint64_t image, online::post_fn post)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::lines_show(r, g_mirror_scene, post);
 }
 void ILCT_BagSkip(void) { online::bag_skip(); }
 void ILCT_BagFollow(uint64_t image, online::bag_add_fn add, uint64_t now)

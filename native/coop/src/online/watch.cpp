@@ -6,6 +6,7 @@
 #include "online/bag.h"
 #include "online/gear.h"
 #include "online/hits.h"
+#include "online/lines.h"
 #include "online/member.h"
 #include "online/scene.h"
 #include "online/unit_facts.h"
@@ -68,6 +69,7 @@ struct teller {
     tell_fn tell;
     void* self;
     uint64_t now;
+    game_reader* r;
     record move;             // fills up until it is told
 
     void flush()
@@ -272,6 +274,34 @@ void tell_hit(void* self, const hit_record& h)
     }
 }
 
+// 0 nobody, false when no friend knows the unit.
+bool number_of(game_reader& r, uintptr_t battle, uint32_t* out)
+{
+    *out = 0;
+    for (const told_unit& u : g_watch.units) {
+        uintptr_t at = 0;
+        if (battle != 0 && u.taken && r.ptr(u.actor + tf::ACTOR_BATTLE, &at) && at == battle) {
+            *out = u.values.number;
+            return true;
+        }
+    }
+    return battle == 0;
+}
+
+void tell_line(void* self, const posted_line& l)
+{
+    teller& t = *static_cast<teller*>(self);
+    record out = {};
+    out.kind = REC_LINE;
+    out.line.id = l.id;
+    out.line.quiet = l.quiet;
+    memcpy(out.line.values, l.values, sizeof(l.values));
+    number_of(*t.r, l.who, &out.line.who);
+    if (number_of(*t.r, l.a, &out.line.a) && number_of(*t.r, l.b, &out.line.b)) {
+        t.tell(t.self, out);
+    }
+}
+
 // Every frame: between two actions a unit has none for one tick, and a new one starts from a lower phase.
 void actions(game_reader& r, teller& t, bool first)
 {
@@ -424,6 +454,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     t.tell = tell;
     t.self = self;
     t.now = now;
+    t.r = &r;
     const bool entered = !g_watch.running;
     if (entered) {
         const uint8_t visit = static_cast<uint8_t>(g_watch.visit + 1);
@@ -459,6 +490,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     t.flush();
     actions(r, t, entered);
     hits_take(tell_hit, &t);
+    lines_take(tell_line, &t);
     if (now - g_watch.check_at >= WATCH_CHECK_MS) {
         g_watch.check_at = now;
         tell_check(t);

@@ -85,6 +85,9 @@ void ring_put(uint32_t msg, uint64_t key, const hook_payload& p, uint64_t now_ms
 // Numbers outside a hit come with serial 0.
 using hook_listener = void (*)(uint32_t msg, const hook_payload& p, uint32_t slot);
 void set_hook_listener(hook_listener listener);
+// Hears every line the game posts (LG-01), before the game's own tests. `args`: EVENT_ARGS bytes.
+using line_listener = void (*)(uint32_t msg, uint64_t key, const void* args);
+void set_line_listener(line_listener listener);
 
 constexpr uint32_t NAME = 24;             // bytes incl. NUL
 constexpr uint32_t ACTION_NAME = 24;

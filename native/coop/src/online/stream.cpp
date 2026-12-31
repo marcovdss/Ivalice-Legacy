@@ -3,10 +3,13 @@
 #include <math.h>
 #include <string.h>
 
+#include "hud/battle_log_facts.h"
 #include "ilc/bridge_abi.h"
 
 namespace ilc::online {
 namespace {
+
+namespace lf = hud::battle_log::facts;
 
 // One list of fields per record serves both directions.
 struct packer {
@@ -174,6 +177,20 @@ void fields(C& c, bag_record& r)
 }
 
 template <typename C>
+void fields(C& c, line_record& r)
+{
+    c(r.id);
+    c(r.quiet);
+    c(r.who);
+    c(r.a);
+    c(r.b);
+    for (int32_t& v : r.values) {
+        c(v);
+    }
+    c.ok = c.ok && line_travels(r.id);
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -296,6 +313,8 @@ void body(C& c, record& r)
         return fields(c, r.member);
     case REC_BAG:
         return fields(c, r.bag);
+    case REC_LINE:
+        return fields(c, r.line);
     default:
         c.ok = false;
     }
@@ -345,6 +364,12 @@ uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out)
     unpacker u = {bytes + RECORD_HEAD, bytes + RECORD_HEAD + size, true};
     body(u, *out);
     return u.ok && u.at == u.end ? RECORD_HEAD + size : 0;
+}
+
+bool line_travels(uint32_t id)
+{
+    return id <= lf::MSG_TRAP_LAST || (id >= lf::MSG_OBTAIN_FIRST && id <= lf::MSG_OBTAIN_GIL) || (id >= lf::MSG_STOLE_FIRST && id <= lf::MSG_POACH_FAILED) ||
+           (id >= lf::MSG_CALLS_HELP && id <= lf::MSG_FIELD_LAST) || (id >= lf::MSG_ADDED_FIRST && id <= lf::MSG_ADDED_LAST);
 }
 
 uint32_t sum_of(const unit_record& u)

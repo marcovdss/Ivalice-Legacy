@@ -26,6 +26,7 @@ enum record_kind : uint8_t {
     REC_GEAR = 16,      // from a friend: what they chose
     REC_MEMBER = 17,
     REC_BAG = 18,
+    REC_LINE = 19,      // of the battle log
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -45,6 +46,7 @@ constexpr uint32_t LICENCE_BYTES = 46;
 constexpr uint32_t MEMBER_JOBS = 3;
 constexpr uint8_t LEVEL_MOST = 99;
 constexpr uint32_t BAG_ENTRIES = 200;
+constexpr uint32_t LINE_VALUES = 7;
 constexpr uint32_t BAG_PLACES = 1901;     // everything the party can own
 
 struct area_record {
@@ -134,6 +136,16 @@ struct bag_record {
     uint8_t fresh;          // 1: whatever is not named from here on is not owned
     uint8_t count;
     bag_entry changed[BAG_ENTRIES];
+};
+
+// The game's own line, with unit numbers in place of battle records, 0 = nobody.
+struct line_record {
+    uint8_t id;
+    uint16_t quiet;
+    uint32_t who;
+    uint32_t a;
+    uint32_t b;
+    int32_t values[LINE_VALUES];
 };
 
 struct check_record {
@@ -238,6 +250,7 @@ struct record {
         gear_record gear;
         member_record member;
         bag_record bag;
+        line_record line;
     };
 };
 
@@ -248,6 +261,9 @@ uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out);
 
 // Where an id of a bag_entry stands among BAG_PLACES, BAG_PLACES for none.
 uint32_t bag_place(uint16_t id);
+
+// The others a friend's game writes by itself.
+bool line_travels(uint32_t id);
 
 // Sums in any order. Remaining times are left out: they run on by themselves.
 uint32_t sum_of(const unit_record& u);
