@@ -409,14 +409,14 @@ works on any foe, whatever it fears, unless it has just lost one.
 | Ravager | Ruin | Earth | 2.25 attacks, or 3 if the foe is Broken. Leaves it Broken for 20 seconds. |
 | Beastslayer | Killing Thrust | Wind | 1.75 attacks. Twice as strong on a foe below a third of its HP. |
 | Dragonkin | Dragonbreath | Fire | 1.5 casts of your best attack magick. Foes nearby take most of it. All of them are Oiled. |
-| Dragoon | Skyfall | Wind | 3 attacks that ignores Defense. |
+| Dragoon | Skyfall | Wind | 3 attacks that ignore Defense. |
 | Despoiler | Strip the Dead | Water | 1.75 attacks. The foe loses all its buffs, and each one gives you MP. |
 | Trickster | Smoke and Mirrors | Dark | 1.75 attacks. Blinds and Confuses the foe. |
 | Gunbreaker | Burst Edge | Fire | 2 attacks. Breaks a big move before it lands, whatever the foe fears. The party gains Protect. |
 | Ki Gunner | Spirit Round | Lightning | 2 attacks, or 3 if the foe is Staggered. Burns a fifth of its MP, less for bosses. |
 | Sharpshooter | Bullet Time | Lightning | 1.75 attacks. Slows the foe. The next action of each member charges almost a third faster. |
 | Corsair | Boarding Volley | Water | 1.75 attacks. Foes nearby take most of it. All of them are left Broken. |
-| Sniper | Dead Aim | Wind | 2.25 attacks that ignores Defense, or 3.25 if the foe cannot move or act. |
+| Sniper | Dead Aim | Wind | 2.25 attacks that ignore Defense, or 3.25 if the foe cannot move or act. |
 | Artillerist | Bombardment | Fire | 1.25 casts of your best attack magick to the foe and all foes nearby. All of them are Staggered. |
 | Gunslinger | Quickdraw | Lightning | 2.25 attacks. Your next action needs no time to charge. |
 | Engineer | Flash Charge | Lightning | 1.75 attacks. Disables the foe and all foes nearby. |
@@ -433,7 +433,7 @@ works on any foe, whatever it fears, unless it has just lost one.
 | Defender | Unbroken Wall | Earth | 1.75 attacks, and up to 3.25 the less HP you have. Foes turn on you, and your guard is fresh. |
 | Riskbreaker | Long Odds | Fire | 2 attacks, and half an attack more for each skill in the chain so far. Breaks a big move. |
 | Rune Knight | Runic Edge | Lightning | 2 attacks. Moves a fifth of the foe's MP to you, less from bosses. The party gains Shell. |
-| Sword Saint | Saint's Edge | Holy | 2.5 attacks that ignores Defense. Leaves the foe Broken. |
+| Sword Saint | Saint's Edge | Holy | 2.5 attacks that ignore Defense. Leaves the foe Broken. |
 | Quartermaster | Supply Line | Water | 1.25 attacks. The party recovers some HP and MP, and each member loses one ailment. |
 | Astrologer | Falling Star | Earth | 1.25 casts of your best attack magick. Foes nearby take most of it. All of them are Slowed. |
 | Fell Knight | Duskfall | Dark | 2 attacks. Moves some of the foe's MP to you and leaves the foe Broken. |
@@ -450,7 +450,7 @@ works on any foe, whatever it fears, unless it has just lost one.
 | Battlemage | Meteor Swing | Fire | 2 attacks. Foes nearby take most of it. Leaves the first one Broken. |
 | Berserker | Red Haze | Fire | 3.5 attacks. You go Berserk. |
 | Gladiator | Sand in the Eyes | Earth | 2 attacks. Blinds the foe and leaves it Broken. You gain Bravery. |
-| Spellbow | Comet Arrow | Ice | 2.25 casts of your best attack magick that ignores Magick Resist. |
+| Spellbow | Comet Arrow | Ice | 2.25 casts of your best attack magick that ignore Magick Resist. |
 | Ninja | Shadow Bind | Dark | 2.25 attacks. Immobilizes the foe. It cannot dodge, parry or block for 10 seconds. |
 | Trapper | Snare Field | Earth | 1.75 attacks. The foe and all foes nearby are Immobilized and Oiled. |
 | Spellblade | Elemental Edge | Ice | 1.25 attacks and 1 cast of your best attack magick in a single blow. |
