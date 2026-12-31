@@ -766,7 +766,7 @@ class LuaSettingTest(unittest.TestCase):
     def test_the_mod_menu_row(self):
         page = (iso.pe.ROOT / 'package' / 'x64' / 'scripts' / 'IvaliceLegacy' / 'coop' / 'page.lua').read_text(
             encoding='utf-8')
-        self.assertIn("toggle(advanced, 'keepRunning', 'Keep running in background', {'Off', 'On'},", page)
+        self.assertIn("toggle(devCoop, 'keepRunning', 'Keep running in background', {'Off', 'On'},", page)
         help_text = page.split("'keepRunning', 'Keep running in background'", 1)[1].split('cancelRow', 1)[0]
         for phrase in ('controller keeps working', 'Co-op switch Off too', 'not when co-op is Off at start',
                        'Windowed and borderless only'):
