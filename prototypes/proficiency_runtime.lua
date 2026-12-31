@@ -2200,7 +2200,27 @@ local function fallen(n, formula, caster, target)
 end
 
 -- AI flags of a unit: 0-7 the elements that hit it, 10 a big move is coming, 12 it was broken, 15 this one cannot be.
-local AI_FLAGS, WINDING, OPENED, STEADY = 0xB90, 1 << 10, 1 << 12, 1 << 15
+local AI_FLAGS, WINDING, OPENED, WITHERED, STEADY = 0xB90, 1 << 10, 1 << 12, 1 << 13, 1 << 15
+local function feared(target)
+  local mask, weak = 0, target.permanentElementalAffinities.weak
+  for i, name in ipairs(ELEMENTS) do if weak[name] == 1 then mask = mask | (1 << (i - 1)) end end
+  return mask
+end
+-- Breaks the big move a foe is winding up, whatever the foe fears. False when none is coming or this one cannot be broken.
+function R.breakMove(work, target, caster)
+  local flags = type(work) == 'number' and work > 0 and memory.u32[work + AI_FLAGS] or 0
+  if flags & WINDING == 0 or flags & STEADY ~= 0 then return false end
+  memory.u32[work + AI_FLAGS] = flags | WITHERED | feared(target)
+  local family = rawget(_G, 'IvaliceLegacyFamily')
+  if type(family) == 'table' and family.noteBroken then family.noteBroken(target, clock(), caster.address) end
+  return true
+end
+-- The foe's next big move can be broken, even right after one that was.
+function R.unsteady(work)
+  if type(work) ~= 'number' or work <= 0 then return end
+  local flags = memory.u32[work + AI_FLAGS]
+  if flags & STEADY ~= 0 then memory.u32[work + AI_FLAGS] = flags & ~STEADY end
+end
 local windups = 0
 -- The element a foe fears breaks its big move. The engine marks spells and items on the foe, but not weapon elements.
 function R.windup(n, formula, caster, target)
@@ -2214,9 +2234,7 @@ function R.windup(n, formula, caster, target)
   elseif flags & WINDING == 0 or flags & STEADY ~= 0 then
     return
   else
-    local feared = target.permanentElementalAffinities.weak
-    for i, name in ipairs(ELEMENTS) do if feared[name] == 1 then mask = mask | (1 << (i - 1)) end end
-    if n == 165 then mask = mask & R.weaponElement(caster) else mask = mask & R.element(formula.action) end
+    mask = feared(target) & (n == 165 and R.weaponElement(caster) or R.element(formula.action))
     if mask == 0 then return end
     if n == 165 then memory.u32[work + AI_FLAGS] = flags | mask end
   end

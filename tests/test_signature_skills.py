@@ -187,7 +187,7 @@ class SkillWorld(unittest.TestCase):
                 {n: D.read(f'{D.SCRIPTS}/TheInsurgentsForge/functions/{n}.lua') for n in FORGE_STEPS})
         runtime_world.world(lua, loader=prototype, overrides={
             'accessory_effects': prototype('accessory_effects'), 'status_resist': prototype('status_resist'),
-            'signature_chain': prototype('signature_chain')})
+            'signature_chain': prototype('signature_chain'), 'pair_skills': prototype('pair_skills')})
         lua.execute(EXTRA)
         lua.execute(COMMON)
         lua.execute(WORLD)
@@ -227,7 +227,7 @@ class RowTest(SkillWorld):
           local r = bpack.section14[221]
           return r.name, r.requiredContent, r.bytes[0x2D] & 0x20, r.category, bpack.section14[222].category
         ''')
-        self.assertEqual(got, (547, 0xC00D, 0, 6, 0xFF))
+        self.assertEqual(got, (547, 0xC00D, 0, 6, 6))
 
     def test_a_hybrid_is_ready_with_as_many_skills_as_licences(self):
         got = self.run_lua(self.OWNED + '''
@@ -236,7 +236,7 @@ class RowTest(SkillWorld):
           local function count(a, b, c) licences(1, a, b, c); local list = S.ready(1); return list and #list or 0 end
           return count(0, 0, 0), count(0, 0, 0xFC), count(1, 0, 0), count(1, 0, 2), count(3, 1, 0)
         ''')
-        self.assertEqual(got, (0, 0, 1, 2, 2))
+        self.assertEqual(got, (0, 0, 1, 2, 3))
 
     def test_the_rows_return_exactly_when_switched_off(self):
         same = self.run_lua('''
@@ -337,8 +337,8 @@ class RowTest(SkillWorld):
     def test_every_skill_looks_different_and_has_one_element(self):
         self.run_lua('''
           local casts, titles = {}, {}
-          for job = 0, 11 do
-            local s = S.SKILLS[job]
+          for line = 0, 77 do
+            local s = S.SKILLS[line]
             assert(not casts[s.cast] and not titles[s.title], s.title)
             casts[s.cast], titles[s.title] = true, true
             assert(s.body >= 0 and s.body <= 2 and s.aura >= 1 and s.aura <= 8, s.title)
@@ -355,6 +355,94 @@ class RowTest(SkillWorld):
                   return r.bytes[0x1C], r.bytes[0x21], r.castAnimation, r.name, s.body .. ',' .. s.aura .. ',' .. s.cast
                 ''')
                 self.assertEqual((f'{body},{aura},{cast}', name), (want, 545 + job))
+
+
+class PairTest(SkillWorld):
+    SCENE = '''
+      function pair(index, t)
+        local jobs = H.PARENTS[12 + index]
+        t = t or {}; t.job2, t.charge, t.maxMp = jobs[2], t.charge or 1, t.maxMp or 100
+        return hero(0, jobs[1], t)
+      end
+    '''
+
+    def test_the_third_row_is_the_pair_s_skill_for_two_charges(self):
+        got = self.run_lua(self.SCENE + '''
+          pair(3); sit()
+          local r = bpack.section14[210]
+          return r.name, r.mpOrMistCost, r.castAnimation, bpack.section14[209].mpOrMistCost, S.skillOf(210).title, r.requiredContent
+        ''')
+        self.assertEqual(got, (545 + 15, 2, 56, 1, 'Oath of Light', 0xC002))
+
+    def test_every_pair_skill_lands_on_ailing_and_clean_foes(self):
+        self.run_lua(self.SCENE + '''
+          for index = 0, 65 do
+            for _, ailing in ipairs({false, true}) do
+              NOW = NOW + 60000000; Chain.reset()
+              local held = ailing and {[STATUS.poison]=true, [STATUS.slow]=true, [STATUS.haste]=true, [STATUS.protect]=true} or nil
+              local who = pair(index, {hp=400, maxHp=1000, status=ailing and {[STATUS.blind]=true, [STATUS.shell]=true} or nil})
+              local ally = hero(1, 3, {hp=0, maxHp=1000, status={[STATUS.ko]=true}})
+              local foe = enemy({status=held, charge=100, resist=0})
+              foe.level = 12
+              enemy({address=901, id=10, x=3}); sit()
+              local ok, f = pcall(use, who, foe, 3)
+              assert(ok, S.PAIRS[index].title .. ': ' .. tostring(f))
+              assert(f.target.removedHp > 0, S.PAIRS[index].title)
+            end
+          end
+        ''')
+
+    def test_a_fallen_ally_stands_up_with_half_its_hp(self):
+        got = self.run_lua(self.SCENE + '''
+          local who, ally = pair(1), hero(1, 3, {hp=0, maxHp=1000, status={[STATUS.ko]=true}}); sit()
+          local order = {}
+          local remove, heal = helpers.removeStatusEffect, helpers.modifyHp
+          helpers.removeStatusEffect = function(u, id) order[#order + 1] = 'status ' .. id; return remove(u, id) end
+          helpers.modifyHp = function(by, u, n, ...) order[#order + 1] = 'hp ' .. n; return heal(by, u, n, ...) end
+          use(who, enemy(), 3)
+          return table.concat(order, ', ')
+        ''')
+        self.assertEqual(got, 'status 0, hp 500')
+
+    def test_the_price_of_hellgate_never_fells_its_user(self):
+        got = self.run_lua(self.SCENE + '''
+          local paid = {}
+          helpers.modifyHp = function(_, u, n) paid[#paid + 1] = n end
+          use(pair(14, {hp=1000, maxHp=1000}), (function() local e = enemy(); sit(); return e end)(), 3)
+          use(pair(14, {hp=30, maxHp=1000}), enemy(), 3)
+          return paid[1], paid[2]
+        ''')
+        self.assertEqual(got, (-200, -29))
+
+    def test_a_breaking_skill_stops_only_a_move_that_can_be_stopped(self):
+        got = self.run_lua(self.SCENE + '''
+          local who, foe = pair(12), enemy(); sit()
+          local at, out = works[foe.address].address + 0xB90, {}
+          for i, flags in ipairs({0, 1 << 10, 1 << 10 | 1 << 15}) do
+            BLOCK[at] = flags; use(who, foe, 3); out[i] = BLOCK[at]
+          end
+          return table.unpack(out)
+        ''')
+        self.assertEqual(got, (0, 1 << 10 | 1 << 13, 1 << 10 | 1 << 15))
+
+    def test_death_s_whisper_fells_only_ordinary_foes_that_can_die_of_it(self):
+        got = self.run_lua(self.SCENE + '''
+          local who = pair(36); sit()
+          local function dealt(t) return use(who, enemy(t), 3).target.removedHp end
+          return dealt({hp=20000}), dealt({hp=20000, immune={STATUS.ko}}) < 20000, dealt({hp=40000}) < 20000
+        ''')
+        self.assertEqual(got, (20000, True, True))
+
+    def test_the_pair_s_skill_waits_for_its_second_charge(self):
+        got = self.run_lua(RowTest.OWNED + self.SCENE + '''
+          pair(3); sit(); licences(0, 7, 0, 0)
+          local function count(charges)
+            BYTES[1008 + 0x4E], BLOCK[1008 + 0x48] = charges, 500
+            local list = S.ready(0); return list and #list or 0
+          end
+          return count(0), count(1), count(2)
+        ''')
+        self.assertEqual(got, (0, 2, 3))
 
 
 class DamageTest(SkillWorld):
