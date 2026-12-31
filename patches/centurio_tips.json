@@ -134,7 +134,7 @@
       "titleId": 5854,
       "category": 1,
       "flag": 254,
-      "body": "{y}The pause{/}\n  Many foes stand still for a moment before their\n  biggest moves. That is your chance to take the move\n  away.\n\n{y}What breaks it{/}\n  Hit the foe with the element it fears before the\n  move goes off.\n  Spells, Fangs, motes and Class Skills count, and so\n  do weapons or ammunition with that element.\n  Wither, Addle, Expose and Shear work too.\n\n{y}What follows{/}\n  The move is lost. The foe stands open for a few\n  seconds and is Broken for 10.\n\n{y}The limit{/}\n  A foe never loses two big moves in a row. Some moves\n  cannot be broken at all."
+      "body": "{y}The pause{/}\n  Many foes stand still for a moment before their\n  biggest moves. That is your chance to take the move\n  away.\n\n{y}What breaks it{/}\n  Hit the foe with the element it fears before the\n  move goes off.\n  Spells, Fangs, motes and Class Skills count, and so\n  do weapons or ammunition with that element.\n  Wither, Addle, Expose and Shear work too.\n  A foe that fears no element loses the move to\n  Dispel or a Dispel Mote.\n\n{y}What follows{/}\n  The move is lost. The foe stands open for a few\n  seconds and is Broken for 10.\n\n{y}The limit{/}\n  A foe never loses two big moves in a row. Some moves\n  cannot be broken at all."
     },
     {
       "title": "Broken, Staggered, Ailing",
@@ -148,7 +148,7 @@
   "resultSha256": {
     "list": "420d83227b8f20c376f556e19a247f88fa09e3d5dd7ff0ab5318d62ed32ea685",
     "checks": "91d4d855954e976b8bc3b8e1e8a4fcfc9ffac8a58110d9cf5ae351aea40523aa",
-    "pages": "705219ee4aa110766c88158147e2afe387b2a3f95fea4dc71ce3a8f42bf325fa",
+    "pages": "30603f7a984c204e0fe8d38e27a3402a548a91a75e48d9ae62dbb2f5e186c829",
     "titles": "972d033f91e357ebf214357fd0089208750d99491deb51353d70992e3e274f98"
   }
 }

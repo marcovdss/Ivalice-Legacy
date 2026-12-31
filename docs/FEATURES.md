@@ -668,11 +668,13 @@ game's own leading rules keep priority, and each addition uses only skills that 
 | Escalation | 447 | A wounded foe escalates once below 30% HP, then recovers |
 | Boss variety | 190 | Bosses, hunts and Kings switch to another move below 50% HP |
 
-**Breaking a big move.** Many foes stand still for two to four seconds before their biggest moves. Hit one with the
+**Breaking a big move.** Many foes stand still for three seconds or more before their biggest moves. Hit one with the
 element it fears in that time, or while it charges, and the move is lost: the foe stands open for a few seconds and is
 Broken for 10. Wither, Addle, Expose and Shear do the same when they land. Spells, Fangs, motes, class skills, and weapons
-or ammunition with that element all count. A foe never loses two big moves in a row. This covers 1,162 moves of 352 kinds of
-foe, with most bosses, hunts and Kings among them. A few moves cannot be broken.
+or ammunition with that element all count. A foe that fears no element, like the Judges and Vayne, loses the move to Dispel or
+a Dispel Mote, even when it has no buff to lose. Gilgamesh also loses it to a Steal that lands. A foe never loses two big
+moves in a row. This covers 1,307 moves of 364 kinds of foe, with most bosses, hunts and Kings among them, and the great
+moves of the late bosses now have such a pause too. A few moves cannot be broken.
 
 **Status resistance.** Bosses, hunts and Kings build up resistance to the party's control ailments. Each time Stop,
 Sleep, Confuse, Disable, Immobilize, Slow or Berserk lands on one, the next lasts shorter: full, then three quarters,
