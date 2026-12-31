@@ -18,6 +18,7 @@ constexpr uint64_t VT_STATE_BORDERLESS = 0x1CB4000;  // VA: VTS::Phyre::ScreenSt
 constexpr uint32_t STATE_ACTIVE = 0x18;              // u8: the state's active byte
 constexpr uint64_t WINDOW_HANDLE = 0x2EA5248;        // VA: the game window's HWND (written at WM_CREATE)
 constexpr uint64_t XI_FOCUSED_PATH = 0x7A223C;       // VA: XInput focused path: focus flag 0x2EA5213 = 1, then the real packet interpreted
+constexpr uint64_t XI_VIBRATION_SENT = 0x7A2229;     // VA: after the call FP-05 sits on
 constexpr uint64_t XI_GET_STATE = 0x8C2AB0;          // VA: the import slot of XInputGetState
 constexpr uint64_t DI_PAD_FINALIZE = 0x7A1C9F;       // VA: mov rcx,rbx; call the shared finalizer (pad update)
 constexpr uint32_t XI_STATE_AT_GATE = 0x28;          // XINPUT_STATE on the stack at IN-06: packet number, then 12 bytes of pad
@@ -57,6 +58,7 @@ constexpr int32_t ROW_FP01 = find_row("FP-01");
 constexpr int32_t ROW_FP03 = find_row("FP-03");
 constexpr int32_t ROW_FP04 = find_row("FP-04");
 constexpr int32_t ROW_IN06 = find_row("IN-06");
+constexpr int32_t ROW_FP05 = find_row("FP-05");
 constexpr bool core_patch(int32_t row)
 {
     return row >= 0 && patch::SITES[row].policy == ILC_SITE_POLICY_PATCH &&
@@ -64,6 +66,10 @@ constexpr bool core_patch(int32_t row)
 }
 static_assert(core_patch(ROW_FP01) && core_patch(ROW_FP03) && core_patch(ROW_FP04) && core_patch(ROW_IN06),
               "the background rows are CORE detours: they act on the player's setting alone");
+static_assert(ROW_FP05 >= 0 && patch::SITES[ROW_FP05].policy == ILC_SITE_POLICY_PATCH &&
+                  patch::SITES[ROW_FP05].subsystem == ILC_SITE_SUBSYS_CORE && patch::SITES[ROW_FP05].kind == ILC_SITE_KIND_CALL &&
+                  (patch::SITES[ROW_FP05].flags & ILC_SITE_FLAG_OPTIONAL) != 0,
+              "FP-05 is an optional CORE call site");
 
 // Off until the saved setting is read: the CORE rows act from the first armed loop.
 volatile uint32_t g_keep_running = 0;   // co-op thread writes, game threads read
@@ -268,12 +274,28 @@ int32_t fp04(patch::ctx* c, uint32_t epoch)
     return patch::RESUME;
 }
 
+// FP-05, the call of XInputSetState at 0x7A2224: ecx = the pad object's number. The caller drops the result.
+int32_t fp05(patch::ctx* c, uint32_t epoch)
+{
+    (void)epoch;
+    const int32_t own = own_pad();
+    // The other copy's pads: even a stop would end its vibration, and one is sent at every poll.
+    if (own >= 0 ? static_cast<uint32_t>(c->rcx) != 0 : other_copy_in_front()) {
+        c->resume = game(XI_VIBRATION_SENT);
+        return patch::RESUME;
+    }
+    if (own >= 0) {
+        c->rcx = static_cast<uint32_t>(own);
+    }
+    return patch::RUN_ORIGINAL;
+}
+
 bool attach()
 {
     const struct {
         int32_t row;
         patch::handler_fn fn;
-    } hooks[] = {{ROW_IN06, in06}, {ROW_FP01, fp01}, {ROW_FP03, fp03}, {ROW_FP04, fp04}};
+    } hooks[] = {{ROW_IN06, in06}, {ROW_FP01, fp01}, {ROW_FP03, fp03}, {ROW_FP04, fp04}, {ROW_FP05, fp05}};
     bool ok = true;
     for (const auto& h : hooks) {
         ok = patch::set_handler(static_cast<uint32_t>(h.row), h.fn) && ok;
