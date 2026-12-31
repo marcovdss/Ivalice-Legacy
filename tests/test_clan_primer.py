@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PATCH = json.loads((ROOT/'patches/proficiency_tip.json').read_text(encoding='utf-8'))
 FAMILIES = json.loads((ROOT/'patches/families_tip.json').read_text(encoding='utf-8'))
 CENTURIO = json.loads((ROOT/'patches/centurio_tips.json').read_text(encoding='utf-8'))
+LATER = tuple(CENTURIO['resultSha256'].values())  # the Centurio tips are built on the families files
 INV = {v: k for k, v in C.GLYPHS.items()}
 RESULT_KEYS = {'menuhandbook_tutorial.bin': 'list', 'menuhandbook_tutorial.dat': 'checks',
                'menuhandbook_tutorial000.dat': 'pages', 'penelosdiary.bin': 'titles'}
@@ -328,7 +329,7 @@ class TipResourceTest(unittest.TestCase):
         data = self.deployed(rel)
         if C.sha(data) == FAMILIES[key]:
             return data
-        self.assertIn(C.sha(data), (FAMILIES['resultSha256'][RESULT_KEYS[name]], *PREVIOUS_PAGES),
+        self.assertIn(C.sha(data), (FAMILIES['resultSha256'][RESULT_KEYS[name]], *PREVIOUS_PAGES, *LATER),
                       'deployed file is neither the families source nor a families result: ' + rel)
         manifest = json.loads((self.game / 'vortex.deployment.json').read_text(encoding='utf-8'))
         for staged in sorted(Path(manifest['stagingPath']).glob('IvaliceLegacy-*/mods/deploy/ff12data/' + rel)):
@@ -389,7 +390,7 @@ class TipResourceTest(unittest.TestCase):
         for key, name in SOURCE_KEYS.items():
             rel = next(r for r in C.SOURCES if r.rsplit('/', 1)[1] == name)
             self.assertIn(C.sha(self.deployed(rel)), (FAMILIES[key], FAMILIES['resultSha256'][RESULT_KEYS[name]],
-                                                      *PREVIOUS_PAGES))
+                                                      *PREVIOUS_PAGES, *LATER))
             self.assertEqual(C.sha(self.families_source(rel)), FAMILIES[key])
         self.assertNotEqual(C.sha(self.deployed(C.BOOK + '.bin')), C.sha(self.read(C.BOOK + '.bin')))
 
