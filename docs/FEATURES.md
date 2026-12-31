@@ -7,6 +7,7 @@ requirements and installation.
 - [Hybrid jobs](#hybrid-jobs)
 - [Clan Proficiency](#clan-proficiency)
 - [Class skills and chains](#class-skills-and-chains)
+- [Summoned Espers](#summoned-espers)
 - [Weapons](#weapons)
 - [Armour and accessories](#armour-and-accessories)
 - [Magicks, MP and Technicks](#magicks-mp-and-technicks)
@@ -14,6 +15,7 @@ requirements and installation.
 - [Kings of the zone](#kings-of-the-zone)
 - [Shops, loot and the world](#shops-loot-and-the-world)
 - [Interface and text](#interface-and-text)
+- [Playing online](#playing-online)
 - [Separate saves and settings](#separate-saves-and-settings)
 
 ---
@@ -890,6 +892,23 @@ makes reachable get proper names and descriptions.
   cannot be moved. Status, Equip and Licenses return to the member list. The game's own party list, battle log and
   target window stay hidden while ours are on, through a party wipe too.
 
+
+## Playing online
+
+Online play is still early. Up to three friends join one host, over Steam or a local network ("Play over" on the page).
+
+- **Host Game and Join Game** are on the title screen, and as Host and Connect in Mod Config > Ivalice Legacy > Co-op >
+  Online. A friend needs no save of their own to join from the title.
+- **The password** is the text after `password =` in `IvaliceLegacy-Password.txt` in the game folder. Host and friends
+  write the same text.
+- **The host answers for each friend.** "Let in: play only" gives a friend a character to play. "Let in: also people,
+  doors and shops" lets them talk, trade and open doors too. The host can change that later or remove a friend.
+- **One story, one save.** Everyone plays in the host's game, with the host's party, foes, gear and bag. A friend cannot
+  save there, and their own saves are never changed. Leaving brings them back to their own game.
+- **Different mods.** Once connected, both games compare the files that change how the game plays. When they differ, the
+  battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod and where to get it. Nobody is
+  refused and nothing is downloaded.
+- **Not there yet.** A door or chest the host opens stays shut on the friend's screen.
 
 ## Separate saves and settings
 

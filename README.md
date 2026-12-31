@@ -1,12 +1,12 @@
 # Ivalice Legacy
 
 ![Game](https://img.shields.io/badge/FINAL%20FANTASY%20XII-The%20Zodiac%20Age%20(PC)-1f4e79)
-![Version](https://img.shields.io/badge/version-0.1.112-2e7d32)
-![Players](https://img.shields.io/badge/players-1--4%20couch%20co--op-6a1b9a)
+![Version](https://img.shields.io/badge/version-0.1.113-2e7d32)
+![Players](https://img.shields.io/badge/players-1--4%20co--op-6a1b9a)
 ![Status](https://img.shields.io/badge/status-early%20development-c77c02)
 
-An overhaul mod for FINAL FANTASY XII THE ZODIAC AGE (PC), built around a party of four and up to four players on
-one machine. The pace is closer to FINAL FANTASY XI: slower fights, jobs that combine, gear that changes how a
+An overhaul mod for FINAL FANTASY XII THE ZODIAC AGE (PC), built around a party of four and up to four players, on
+one machine or online. The pace is closer to FINAL FANTASY XI: slower fights, jobs that combine, gear that changes how a
 character plays, and enemies reworked one by one.
 
 It is early in development. Things change a lot between versions, and there is no public download yet, so for now
@@ -53,11 +53,17 @@ The full list, system by system, is in the [feature guide](docs/FEATURES.md). Sh
   off after about a minute. Hell Wyrm and Yiazmat have much less HP, for fights of about one and two hours. Ordinary
   foes from the middle of the game on get a fitting weakness or a half resistance, and some casters pause and
   telegraph a single move once they fall below half HP.
+- **Breaking a big move.** Most foes stop for three seconds before their biggest move. Hit them in that pause with what
+  they fear, an element or a Technick like Expose, and the move is gone and the foe is Broken for a while. A foe that
+  fears no element loses it to Dispel. This covers over 1,300 moves, most bosses included.
+- **Espers.** Each Esper helps in its own way: one draws every foe to himself, one heals and clears ailments, one takes
+  buffs off a foe. It fights on its own from the moment you call it and keeps its great attack for the end.
 - **Kings.** Every rare game is the King of its zone, with its own signature move and last stand. It stays until you
   beat it once and rarely comes back after. Each one drops a spoil and a piece of gear, and the spoils unlock Bazaar
   recipes.
 - **World.** Rabanastre sells a wider starting kit, shops restock as the story moves on, and weapons that used to be
-  findable far too early now turn up later.
+  findable far too early now turn up later. Early chests hold elemental weapons and motes for the fights ahead, and
+  Bazaar recipes lead to gear worth collecting loot for.
 - **Saves and gambits.** Legacy saves to its own `LEGCY_###` files, apart from your `FFXII_###` saves, with separate
   settings for several companion mods. It ships its own gambit list (all 255 reworded, 100 gil each, 15 pages), so
   Gambit Rework isn't needed. Gambits are stored by number, so check them after loading an older save.
@@ -71,7 +77,12 @@ Guests walk around town with the party and get their own interaction prompt.
 Setup happens in game, under Mod Config > Ivalice Legacy > Co-op: seats, controls (rebindable, with clash checks),
 HUD and play options. There's no external tool and no config file to edit. Pads keep working when the window loses
 focus, and a kill switch ends co-op immediately. A Safety page warns you when another mod's options would break co-op
-and can put Legacy's settings back. Solo play works as before. LAN and online play are planned.
+and can put Legacy's settings back. Solo play works as before.
+
+Online play works over Steam or a local network and is still early. The host picks Host Game and a friend picks Join
+Game, on the title screen or in the Mod Menu. Both write the same password in `IvaliceLegacy-Password.txt` in the game
+folder. The host decides what each friend may do, a friend's own save is never changed, and the game tells both when
+their mods don't match.
 
 With co-op on, Legacy draws its own HUD (second screenshot): a command window per seat along the bottom, the party
 list, Target Info and a colour-coded battle log. Damage dealt is amber, damage taken red, healing green, buffs blue,
@@ -173,11 +184,11 @@ tests. The Lua tests need [Lupa](https://pypi.org/project/lupa/).
 
 ## Planned
 
-- LAN and online co-op
+- Chests, doors and licenses for online friends
 - A reworked Clan Centurio
 - Job armour lines and more gear with real trade-offs
 - Monster family signatures for every family
-- Espers, exploration and the Bazaar
+- Exploration
 
 ## Credits
 
