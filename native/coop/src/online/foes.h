@@ -16,6 +16,10 @@ struct foe_calls {
     void (*reset_slot)(uintptr_t slot);
     void (*removed)(uintptr_t actor, int32_t by);
     void (*despawn)(uintptr_t actor, int32_t keep);
+    void (*rise)(uintptr_t actor);
+    void (*unmask)(uintptr_t thread);
+    uint32_t (*hidden)(uintptr_t actor);
+    void (*show)(uintptr_t thread, uint8_t on);
 };
 foe_calls foe_calls_at(uintptr_t image_base);
 

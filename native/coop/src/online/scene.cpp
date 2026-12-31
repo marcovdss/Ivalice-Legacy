@@ -150,6 +150,7 @@ bool scene_apply(scene& s, const record& r)
         memset(s.gear, 0, sizeof(s.gear));
         memset(static_cast<void*>(s.members), 0, sizeof(s.members));
         s.bag.told = 0;
+        s.chests_told = false;
         s.count = 0;
         return true;
     case REC_UNIT_IN:
@@ -196,6 +197,10 @@ bool scene_apply(scene& s, const record& r)
         return true;
     case REC_LINE:
         return line(s, r.line);
+    case REC_CHESTS:
+        s.chests = r.chests.stand;
+        s.chests_told = true;
+        return true;
     default:
         return false;
     }

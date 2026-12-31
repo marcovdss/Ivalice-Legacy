@@ -3215,6 +3215,23 @@
       "purpose": "0x2697a0(rcx = script thread), reached from the script command requestreentry alone: a spawner's script calls it once it has decided to let its foe in. While the world hold is on, the script ends as usual and nobody comes; the host's foes are let in by online/foes.cpp."
     },
     {
+      "id": "WH-17",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x354454",
+      "rva": "0x234454",
+      "length": 5,
+      "expected": "e8 57 38 f1 ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 85 c0 75 07 c7 46 04 ff ff ff ff",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The script command setuptreasure 0x354400 asks 0x267cb0(rcx = the chest's row in the map's data) whether this chest stands: 0 when it was taken or the random number says no. rbp = its script. While the world hold is on, the host's list answers."
+    },
+    {
       "id": "WS-01",
       "group": "online",
       "kind": "call-redirect",

@@ -9,6 +9,7 @@
 #include "hud/battle_log.h"
 #include "ilc/version.h"
 #include "online/bag.h"
+#include "online/chests.h"
 #include "online/foes.h"
 #include "online/friends.h"
 #include "online/gear.h"
@@ -389,6 +390,9 @@ bool opened(int32_t result, uint32_t route)
         world_hold_orders(order_to_host);
         world_hold_presses(use_at_host);
         world_hold_foes(foe_updated);
+        world_hold_chests([](uintptr_t row, uintptr_t thread) {
+            return visit_where() == VISIT_GOING_HOME ? CHEST_OWN_ROLL : chest_comes(g_scene, visit_worlds(), row, thread) ? CHEST_STANDS : CHEST_GONE;
+        });
         world_hold_contacts([](uintptr_t caster, uintptr_t target) { show_blow(caster, target, patch::now_ms()); });
         g_view.route = static_cast<uint8_t>(route);
         g_view.rights = g_hosting ? ALL_RIGHTS : 0;
@@ -1047,6 +1051,7 @@ void show_world(uint64_t now)
             if (follow) {
                 foes_step(r, g_scene, foe_calls_at(g_image), now);
             }
+            chests_step(g_scene, visit_worlds(), chest_calls_at(g_image));
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
             roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);

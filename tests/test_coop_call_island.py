@@ -178,7 +178,7 @@ class CallRowStaticTest(unittest.TestCase):
                                       'CM-04', 'CM-05', 'IN-02', 'IN-03', 'IN-05', 'FW-05', 'IX-20', 'LT-01',
                                       'HD-01', 'TI-01', 'HD-02', 'HD-03', 'WM-01', 'RG-01', 'IX-21', 'OV-01',
                                       'TL-02', 'LM-12', 'IN-G', 'IN-G2', 'HN-1', 'RI-01', 'RI-02', 'RI-03', 'MC-08',
-                                      'SV-01', 'SV-03', 'SV-04', *(f'WH-{k:02}' for k in range(6, 12)), 'WS-01'})
+                                      'SV-01', 'SV-03', 'SV-04', *(f'WH-{k:02}' for k in range(6, 12)), 'WH-17', 'WS-01'})
 
     def test_stub_unwind_data_is_static_pdata(self):
         self.twin.dll.ILCT_IslandCalleeRva.restype = ctypes.c_uint64

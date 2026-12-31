@@ -36,6 +36,7 @@ order_taker g_taker = nullptr;
 contact_fn g_heard = nullptr;
 press_taker g_pressed = nullptr;
 foe_watcher g_foes = nullptr;
+chest_taker g_chests = nullptr;
 volatile uint32_t g_scene_runs = 0;
 
 uintptr_t at(uintptr_t va)
@@ -153,6 +154,18 @@ int32_t no_entry(ctx* c, uint32_t)
     return patch::RESUME;
 }
 
+int32_t no_chest_roll(ctx* c, uint32_t)
+{
+    const chest_taker take = g_chests;
+    const chest_answer told = held() && take != nullptr ? take(static_cast<uintptr_t>(c->rcx), static_cast<uintptr_t>(c->rbp)) : CHEST_OWN_ROLL;
+    if (told == CHEST_OWN_ROLL) {
+        return patch::RUN_ORIGINAL;
+    }
+    c->rax = told;
+    c->resume = at(hf::CHEST_CALL + hf::CALL_BYTES);
+    return patch::RESUME;
+}
+
 int32_t no_leader_event(ctx* c, uint32_t epoch)
 {
     if (held()) {
@@ -197,8 +210,9 @@ constexpr hold_row ROWS[] = {
     {find_row("WH-15"), hf::AREA_CHANGE, false, no_area_change},
 };
 
-// Not one of ROWS: without it a friend still gets in and sees foes of their own.
+// Not among ROWS: without them a friend still gets in and sees foes or chests of their own.
 constexpr hold_row ENTRY = {find_row("WH-16"), hf::ENTER, false, no_entry};
+constexpr hold_row CHEST = {find_row("WH-17"), hf::CHEST_CALL, true, no_chest_roll};
 
 constexpr bool fits(const hold_row& r)
 {
@@ -214,7 +228,7 @@ constexpr bool all_fit()
             return false;
         }
     }
-    return fits(ENTRY);
+    return fits(ENTRY) && fits(CHEST);
 }
 static_assert(all_fit(), "WH-01 to WH-05 and WH-12 to WH-16 are optional CORE MinHook rows, the others optional CORE call rows");
 
@@ -245,6 +259,8 @@ void world_hold_presses(press_taker take) { g_pressed = take; }
 
 void world_hold_foes(foe_watcher watch) { g_foes = watch; }
 
+void world_hold_chests(chest_taker take) { g_chests = take; }
+
 void world_hold_attach(uintptr_t image_base)
 {
     __atomic_store_n(&g_base, image_base, __ATOMIC_RELEASE);
@@ -252,6 +268,7 @@ void world_hold_attach(uintptr_t image_base)
         prepare(r);
     }
     prepare(ENTRY);
+    prepare(CHEST);
 }
 
 bool hold_world()
@@ -264,6 +281,7 @@ bool hold_world()
         patch::set_site_armed(r.row, true);
     }
     patch::set_site_armed(ENTRY.row, true);
+    patch::set_site_armed(CHEST.row, true);
     if (!all_open()) {
         release_world();
         return false;
@@ -277,6 +295,7 @@ void release_world()
         patch::set_site_armed(r.row, false);
     }
     patch::set_site_armed(ENTRY.row, false);
+    patch::set_site_armed(CHEST.row, false);
     __atomic_store_n(&g_held, 0u, __ATOMIC_RELEASE);
 }
 

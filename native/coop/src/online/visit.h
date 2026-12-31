@@ -73,7 +73,9 @@ constexpr uint32_t WORD_GEAR_KEPT = 4;
 constexpr uint32_t WORD_OWN_WORLD = 5;
 constexpr uint32_t WORLD_WORDS = 6;
 const volatile uint32_t* visit_words();
+uint32_t visit_worlds();   // counts every world that was put in place
 bool visit_away();
+uint32_t visit_worlds();           // counts every world that was put in place
 // {u16 worn, u16 seized} for each of 40 members. 0 without that mod, and in another world until this player's own are kept.
 uintptr_t visit_second_gear();
 

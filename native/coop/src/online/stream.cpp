@@ -109,6 +109,7 @@ void fields(C& c, unit_record& r)
     c(r.mp_max);
     c(r.mist);
     c(r.level);
+    c(r.cover);
     c(r.timed);
     c(r.lasting);
     for (uint32_t i = 0; c.ok && i < STATUSES; ++i) {
@@ -188,6 +189,12 @@ void fields(C& c, line_record& r)
         c(v);
     }
     c.ok = c.ok && line_travels(r.id);
+}
+
+template <typename C>
+void fields(C& c, chests_record& r)
+{
+    c(r.stand);
 }
 
 template <typename C>
@@ -315,6 +322,8 @@ void body(C& c, record& r)
         return fields(c, r.bag);
     case REC_LINE:
         return fields(c, r.line);
+    case REC_CHESTS:
+        return fields(c, r.chests);
     default:
         c.ok = false;
     }
@@ -376,7 +385,7 @@ uint32_t sum_of(const unit_record& u)
 {
     uint32_t sum = mix(mix(mix(SUM_START, u.number), u.hp), u.hp_max);
     sum = mix(mix(mix(sum, static_cast<uint16_t>(u.mp)), static_cast<uint16_t>(u.mp_max)), static_cast<uint16_t>(u.mist));
-    return mix(mix(mix(sum, u.level), u.timed), u.lasting);
+    return mix(mix(mix(mix(sum, u.level), u.cover), u.timed), u.lasting);
 }
 
 uint32_t sum_of(const party_record& p)

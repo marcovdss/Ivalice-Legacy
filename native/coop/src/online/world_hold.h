@@ -20,6 +20,11 @@ void world_hold_orders(order_taker take);
 using foe_watcher = void (*)(uintptr_t thread);
 void world_hold_foes(foe_watcher watch);
 
+// An area sets up a chest while the world is held: `row` of the map's data and its script. Game thread.
+enum chest_answer : int32_t { CHEST_GONE = 0, CHEST_STANDS = 1, CHEST_OWN_ROLL = 2 };
+using chest_taker = chest_answer (*)(uintptr_t row, uintptr_t thread);
+void world_hold_chests(chest_taker take);
+
 void world_hold_attach(uintptr_t image_base);   // at boot, before the hooks are armed
 // All or none: false when another mod owns one of the points, and then nothing is held.
 bool hold_world();

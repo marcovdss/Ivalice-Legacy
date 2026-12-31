@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "online/bag.h"
+#include "online/chests.h"
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/lines.h"
@@ -54,6 +55,8 @@ struct watch {
     member_record members[GEAR_MEMBERS];   // level 0 = not told
     bool bag_told;
     bag_block bag;
+    bool chests_told;
+    uint32_t chests;
     told_unit units[UNITS_MAX];
     uint32_t left_out;
     uint64_t scan_at;
@@ -196,6 +199,7 @@ void look_at(void* self, const unit_here& here)
     if (!read_place(s.r, here.actor, &place) || !read_values(s.r, here.battle, s.scale, &values)) {
         return;
     }
+    values.cover = here.slot < 4 ? 0 : cover_of(s.r, here.actor);
     told_unit* u = told(here.number);
     // A party change puts another member into the same body.
     if (u != nullptr && here.slot < 4 && u->member != g_watch.party.layout[here.slot]) {
@@ -388,6 +392,18 @@ void tell_bag(game_reader& r, teller& t)
     }
 }
 
+void tell_chests(game_reader& r, teller& t)
+{
+    record c = {};
+    c.kind = REC_CHESTS;
+    c.chests.stand = chests_here(r);
+    if (!g_watch.chests_told || g_watch.chests != c.chests.stand) {
+        g_watch.chests_told = true;
+        g_watch.chests = c.chests.stand;
+        t.tell(t.self, c);
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -476,6 +492,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
     t.move.move.count = 0;
     if (entered || now - g_watch.scan_at >= WATCH_SCAN_MS) {
         g_watch.scan_at = g_watch.party_at = now;
+        tell_chests(r, t);
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);

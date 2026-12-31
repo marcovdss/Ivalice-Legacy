@@ -27,6 +27,7 @@ enum record_kind : uint8_t {
     REC_MEMBER = 17,
     REC_BAG = 18,
     REC_LINE = 19,      // of the battle log
+    REC_CHESTS = 20,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -93,6 +94,7 @@ struct unit_record {
     int16_t mp_max;
     int16_t mist;
     uint8_t level;
+    uint8_t cover;                // why nobody sees this foe yet, foe_facts.h
     uint32_t timed;
     uint32_t lasting;
     uint32_t left_ms[STATUSES];   // travels for the bits of `timed` only
@@ -146,6 +148,10 @@ struct line_record {
     uint32_t a;
     uint32_t b;
     int32_t values[LINE_VALUES];
+};
+
+struct chests_record {
+    uint32_t stand;         // one bit a chest number
 };
 
 struct check_record {
@@ -251,6 +257,7 @@ struct record {
         member_record member;
         bag_record bag;
         line_record line;
+        chests_record chests;
     };
 };
 

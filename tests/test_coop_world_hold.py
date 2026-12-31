@@ -1,4 +1,4 @@
-"""The world hold (WH-01..WH-16): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
+"""The world hold (WH-01..WH-17): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
 from __future__ import annotations
 
 import ctypes
@@ -216,6 +216,19 @@ class WorldHoldTest(unittest.TestCase):
                 self.assertEqual((out['exit'], out['calls'], out['changed']), (start if comes else BACK, [cancel, cancel], set()))
                 self.assertEqual([r8 for _, r8 in out['seen'][:2]], [3, 3])
                 self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+
+    def test_a_chest_stands_as_the_host_says(self):
+        self.install()
+        self.addCleanup(self.d.ILCT_OnlineChests, 2)
+        at, roll = 0x354454, 0x267CB0
+        for held, answer, told in ((True, 0, 0), (True, 1, 1), (True, 2, None), (False, 0, None)):
+            with self.subTest(held=held, answer=answer):
+                self.d.ILCT_OnlineChests(answer)
+                self.emulator(held)
+                out = self.play(at, (at, at + 5), answers={roll: 0x77}, RCX=TARGETS, RBP=BODY)
+                self.assertEqual((out['exit'], out['calls'], out['gpr']['RAX']), (at + 5, [] if told is not None else [roll], 0x77 if told is None else told))
+                self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+                self.assertEqual((out['changed'], out['gpr']['RSP']), (set(), STACK_AT))
 
     def test_every_unit_is_looked_at_where_the_game_removes_it(self):
         self.install()

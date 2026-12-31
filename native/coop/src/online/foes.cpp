@@ -86,7 +86,7 @@ bool enter(game_reader& r, uintptr_t actor, uint64_t flags, uint32_t group, uint
     return true;
 }
 
-// The same test as the game's own removal by distance. Whoever falls leaves by its fall.
+// The same test as the game's own removal by distance: in the fight and not fallen. Whoever falls leaves by its fall.
 bool can_leave(game_reader& r, uintptr_t actor, uintptr_t battle)
 {
     uint64_t flags = 0;
@@ -95,6 +95,30 @@ bool can_leave(game_reader& r, uintptr_t actor, uintptr_t battle)
     uint8_t foe = 0;
     return r.u64(actor + tf::ACTOR_FLAGS, &flags) && (flags & ff::ACTOR_FIGHTS) != 0 && r.u8(battle + ff::REC_IS_FOE, &foe) && foe != 0 &&
            r.u32(battle + sf::REC_STATUS_TIMED, &timed) && r.u32(battle + sf::REC_STATUS_LASTING, &lasting) && ((timed | lasting) & ff::STATUS_DOWN) == 0;
+}
+
+// The foe has shown itself in the host's game. Here nothing it would wait for happens.
+void uncover(game_reader& r, uintptr_t actor, const unit_record& theirs)
+{
+    uintptr_t slot = 0;
+    uintptr_t thread = 0;
+    const uint32_t over = cover_of(r, actor) & ~theirs.cover;
+    if (over == 0 || !r.ptr(actor + tf::ACTOR_BATTLE_EXT, &slot) || !r.ptr(actor + ff::ACTOR_THREAD, &thread) || thread == 0) {
+        return;
+    }
+    if ((over & ff::CALLED) != 0) {
+        uint32_t flags = 0;
+        if (r.u32(slot, &flags)) {
+            put(slot, flags & ~ff::CALLED);
+        }
+        g.calls.show(thread, g.calls.hidden(actor) == 0 ? 1 : 0);
+    }
+    if ((over & ff::DISGUISED) != 0) {
+        g.calls.unmask(thread);
+    }
+    if ((over & ff::BURIED) != 0) {
+        g.calls.rise(actor);
+    }
 }
 
 void look_at_foe(game_reader& r, uintptr_t actor, uintptr_t battle, const scene_unit* const (&theirs)[ff::SLOTS], uint64_t now)
@@ -107,6 +131,9 @@ void look_at_foe(game_reader& r, uintptr_t actor, uintptr_t battle, const scene_
     s.tries = 0;
     if (theirs[n] != nullptr) {
         s.gone_at = 0;
+        if (stands(*theirs[n]) && can_leave(r, actor, battle)) {
+            uncover(r, actor, theirs[n]->values);
+        }
     } else if (s.gone_at == 0) {
         s.gone_at = now;
     } else if (now - s.gone_at >= GONE_MS && s.left < LEAVES && can_leave(r, actor, battle)) {
@@ -148,7 +175,9 @@ foe_calls foe_calls_at(uintptr_t image_base)
     return {reinterpret_cast<decltype(foe_calls::use_group)>(ff::USE_GROUP + slide), reinterpret_cast<decltype(foe_calls::bind_group)>(ff::BIND_GROUP + slide),
             reinterpret_cast<decltype(foe_calls::cancel)>(ff::CANCEL + slide), reinterpret_cast<decltype(foe_calls::start)>(ff::START + slide),
             reinterpret_cast<decltype(foe_calls::reset_slot)>(ff::RESET_SLOT + slide), reinterpret_cast<decltype(foe_calls::removed)>(ff::REMOVED + slide),
-            reinterpret_cast<decltype(foe_calls::despawn)>(ff::DESPAWN + slide)};
+            reinterpret_cast<decltype(foe_calls::despawn)>(ff::DESPAWN + slide), reinterpret_cast<decltype(foe_calls::rise)>(ff::RISE + slide),
+            reinterpret_cast<decltype(foe_calls::unmask)>(ff::UNMASK + slide), reinterpret_cast<decltype(foe_calls::hidden)>(ff::HIDDEN + slide),
+            reinterpret_cast<decltype(foe_calls::show)>(ff::SHOW + slide)};
 }
 
 void foes_clear()

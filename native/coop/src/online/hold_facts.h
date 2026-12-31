@@ -33,6 +33,7 @@ constexpr uint32_t EVENT_FRAME = 0x50;         // from the one return address to
 constexpr uintptr_t AREA_CHANGE = 0x314440;    // VA: (location, position, flags, u32) -> 0 taken
 constexpr uint32_t TITLE = 12;                 // the location of the title; 0 means it too
 
+constexpr uintptr_t CHEST_CALL = 0x354454;     // VA: 0x267CB0(row) -> 1 the chest stands. rbp = its script.
 constexpr uintptr_t ENTER = 0x2697A0;          // VA: (thread) every spawner's script calls it once it has decided to let its foe in
 
 // Where 0x3DBB60 returns to when the leader comes near, touches or enters something, or leaves it.

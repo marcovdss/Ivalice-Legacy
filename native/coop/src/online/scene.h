@@ -65,6 +65,8 @@ struct scene {
     uint32_t members_told;
     scene_bag bag;
     uint32_t bags_told;
+    bool chests_told;
+    uint32_t chests;        // chests_record
 };
 
 void scene_clear(scene& s);

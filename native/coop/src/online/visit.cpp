@@ -263,6 +263,8 @@ visit_wait visit_waits() { return g_waits; }
 
 const volatile uint32_t* visit_words() { return g_words; }
 
+uint32_t visit_worlds() { return __atomic_load_n(&g_words[1], __ATOMIC_ACQUIRE); }
+
 uintptr_t visit_second_gear()
 {
     const uint64_t at = __atomic_load_n(reinterpret_cast<const volatile uint64_t*>(&g_words[WORD_SECOND_GEAR]), __ATOMIC_ACQUIRE);

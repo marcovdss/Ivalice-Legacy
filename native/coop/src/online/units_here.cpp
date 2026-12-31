@@ -71,6 +71,13 @@ uint8_t slot_of(game_reader& r, uintptr_t actor)
     return slot;
 }
 
+uint8_t cover_of(game_reader& r, uintptr_t actor)
+{
+    uintptr_t slot = 0;
+    uint32_t flags = 0;
+    return r.ptr(actor + tf::ACTOR_BATTLE_EXT, &slot) && slot != 0 && r.u32(slot, &flags) ? static_cast<uint8_t>(flags & foe_facts::COVERS) : 0;
+}
+
 bool who_is(game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_record* out)
 {
     uintptr_t unit = 0;

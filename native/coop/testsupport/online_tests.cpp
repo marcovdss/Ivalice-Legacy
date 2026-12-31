@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "online/chests.h"
 #include "online/bag.h"
 #include "online/foes.h"
 #include "online/friends.h"
@@ -457,6 +458,29 @@ uint64_t ILCT_FoesWatched(void)
     seen = 0;
     online::world_hold_foes([](uintptr_t thread) { seen = thread; });
     return reinterpret_cast<uint64_t>(&seen);
+}
+
+// Out: 1 = a friend's area sets up this chest, after ILCT_MirrorHear.
+int32_t ILCT_ChestComes(uint32_t visit, uint8_t number, uint64_t thread)
+{
+    return online::chest_comes(g_mirror_scene, visit, reinterpret_cast<uintptr_t>(&number), static_cast<uintptr_t>(thread)) ? 1 : 0;
+}
+// Out: how many were taken away, with the last of them.
+uint32_t ILCT_ChestsStep(uint32_t visit, uint64_t* last)
+{
+    static uint32_t gone;
+    static uint64_t who;
+    gone = 0;
+    online::chests_step(g_mirror_scene, visit, {[](uintptr_t thread, uint8_t on) { gone += on == 0 ? 1 : 100; who = thread; }, [](uintptr_t, int32_t) {}});
+    *last = who;
+    return gone;
+}
+// What the hook of a chest hears while the world is held.
+void ILCT_OnlineChests(int32_t answer)
+{
+    static online::chest_answer told;
+    told = static_cast<online::chest_answer>(answer);
+    online::world_hold_chests([](uintptr_t row, uintptr_t thread) { return row != thread ? told : online::CHEST_OWN_ROLL; });
 }
 
 void ILCT_MirrorSeat(uint32_t seat, uint32_t member, uint32_t gambits)

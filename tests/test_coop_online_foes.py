@@ -8,7 +8,7 @@ import unittest
 
 from coop_native_support import native_test
 from coop_online_support import coop_dll
-from coop_online_world import ACTIVE, World
+from coop_online_world import ACTIVE, WORKING, World
 from coop_session_support import Actor
 
 ACTOR_BYTES, SLOT_BYTES, FIGHTS, PLACED, IN = 0xF50, 0x250, 0x10, 0x4000000, 4
@@ -17,9 +17,10 @@ KO = 1
 
 
 class Calls(ctypes.Structure):
-    _fields_ = [(name, ctypes.CFUNCTYPE(None, *args)) for name, args in (
+    _fields_ = [(name, ctypes.CFUNCTYPE(UINT if name == 'hidden' else None, *args)) for name, args in (
         ('use_group', (ADDRESS, INT, INT)), ('bind_group', (ADDRESS, ADDRESS, UINT, UINT)), ('cancel', (ADDRESS, INT, INT)), ('start', (ADDRESS,)),
-        ('reset_slot', (ADDRESS,)), ('removed', (ADDRESS, INT)), ('despawn', (ADDRESS, INT)))]
+        ('reset_slot', (ADDRESS,)), ('removed', (ADDRESS, INT)), ('despawn', (ADDRESS, INT)),
+        ('rise', (ADDRESS,)), ('unmask', (ADDRESS,)), ('hidden', (ADDRESS,)), ('show', (ADDRESS, ctypes.c_uint8)))]
 
 
 class Field(World):
@@ -95,6 +96,28 @@ class Field(World):
 
     def despawn(self, actor, keep):
         self.log.append(('despawn', keep))
+
+    def cover(self, k: int, bits: int | None = None) -> int:
+        at = struct.unpack('<Q', ctypes.string_at(self.names[20 + k].actor + 0x6A0, 8))[0]
+        if bits is not None:
+            self.image.p32(at, bits)
+        return struct.unpack('<I', ctypes.string_at(at, 4))[0]
+
+    def rise(self, actor):
+        k = (actor - self.first) // ACTOR_BYTES
+        self.log.append(('rise', k))
+        self.cover(k, self.cover(k) & ~0x48)
+
+    def unmask(self, thread):
+        k = self.index_of(thread) - 20
+        self.log.append(('unmask', k))
+        self.cover(k, self.cover(k) & ~0x20)
+
+    def hidden(self, actor):
+        return 0
+
+    def show(self, thread, on):
+        self.log.append(('show', self.index_of(thread) - 20, on))
 
     def foes(self) -> dict[int, list]:
         """{slot: place} of everybody who stands."""
@@ -173,6 +196,39 @@ class FoesTest(unittest.TestCase):
         host.comes(4, 1, [3.0, 4.0, 5.0])
         self.play(host, friend, 1)
         self.assertEqual((friend.log, friend.foes()), (self.ENTRY, {6: [3.0, 4.0, 5.0]}))
+
+    def test_a_foe_that_waits_unseen_shows_itself_when_the_hosts_did(self):
+        for bits, shown in ((0x40, ('rise', 0)), (0x08, ('rise', 0)), (0x10, ('show', 0, 1)), (0x20, ('unmask', 0))):
+            with self.subTest(bits=hex(bits)):
+                self.dll.ILCT_MirrorClear()
+                host, friend = self.games()
+                for world in (host, friend):
+                    world.comes(0, 0, [1.0, 2.0, 3.0])
+                    world.cover(0, bits)
+                self.play(host, friend, 2)
+                self.assertEqual((friend.log, friend.cover(0)), ([], bits), 'both wait')
+                host.cover(0, 0)
+                self.play(host, friend, 2)
+                self.assertEqual((friend.log, friend.cover(0)), ([shown], 0))
+
+    def test_the_friend_has_the_hosts_chests(self):
+        host, _ = self.games()
+        area, last, comes, step = 77, ctypes.c_uint64(), self.dll.ILCT_ChestComes, self.dll.ILCT_ChestsStep
+        comes.argtypes = [UINT, ctypes.c_uint8, ADDRESS]
+
+        def rolled(stands: int, by: int, other=(5, 0xFF, 0xFF)):
+            host.image.put_global(0x2EC3E60, struct.pack('<9I', *other, area, stands, by, 0, 0, 0))
+            self.now += 5000
+            self.assertEqual(self.dll.ILCT_MirrorHear(ctypes.c_uint64(host.image.base), ctypes.c_uint64(self.now)), 1)
+
+        self.assertEqual([comes(1, n, 0x100 + n) for n in (0, 1)], [1, 1], 'nothing heard yet: they stand')
+        host.image.put_global(WORKING + 0x1244, struct.pack('<I', area))
+        rolled(0b10110, 0b00111)
+        self.assertEqual((step(1, ctypes.byref(last)), last.value), (1, 0x100), 'number 1 and 2 stand, 4 is of an older area')
+        self.assertEqual([comes(2, n, 0x200 + n) for n in range(5)], [0, 1, 1, 0, 0])
+        self.assertEqual(step(2, ctypes.byref(last)), 0)
+        rolled(0b00100, 0b00111)
+        self.assertEqual((step(2, ctypes.byref(last)), last.value, step(2, ctypes.byref(last))), (1, 0x201, 0), 'the host opened it: once')
 
     def test_who_falls_is_left_to_the_game(self):
         host, friend = self.games()
