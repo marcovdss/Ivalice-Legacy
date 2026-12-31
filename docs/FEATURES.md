@@ -729,9 +729,22 @@ game's own leading rules keep priority, and each addition uses only skills that 
 element it fears in that time, or while it charges, and the move is lost: the foe stands open for a few seconds and is
 Broken for 10. Wither, Addle, Expose and Shear do the same when they land. Spells, Fangs, motes, class skills, and weapons
 or ammunition with that element all count. A foe that fears no element, like the Judges and Vayne, loses the move to Dispel or
-a Dispel Mote, even when it has no buff to lose. Gilgamesh also loses it to a Steal that lands. A foe never loses two big
-moves in a row. This covers 1,311 moves of 365 kinds of foe, with most bosses, hunts and Kings among them, and the great
-moves of the late bosses now have such a pause too. A few moves cannot be broken.
+a Dispel Mote, even when it has no buff to lose. Gilgamesh also loses it to a Steal that lands. A foe rarely loses two big
+moves in a row. This covers 1,372 moves, with most bosses, hunts and Kings among them, and the great moves of the late
+bosses have such a pause too. Vayne Novus, King Disma and the Avenger sometimes cast several spells after one pause, and a
+break takes all of them. A few moves cannot be broken.
+
+Some pauses prepare something other than a blow. Vossler and Judge Bergan take a stance that strikes back at whoever hits
+them, and Gabranth on the Bahamut heals himself fully once. A break takes that away: the stance until they try again at
+lower HP, the heal for good.
+
+**What you break stays broken.** Twelve bosses and Kings lose one big move for the rest of the fight once you have broken it
+twice, and use another of their moves in its place: Ba'Gamnan (High Jump in the Lhusu Mines, Shining Ray at the Pharos),
+Belias (Firaja), Adrammelech (Thundaja), Abelisk (Crushing Fangs), Shemhazai (Flare), Cúchulainn (Invert), Famfrit
+(Aquaja), Doctor Cid at the Pharos (Gatling Gun), the Undying (Megaflare), Zodiark (Darkja) and Chaos (Aeroja). A new
+attempt starts fresh.
+
+Blind ends Garuda's speed and her stronger attacks for the rest of the fight, as Eksir Berries do.
 
 **Bosses answer like their region.** Nine bosses repeat, bigger, a trick that common foes near them teach first. Any spell
 makes Firemane charge whoever stands nearest, Mateus cast Shell on itself, Ash Wyrm answer with Thundaga, Hydro with Bio or

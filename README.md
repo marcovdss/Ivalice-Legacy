@@ -1,7 +1,7 @@
 # Ivalice Legacy
 
 ![Game](https://img.shields.io/badge/FINAL%20FANTASY%20XII-The%20Zodiac%20Age%20(PC)-1f4e79)
-![Version](https://img.shields.io/badge/version-0.1.113-2e7d32)
+![Version](https://img.shields.io/badge/version-0.1.114-2e7d32)
 ![Players](https://img.shields.io/badge/players-1--4%20co--op-6a1b9a)
 ![Status](https://img.shields.io/badge/status-early%20development-c77c02)
 
@@ -185,11 +185,6 @@ tests. The Lua tests need [Lupa](https://pypi.org/project/lupa/).
 | `native/coop/` | Co-op module: input, session, menus, overlay HUD, themes (C++) |
 | `tests/` | Tests for the writers, Lua modules, co-op module and full builds |
 | `docs/` | Feature guide, HUD themes, screenshots |
-
-## Planned
-
-- Doors and cutscenes for online friends
-- Exploration
 
 ## Credits
 
