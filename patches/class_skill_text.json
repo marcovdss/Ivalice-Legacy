@@ -246,6 +246,13 @@
      "battle": "Deal {water} water damage worth 2.25 attacks, more for each fallen ally.",
      "menu": "Water damage worth 2.25 attacks, and three quarters more for\neach fallen ally."}
   ],
+  "items": [
+    {
+      "row": 111, "name": "Gaia Fang", "copy": 100, "like": "Rime Fang", "battleId": 40629, "menuRow": 118, "menuId": 100118,
+      "battle": "Deal {earth} earth damage to all foes in range.",
+      "menu": "Deal earth damage to all foes in range."
+    }
+  ],
   "espers": {
     "firstRow": 169, "firstId": 41000,
     "lines": [

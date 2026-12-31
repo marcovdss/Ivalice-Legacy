@@ -738,6 +738,7 @@ get a wind-up. Ten consumables answer them:
 | Antidote | Also cures Sap |
 | Echo Herbs | Also cures Berserk |
 | Soleil / Rime / Lightning Fang | 10% Oil / Slow / Disable |
+| Gaia Fang (new) | Earth damage, 10% Immobilize |
 | Dark / Aero / Aquara Mote | 10% Blind / Slow / Silence |
 | Serum | Costs 150 gil (was 700) |
 
@@ -845,6 +846,9 @@ Rift Feral Retriever. Every early slot they leave keeps a weapon of its own tier
 **Early elemental tools.** From the Estersand to the Tomb of Raithwall, 21 chests that only held one kind of item can also
 hold a Fang or a mote, matched to what the foes nearby fear. A few steals that gave a handful of gil give one too, and the
 Leviathan's Mastiffs can drop a Lightning Fang. Any job can throw them, so many of the first big moves can be broken without magick.
+
+**Gaia Fang.** A fourth Fang, for foes that fear Earth. Anyone can throw it, it hits as hard as the other three and costs
+200 gil. The Nomads of the Giza Plains, Burrogh in the Barheim Passage, Migelo's Sundries and Dyce in the Sandseas sell it.
 
 **Bazaar and finds for the fight ahead.** Six Bazaar recipes that only repeated the shops now add something for the next
 fights: Holy, Dispel and Dark Motes, Soleil Fangs, Sapping Bolts or Stink Bombs. The four with motes and Fangs can be

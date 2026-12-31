@@ -1,4 +1,4 @@
-"""Class skill names, their help in the battle and party menus, and the licence wording."""
+"""Class skill names, their help in the battle and party menus, the licence wording, and the texts of new items."""
 import json
 from pathlib import Path
 import re
@@ -41,6 +41,10 @@ def check(patch):
         require(len(s['menu']) <= CAROUSEL, f"Menu help does not fit the co-op menu: {s['name']}")
     for line in patch['espers']['lines']:
         require(len(re.sub(r'\{\w+\}', '*', line)) <= BATTLE_LINE and '\n' not in line, f"Battle help does not fit: {line}")
+    for i in patch['items']:
+        require(len(i['name']) == len(i['like']), f"Name must be as long as that of the row it copies: {i['name']}")
+        require(len(re.sub(r'\{\w+\}', '*', i['battle'])) <= BATTLE_LINE and '\n' not in i['battle'], f"Battle help does not fit: {i['name']}")
+        require(0 < len(i['menu']) <= MENU_LINE and '\n' not in i['menu'], f"Menu help does not fit: {i['name']}")
     return skills
 
 
@@ -65,7 +69,8 @@ def append(raw, first, texts, rows=None):
     strings = bytearray(raw[sub + offsets[0]:sub + offsets[-1]])
     at = [o + grow for o in offsets[:-1]]
     for row, (number, t) in (rows or {}).items():
-        require(ids[row] == number and offsets[:-1].count(offsets[row]) == 1, f'Help row {row} is not the expected one')
+        require(ids[row] == number, f'Help row {row} is not the expected one')
+        require(offsets[:-1].count(offsets[row]) == 1 or not raw[sub + offsets[row]], f'Help row {row} shares its line')
         at[row] = 8 + 4 * count + grow + len(strings)
         strings += t + b'\0'
     for t in texts:
@@ -121,6 +126,15 @@ def add_names(table, first, names):
     return word_table(entries + [word(n) for n in names])
 
 
+def name_items(table, items):
+    """Unused rows get the name of an item, with the plural and article of the row it copies."""
+    entries = word_entries(table)
+    for i in items:
+        require(encode('Reserve') in entries[i['row']] and encode(i['like']) in entries[i['copy']], f"Name rows of {i['name']} differ")
+        entries[i['row']] = entries[i['copy']].replace(encode(i['like']), encode(i['name']))
+    return word_table(entries)
+
+
 def reword_lines(raw, words, whole=None):
     """An ST2E text table with the words changed in every line; `whole` replaces the one line of several rows."""
     require(raw[:4] == b'st2e', 'Expected ST2E text')
@@ -154,11 +168,13 @@ def reword_lines(raw, words, whole=None):
 def build_files(files, patch):
     """{deploy path: bytes} of the changed tables. `files` maps the same archive paths to the current ones."""
     skills, words, own = check(patch), patch['words'], patch['espers']
-    espers = {own['firstRow'] + i: (own['firstId'] + i, text(line)) for i, line in enumerate(own['lines'])}
+    lines = {own['firstRow'] + i: (own['firstId'] + i, text(line)) for i, line in enumerate(own['lines'])}
+    lines.update({i['row']: (i['battleId'], text(i['battle'])) for i in patch['items']})
+    menu = {i['menuRow']: (i['menuId'], encode(i['menu'])) for i in patch['items']}
     out = {
-        BATTLE_HELP: append(files[BATTLE_HELP], patch['firstBattle'], [text(s['battle']) for s in skills], espers),
-        MENU_HELP: append(files[MENU_HELP], patch['firstMenu'], [encode(s['menu']) for s in skills]),
-        ACTION_NAMES: add_names(reword_names(files[ACTION_NAMES], words), patch['firstName'], [s['name'] for s in skills]),
+        BATTLE_HELP: append(files[BATTLE_HELP], patch['firstBattle'], [text(s['battle']) for s in skills], lines),
+        MENU_HELP: append(files[MENU_HELP], patch['firstMenu'], [encode(s['menu']) for s in skills], menu),
+        ACTION_NAMES: add_names(name_items(reword_names(files[ACTION_NAMES], words), patch['items']), patch['firstName'], [s['name'] for s in skills]),
         LICENSE_NAMES: reword_names(files[LICENSE_NAMES], words),
         LICENSE_GROUPS: reword_names(files[LICENSE_GROUPS], words),
         LICENSE_HELP: reword_lines(files[LICENSE_HELP], words, patch['license']),

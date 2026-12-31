@@ -82,6 +82,18 @@ class ClassSkillTextTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             T.add_names(table, 3, ['Winter Moon'])
 
+    def test_an_unused_row_gets_the_name_and_help_of_an_item(self):
+        article = b'\0\0' + T.encode('Rime Fang') + b'\0\x09\x4c\0:\x04\0\0\0'
+        items = [{'row': 1, 'name': 'Gaia Fang', 'copy': 0, 'like': 'Rime Fang'}]
+        named = T.word_entries(T.name_items(T.word_table([article, T.word('Reserve'), T.word('Reserve')]), items))
+        self.assertEqual(named, [article, article.replace(T.encode('Rime'), T.encode('Gaia')), T.word('Reserve')])
+        with self.assertRaises(ValueError):
+            T.name_items(T.word_table([article, T.word('Potion')]), items)
+        raw = bytearray(table([b'', T.encode('old'), b'']))
+        raw[68:72] = raw[60:64]
+        out = T.append(bytes(raw), 3, [], {0: (40000, T.encode('new'))})
+        self.assertEqual([lookup(out, i) for i in range(3)], [T.encode('new'), T.encode('old'), b''])
+
     def test_the_old_word_goes_from_a_text_table(self):
         lines = ['You have quickenings.', 'Other text.', 'Learn quickenings\nhere.']
         raw = T.reword_lines(table([T.encode(x) for x in lines]), PATCH['words'], 'New line.')
@@ -119,7 +131,7 @@ class ClassSkillTextTest(unittest.TestCase):
         self.assertEqual(set(out), set(files))
         names = T.word_entries(out[T.ACTION_NAMES])
         before = T.word_entries(files[T.ACTION_NAMES])
-        self.assertEqual([i for i, (a, b) in enumerate(zip(before, names)) if a != b], [543])
+        self.assertEqual([i for i, (a, b) in enumerate(zip(before, names)) if a != b], [i['row'] for i in PATCH['items']] + [543])
         self.assertEqual(names[545:], [T.word(s['name']) for s in SKILLS])
         self.assertEqual(before[209], T.word('White Whorl'))
         for path, at in ((T.LICENSE_NAMES, 361), (T.LICENSE_GROUPS, 6)):
@@ -139,7 +151,10 @@ class ClassSkillTextTest(unittest.TestCase):
         for path, first in ((T.BATTLE_HELP, 322), (T.MENU_HELP, 251)):
             before, after = records(files[path]), records(out[path])
             own = {PATCH['espers']['firstRow'] + i: x for i, x in enumerate(PATCH['espers']['lines'])} if path == T.BATTLE_HELP else {}
-            kept = [i for i in range(first) if i not in own]
+            items = {i['row'] if path == T.BATTLE_HELP else i['menuRow']: i['battle' if path == T.BATTLE_HELP else 'menu'] for i in PATCH['items']}
+            kept = [i for i in range(first) if i not in own and i not in items]
+            for i, line in items.items():
+                self.assertEqual((lookup(files[path], i), lookup(out[path], i)), (b'', T.text(line)))
             self.assertEqual([lookup(out[path], i) for i in kept], [lookup(files[path], i) for i in kept])
             for i, line in own.items():
                 self.assertEqual(lookup(out[path], i), T.text(line))
