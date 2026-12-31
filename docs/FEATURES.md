@@ -353,13 +353,13 @@ new item.
 
 ## Class skills and chains
 
-A character's three Quickenings become the skill of each job they hold: one for a single job, two for a hybrid. They sit
-in the Mist menu under Class Skills, and each has its own name, motion and effect. A skill costs one Mist Charge, cannot be
-dodged and has no cinematic. The rest of the battle holds still while the character acts, and so do the timers of statuses
+A character's three Quickenings become the skill of each job they hold, and a hybrid has a third that belongs to the pair.
+They sit in the Mist menu under Class Skills, and each has its own name, motion and effect. A job's skill costs one Mist
+Charge and a pair's costs two. They cannot be dodged and have no cinematic. The rest of the battle holds still while the character acts, and so do the timers of statuses
 and chains. The acting character cannot be walked until it is over.
 
-A Class Skill licence is the former Quickening licence. The first opens the first job's skill and the second opens the second
-job's. Each one also adds a Mist Charge.
+A Class Skill licence is the former Quickening licence. The first opens the first job's skill, the second the second
+job's and the third the pair's. Each one also adds a Mist Charge.
 
 | Job | Skill | Element | Strike | What else it does |
 |---|---|---|---|---|
@@ -380,7 +380,80 @@ Haste, Disable and the Knight's pull last longer with the user's Vitality, as th
 
 Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
 element or absorbs it takes the plain strike, and no chain starts. A foe that is immune to physical attacks stops every
-skill but the Black Mage's, and one that is immune to magick stops that one.
+skill but the Black Mage's and the pair skills measured in casts, and one that is immune to magick stops those.
+
+**The skill of the pair.** Each of the 66 pairs has one that does what neither job can do alone. Statuses last half their
+usual time, and a foe that none of them can hold is Staggered. "Nearby" is within 10 metres of the foe. "Breaks a big move"
+works on any foe, whatever it fears, unless it has just lost one.
+
+| Pair | Skill | Element | Strike and effect |
+|---|---|---|---|
+| Heaven Knight | Heaven's Lance | Holy | 2 attacks. Takes Protect and Shell from the foe and gives them to the whole party. |
+| Chaplain | Last Sacrament | Holy | 1.5 attacks. One fallen ally stands up with half of its full HP. |
+| Seer | Third Eye | Holy | 1.75 attacks. The party gains Bubble, and the foe's next big move can be broken again. |
+| Paladin | Oath of Light | Holy | 2 attacks. Foes turn on you. The party recovers some HP and gains Protect. |
+| White Monk | Palm of Mercy | Holy | 2 attacks. Every ailment leaves the whole party. |
+| Cleric | Daybreak | Holy | 1.5 attacks. The party gains Regen, and one fallen ally stands up with a quarter of its HP. |
+| Crusader | Zeal | Holy | 2 attacks. Costs a fifth of your full HP. Each other member recovers almost a third of theirs. |
+| Bard | Battle Hymn | Wind | 1.75 attacks. The party gains Bravery and Faith. |
+| Red Mage | Vermilion Verse | Fire | 2 casts of your best attack magick. Each member recovers a quarter of the damage. |
+| Sohei | Moonlit Vow | Ice | 2 attacks. The party gains Shell. The foe cannot dodge, parry or block for 10 seconds. |
+| Bishop | Benediction | Holy | 1.25 attacks. The party recovers a quarter of its HP and some of its MP. |
+| Cannoneer | Broadside | Fire | 2 attacks. Foes nearby take just as much. |
+| Magebreaker | Spellbreaker | Dark | 2 attacks. Breaks a big move before it lands, whatever the foe fears, and Silences the foe. |
+| Templar | Temple Edict | Holy | 2 attacks. The foe loses all its buffs and cannot move. |
+| Hell Knight | Hellgate | Dark | 3.25 attacks. Costs a fifth of your full HP, but never fells you. |
+| Chrono Lancer | Stasis Lance | Lightning | 1.75 attacks. Stops the foe, or Staggers one that cannot be Stopped. |
+| Ravager | Ruin | Earth | 2.25 attacks, or 3 if the foe is Broken. Leaves it Broken for 20 seconds. |
+| Beastslayer | Killing Thrust | Wind | 1.75 attacks. Twice as strong on a foe below a third of its HP. |
+| Dragonkin | Dragonbreath | Fire | 1.5 casts of your best attack magick. Foes nearby take most of it. All of them are Oiled. |
+| Dragoon | Skyfall | Wind | 3 attacks that ignores Defense. |
+| Despoiler | Strip the Dead | Water | 1.75 attacks. The foe loses all its buffs, and each one gives you MP. |
+| Trickster | Smoke and Mirrors | Dark | 1.75 attacks. Blinds and Confuses the foe. |
+| Gunbreaker | Burst Edge | Fire | 2 attacks. Breaks a big move before it lands, whatever the foe fears. The party gains Protect. |
+| Ki Gunner | Spirit Round | Lightning | 2 attacks, or 3 if the foe is Staggered. Burns a fifth of its MP, less for bosses. |
+| Sharpshooter | Bullet Time | Lightning | 1.75 attacks. Slows the foe. The next action of each member charges almost a third faster. |
+| Corsair | Boarding Volley | Water | 1.75 attacks. Foes nearby take most of it. All of them are left Broken. |
+| Sniper | Dead Aim | Wind | 2.25 attacks that ignores Defense, or 3.25 if the foe cannot move or act. |
+| Artillerist | Bombardment | Fire | 1.25 casts of your best attack magick to the foe and all foes nearby. All of them are Staggered. |
+| Gunslinger | Quickdraw | Lightning | 2.25 attacks. Your next action needs no time to charge. |
+| Engineer | Flash Charge | Lightning | 1.75 attacks. Disables the foe and all foes nearby. |
+| Warden | Iron Decree | Earth | 1.75 attacks. Slows the foe. The party gains Protect and Shell. |
+| Monk | Pressure Point | Earth | 2 attacks. Disables the foe. It cannot dodge, parry or block for 10 seconds. |
+| Oracle | Portent | Dark | 2 attacks. Every ailment on the foe starts its time again. |
+| Lanista | Roar of the Crowd | Earth | 1.75 attacks. The foe goes Berserk. The party gains Bravery. |
+| Stalker | Creeping Venom | Wind | 1.5 attacks, and a quarter more for each ailment, up to four. Then Poisons and Blinds. |
+| Warlock | Malediction | Dark | 1.25 casts of your best attack magick. Every ailment spreads to all foes nearby. |
+| Assassin | Death's Whisper | Dark | 2.25 attacks. Fells a foe below a quarter of its HP, but not a boss, mark or rare game. |
+| Alchemist | Transmutation | Water | 1.5 attacks. Every ailment leaves the party, and each one restores a tenth of full HP. |
+| Dark Knight | Sanguine Sword | Dark | 2.5 attacks. You recover a third of the damage as HP. |
+| Chrono Knight | Timeguard | Ice | 1.75 attacks. The party gains Haste and Protect. |
+| Defender | Unbroken Wall | Earth | 1.75 attacks, and up to 3.25 the less HP you have. Foes turn on you, and your guard is fresh. |
+| Riskbreaker | Long Odds | Fire | 2 attacks, and half an attack more for each skill in the chain so far. Breaks a big move. |
+| Rune Knight | Runic Edge | Lightning | 2 attacks. Moves a fifth of the foe's MP to you, less from bosses. The party gains Shell. |
+| Sword Saint | Saint's Edge | Holy | 2.5 attacks that ignores Defense. Leaves the foe Broken. |
+| Quartermaster | Supply Line | Water | 1.25 attacks. The party recovers some HP and MP, and each member loses one ailment. |
+| Astrologer | Falling Star | Earth | 1.25 casts of your best attack magick. Foes nearby take most of it. All of them are Slowed. |
+| Fell Knight | Duskfall | Dark | 2 attacks. Moves some of the foe's MP to you and leaves the foe Broken. |
+| Geomancer | Land's Wrath | Earth | 1.75 attacks. Foes nearby take half as much. All of them are Immobilized. |
+| Spellfist | Burning Fist | Fire | 2.25 attacks, against Magick Resist. Foes nearby take half as much. |
+| Divine Knight | Heavenly Wheel | Holy | 2.25 attacks. For 10 seconds the foe cannot evade, and with a pole you counter most often. |
+| Shaman | Spirit Smoke | Wind | 1.75 attacks. Every ailment leaves the party and settles on the foe if it can. |
+| Tempest | Eye of the Storm | Wind | 1.75 attacks. Foes nearby take half as much. All of them are Slowed, and you gain Haste. |
+| Ranger | Pinning Shot | Wind | 2 attacks. Immobilizes the foe. The next action of each member charges a quarter faster. |
+| Arithmetician | Prime Proof | Dark | 1.25 casts of your best attack magick. Foes nearby take it too if 3, 4 or 5 divides their level. |
+| Swiftblade | Flash Step | Lightning | 2.25 attacks. You gain Haste, and your next action needs no time to charge. |
+| Tinker | Clockwork | Ice | 1.5 attacks. Every buff on the party starts its time again. |
+| Viking | Stormcaller | Lightning | 1.75 attacks, and a quarter more for each foe nearby, up to four. They take half as much. |
+| Battlemage | Meteor Swing | Fire | 2 attacks. Foes nearby take most of it. Leaves the first one Broken. |
+| Berserker | Red Haze | Fire | 3.5 attacks. You go Berserk. |
+| Gladiator | Sand in the Eyes | Earth | 2 attacks. Blinds the foe and leaves it Broken. You gain Bravery. |
+| Spellbow | Comet Arrow | Ice | 2.25 casts of your best attack magick that ignores Magick Resist. |
+| Ninja | Shadow Bind | Dark | 2.25 attacks. Immobilizes the foe. It cannot dodge, parry or block for 10 seconds. |
+| Trapper | Snare Field | Earth | 1.75 attacks. The foe and all foes nearby are Immobilized and Oiled. |
+| Spellblade | Elemental Edge | Ice | 1.25 attacks and 1 cast of your best attack magick in a single blow. |
+| Detonator | Chain Reaction | Fire | 1.5 attacks, and half an attack more for up to four ailments, which burn away. Foes nearby take half. |
+| Ronin | Last Cup | Water | 2.25 attacks, and three quarters more for each fallen ally. |
 
 **Chains.** A skill leaves its element on the foe for 8 seconds of battle. When another character follows with a partner
 element, the chain makes a finisher. One character cannot chain alone.

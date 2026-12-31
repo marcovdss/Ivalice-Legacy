@@ -118,7 +118,7 @@
       "titleId": 5852,
       "category": 1,
       "flag": 254,
-      "body": "{y}Class Skills{/}\n  Your Quickenings become skills of your jobs, found\n  in the Mist menu. Each license opens one and adds a\n  Mist Charge, and a second job brings a second skill.\n  A skill costs one Mist Charge and cannot be dodged.\n\n{y}Elements{/}\n  Holy for Knight and White Mage. Fire for Gunner and\n  Black Mage. Lightning for Lancer and Wind for\n  Hunter. Earth for Warrior and Mystic.\n  Water for Chemist and Time Mage. Ice for Samurai and\n  Dark for Green Mage.\n  A foe that is immune to the element or absorbs it\n  takes a plain strike, and no chain starts.\n\n{y}The Mist gauge{/}\n  Attacks and spells that land fill it, and slow\n  weapons and long casts fill it more."
+      "body": "{y}Class Skills{/}\n  Your Quickenings become skills of your jobs, found\n  in the Mist menu. Each license opens one and adds a\n  Mist Charge, and a second job brings a second skill.\n  Two jobs together have a third that belongs to the\n  pair and does what neither can do alone. It costs\n  two Mist Charges, the others one. None of them can\n  be dodged.\n\n{y}Elements{/}\n  Holy for Knight and White Mage. Fire for Gunner and\n  Black Mage. Lightning for Lancer and Wind for\n  Hunter. Earth for Warrior and Mystic.\n  Water for Chemist and Time Mage. Ice for Samurai and\n  Dark for Green Mage.\n  A foe that is immune to the element or absorbs it\n  takes a plain strike, and no chain starts.\n\n{y}The Mist gauge{/}\n  Attacks and spells that land fill it, and slow\n  weapons and long casts fill it more."
     },
     {
       "title": "Skill Chains",
@@ -148,7 +148,7 @@
   "resultSha256": {
     "list": "420d83227b8f20c376f556e19a247f88fa09e3d5dd7ff0ab5318d62ed32ea685",
     "checks": "91d4d855954e976b8bc3b8e1e8a4fcfc9ffac8a58110d9cf5ae351aea40523aa",
-    "pages": "34fd1fdfd395724fa2950dbd566a42a483f627a27edbd9d6024bb26b253909e7",
+    "pages": "b6fd9d54e87689db9c70e2503789099982f0efb26e0f251be7efed01454e8c8a",
     "titles": "972d033f91e357ebf214357fd0089208750d99491deb51353d70992e3e274f98"
   }
 }

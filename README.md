@@ -30,10 +30,11 @@ The full list, system by system, is in the [feature guide](docs/FEATURES.md). Sh
   past jobs keep counting.
 - **Clan Proficiency.** Montblanc's 12 Clan ranks unlock each job's Proficiency line in three stages. A line stays
   with its job, so switching jobs costs nothing.
-- **Class skills and chains.** Quickenings become the skill of each job. The battle holds still while the character
-  acts, with no cinematic. When different characters follow each other with matching elements, the chain ends in a
-  finisher that breaks, slows or drains the foe or heals the party. Attacks and spells both fill the gauge. In solo play
-  your allies can complete a chain you start. A switch in the Mod Menu brings the original Quickenings back.
+- **Class skills and chains.** Quickenings become the skill of each job, and each of the 66 pairs has one of its
+  own. The battle holds still while the character acts, with no cinematic. When different characters follow each
+  other with matching elements, the chain ends in a finisher that breaks, slows or drains the foe or heals the
+  party. Attacks and spells both fill the gauge. In solo play your allies can complete a chain you start. A switch
+  in the Mod Menu brings the original Quickenings back.
 - **Weapons.** Each weapon family plays differently. Axes wear Defense down over a fight, guns never miss and ignore
   Defense, greatswords splash half damage around the target, fists build up over consecutive Attacks, katanas combo
   more often. Weaknesses are fixed matchups (daggers glance off heavy armour, guns charge slowly) rather than
@@ -175,7 +176,6 @@ tests. The Lua tests need [Lupa](https://pypi.org/project/lupa/).
 - LAN and online co-op
 - A reworked Clan Centurio
 - Job armour lines and more gear with real trade-offs
-- A class skill of its own for each hybrid
 - Monster family signatures for every family
 - Espers, exploration and the Bazaar
 
