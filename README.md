@@ -56,6 +56,8 @@ The full list, system by system, is in the [feature guide](docs/FEATURES.md). Sh
 - **Breaking a big move.** Most foes stop for three seconds before their biggest move. Hit them in that pause with what
   they fear, an element or a Technick like Expose, and the move is gone and the foe is Broken for a while. A foe that
   fears no element loses it to Dispel. This covers over 1,300 moves, most bosses included.
+- **Bosses that answer.** Nine bosses repeat a trick that the common foes of their region teach first. Some answer spells,
+  some answer Technicks, and each answer has a way around it.
 - **Espers.** Each Esper helps in its own way: one draws every foe to himself, one heals and clears ailments, one takes
   buffs off a foe. It fights on its own from the moment you call it and keeps its great attack for the end.
 - **Kings.** Every rare game is the King of its zone, with its own signature move and last stand. It stays until you

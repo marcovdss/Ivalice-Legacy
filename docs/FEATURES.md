@@ -705,6 +705,13 @@ a Dispel Mote, even when it has no buff to lose. Gilgamesh also loses it to a St
 moves in a row. This covers 1,311 moves of 365 kinds of foe, with most bosses, hunts and Kings among them, and the great
 moves of the late bosses now have such a pause too. A few moves cannot be broken.
 
+**Bosses answer like their region.** Nine bosses repeat, bigger, a trick that common foes near them teach first. Any spell
+makes Firemane charge whoever stands nearest, Mateus cast Shell on itself, Ash Wyrm answer with Thundaga, Hydro with Bio or
+Darkra, and Famfrit with Aquaga. Below 60% HP a spell also makes Shemhazai prepare Silencega, which can be broken like a big
+move. The Tyrant returns Fire, Ice, Lightning and Dark in kind. Daedalus and Fenrir answer Wither, Addle, Expose and Shear
+with Ice Break, unless they land in the pause before a big move, where they still break it. An answer replaces the boss's next
+ordinary turn. A boss whose big move was broken gives no answers until its next big move has gone through.
+
 **Status resistance.** Bosses, hunts and Kings build up resistance to the party's control ailments. Each time Stop,
 Sleep, Confuse, Disable, Immobilize, Slow or Berserk lands on one, the next lasts shorter: full, then three quarters,
 half and a quarter, which is the floor. When any of these, or Blind, Silence or Disease, leaves the foe (it wears off,
