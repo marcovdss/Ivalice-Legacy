@@ -485,20 +485,20 @@ player could go first, and never starts a chain. The switches "Class skills" and
 ## Summoned Espers
 
 Each Esper now helps in its own way. It still uses its element on every foe that element can hurt, so the right Esper
-also breaks big moves. In a fight it now heals at half HP, where it used to heal only between fights. When it falls
-below 30% HP and cannot heal, it uses its great attack instead of leaving without it. Stats, Mist cost and the time an
-Esper stays are the original ones. Anyone may license any Esper, and none gives its owner a lasting bonus.
+also breaks big moves. An Esper that can heal now does so in a fight, at half HP; before, it only healed between fights.
+Its great attack comes in its last 20 seconds, or when you order it. Stats, Mist cost and the time an Esper stays are
+the original ones. Anyone may license any Esper, and none gives its owner a lasting bonus.
 
 | Esper | Mist | Call it when | What it does by itself |
 |---|---|---|---|
 | Belias | 1 | your own weapon should hit harder | Gives you both Bravery, then burns the foe |
 | Mateus | 1 | a foe acts too fast | Slows the foes, then strikes with ice |
 | Adrammelech | 1 | your own spells should hit harder | Gives you Faith, then strikes with lightning |
-| Zalera | 1 | ordinary foes outnumber you | Kills them one by one; bosses resist it |
+| Zalera | 1 | ordinary foes outnumber you | Kills them one by one, and only attacks marks and bosses |
 | Hashmal | 2 | heavy blows are the danger | Gives you both Protect, then strikes with earth |
 | Cúchulainn | 2 | someone else must take the blows | Draws every foe to himself and drains them |
 | Shemhazai | 2 | foes hurt you with spells | Gives you both Shell and silences the foes |
-| Zeromus | 2 | you can let it bleed | Hits harder the more HP it has lost, and never heals |
+| Zeromus | 2 | you can let it bleed | Below 70% HP it strikes with gravity, harder the more HP it has lost |
 | Exodus | 2 | a foe hides behind buffs or thick armour | Removes the buffs, then hits past all defense |
 | Famfrit | 3 | you are worn down and need to last | Clears ailments, gives Regen and heals fully |
 | Chaos | 3 | a crowd surrounds you, or foes fear wind | Hits them all with Aeroga; spells bounce off him |
