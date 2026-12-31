@@ -217,9 +217,9 @@ class RowTest(SkillWorld):
           local raw = r.bytes
           return r.mpOrMistCost, r.areaOfEffectSize, r.castAnimation, r.name, r.inventoryMenuDescription, r.battleMenuDescription,
                  raw[0x0F] & 0x40, raw[0x2D] & 0x01, raw[0x2D] & 0x20, raw[0x13], r.requiredContent, r.category, second.category,
-                 third.category
+                 third.category, raw[0x3A]
         ''')
-        self.assertEqual(got, (1, 0, 370, 549, 10255, 4326, 0, 1, 0, 64, 0xC000, 6, 0xFF, 0xFF))
+        self.assertEqual(got, (1, 0, 370, 549, 10255, 4326, 0, 1, 0, 64, 0xC000, 6, 0xFF, 0xFF, 0))
 
     def test_the_second_job_keeps_the_licence_rule_of_the_second_row(self):
         got = self.run_lua('''

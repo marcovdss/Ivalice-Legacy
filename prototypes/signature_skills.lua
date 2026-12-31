@@ -75,6 +75,7 @@ function S.build(own, line)
   b[0x2D] = b[0x2D] | 0x01                                        -- the battle holds still
   put16(b, 0x2E, S.HELP_MENU + line)
   put16(b, 0x34, S.NAME + line)
+  b[0x3A] = 0                                                     -- vanilla raises AI flag 15 on the foe: no big move could be broken
   return b
 end
 
