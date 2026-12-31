@@ -22,6 +22,7 @@ constexpr uint32_t CHECK_FIRST = 0x131F3EA;    // NOTADDR
 constexpr uint32_t CHECK_SECOND = 0x4818;
 constexpr uint32_t AT_TRIAL = 0x57;            // u8, bit 0: the save belongs to the Trial Mode
 constexpr uint32_t AT_LOCATION = 0x1244;       // u32
+constexpr uint32_t AT_KEEP_WEATHER = 0x1261;   // u8: the next area start keeps the image's weather instead of rolling one, then clears this
 constexpr uint32_t AT_PARTY_COPY = 0x2200;     // the first PARTY_COPY_BYTES of the party block, expanded on load
 constexpr uint32_t PARTY_COPY_BYTES = 0x6000;
 constexpr uint32_t AT_SETTINGS = 0x8208;       // the config menu's; the game keeps them too when it starts over (0x394234)

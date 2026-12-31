@@ -97,6 +97,7 @@ void put_image(game_reader& r, const uint8_t* image)
     memcpy(settings, world + sf::AT_SETTINGS, sizeof(settings));
     memcpy(world, image, sf::IMAGE_BYTES);
     memcpy(world + sf::AT_SETTINGS, settings, sizeof(settings));
+    world[sf::AT_KEEP_WEATHER] = 1;
     *reinterpret_cast<volatile uint32_t*>(r.global(sf::FROM_A_SAVE)) = 1;
     __atomic_add_fetch(&g_words[1], 1u, __ATOMIC_RELEASE);
 }
