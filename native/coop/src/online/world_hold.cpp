@@ -1,6 +1,7 @@
 // See world_hold.h.
 #include "online/world_hold.h"
 
+#include "online/foe_facts.h"
 #include "online/hold_facts.h"
 #include "patch/call_island.h"
 #include "patch/patch_engine.h"
@@ -34,6 +35,8 @@ volatile uint32_t g_held = 0;
 order_taker g_taker = nullptr;
 contact_fn g_heard = nullptr;
 press_taker g_pressed = nullptr;
+foe_watcher g_foes = nullptr;
+volatile uint32_t g_scene_runs = 0;
 
 uintptr_t at(uintptr_t va)
 {
@@ -121,6 +124,35 @@ int32_t no_press(ctx* c, uint32_t epoch)
     return answer<0>(c, epoch);
 }
 
+// rcx = the unit's script.
+int32_t no_far_away(ctx* c, uint32_t epoch)
+{
+    const foe_watcher watch = g_foes;
+    if (held() && watch != nullptr) {
+        watch(static_cast<uintptr_t>(c->rcx));
+    }
+    return leave_out<hf::FAR_AWAY_CALL>(c, epoch);
+}
+
+// The old entry function must end as in the original, or it starts again after the script that called.
+int32_t no_entry(ctx* c, uint32_t)
+{
+    namespace ff = foe_facts;
+    const uintptr_t thread = static_cast<uintptr_t>(c->rcx);
+    if (!held() || __atomic_load_n(&g_scene_runs, __ATOMIC_ACQUIRE) != 0 || thread == 0) {
+        return patch::RUN_ORIGINAL;
+    }
+    const uintptr_t actor = *reinterpret_cast<const volatile uintptr_t*>(thread + ff::THREAD_ACTOR);
+    if (actor == 0 || *reinterpret_cast<const volatile uintptr_t*>(actor + ff::ACTOR_SLOTS) == 0) {
+        return patch::RUN_ORIGINAL;
+    }
+    const auto cancel = reinterpret_cast<void (*)(uintptr_t, int32_t, int32_t)>(at(ff::CANCEL));
+    cancel(thread, 1, ff::THIS_LEVEL);
+    cancel(thread, 0, ff::THIS_LEVEL);
+    c->resume = at(hf::RETURN);
+    return patch::RESUME;
+}
+
 int32_t no_leader_event(ctx* c, uint32_t epoch)
 {
     if (held()) {
@@ -158,25 +190,40 @@ constexpr hold_row ROWS[] = {
     {find_row("WH-08"), hf::ADMIT_ORDER_CALL, true, leave_out<hf::ADMIT_ORDER_CALL>},
     {find_row("WH-09"), hf::ADMIT_TICK_CALL, true, leave_out<hf::ADMIT_TICK_CALL>},
     {find_row("WH-10"), hf::REWARD_CALL, true, leave_out<hf::REWARD_CALL>},
-    {find_row("WH-11"), hf::FAR_AWAY_CALL, true, leave_out<hf::FAR_AWAY_CALL>},
+    {find_row("WH-11"), hf::FAR_AWAY_CALL, true, no_far_away},
     {find_row("WH-12"), hf::ORDER, false, no_order},
     {find_row("WH-13"), hf::PRESS, false, no_press},
     {find_row("WH-14"), hf::EVENT, false, no_leader_event},
     {find_row("WH-15"), hf::AREA_CHANGE, false, no_area_change},
 };
 
+// Not one of ROWS: without it a friend still gets in and sees foes of their own.
+constexpr hold_row ENTRY = {find_row("WH-16"), hf::ENTER, false, no_entry};
+
+constexpr bool fits(const hold_row& r)
+{
+    return !(r.row >= patch::SITE_COUNT || patch::SITES[r.row].policy != ILC_SITE_POLICY_PATCH ||
+            patch::SITES[r.row].subsystem != ILC_SITE_SUBSYS_CORE || (patch::SITES[r.row].flags & ILC_SITE_FLAG_OPTIONAL) == 0 ||
+            patch::SITES[r.row].rva != r.va - hf::IMAGE_VA || patch::island::is_call_row(r.row) != r.call);
+}
+
 constexpr bool all_fit()
 {
     for (const hold_row& r : ROWS) {
-        if (r.row >= patch::SITE_COUNT || patch::SITES[r.row].policy != ILC_SITE_POLICY_PATCH ||
-            patch::SITES[r.row].subsystem != ILC_SITE_SUBSYS_CORE || (patch::SITES[r.row].flags & ILC_SITE_FLAG_OPTIONAL) == 0 ||
-            patch::SITES[r.row].rva != r.va - hf::IMAGE_VA || patch::island::is_call_row(r.row) != r.call) {
+        if (!fits(r)) {
             return false;
         }
     }
-    return true;
+    return fits(ENTRY);
 }
-static_assert(all_fit(), "WH-01 to WH-05 and WH-12 to WH-15 are optional CORE MinHook rows, the others optional CORE call rows");
+static_assert(all_fit(), "WH-01 to WH-05 and WH-12 to WH-16 are optional CORE MinHook rows, the others optional CORE call rows");
+
+void prepare(const hold_row& r)
+{
+    patch::set_site_armed(r.row, false);
+    patch::set_pinned(r.row, true);
+    patch::set_handler(r.row, r.handler);
+}
 
 bool all_open()
 {
@@ -196,14 +243,15 @@ void world_hold_contacts(contact_fn heard) { g_heard = heard; }
 
 void world_hold_presses(press_taker take) { g_pressed = take; }
 
+void world_hold_foes(foe_watcher watch) { g_foes = watch; }
+
 void world_hold_attach(uintptr_t image_base)
 {
     __atomic_store_n(&g_base, image_base, __ATOMIC_RELEASE);
     for (const hold_row& r : ROWS) {
-        patch::set_site_armed(r.row, false);
-        patch::set_pinned(r.row, true);
-        patch::set_handler(r.row, r.handler);
+        prepare(r);
     }
+    prepare(ENTRY);
 }
 
 bool hold_world()
@@ -215,6 +263,7 @@ bool hold_world()
     for (const hold_row& r : ROWS) {
         patch::set_site_armed(r.row, true);
     }
+    patch::set_site_armed(ENTRY.row, true);
     if (!all_open()) {
         release_world();
         return false;
@@ -227,12 +276,23 @@ void release_world()
     for (const hold_row& r : ROWS) {
         patch::set_site_armed(r.row, false);
     }
+    patch::set_site_armed(ENTRY.row, false);
     __atomic_store_n(&g_held, 0u, __ATOMIC_RELEASE);
 }
 
 bool world_held()
 {
     return held() && all_open();
+}
+
+bool foes_held()
+{
+    return held() && patch::row_open(ENTRY.row);
+}
+
+void foes_free(bool scene)
+{
+    __atomic_store_n(&g_scene_runs, scene ? 1u : 0u, __ATOMIC_RELEASE);
 }
 
 }

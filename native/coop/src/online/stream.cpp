@@ -65,6 +65,7 @@ void fields(C& c, unit_in_record& r)
     c(r.foe);
     c(r.copy);
     c(r.type);
+    c(r.slot);
     for (float& v : r.at) {
         c(v);
     }

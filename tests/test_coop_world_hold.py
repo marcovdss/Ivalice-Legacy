@@ -1,4 +1,4 @@
-"""The world hold (WH-01..WH-15): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
+"""The world hold (WH-01..WH-16): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
 from __future__ import annotations
 
 import ctypes
@@ -198,6 +198,44 @@ class WorldHoldTest(unittest.TestCase):
                 with self.subTest(row, when=before):
                     out = self.play(at, (at, at + 5))
                     self.assertEqual((out['exit'], out['calls'], out['changed']), (at + 5, [callee], set()))
+
+    def test_a_spawner_lets_nobody_in(self):
+        """All of 0x2697A0: what its script did before ends either way, only the start of the entry function is left out."""
+        self.install()
+        self.addCleanup(self.d.ILCT_FoesFree, 0)
+        enter, cancel, start, script, slots = (0x2697A0, 0x2697D2), 0x3DB420, 0x269640, BODY, TARGETS
+        for what, held, scene, actor, listed, comes in (('held', 1, 0, ACTOR, slots, False), ('a scene waits for it', 1, 1, ACTOR, slots, True),
+                                                        ('not a spawner', 1, 0, ACTOR, 0, True), ('no actor', 1, 0, 0, 0, True), ('released', 0, 0, ACTOR, slots, True)):
+            with self.subTest(what):
+                self.d.ILCT_FoesFree(scene)
+                self.emulator(bool(held))
+                self.emu.uc.mem_write(script, bytes(0x100))
+                self.emu.uc.mem_write(script + 0x30, struct.pack('<Q', actor))
+                self.emu.uc.mem_write(ACTOR + 0x40, struct.pack('<Q', listed))
+                out = self.play(enter[0], enter, (0x305CB4, 0x305CB5), RCX=script)
+                self.assertEqual((out['exit'], out['calls'], out['changed']), (start if comes else BACK, [cancel, cancel], set()))
+                self.assertEqual([r8 for _, r8 in out['seen'][:2]], [3, 3])
+                self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+
+    def test_every_unit_is_looked_at_where_the_game_removes_it(self):
+        self.install()
+        self.d.ILCT_FoesWatched.restype = ctypes.c_uint64
+        at = CALLS['WH-11'][0]
+        for held in (True, False):
+            noted = self.d.ILCT_FoesWatched()
+            self.emulator(held)
+            out = self.play(at, (at, at + 5), probe=lambda uc: struct.unpack('<Q', uc.mem_read(noted, 8))[0], RCX=BODY)
+            self.assertEqual((out['exit'], out['probe'], out['calls']), (at + 5, BODY if held else 0, [] if held else [CALLS['WH-11'][1]]))
+
+    def test_without_the_spawners_a_friend_still_gets_in(self):
+        for broken in (False, True):
+            self.twin.reset()
+            if broken:
+                self.twin.poke(pe.TWIN_BASE + self.twin.rows[self.twin.index['WH-16']]['rva'], b'\xE9\x01\x02\x03\x00')
+            self.install()
+            self.assertEqual((self.d.ILCT_OnlineHoldWorld(), self.d.ILCT_OnlineWorldHeld(), self.d.ILCT_OnlineFoesHeld()), (1, 1, int(not broken)))
+            self.d.ILCT_OnlineReleaseWorld()
+            self.assertEqual(self.d.ILCT_OnlineFoesHeld(), 0)
 
     def test_an_order_starts_and_nothing_is_chosen(self):
         self.install()

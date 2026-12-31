@@ -7,6 +7,7 @@
 #include "hud/target_info_facts.h"
 #include "menu/menu_facts.h"
 #include "movement/movement_facts.h"
+#include "online/foe_facts.h"
 #include "online/save_facts.h"
 #include "online/unit_facts.h"
 #include "session/game_facts.h"
@@ -57,6 +58,19 @@ bool each_unit(game_reader& r, unit_fn visit, void* self)
     return true;
 }
 
+uint8_t slot_of(game_reader& r, uintptr_t actor)
+{
+    uintptr_t list = 0;
+    uint8_t group = 0;
+    uint8_t count = 0;
+    uint8_t slot = NO_SLOT;
+    if (!r.ptr(actor + foe_facts::ACTOR_SLOTS, &list) || list == 0 || !r.u8(actor + foe_facts::ACTOR_GROUP, &group) || !r.u8(list, &count) ||
+        group >= count || !r.u8(list + 1 + group, &slot)) {
+        return NO_SLOT;
+    }
+    return slot;
+}
+
 bool who_is(game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_record* out)
 {
     uintptr_t unit = 0;
@@ -65,6 +79,7 @@ bool who_is(game_reader& r, const unit_here& u, const uint16_t* layout, unit_in_
     out->number = u.number;
     out->member = u.slot < 4 ? layout[u.slot] : NO_MEMBER;
     out->foe = NO_FOE;
+    out->slot = u.slot < 4 ? NO_SLOT : slot_of(r, u.actor);
     if (!r.ptr(u.actor + tf::ACTOR_UNIT, &unit) || unit == 0 || !r.u8(unit + tf::UNIT_TYPE, &out->type) || !r.u32(unit + tf::UNIT_INSTANCE, &copy)) {
         return false;
     }

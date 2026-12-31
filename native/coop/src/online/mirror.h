@@ -25,11 +25,15 @@ struct mirror_counts {
     uint32_t matched;
     uint32_t missing;       // told by the host, not found here
     uint32_t extra;         // here, never told by the host
+    uint32_t foes;          // of `matched`, without the party
+    uint32_t foes_missing;
+    uint32_t foes_extra;
 };
 
 void mirror_clear();
+// `by_slot`: this game lets in the host's foes only, so another slot is another foe.
 // Does nothing while the two games stand in different places. Only for a game whose own decisions are held.
-bool mirror_step(session::game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, mirror_counts* out);
+bool mirror_step(session::game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, bool by_slot, mirror_counts* out);
 // The actor this player walks themselves, as of the last step. 0 none.
 uintptr_t mirror_own();
 // The host's number of one of this game's units, 0 none.

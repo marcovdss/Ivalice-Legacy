@@ -35,6 +35,7 @@ constexpr uint32_t RECORD_HEAD = 3;
 constexpr uint32_t RECORD_MAX = 1100;
 constexpr uint16_t NO_MEMBER = 0xFFFF;
 constexpr uint16_t NO_FOE = 0xFFFF;
+constexpr uint8_t NO_SLOT = 0xFF;
 constexpr uint32_t GEAR_SLOTS = 6;
 constexpr uint16_t NO_GEAR_SLOT = 0xFFFE;   // that game has no second accessory
 constexpr uint32_t GEAR_MEMBERS = 40;
@@ -52,6 +53,7 @@ struct unit_in_record {
     uint16_t foe;           // bestiary index, NO_FOE none
     uint16_t copy;          // the game's own letter, 1 = A
     uint8_t type;
+    uint8_t slot;           // the area's own number for this foe, the same in every game; NO_SLOT none
     float at[3];
 };
 

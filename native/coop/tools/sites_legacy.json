@@ -3198,6 +3198,23 @@
       "purpose": "0x314440(ecx = location, edx = position, r8d = flags, r9d), every change of area but the start of a world: 0 when it is taken; a script that gets anything else asks again on the next frame. While the world hold is on, only the title goes through."
     },
     {
+      "id": "WH-16",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x2697a0",
+      "rva": "0x1497a0",
+      "length": 6,
+      "expected": "40 53 48 83 ec 20",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 53 48 83 ec 20 ba 01 00 00 00 48 8b d9 44 8d 42 02 e8 ?? ?? ?? ?? 33 d2 48 8b cb 44 8d 42 03 e8 ?? ?? ?? ?? 48 8b cb 48 83 c4 20 5b e9",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "0x2697a0(rcx = script thread), reached from the script command requestreentry alone: a spawner's script calls it once it has decided to let its foe in. While the world hold is on, the script ends as usual and nobody comes; the host's foes are let in by online/foes.cpp."
+    },
+    {
       "id": "WS-01",
       "group": "online",
       "kind": "call-redirect",

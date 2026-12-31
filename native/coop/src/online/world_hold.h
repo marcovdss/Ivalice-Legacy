@@ -16,10 +16,18 @@ void world_hold_presses(press_taker take);
 void world_hold_contacts(contact_fn heard);
 void world_hold_orders(order_taker take);
 
+// Every unit of the area on every frame while the world is held, by its script. Game thread.
+using foe_watcher = void (*)(uintptr_t thread);
+void world_hold_foes(foe_watcher watch);
+
 void world_hold_attach(uintptr_t image_base);   // at boot, before the hooks are armed
 // All or none: false when another mod owns one of the points, and then nothing is held.
 bool hold_world();
 void release_world();
 bool world_held();
+// The spawners let nobody in by themselves. Can be false while the world is held: another mod owns that point.
+bool foes_held();
+// The spawners decide while a scene runs here: its script waits for them.
+void foes_free(bool scene);
 
 }
