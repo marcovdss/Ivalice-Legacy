@@ -15,6 +15,9 @@ void clean_name(const char* raw, size_t cap, uint8_t (&out)[ILC_ONLINE_NAME_MAX]
 // What a player reads about their own session.
 const char* sentence(uint32_t reason);
 
+// What a player reads while a session has nothing else to say.
+const char* state_sentence(uint32_t state);
+
 // What the host reads about one friend: the name, then this. nullptr for a reason without one.
 const char* about_friend(uint32_t reason);
 

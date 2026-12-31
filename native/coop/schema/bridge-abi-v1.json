@@ -2881,17 +2881,17 @@
           "doc": "module switch as Lua sees it; native reads coop.json at start"
         },
         {
-          "name": "reserved0",
-          "kind": "PAD",
+          "name": "same_network",
+          "kind": "VAL",
           "type": "uint8_t",
           "count": 1,
           "offset": 17,
           "size": 1,
           "elemSize": 1,
           "min": 0,
-          "max": 0,
+          "max": 1,
           "fieldId": 2050,
-          "doc": "was all_characters_at_start (nothing read it)"
+          "doc": "Online plays over: 0 Steam, 1 the same network"
         },
         {
           "name": "kbm_seat",
@@ -7911,7 +7911,7 @@
           "min": 0,
           "max": 18446744073709551615,
           "fieldId": 7949,
-          "doc": "address of two u32 for scripts: 1 while another host's world runs here, and a count of the worlds started for that"
+          "doc": "address of the u32 words shared with scripts, listed in online/visit.h"
         },
         {
           "name": "asks_name",

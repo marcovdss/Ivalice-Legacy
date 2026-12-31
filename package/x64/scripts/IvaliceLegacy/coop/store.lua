@@ -49,8 +49,7 @@ M.HUD_ELEMENT_BIT = {partyShrink = 'PARTY_SHRINK', seatEdge = 'SEAT_EDGE', lowHp
                      circlesOff = 'CIRCLES_OFF', partyTimers = 'PARTY_TIMERS', guestCursors = 'GUEST_CURSORS'}
 
 -- Field positions inside the schema structs (0-based, header = 0 where there is one).
--- Position 2 is a reserved byte: never addressed.
-local SET = {moduleEnabled = 1, keyboardSeat = 3, colourMode = 4, logLevel = 5, networkMode = 6,
+local SET = {moduleEnabled = 1, sameNetwork = 2, keyboardSeat = 3, colourMode = 4, logLevel = 5, networkMode = 6,
              aliasCount = 7, keepRunning = 8, characterColour = 9, hudTestDraw = 10, developer = 11, killSwitch = 12, economy = 13,
              seats = 14, aliases = 15, subsystemsDisarm = 16, hudEnabled = 17, logExpand = 18, logFilter = 19,
              logFilterSeat = 20, hudElements = 21, sharedCamera = 22, guestInteractions = 23, townView = 24, waitPause = 25,
@@ -246,7 +245,8 @@ function M.create(opts)
                townView = enumName('town_view', rec[N.settings('townView')]),
                waitPause = enumName('wait_pause', rec[N.settings('waitPause')]),
                guestPause = rec[N.settings('guestPause')] == 1,
-               jobGrowth = rec[N.settings('jobGrowth')] == 1}
+               jobGrowth = rec[N.settings('jobGrowth')] == 1,
+               sameNetwork = rec[N.settings('sameNetwork')] == 1}
     local hud = rec[N.settings('hudElements')]
     st.battleHud = {enabled = rec[N.settings('hudEnabled')] == 1, elements = {}, log = {
       expandButton = rec[N.settings('logExpand')] == 0 and 'NONE' or enumName('pad_control', rec[N.settings('logExpand')]),
@@ -284,6 +284,7 @@ function M.create(opts)
     rec[N.settings('waitPause')] = enumVal('wait_pause', st.play.waitPause) or 0
     rec[N.settings('guestPause')] = st.play.guestPause and 1 or 0
     rec[N.settings('jobGrowth')] = st.play.jobGrowth and 1 or 0
+    rec[N.settings('sameNetwork')] = st.play.sameNetwork and 1 or 0
     rec[N.settings('hudTestDraw')] = 0
     rec[N.settings('developer')] = st.diagnostics.developer and 1 or 0
     local hud = 0
@@ -497,6 +498,7 @@ function M.create(opts)
       end
       if present(p.guestPause) then take(isBool(p.guestPause), function() d.guestPause = p.guestPause end) end
       if present(p.jobGrowth) then take(isBool(p.jobGrowth), function() d.jobGrowth = p.jobGrowth end) end
+      if present(p.sameNetwork) then take(isBool(p.sameNetwork), function() d.sameNetwork = p.sameNetwork end) end
     end
     if type(loaded.diagnostics) == 'table' and present(loaded.diagnostics.hudTestDraw) then
       local v = loaded.diagnostics.hudTestDraw

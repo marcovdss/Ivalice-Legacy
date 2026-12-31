@@ -12,6 +12,7 @@
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
 #include "title/title_facts.h"
+#include "title/title_link.h"
 #include "title/title_menu.h"
 
 namespace ilc::title::screen {
@@ -20,13 +21,15 @@ namespace {
 using namespace overlay;
 namespace di = overlay::diorama_input;
 
+enum row_id : uint32_t { ROW_NEW = 0, ROW_LOAD, ROW_HOST, ROW_JOIN, ROW_TRIAL, ROW_EXIT };
+
 struct row {
     const char* name;
     choice what;
     bool needs_save;
 };
-constexpr row LIST[] = {
-    {"NEW GAME", NEW_GAME, false}, {"LOAD GAME", LOAD_GAME, true}, {"TRIAL MODE", TRIAL_MODE, false}, {"EXIT", EXIT, false}};
+constexpr row LIST[] = {{"NEW GAME", NEW_GAME, false}, {"LOAD GAME", LOAD_GAME, true}, {"HOST GAME", LOAD_GAME, true},
+                        {"JOIN GAME", STAY, false}, {"TRIAL MODE", TRIAL_MODE, false}, {"EXIT", EXIT, false}};
 static_assert(sizeof(LIST) / sizeof(LIST[0]) == ROWS);
 
 constexpr uint64_t INTRO_MS = 600;
@@ -40,6 +43,7 @@ constexpr uint64_t DEAF_MS = 3000;       // no controller and no keyboard read f
 
 constexpr uint32_t SOUND_CURSOR = 1;     // NOTADDR
 constexpr uint32_t SOUND_CONFIRM = 2;    // NOTADDR
+constexpr uint32_t SOUND_BACK = 3;       // NOTADDR
 
 enum mode : uint32_t { OFF = 0, WARM = 1, COVER = 2 };
 
@@ -66,7 +70,7 @@ uint64_t g_woke_ms = 0;      // the game stood still until then
 
 enum said : uint32_t { SAID_TAKEN = 1, SAID_BACK_DRAW = 2, SAID_BACK_INPUT = 4, SAID_STOCK = 8, SAID_LEFT = 16, SAID_BACK_OFF = 32, SAID_WAITS = 64 };
 volatile uint32_t g_said = 0;
-volatile uint32_t g_choice = 0;          // the last choice + 1
+volatile uint32_t g_choice = 0;          // the row last chosen + 1
 uint32_t g_told = 0;
 bool g_told_art = false;
 
@@ -103,8 +107,9 @@ float ramp(uint64_t from, uint64_t now, uint64_t length)
 
 void publish(mode m, float shown, float list, uint64_t now, float prompt = 0.0f)
 {
+    const uint32_t gone = link::joining() ? ~(1u << ROW_JOIN) : g_s.gone;
     const uint64_t w = m | static_cast<uint64_t>(shown * 1000.0f + 0.5f) << 2 | static_cast<uint64_t>(list * 1000.0f + 0.5f) << 12 |
-                       static_cast<uint64_t>(g_s.cursor & 0xFu) << 22 | static_cast<uint64_t>(g_s.gone & 0xFFu) << 26 |
+                       static_cast<uint64_t>(g_s.cursor & 0xFu) << 22 | static_cast<uint64_t>(gone & 0xFFu) << 26 |
                        static_cast<uint64_t>(prompt * 1000.0f + 0.5f) << 34;
     __atomic_store_n(&g_word, w, __ATOMIC_RELEASE);
     __atomic_store_n(&g_word_ms, now, __ATOMIC_RELEASE);
@@ -118,8 +123,8 @@ bool usable()
 
 uint32_t row_of(uint32_t games_row, uint32_t gone)
 {
-    const uint32_t row = games_row < 3 ? games_row : 0;
-    return (gone >> row & 1u) != 0 ? 0 : row;
+    const uint32_t row = games_row == 1 ? ROW_LOAD : games_row == 2 ? ROW_TRIAL : ROW_NEW;
+    return (gone >> row & 1u) != 0 ? static_cast<uint32_t>(ROW_NEW) : row;
 }
 
 void open_list(uint64_t now)
@@ -128,7 +133,8 @@ void open_list(uint64_t now)
     for (uint32_t k = 0; k < ROWS; ++k) {
         g_s.gone |= LIST[k].needs_save && !menu_has_saves() ? 1u << k : 0u;
     }
-    g_s.cursor = row_of(menu_first_row(), g_s.gone);
+    g_s.cursor = link::forget_host() ? static_cast<uint32_t>(ROW_HOST) : link::join_said() ? static_cast<uint32_t>(ROW_JOIN)
+                                                                                           : row_of(menu_first_row(), g_s.gone);
     g_s.list = true;
     g_s.list_since = now;
     g_s.first_list = g_s.first_list == 0 ? now : g_s.first_list;
@@ -146,10 +152,19 @@ void choose(uint64_t now)
 {
     const choice c = LIST[g_s.cursor].what;
     sound(SOUND_CONFIRM);
+    link::clear_join();
+    if (c == STAY) {
+        link::join();
+        __atomic_store_n(&g_choice, g_s.cursor + 1u, __ATOMIC_RELEASE);
+        return;
+    }
     if (!menu_choose(c)) {
         return;
     }
-    __atomic_store_n(&g_choice, static_cast<uint32_t>(c) + 1u, __ATOMIC_RELEASE);
+    if (g_s.cursor == ROW_HOST) {
+        link::host_after_load();
+    }
+    __atomic_store_n(&g_choice, g_s.cursor + 1u, __ATOMIC_RELEASE);
     g_s.list = false;
     g_s.away_since = now;
     g_s.leaving = c == EXIT;
@@ -165,10 +180,16 @@ void input(uint64_t now)
     const uint32_t n = di::player_commands(now, cmds);
     for (uint32_t k = 0; k < n && g_s.list; ++k) {
         const uint8_t what = cmds[k] & di::CMD_MASK;
-        if (what == di::CMD_UP || what == di::CMD_DOWN) {
+        if (link::joining()) {
+            if (what == di::CMD_BACK) {
+                sound(SOUND_BACK);
+                link::stop_joining();
+            }
+        } else if (what == di::CMD_UP || what == di::CMD_DOWN) {
             const uint32_t to = next_row(g_s.cursor, g_s.gone, what == di::CMD_DOWN, (cmds[k] & di::CMD_REPEAT) != 0);
             if (to != g_s.cursor) {
                 g_s.cursor = to;
+                link::clear_join();
                 sound(SOUND_CURSOR);
             }
         } else if (what == di::CMD_CONFIRM) {
@@ -188,8 +209,19 @@ void left()
     g_s = state{};
     g_stock = false;
     menu_own(false);
+    link::clear_join();
 }
 
+}
+
+bool up()
+{
+    return at_title();
+}
+
+bool waits_for_world()
+{
+    return at_title() && !g_stock && g_s.list && menu_open() && link::joining();
 }
 
 void attach(uintptr_t image_base, const wchar_t* x64_dir)
@@ -226,6 +258,7 @@ void step(uint64_t now)
     g_s.heard_ms = hears ? now : g_s.heard_ms;
     const bool deaf = menu_open() && g_s.list && !recent(g_s.heard_ms, now, DEAF_MS);
     if (menu_foreign() && !g_stock) {
+        link::forget_host();
         say(SAID_STOCK);
         g_stock = true;
     }
@@ -235,6 +268,7 @@ void step(uint64_t now)
             g_stock = true;
         }
         if (g_stock) {
+            link::stop_joining();
             if (g_s.held != 0 && g_s.held == fade_id()) {
                 drop_fade();
             }
@@ -317,13 +351,8 @@ void log_step()
     }
     const uint32_t made = __atomic_exchange_n(&g_choice, 0u, __ATOMIC_ACQ_REL);
     if (made != 0) {
-        for (const row& r : LIST) {
-            if (r.what + 1u == made) {
-                log::line l;
-                l.s("title: chosen ").s(r.name);
-                log::post(log::INFO, l);
-            }
-        }
+        log::line l;
+        log::post(log::INFO, l.s("title: chosen ").s(LIST[made - 1].name));
     }
     if ((fresh & SAID_LEFT) != 0) {
         log::post(log::INFO, "title: left");
@@ -339,7 +368,8 @@ bool begin(uint64_t now, look* out, bool* empty)
     }
     *out = {static_cast<float>(w >> 2 & 0x3FFu) / 1000.0f, static_cast<float>(w >> 12 & 0x3FFu) / 1000.0f,
             static_cast<uint32_t>(w >> 22 & 0xFu), static_cast<uint32_t>(w >> 26 & 0xFFu),
-            static_cast<float>(w >> 34 & 0x3FFu) / 1000.0f};
+            static_cast<float>(w >> 34 & 0x3FFu) / 1000.0f, {}};
+    link::sentence(out->status);
     *empty = m == WARM;
     return true;
 }
@@ -374,7 +404,7 @@ void compose(batch& b, const look& l, const art::sheet& s, const margins& edge)
     constexpr uint32_t QUIET = rgba(150, 158, 180, 255);
     constexpr float SLANT = 0.325f;
     constexpr float LOGO_X = 96.0f, LOGO_Y = 110.0f, LOGO_SCALE = 0.54f, NAME_EM = 45.0f;
-    constexpr float LIST_X = 124.0f, LIST_Y = 560.0f, PITCH = 52.0f, EM = 38.0f, BAND = 330.0f;
+    constexpr float LIST_X = 124.0f, LIST_Y = 560.0f, PITCH = 52.0f, EM = 38.0f, BAND = 330.0f, STATUS_EM = 26.0f;
     const theme::tokens& T = theme::active();
     b.alpha = 1.0f;
     solid(b, -edge.x - 1.0f, -edge.y - 1.0f, AUTHOR_W + 2.0f * edge.x + 2.0f, AUTHOR_H + 2.0f * edge.y + 2.0f, BLACK, false);
@@ -407,6 +437,9 @@ void compose(batch& b, const look& l, const art::sheet& s, const margins& edge)
         }
         text(b, font::FACE_TITLE, LIST_X, y + text_at, EM, LIST[k].name, 32,
              hud_scene::hud_text(gone ? GONE : k == l.cursor ? T.core : REST));
+    }
+    if (l.status[0] != '\0' && b.alpha > 0.0f) {
+        text(b, font::FACE_BODY, LIST_X, LIST_Y + static_cast<float>(ROWS) * PITCH + 16.0f, STATUS_EM, l.status, STATUS_MAX, hud_scene::hud_text(REST));
     }
     b.alpha = 1.0f;
 }

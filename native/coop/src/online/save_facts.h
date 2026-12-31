@@ -65,6 +65,18 @@ constexpr uintptr_t SETTLE_IMAGE = 0x584210;   // VA
 constexpr uintptr_t START_WORLD = 0x36FCC0;    // VA
 constexpr uintptr_t END_SCRIPTS = 0x26B8E0;    // VA
 constexpr uintptr_t FROM_A_SAVE = 0x209AC10;   // VA: u32, 1 keeps the script flags (0x268320)
+// The same from the title, in the order of its load list and of its new game (0x582540, 0x280140, 0x394130).
+constexpr uintptr_t START_PARTY = 0x233C10;    // VA
+constexpr uintptr_t RESET_MENUS = 0x2CFD10;    // VA
+constexpr uintptr_t CLOSE_TITLE = 0x394400;    // VA
+constexpr uintptr_t READY_FIELD = 0x268320;    // VA
+constexpr uintptr_t GO_TO_AREA = 0x314530;     // VA: queues the area of the image in use
+constexpr uintptr_t USE_SETTINGS = 0x2DE050;   // VA
+constexpr uintptr_t TO_TITLE = 0x3603E0;       // VA: the main loop starts the game over when no area change runs (0x360120)
+constexpr uintptr_t TITLE_KIND = 0x2AEE4D8;    // VA: u8, what the title loads
+constexpr uint8_t KIND_SAVE = 2;               // 3 = the Trial Mode, which moves parts of the image
+constexpr uintptr_t PARTY_LOAD = 0x2089344;    // VA: u32
+constexpr uint32_t PARTY_LOAD_SECOND = 1;      // the party starts on the second set of script variables
 constexpr uintptr_t NEXT_AREA = 0x1EED064;     // VA: s32, not below 0 until the field tick takes it
 constexpr uintptr_t JUMP_LOCK = 0x2099DA7;     // VA: u8, 1 from the start of an area change until the new area starts (0x25DE5B)
 

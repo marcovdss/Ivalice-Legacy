@@ -152,6 +152,17 @@ const char* sentence(uint32_t reason)
     }
 }
 
+const char* state_sentence(uint32_t state)
+{
+    switch (state) {
+    case ILC_ONLINE_STATE_FINDING: return "Looking for your friend's game.";
+    case ILC_ONLINE_STATE_PROVING: return "Checking the password.";
+    case ILC_ONLINE_STATE_ASKING: return "Waiting for the host to let you in.";
+    case ILC_ONLINE_STATE_JOINED: return "Waiting for the host's world.";
+    default: return "";
+    }
+}
+
 const char* about_friend(uint32_t reason)
 {
     switch (reason) {

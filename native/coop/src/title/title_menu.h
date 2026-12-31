@@ -7,7 +7,7 @@
 namespace ilc::title {
 
 // What the script understands.
-enum choice : uint8_t { NEW_GAME = 0, LOAD_GAME = 1, CREDITS = 3, EXIT = 4, TRIAL_MODE = 5 };
+enum choice : uint8_t { NEW_GAME = 0, LOAD_GAME = 1, STAY = 2, CREDITS = 3, EXIT = 4, TRIAL_MODE = 5 };
 
 void menu_attach(uintptr_t image_base);   // at boot, before the hooks are armed; the game keeps its menu until menu_own(true)
 

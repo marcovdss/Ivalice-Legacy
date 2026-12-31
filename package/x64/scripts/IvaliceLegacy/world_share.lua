@@ -1,5 +1,5 @@
 -- Online co-op: whether this game shows another host's world, where nothing may count towards this player's own save.
--- The co-op module owns two u32: 1 while such a world runs here, and a count of the worlds it started for that.
+-- The co-op module shares a few u32: the first is 1 while such a world runs here, the second counts the worlds it started for that.
 local KEY = 'IvaliceLegacyWorldShare'
 local loaded = rawget(_G, KEY)
 if loaded then return loaded end   -- one timer per Lua state
@@ -46,7 +46,7 @@ function W.watch(fn)
   W.start()
 end
 
--- The co-op script's part: gives the module's two words a name every Lua state can look up.
+-- The co-op script's part: gives the module's words a name every Lua state can look up.
 function W.offer(bridge)
   local function try()
     local online = bridge.is_ready() and bridge.get_online() or nil

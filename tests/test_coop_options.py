@@ -119,7 +119,7 @@ class SchemaTest(unittest.TestCase):
         names = [f['name'] for f in S.json['structs']['ilc_settings']['fields']]
         self.assertNotIn('all_characters_at_start', names)
         self.assertNotIn('subsystems_armed', names)
-        self.assertEqual(S.json['structs']['ilc_settings']['fields'][2]['kind'], 'PAD', 'position 2 is reserved')
+        self.assertEqual(S.json['structs']['ilc_settings']['fields'][2]['name'], 'same_network')
         self.assertEqual(names.index('subsystems_disarm'), 16, 'the override took the old mask\'s position')
         self.assertEqual(names[22:], ['shared_camera', 'guest_interactions', 'town_view', 'wait_pause', 'guest_pause',
                                       'log_lines_compact', 'log_lines_expanded', 'log_fade_s', 'hud_theme',

@@ -271,7 +271,7 @@ class SettingsHandshake(unittest.TestCase):
             self.assertIs(out['diagnostics']['developer'], False, 'the seed developer switch is a lab leftover: reset')
             self.assertIs(out['diagnostics']['hudTestDraw'], False, "the seed HUD test pattern is a lab leftover: reset")
             self.assertEqual(out['play'], {'sharedCamera': True, 'guestInteractions': True, 'townView': 'PLAYERS',
-                                           'waitPause': 'ALL', 'guestPause': True, 'jobGrowth': True})
+                                           'waitPause': 'ALL', 'guestPause': True, 'jobGrowth': True, 'sameNetwork': False})
             self.assertEqual({k: out['battleHud']['log'][k] for k in ('compactLines', 'expandedLines', 'fadeSeconds')},
                              {'compactLines': 5, 'expandedLines': 20, 'fadeSeconds': 6})
             self.assertEqual((out['battleHud']['elements']['partyTimers'], out['battleHud']['elements']['guestCursors']),

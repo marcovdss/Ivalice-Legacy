@@ -14,6 +14,13 @@ struct visit_calls {
     void (*start_world)();                                                   // 0x36FCC0: locks the field, takes the image, goes to its area
     void (*end_scripts)(int32_t group);                                      // 0x26B8E0, 0 to 3
     void (*put_there)(uintptr_t actor, const float* at, int32_t home, int32_t always);
+    void (*start_party)();
+    void (*reset_menus)();
+    void (*close_title)();
+    void (*ready_field)();
+    void (*go_to_area)();
+    void (*use_settings)();
+    void (*to_title)();
 };
 visit_calls visit_calls_at(uintptr_t image_base);
 
@@ -24,6 +31,8 @@ struct visit_wish {
     uint32_t number;        // another one for every world to go into
     bool in_field;          // this game stands in a field, no menu or scene
     bool party_down;        // everybody is down: no way in, but a way out
+    bool from_title;        // the title waits for this world: there is no own one to keep, and the way home ends at the title
+    bool at_title;          // the title is up, so no world runs
     uint64_t now;
 };
 
@@ -32,7 +41,7 @@ enum visit_event : uint32_t {
     VISIT_CANNOT = 1,       // another mod owns a part this needs: nothing was changed
     VISIT_BEGAN = 2,
     VISIT_OVER = 3,         // home again
-    VISIT_LEFT = 4,         // the player loaded a save or began a new game
+    VISIT_LEFT = 4,         // the player loaded a save, began a new game or is back at the title
 };
 visit_event visit_step(session::game_reader& r, const visit_wish& w, const visit_calls& calls);
 

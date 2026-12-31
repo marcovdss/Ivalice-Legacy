@@ -17,6 +17,8 @@ NOTHING, CANNOT, BEGAN, OVER, LEFT = range(5)
 HOME, ON_THE_WAY, THERE, GOING_HOME = range(4)
 NOT_WAITING, FIELD, OWN = range(3)
 START = [('scripts',), ('settle',), ('start', 1, 1, 1), ('end', 0), ('end', 1), ('end', 2), ('end', 3)]
+FROM_TITLE = [('party',), ('menus',), ('scripts',), ('close',), ('settle',), ('ready',), ('area', 1, 1, 1), ('settings',)]
+TITLE_KIND, PARTY_LOAD = 0x2AEE4D8, 0x2089344
 OURS, THEIRS, NEXT = 346, 940, 512
 
 
@@ -45,6 +47,7 @@ class VisitTest(unittest.TestCase):
 
     def new_world(self):
         self.d.ILCT_VisitClear()
+        self.d.ILCT_VisitTitle(0)
         self.world = World(self.d)
         self.world.save(3, OURS)
         self.world.visits()
@@ -154,6 +157,43 @@ class VisitTest(unittest.TestCase):
         self.world.arrives()
         self.step()
         self.assertEqual(self.state(), (THERE, 1, 1))
+
+    def title(self, waits: int, up: int):
+        self.d.ILCT_VisitTitle(waits | up << 1)
+
+    def test_from_the_title_and_back_to_it(self):
+        w = self.world
+        self.put(PARTY_LOAD, 3)
+        w.image.put_global(TITLE_KIND, b'\3')
+        self.title(waits=1, up=1)
+        self.put(FILE_TASK, 1)
+        self.assertEqual((self.step(field=0), w.calls), (NOTHING, []), 'the title still reads its save files')
+        self.put(FILE_TASK, 0)
+        self.assertEqual((self.step(), w.calls), (BEGAN, FROM_TITLE), 'the files are locked and the world is held before it starts')
+        self.assertEqual((w.word(PARTY_LOAD), ctypes.string_at(w.image.va(TITLE_KIND), 1)), (2, b'\2'), 'not as the Trial Mode')
+        self.assertEqual((self.step(), self.state()), (NOTHING, (ON_THE_WAY, 1, 1)), 'the title is still up')
+        self.title(waits=0, up=0)
+        self.step()
+        self.assertEqual((self.step(field=1), self.state(), self.d.ILCT_VisitStands(1)), (NOTHING, (THERE, 1, 1), 1))
+        self.step(world=theirs(10, NEXT), location=NEXT, number=2)
+        self.assertEqual(w.calls[len(FROM_TITLE):], START, 'from area to area as always')
+        w.arrives()
+        self.step()
+        w.calls.clear()
+        self.assertEqual((self.step(stay=0), w.calls, self.state()), (NOTHING, [('title',)], (GOING_HOME, 1, 1)))
+        for _ in range(3):
+            self.assertEqual((self.step(), self.state()), (NOTHING, (GOING_HOME, 1, 1)), "locked while the host's world stands")
+        self.title(waits=0, up=1)
+        self.assertEqual((self.step(field=0), self.state(), w.put_there), (OVER, (HOME, 1, 0), []))
+        self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitBusy()), (NOTHING, (HOME, 0, 0), 0))
+        self.assertEqual(len(w.begun), 2)
+
+    def test_the_player_goes_to_the_title(self):
+        self.go_in()
+        self.title(waits=0, up=1)
+        self.assertEqual((self.step(field=0), self.state()), (LEFT, (HOME, 1, 0)))
+        self.step(stay=0)
+        self.assertEqual((self.state(), len(self.world.begun)), ((HOME, 0, 0), 1), 'the files are open again for the next save')
 
     def test_from_area_to_area(self):
         self.go_in()

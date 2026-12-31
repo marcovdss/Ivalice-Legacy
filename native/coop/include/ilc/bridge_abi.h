@@ -661,7 +661,7 @@
 #define ILC_SETTINGS_FIELDS(X)                                                                              \
     X(REC, ilc_header, header, 1, 0, 0, "record_type SETTINGS; generation >= 1, monotonic")                 \
     X(VAL, uint8_t, module_enabled_at_start, 1, 0, 1, "module switch as Lua sees it; native reads coop.json at start") \
-    X(PAD, uint8_t, reserved0, 1, 0, 0, "was all_characters_at_start (nothing read it)")                   \
+    X(VAL, uint8_t, same_network, 1, 0, 1, "Online plays over: 0 Steam, 1 the same network")                \
     X(VAL, uint8_t, kbm_seat, 1, 0, ILC_SEATS, "seat that owns keyboard and mouse; 0 none, 1..ACTIVE_SEATS_MAX")      \
     X(VAL, uint8_t, colour_mode, 1, 0, ILC_ENUM_MAX(ILC_COLOUR_MODES), "colour mode, ilc_colour_mode")               \
     X(VAL, uint8_t, log_level, 1, 0, 1, "hook.log detail: 0 normal (start-up, faults, refusals), 1 verbose (also each applied record, co-op on/off, seat toggles)") \
@@ -1079,7 +1079,7 @@
     X(VAL, uint32_t, notice, 1, 0, 0xFFFFFFFFu, "changes with every new text")                            \
     X(VAL, uint8_t, available, 1, 0, 1, "1 = the network module is there and fits")                       \
     X(PAD, uint8_t, reserved, 7, 0, 0, "")                                                                \
-    X(VAL, uint64_t, world_words, 1, 0, 0xFFFFFFFFFFFFFFFFull, "address of two u32 for scripts: 1 while another host's world runs here, and a count of the worlds started for that") \
+    X(VAL, uint64_t, world_words, 1, 0, 0xFFFFFFFFFFFFFFFFull, "address of the u32 words shared with scripts, listed in online/visit.h") \
     X(BYTES, uint8_t, asks_name, ILC_ONLINE_NAME_MAX, 0, 255, "printable ASCII")                          \
     X(BYTES, uint8_t, text, ILC_ONLINE_TEXT_MAX, 0, 255, "one sentence for the player, empty = nothing to say") \
     X(RECS, ilc_online_peer, peers, ILC_ONLINE_FRIENDS, 0, 0, "")

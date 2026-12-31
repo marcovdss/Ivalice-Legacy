@@ -429,7 +429,6 @@ function M.create(deps)
   end
 
   ---- Online ------------------------------------------------------------------------------------------------------------
-  P.onlineRoute = 0
   P.onlineRows = {}   -- {id, shown(net)}
   P.shown = nil       -- what the rows on screen were drawn from; presses act on it
   P.behind = {}       -- row -> {peer, at}: the friend drawn there and since when; row 0 is the question
@@ -511,7 +510,8 @@ function M.create(deps)
       list[#list + 1] = row
       when(row, shown)
     end
-    local function route() return {M.ONLINE_ROUTES[P.onlineRoute + 1]} end
+    local function sameNetwork(st) return st.play.sameNetwork and 1 or 0 end
+    local function route() return {M.ONLINE_ROUTES[sameNetwork(store.state) + 1]} end
     local function answer(yes, extra)
       return function() return settled(0) and {P.shown.asks.peer, yes, extra} or false end
     end
@@ -554,9 +554,9 @@ function M.create(deps)
         if not ok then notify(why) end
       end, 'Press twice. The friend can only come back after you stop hosting and host again.'), there)
     end
-    when(carousel(list, 'onlineRoute', 'Play over', {'Steam', 'This network'}, function() return P.onlineRoute end, nil,
-                  'Steam: friends anywhere. This network: PCs in your home.',
-                  function(v) P.onlineRoute = v return true end), offline)
+    when(carousel(list, 'onlineRoute', 'Play over', {'Steam', 'This network'}, sameNetwork,
+                  function(st, v) st.play.sameNetwork = v == 1 end,
+                  'Steam: friends anywhere. This network: PCs in your home.'), offline)
     button('onlineHost', 'Host', 'online_host', route,
            'Opens your game to friends with the same password. Write it in IvaliceLegacy-Password.txt in the game folder.', offline)
     button('onlineConnect', 'Connect', 'online_connect', route,
@@ -1136,7 +1136,7 @@ function M.create(deps)
   -- Value rows usable whatever the module does.
   local ALWAYS_ACTIVE = {moduleOn = true, devMode = true, resistObserve = true, resistClockLog = true}
   -- Value rows that need the module but not a writable settings file.
-  local NEEDS_MODULE_ONLY = {coop = true, classSkills = true, allyAnswers = true, onlineRoute = true, onlineExtra1 = true,
+  local NEEDS_MODULE_ONLY = {coop = true, classSkills = true, allyAnswers = true, onlineExtra1 = true,
                              onlineExtra2 = true, onlineExtra3 = true}
 
   function P.refresh()
