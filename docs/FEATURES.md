@@ -879,6 +879,11 @@ fights: Holy, Dispel and Dark Motes, Soleil Fangs, Sapping Bolts or Stink Bombs.
 bought again whenever you sell the loot again. Eight one-time chests, from the Royal Palace to the Phon Coast, hold a
 Fang or a mote for a foe nearby, and two chests on the Ozmone Plain can hold an Aero Mote for the Elder Wyrm.
 
+**Clan Centurio.** Each of the 12 Clan ranks now arms you for the hunts of its time. The Clan Provisioner sells Fangs from
+the first rank and one or two more motes at each rank after it, where all 19 motes used to wait for the last. What he sold
+before stays at its rank, and prices are the usual ones. Montblanc's gift for a new rank keeps its first item, and motes or
+Fangs for the fights ahead take the place of the Teleport Stones.
+
 **Guest gear.** Guest weapons that [The Insurgent's Companions](https://www.nexusmods.com/finalfantasy12/mods/217)
 makes reachable get proper names and descriptions.
 
