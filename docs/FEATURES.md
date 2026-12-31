@@ -506,7 +506,7 @@ original ones. Anyone may license any Esper, and none gives its owner a lasting 
 | Ultima | 3 | you face the undead or foes that fear holy | Gives you Protect and Shell, then strikes with holy |
 | Zodiark | 3 | the fight must end fast | Hastes you, then strikes with dark; Final Eclipse takes 60,000 HP |
 
-In a game started before this version the Espers keep their old gambits. The new spells are there to use by hand.
+A saved game gets the new gambits when you load it. An Esper whose gambits you changed keeps yours.
 
 ## Weapons
 
