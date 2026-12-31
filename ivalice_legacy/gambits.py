@@ -165,6 +165,10 @@ def build(table, names, help_file, patch):
         require(struct.unpack_from('<H', fixed, row + 20)[0] & 0x7FF == record['nameIndex'], 'Gambit name link mismatch')
         require(struct.unpack_from('<H', fixed, row + 4)[0] == HELP_BASE + record['helpIndex'], 'Gambit help link mismatch')
         validate_name(record['name'])
-    new_names = replace_names(names, {r['nameIndex']: r['name'] for r in records})
+    labels = {int(i): name for i, name in patch.get('otherNames', {}).items()}
+    require(not labels.keys() & {r['nameIndex'] for r in records}, 'Repeated gambit name')
+    for name in labels.values():
+        validate_name(name)
+    new_names = replace_names(names, {**{r['nameIndex']: r['name'] for r in records}, **labels})
     new_help = replace_help_text(help_file, {r['helpIndex']: r['help'] for r in records})
     return fixed, new_names, new_help

@@ -124,9 +124,10 @@ class GambitTests(unittest.TestCase):
 
     def test_shipped_rows_stay_inside_the_save_and_the_picker(self):
         patch = json.loads((Path(__file__).parents[1] / 'patches/gambit_text.json').read_text(encoding='utf-8'))
-        # Row 255 has no name; owned gambits are one bit per row in the save, so row 256 stays out of the picker.
+        # Row 255 has a name but no help; owned gambits are one bit per row in the save, so row 256 stays out of the picker.
         self.assertEqual(sorted(r['row'] for r in patch['records']), [*range(255), 256])
         self.assertEqual([r['row'] for r in patch['addedRows']], [256])
+        self.assertEqual(list(patch['otherNames']), ['254'])
         self.assertTrue(all(0 <= c['row'] < 255 and c['offset'] in (6, 8, 10, 12, 14, 16, 18, 22, 24, 26, 28)
                             for c in patch['fieldCorrections']))
         places = [(c['after'] & 0xFF, c['after'] >> 8) for c in patch['fieldCorrections'] if c['offset'] == 22]
