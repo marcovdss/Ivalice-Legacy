@@ -116,7 +116,7 @@ FLAGS = {}
 event.getFlag = function(name) return FLAGS[name] end
 event.createFlag = function(name, v) if FLAGS[name] == nil then FLAGS[name] = v end return true end
 event.setFlag = function(name, v) FLAGS[name] = v return true end
-config = {loadJson=function() return SAVED end, saveJson=function(_, t) SAVED = {enabled=t.enabled, allies=t.allies} end}
+config = {loadJson=function() return SAVED end, saveJson=function(_, t) SAVED = {enabled=t.enabled, allies=t.allies, chosen=t.chosen} end}
 BLOCK = {}
 memory.alloc = function() return 0x900000 end
 memory.registerGlobalSymbol = function() return true end
@@ -245,7 +245,7 @@ class RowTest(SkillWorld):
           assert(bpack.section14[208].castAnimation ~= 210)
           FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
           FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
-          assert(SAVED.enabled == 0, 'the choice is kept')
+          assert(SAVED.enabled == 0 and SAVED.chosen == 1, 'the choice is kept')
           for id = 208, 225 do
             local want = quickening(id)
             for at = 0, 0x3B do
@@ -255,6 +255,17 @@ class RowTest(SkillWorld):
           return 'same'
         ''')
         self.assertEqual(same, 'same')
+
+    def test_closing_the_game_does_not_switch_the_skills_off(self):
+        got = self.run_lua("""
+          hero(0, 4)
+          FLAGS['IvaliceLegacy.skills.enabled'], FLAGS['IvaliceLegacy.skills.allies'] = 1, 1; sit()
+          local before = SAVED
+          for name in pairs(FLAGS) do FLAGS[name] = 0 end   -- the loader's own clean-up, while a timer is still due
+          sit()
+          return SAVED == before, IvaliceLegacySignature.settings.enabled
+        """)
+        self.assertEqual(got, (True, 1))
 
     def test_a_row_another_mod_changed_keeps_the_feature_off(self):
         mode, writes = self.run_lua('''

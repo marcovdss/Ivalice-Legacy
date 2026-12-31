@@ -196,7 +196,7 @@ class SwitchTest(unittest.TestCase):
         return env, env.lua.globals()
 
     def test_the_rows_show_the_saved_choice_until_the_script_answers(self):
-        env, g = self.page('SAVED = {enabled = 0, allies = 1}')
+        env, g = self.page('SAVED = {enabled = 0, allies = 1, chosen = 1}')
         self.assertEqual((env.page_mod.skillsValue('enabled'), env.page_mod.skillsValue('allies')), (0, 1))
         self.assertEqual(g.FLAGS['IvaliceLegacy.skills.enabled'], 0)
         g.FLAGS['IvaliceLegacy.skills.state.enabled'] = 1

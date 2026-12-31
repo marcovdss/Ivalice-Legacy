@@ -140,7 +140,7 @@ function M.skillsValue(key)
   local live = readFlag(M.SKILLS_STATE[key])
   if live == 0 or live == 1 then return math.tointeger(live) end
   local ok, data = pcall(function() return config.loadJson(M.SKILLS_FILE) end)
-  return ok and type(data) == 'table' and data[key] == 0 and 0 or 1
+  return ok and type(data) == 'table' and data.chosen == 1 and data[key] == 0 and 0 or 1
 end
 
 function M.skillsCreate()

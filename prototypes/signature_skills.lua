@@ -778,6 +778,12 @@ S.STATE = {enabled = 'IvaliceLegacy.skills.state.enabled', allies = 'IvaliceLega
 S.SITE = 'IvaliceLegacy.skills.site'  -- set by the co-op script while the module's entry fix is live
 local shown, asks = {}, {}
 
+-- The loader empties every flag while the game closes, before the last timers run.
+local function closing()
+  local ok, v = pcall(event.getFlag, S.STATE.mode)
+  return shown[S.STATE.mode] ~= nil and (not ok or v ~= shown[S.STATE.mode])
+end
+
 local function flag(name)
   local ok, v = pcall(event.getFlag, name)
   if not ok then return nil end
@@ -793,6 +799,7 @@ end
 
 function S.loadSettings()
   local data = config and config.loadJson and config.loadJson(S.SETTINGS_FILE)
+  if type(data) == 'table' and data.chosen ~= 1 then return end   -- without the mark, closing the game may have written the zeros
   for key in pairs(S.settings) do
     local v = type(data) == 'table' and math.tointeger(data[key])
     if v == 0 or v == 1 then S.settings[key] = v end
@@ -807,6 +814,7 @@ function S.mode()
 end
 
 local function followSwitches()
+  if closing() then return end
   for key, name in pairs(S.REQUEST) do
     local v = flag(name)
     if (v == 0 or v == 1) and v ~= asks[key] then
@@ -814,7 +822,9 @@ local function followSwitches()
       asks[key] = v
       if not first and S.settings[key] ~= v then
         S.settings[key] = v
-        if config and config.saveJson then pcall(config.saveJson, S.SETTINGS_FILE, S.settings) end
+        if config and config.saveJson then
+          pcall(config.saveJson, S.SETTINGS_FILE, {enabled = S.settings.enabled, allies = S.settings.allies, chosen = 1})
+        end
       end
     end
     show(S.STATE[key], S.settings[key])
