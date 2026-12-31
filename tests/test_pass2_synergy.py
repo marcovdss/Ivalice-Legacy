@@ -868,13 +868,20 @@ class Pass2SynergyTests(unittest.TestCase):
           local bStag = R.isStaggered(boss.address, works[boss.address])
           local calm = foeAt(902, {charge = 12000, required = 30000})                    -- control: 40% is not about to act
           local c1 = shoot(calm)
-          return first, second, third, staggered, by ~= nil, b1, b2, bStag, c1
+          local still = foeAt(903, {charge = 0, required = 0})                          -- standing still before a big move
+          local at = works[still.address].address
+          memory.u16 = memory.u16 or setmetatable({}, {__index = function() return 0 end})
+          memory.u32[at + 0xB90], memory.u16[at + 0x714], memory.u32[at + 0x75C] = 1 << 10, 0x4021, 80
+          shoot(still); local h1 = memory.u32[at + 0x75C]
+          shoot(still); local h2 = memory.u32[at + 0x75C]
+          return first, second, third, staggered, by ~= nil, b1, b2, bStag, c1, h1, h2
         ''')
         check('D8: a gun hit on a foe about to act pushes it 10% (29000 -> 26000), then again (23000)', got[0] == 26000 and got[1] == 23000)
         check('D8: the interrupt stops at the shared budget (25%: 7500 of 30000, so 29000 -> 21500 at the most) and then the foe is Staggered, by the shooter',
               got[2] == 21500 and got[3] is True and got[4] is True)
         check('D8: a boss\'s budget is 12.5% (3750): 29000 -> 26000, then only 750 more', got[5] == 26000 and got[6] == 25250 and got[7] is True)
         check('D8 control: a foe at 40% charge is not pushed', got[8] == 12000)
+        check('D8: in the pause before a big move a shot gives back half of the time that passed, once', got[9] == 40 and got[10] == 40)
 
         # ---- real runtime: Channel through hook 170 (a staff Black Mage with Faith Breaks the foe; the Lancer strips)
         got = world().execute(r'''

@@ -437,9 +437,11 @@ function M.wrap165(original, deps)
       elseif category == 'unarmed' then
         return 'cadence', M.cadenceStep(caster, target, deps)
       elseif category == 'gun' then
-        -- About to act: charge at least 3/4 full.
+        -- About to act: charge at least 3/4 full, or standing still before a big move.
         local w = formula.target.battleUnitWork
         if type(w) ~= 'table' or w.address == 0 then return nil end
+        local Rt = rawget(_G, 'IvaliceLegacyProficiency')
+        if type(Rt) == 'table' and type(Rt.isWinding) == 'function' and Rt.isWinding(w) then return 'interrupt', w end
         local cur, req = w.currentChargeTime, w.requiredChargeTime
         if type(cur) ~= 'number' or type(req) ~= 'number' or req <= 0 or not (cur < req and cur * 4 >= req * 3) then return nil end
         return 'interrupt', w

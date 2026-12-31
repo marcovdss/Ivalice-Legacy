@@ -1335,8 +1335,21 @@ function R.foeAction(formula, caster, classes, helpers)
   return staggered, by
 end
 
+-- The pause before a big move counts frames at PAUSE_FRAMES; half of what has passed is given back, once per pause.
+local COMMAND, IDLE, PAUSE_FRAMES, PAUSE_ONCE = 0x714, 0x4021, 0x75C, 8000000
+local held = {}
+function R.holdPause(w, address)
+  local at = w.address
+  local now, last = clock(), held[address]
+  local passed = memory.u32[at + PAUSE_FRAMES]
+  if last and now >= last and now - last < PAUSE_ONCE or passed < 2 or passed > 0x7FFFFFFF then return nil end
+  held[address] = now
+  memory.u32[at + PAUSE_FRAMES] = passed // 2
+  return passed, passed // 2
+end
 -- Returns the charge before and after when something moved. Only a charging foe whose charge sits where it was last seen moves.
 function R.pushFoe(w, address, fraction, by, foe)
+  if R.isWinding(w) and memory.u16[w.address + COMMAND] == IDLE then return R.holdPause(w, address) end
   local cur, req, last = w.currentChargeTime, w.requiredChargeTime, w.lastChargeTime
   if cur > 0 and cur < req and last == cur then
     local wanted = cur - math.max(1, cur - math.floor(req * fraction))
