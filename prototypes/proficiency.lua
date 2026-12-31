@@ -1072,6 +1072,7 @@ function M.speech(from, to)
     boxes[#boxes + 1] = 'Kupo! Perfect timing! Clan Centurio trains\nevery member in their job. Take this\n' .. gold(WRIT[1]) .. '!'
     boxes[#boxes + 1] = 'Whatever job you take up, the Writ unlocks its\n' .. gold('Proficiency') .. ': your weapons and armour fight\nthe way that job does, whatever you wield!'
     boxes[#boxes + 1] = 'Rise through the ranks and I\'ll stamp it for\nyou each time. A Writ full of stamps is a\nhunter\'s pride!'
+    boxes[#boxes + 1] = 'And one more thing! The clan has added its\nown pages to the ' .. gold("Traveler's Tips") .. ' in your\nClan Primer. Every trick we know is in there!'
   end
   if from < 5 and to >= 5 then
     boxes[#boxes + 1] = 'Kupo-po! That apprentice\'s paper can\'t hold\nanother stamp! Here, a ' .. gold(WRIT[2]) .. '.'

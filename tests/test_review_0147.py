@@ -480,8 +480,8 @@ class Review0147Tests(unittest.TestCase):
         check('D6: one "kupo" per Writ handed over (Apprentice 1, Journeyman 1 "Kupo-po", Master 1) and none on a plain stamp',
               got[3].lower().count('kupo') == 1 and got[5].lower().count('kupo') == 1 and got[6].lower().count('kupo') == 1
               and 'kupo' not in got[4].lower() and got[8].lower().count('kupo') == 1)
-        check('D6: the box order and content the repo tests check are kept (Apprentice 3 boxes, I 2/4, Journeyman, Master, catch-up, II 2/4)',
-              got[3].count('\n|\n') == 2 and "Apprentice's Writ" in got[3].split('\n|\n')[0] and 'Proficiency I 2/4' in got[4]
+        check('D6: the box order and content the repo tests check are kept (Apprentice 4 boxes, I 2/4, Journeyman, Master, catch-up, II 2/4)',
+              got[3].count('\n|\n') == 3 and "Apprentice's Writ" in got[3].split('\n|\n')[0] and 'Proficiency I 2/4' in got[4]
               and "Journeyman's Writ" in got[5].split('\n|\n')[0] and "Master's Writ" in got[6].split('\n|\n')[0]
               and 'filing your training papers' in got[7].split('\n|\n')[0] and 'II 2/4' in got[7].split('\n|\n')[-1] and got[9] == 0)
         check('D6: the Apprentice\'s box 2 is unchanged', 'Whatever job you take up, the Writ unlocks its\n{color:gold}Proficiency{color:none}: your weapons and armour fight\nthe way that job does, whatever you wield!' in got[3])

@@ -428,7 +428,7 @@ class ProficiencyRulesTest(unittest.TestCase):
 
     def test_montblanc_speech(self):
         self.run_lua('''
-          local b = P.speech(0, 1); assert(#b == 3 and b[1]:find("Apprentice's Writ", 1, true))
+          local b = P.speech(0, 1); assert(#b == 4 and b[1]:find("Apprentice's Writ", 1, true))
           b = P.speech(1, 2); assert(#b == 1 and b[1]:find('Proficiency I 2/4', 1, true))
           b = P.speech(4, 5); assert(b[1]:find("Journeyman's Writ", 1, true))
           b = P.speech(8, 9); assert(b[1]:find("Master's Writ", 1, true))
