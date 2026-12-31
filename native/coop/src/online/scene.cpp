@@ -124,6 +124,7 @@ bool scene_apply(scene& s, const record& r)
         s.area = r.area;
         memset(static_cast<void*>(s.units), 0, sizeof(s.units));
         memset(s.gear, 0, sizeof(s.gear));
+        memset(static_cast<void*>(s.members), 0, sizeof(s.members));
         s.count = 0;
         return true;
     case REC_UNIT_IN:
@@ -161,6 +162,9 @@ bool scene_apply(scene& s, const record& r)
     case REC_GEAR:
         s.gear[r.gear.member].told = ++s.gears;
         memcpy(s.gear[r.gear.member].worn, r.gear.worn, sizeof(r.gear.worn));
+        return true;
+    case REC_MEMBER:
+        s.members[r.member.member] = {++s.members_told, r.member};
         return true;
     default:
         return false;

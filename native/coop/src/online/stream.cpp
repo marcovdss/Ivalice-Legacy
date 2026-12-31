@@ -138,6 +138,28 @@ void fields(C& c, gear_record& r)
 }
 
 template <typename C>
+void fields(C& c, member_record& r)
+{
+    c(r.member);
+    c(r.mp);
+    c(r.hp);
+    for (float& v : r.stats) {
+        c(v);
+    }
+    c(r.exp);
+    c(r.lp);
+    for (uint8_t& v : r.licences) {
+        c(v);
+    }
+    for (uint8_t& v : r.jobs) {
+        c(v);
+    }
+    c(r.bars);
+    c(r.level);
+    c.ok = c.ok && r.member < GEAR_MEMBERS && r.level >= 1 && r.level <= LEVEL_MOST;
+}
+
+template <typename C>
 void fields(C& c, check_record& r)
 {
     c(r.units);
@@ -256,6 +278,8 @@ void body(C& c, record& r)
         return fields(c, r.leave);
     case REC_GEAR:
         return fields(c, r.gear);
+    case REC_MEMBER:
+        return fields(c, r.member);
     default:
         c.ok = false;
     }

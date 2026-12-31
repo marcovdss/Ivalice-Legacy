@@ -74,7 +74,7 @@ class VisitTest(unittest.TestCase):
         at, n = SETTINGS
         mine = ctypes.string_at(w.image.va(WORKING + at), n)
         self.assertEqual((self.step(), w.calls), (BEGAN, START), 'the files are locked and the world is held before it starts')
-        self.assertEqual(w.begun[0], self.wish['world'][:at] + mine + self.wish['world'][at + n:], "the host's world with this player's settings")
+        self.assertEqual(w.started_with(), self.wish['world'][:at] + mine + self.wish['world'][at + n:], "the host's world with this player's settings")
         self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitStands(1)), (NOTHING, (ON_THE_WAY, 1, 1), 0))
         w.arrives()
         self.assertEqual((self.step(), self.state(), self.d.ILCT_VisitStands(1), self.d.ILCT_VisitStands(2)), (NOTHING, (THERE, 1, 1), 1, 0))

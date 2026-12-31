@@ -12,6 +12,7 @@ TICK_SCALE = 0x1DFE0B4
 FOE_CLASS = 0x00300000
 ACTIVE, HIDDEN = 1, 2
 WORKING, IMAGE_BYTES, PARTY_BYTES, PARTY_MAGIC, SECOND_SET = 0x2164280, 0x56690, 0x8000, 0x05071901, 1 << 12
+KEEP_WEATHER = 0x1261
 U16, U32, F = ctypes.c_uint16, ctypes.c_uint32, ctypes.c_float
 
 
@@ -268,10 +269,17 @@ class World:
     def arrives(self):
         self.image.put_global(JUMP_LOCK, b'\0')
 
+    def started_with(self) -> bytes:
+        """The last world this game started, as the host sent it: without the order to keep its weather."""
+        world = self.begun[-1]
+        assert world[KEEP_WEATHER] == 1
+        return world[:KEEP_WEATHER] + b'\0' + world[KEEP_WEATHER + 1:]
+
     def went(self) -> list:
-        """Every world this game started: its place, and the image without the player's settings."""
+        """Every world this game started: its place, and the image without the player's settings and the order to keep its weather."""
         at, n = SETTINGS
-        return [[struct.unpack_from('<I', w, 0x1244)[0], hashlib.sha256(w[:at] + w[at + n:]).hexdigest()] for w in self.begun]
+        assert all(w[KEEP_WEATHER] == 1 for w in self.begun)
+        return [[struct.unpack_from('<I', w, 0x1244)[0], hashlib.sha256(w[:KEEP_WEATHER] + b'\0' + w[KEEP_WEATHER + 1:at] + w[at + n:]).hexdigest()] for w in self.begun]
 
     def own(self) -> str:
         """What would be kept of this world now, without the player's settings."""
@@ -295,13 +303,15 @@ class World:
     def number(self, unit: int, amount: int, heals: int = 0, mp: int = 0):
         self.hook(3, rcx=self.names[unit].actor, rdx=amount & 0xFFFFFFFF, r8=heals, r9=mp)
 
-    def hit(self, caster: int, target: int, action: int, result: int = 0, numbers=(), late=()):
-        """The game's hit 0x307300. `numbers` before the outcome, as with the Forge, `late` after it, as the game does it."""
+    def hit(self, caster: int, target: int, action: int, result: int = 0, numbers=(), late=(), falls=None):
+        """The game's hit 0x307300. `numbers` before the outcome, as with the Forge, `late` after it, as the game does it. `falls`: EXP and LP."""
         a, b = self.names[caster].actor, self.names[target].actor
         slot = ctypes.create_string_buffer(struct.pack('<QI', 0, 0xABCD0000 | result), 32)
         self.hook(1, rcx=action, rdx=a, r8=b)
         for n in numbers:
             self.number(*n)
+        if falls:
+            self.hook(6, rcx=self.units[target]['number'], rdx=falls[0], r8=falls[1])
         self.hook(2, rdi=a, rbx=b, r15=action, r14=ctypes.addressof(slot), r13=0, rax=0)
         for n in late:
             self.number(*n)

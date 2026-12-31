@@ -16,6 +16,7 @@
 #include "online/net_module.h"
 #include "online/password_file.h"
 #include "online/mirror.h"
+#include "online/member.h"
 #include "online/mod_check.h"
 #include "online/own.h"
 #include "online/roster.h"
@@ -26,6 +27,7 @@
 #include "online/scene.h"
 #include "online/unit_facts.h"
 #include "online/text.h"
+#include "online/units_here.h"
 #include "online/visit.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
@@ -344,6 +346,7 @@ void close_session()
     own_clear();
     roster_clear();
     gear_clear();
+    member_skip();
     mods_clear();
     listen(false);
     g_mirrored = {};
@@ -1012,6 +1015,12 @@ void wait_with_host(bool shown, uint64_t now)
     }
 }
 
+bool area_is_shown(session::game_reader& r)
+{
+    uint32_t location = 0;
+    return area_here(r, &location) && location == g_scene.area.location;
+}
+
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
 void show_world(uint64_t now)
 {
@@ -1025,6 +1034,9 @@ void show_world(uint64_t now)
                                     {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
                                      unit_facts::WAIT_COMMAND + slide}};
         const bool follow = foes_held();
+        if (area_is_shown(r)) {
+            member_follow(r, g_scene, member_calls_at(g_image));
+        }
         shown = mirror_step(r, g_scene, calls, now, follow, &g_mirrored);
         if (shown) {
             if (follow) {
@@ -1040,6 +1052,7 @@ void show_world(uint64_t now)
     if (!shown) {
         show_skip(g_scene);
         gear_skip();
+        member_skip();
     }
     g_showing = shown;
     g_dirty = g_dirty || !same(before, g_mirrored);

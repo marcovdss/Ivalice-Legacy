@@ -24,6 +24,7 @@ enum record_kind : uint8_t {
     REC_STILL = 14,     // why the host's world stands still
     REC_LEAVE = 15,     // who waits at an exit
     REC_GEAR = 16,      // from a friend: what they chose
+    REC_MEMBER = 17,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -39,6 +40,9 @@ constexpr uint8_t NO_SLOT = 0xFF;
 constexpr uint32_t GEAR_SLOTS = 6;
 constexpr uint16_t NO_GEAR_SLOT = 0xFFFE;   // that game has no second accessory
 constexpr uint32_t GEAR_MEMBERS = 40;
+constexpr uint32_t LICENCE_BYTES = 46;
+constexpr uint32_t MEMBER_JOBS = 3;
+constexpr uint8_t LEVEL_MOST = 99;
 
 struct area_record {
     uint32_t location;
@@ -101,6 +105,22 @@ struct gear_record {
     uint16_t worn[GEAR_SLOTS];
 };
 
+// What everything else about a member is counted from.
+struct member_record {
+    uint16_t member;
+    int16_t mp;
+    int32_t hp;
+    float stats[4];         // strength, magick, vitality, speed
+    int32_t exp;
+    int32_t lp;
+    uint8_t licences[LICENCE_BYTES];
+    uint8_t jobs[MEMBER_JOBS];   // first, second, the board that is shown
+    uint8_t bars;           // of Mist
+    uint8_t level;
+    uint8_t reserved;
+};
+static_assert(sizeof(member_record) == 84);
+
 struct check_record {
     uint16_t units;
     uint32_t sum;
@@ -120,6 +140,7 @@ enum number_how : uint8_t { NUMBER_HEALS = 1, NUMBER_MP = 2, NUMBER_OVER_CASTER 
 constexpr uint32_t HIT_NUMBERS = 4;
 constexpr uint16_t HIT_RESULT = 0x0FFF;       // NOTADDR: the outcome, and above it the game's own bits for a combo, a critical and the like
 constexpr uint16_t NO_RESULT = 0xFFFF;
+constexpr uint16_t ACTION_FALL = 0xFFFF;      // NOTADDR: a hit without a caster whose two numbers are the EXP and LP of a fallen foe
 
 struct hit_number {
     int32_t amount;
@@ -200,6 +221,7 @@ struct record {
         leave_record leave;
         hit_record hit;
         gear_record gear;
+        member_record member;
     };
 };
 

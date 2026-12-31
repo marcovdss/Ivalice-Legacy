@@ -115,6 +115,13 @@ class ShownTest(HitsCase):
         self.assertEqual(sorted(self.frame()), sorted([f'effect {me} {foe} 5', f'flinch {me} {foe} 96', f'number {self.name(FOE2)} -8 0 0',
                                                        *[f'number {foe} -{k} 0 0' for k in range(1, 7)]]), 'none is lost')
 
+    def test_the_exp_of_a_fallen_foe_comes_after_the_hit(self):
+        me, foe = self.name(ME), self.name(FOE)
+        self.host.hit(ME, FOE, ATTACK, numbers=[(FOE, -8)], falls=(120, 3))
+        self.assertEqual(self.frame(), [], 'both wait for the blow')
+        self.blow(ME, FOE)
+        self.assertEqual(self.frame(), [f'effect {me} {foe} 5', f'flinch {me} {foe} 96', f'number {foe} -8 0 0', f'fall {foe} 120 3'])
+
     def test_many_at_once(self):
         for _ in range(3):
             for k in (FOE, FOE2, 1, 2, 3):

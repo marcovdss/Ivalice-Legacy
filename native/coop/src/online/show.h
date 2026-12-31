@@ -20,6 +20,7 @@ struct show_calls {
     void (*flinch)(uintptr_t caster, uintptr_t target, uint16_t action);
     void (*gear)(uintptr_t unit, uint32_t what, uint32_t bits);
     void (*strokes)(uint32_t caster_handle, uint32_t count);                             // "2 hits" and so on
+    void (*fall)(uint32_t handle, int32_t exp, int32_t lp);
 };
 show_calls show_calls_at(uintptr_t image_base);
 

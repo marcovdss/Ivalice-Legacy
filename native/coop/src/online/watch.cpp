@@ -5,6 +5,7 @@
 
 #include "online/gear.h"
 #include "online/hits.h"
+#include "online/member.h"
 #include "online/scene.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
@@ -48,6 +49,7 @@ struct watch {
     party_record party;
     bool gear_told[GEAR_MEMBERS];
     uint16_t gear[GEAR_MEMBERS][GEAR_SLOTS];
+    member_record members[GEAR_MEMBERS];   // level 0 = not told
     told_unit units[UNITS_MAX];
     uint32_t left_out;
     uint64_t scan_at;
@@ -332,6 +334,18 @@ void tell_gear(game_reader& r, teller& t)
     }
 }
 
+void tell_members(game_reader& r, teller& t)
+{
+    for (const uint16_t member : g_watch.party.roster) {
+        record m = {};
+        if (member < GEAR_MEMBERS && member_here(r, member, &m.member) && memcmp(&g_watch.members[member], &m.member, sizeof(m.member)) != 0) {
+            m.kind = REC_MEMBER;
+            g_watch.members[member] = m.member;
+            t.tell(t.self, m);
+        }
+    }
+}
+
 void tell_check(teller& t)
 {
     record c = {};
@@ -422,6 +436,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);
+            tell_members(r, t);
             scan(r, t);
         }
     } else if (now - g_watch.party_at >= WATCH_PARTY_MS) {

@@ -11,6 +11,7 @@
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/leave.h"
+#include "online/member.h"
 #include "online/mirror.h"
 #include "online/mod_check.h"
 #include "online/own.h"
@@ -390,6 +391,7 @@ static constexpr online::show_calls FAKE_SHOW = {
     [](uintptr_t caster, uintptr_t target, uint16_t action) { shown("flinch %x %x %x\n", handle_of(caster), handle_of(target), action); },
     [](uintptr_t unit, uint32_t what, uint32_t bits) { shown("gear %x %u %x\n", handle_of(unit), what, bits); },
     [](uint32_t caster, uint32_t count) { shown("strokes %x %u\n", caster, count); },
+    [](uint32_t handle, int32_t exp, int32_t lp) { shown("fall %x %d %d\n", handle, exp, lp); },
 };
 
 void ILCT_ShowBlow(uint64_t caster, uint64_t target, uint64_t now) { online::show_blow(static_cast<uintptr_t>(caster), static_cast<uintptr_t>(target), now); }
@@ -585,6 +587,12 @@ void ILCT_SecondGear(uint64_t at, uint32_t kept)
     words[online::WORD_GEAR_KEPT] = kept;
 }
 
+void ILCT_MemberSkip(void) { online::member_skip(); }
+void ILCT_MemberFollow(uint64_t image, const online::member_calls* calls)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::member_follow(r, g_mirror_scene, *calls);
+}
 void ILCT_GearClear(void) { online::gear_clear(); }
 void ILCT_GearSkip(void) { online::gear_skip(); }
 

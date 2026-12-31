@@ -186,6 +186,10 @@ void show(game_reader& r, const pair& p, const hit_record& h, const show_calls& 
     if (p.target == 0) {
         return;
     }
+    if (h.action == ACTION_FALL && h.count == 2) {
+        calls.fall(p.target_handle, h.numbers[0].amount, h.numbers[1].amount);
+        return;
+    }
     if (h.result != NO_RESULT && p.caster != 0) {
         to_the_action(r, p, h);
         result(r, p, h, calls);
@@ -205,6 +209,17 @@ pair pair_of(const hit_record& h)
     p.target = mirror_actor(h.target, &p.target_handle);
     p.caster = mirror_actor(h.caster, &p.caster_handle);
     return p;
+}
+
+// The EXP comes after the number that brought it.
+bool waits_for_its_hit(const hit_record& h, uint32_t kept)
+{
+    for (uint32_t i = 0; i < kept && h.action == ACTION_FALL; ++i) {
+        if (g_waiting[i].hit.target == h.target) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void take(const scene& s, uint64_t now)
@@ -230,6 +245,7 @@ show_calls show_calls_at(uintptr_t image_base)
     c.flinch = reinterpret_cast<decltype(c.flinch)>(FLINCH + slide);
     c.gear = reinterpret_cast<decltype(c.gear)>(GEAR + slide);
     c.strokes = reinterpret_cast<decltype(c.strokes)>(STROKES + slide);
+    c.fall = reinterpret_cast<decltype(c.fall)>(bf::FN_KILL_POPUP + slide);
     return c;
 }
 
@@ -256,7 +272,7 @@ void show_step(game_reader& r, const scene& s, const show_calls& calls, uint64_t
         const waiting w = g_waiting[i];
         const pair p = pair_of(w.hit);
         const bool with_a_blow = w.hit.result != NO_RESULT && p.caster != 0 && p.target != 0;
-        if (with_a_blow && !landed(p.caster, p.target) && now - w.since < HIT_WAITS_MS) {
+        if ((with_a_blow && !landed(p.caster, p.target) && now - w.since < HIT_WAITS_MS) || waits_for_its_hit(w.hit, kept)) {
             g_waiting[kept++] = w;
         } else {
             show(r, p, w.hit, calls);

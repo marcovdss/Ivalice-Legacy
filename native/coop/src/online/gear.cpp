@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "online/friends.h"
+#include "online/member.h"
 #include "online/roster.h"
 #include "online/units_here.h"
 #include "online/visit.h"
@@ -21,7 +22,6 @@ constexpr uint32_t REC_SLOTS = 5;
 constexpr uint32_t SECOND = 5;                 // Second Accessory's own number for its slot
 constexpr uint32_t PARTY_LIST = 0x5A7E;        // u16[9] party ids in the battle state
 constexpr uint32_t MODELS_LATER = 1;
-constexpr uint32_t REC_KIND = 0x05;            // u8, 0 = a member of the party
 constexpr uint16_t NOTHING = 0xFFFF;
 constexpr uint16_t BARE_HANDS = 0x1000;        // NOTADDR: a content id
 constexpr uint32_t OWNED = 1;                  // which count `add` changes
@@ -44,7 +44,7 @@ struct waiting {
     uint16_t worn[GEAR_SLOTS];
 };
 
-struct member_here {
+struct followed {
     bool known;
     uint32_t told;          // the last word of the host that was done
     uint16_t worn[GEAR_SLOTS];
@@ -52,20 +52,9 @@ struct member_here {
 
 waiting g_wishes[GEAR_MEMBERS];
 bool g_any_wish = false;
-member_here g_here[GEAR_MEMBERS];
+followed g_here[GEAR_MEMBERS];
 uint64_t g_next = 0;
 uint32_t g_bodies = 0;      // tries left
-
-uintptr_t record_of(session::game_reader& r, uint16_t member)
-{
-    uintptr_t battle = 0;
-    uint8_t kind = 0;
-    if (member >= GEAR_MEMBERS || !r.ptr(r.global(gf::BATTLE_STATE_PTR), &battle) || battle == 0) {
-        return 0;
-    }
-    const uintptr_t at = battle + gf::MEMBER_RECORDS + uintptr_t{member} * gf::MEMBER_RECORD_SIZE;
-    return r.u8(at + REC_KIND, &kind) && kind == 0 ? at : 0;
-}
 
 uintptr_t place_of(uintptr_t record, uint16_t member, uint32_t slot)
 {
@@ -180,7 +169,7 @@ gear_calls gear_calls_at(uintptr_t image)
 
 bool gear_here(session::game_reader& r, uint16_t member, uint16_t* worn)
 {
-    const uintptr_t record = record_of(r, member);
+    const uintptr_t record = member_record_at(r, member);
     if (record == 0 || !r.read(record + REC_WORN, worn, sizeof(uint16_t) * REC_SLOTS)) {
         return false;
     }
@@ -250,7 +239,7 @@ void gear_follow(session::game_reader& r, const scene& s, const gear_calls& c, u
         if (member >= GEAR_MEMBERS || !gear_here(r, member, worn)) {
             continue;
         }
-        member_here& h = g_here[member];
+        followed& h = g_here[member];
         const scene_gear& host = s.gear[member];
         if (h.known && h.worn[SECOND] == NO_GEAR_SLOT && worn[SECOND] != NO_GEAR_SLOT) {
             h.told = 0;   // still this player's own accessory
@@ -273,7 +262,7 @@ void gear_follow(session::game_reader& r, const scene& s, const gear_calls& c, u
             if (!party_may_change(r)) {
                 continue;
             }
-            wear(c, record_of(r, member), member, worn, host.worn);
+            wear(c, member_record_at(r, member), member, worn, host.worn);
             gear_here(r, member, h.worn);
             note("online: the host's gear for member ", member, host.worn);
         }

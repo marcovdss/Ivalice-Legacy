@@ -18,6 +18,7 @@ hit_record g_hits[KEPT];
 uint32_t g_count = 0;
 hit_record g_open;
 uint32_t g_open_serial = 0;      // 0 none
+hit_record g_fall;               // told after the hit that did it, target 0 = none
 
 void add(const hit_record& h)
 {
@@ -31,6 +32,10 @@ void close_open()
     if (g_open_serial != 0) {
         add(g_open);
         g_open_serial = 0;
+    }
+    if (g_fall.target != 0) {
+        add(g_fall);
+        g_fall.target = 0;
     }
 }
 
@@ -77,6 +82,18 @@ void note(uint32_t msg, const bl::hook_payload& p, uint32_t slot)
     case bl::EV_HIT_NUMBER:
         number(p);
         break;
+    case bl::EV_KILL: {
+        hit_record h = anew(p.actor, 0, ACTION_FALL);
+        h.count = 2;
+        h.numbers[0].amount = p.value;
+        h.numbers[1].amount = p.value2;
+        if (g_open_serial != 0 && g_fall.target == 0) {
+            g_fall = h;
+        } else {
+            add(h);
+        }
+        break;
+    }
     case bl::EV_HIT_END:
         close_open();
         break;
@@ -95,6 +112,7 @@ void hits_listen(bool on)
         AcquireSRWLockExclusive(&g_lock);
         g_count = 0;
         g_open_serial = 0;
+        g_fall.target = 0;
         ReleaseSRWLockExclusive(&g_lock);
     }
 }

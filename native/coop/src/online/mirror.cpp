@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "hud/snapshot_facts.h"
+#include "online/member.h"
 #include "online/own.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
@@ -195,7 +196,9 @@ void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint
     if (u.told == 0 || !read_values(r, battle, scale, &now)) {
         return;
     }
-    keep(battle + sf::REC_LEVEL, now.level, want.level);
+    if (member_record_at(r, u.who.member) == 0) {
+        keep(battle + sf::REC_LEVEL, now.level, want.level);   // a member's comes with MEMBER
+    }
     keep(battle + sf::REC_HP_MAX, now.hp_max, want.hp_max);
     keep(battle + REC_MP_MAX, now.mp_max, want.mp_max);
     keep(battle + REC_MP, now.mp, want.mp);
