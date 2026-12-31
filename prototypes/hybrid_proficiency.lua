@@ -97,7 +97,7 @@ H.LINES = {
             [4] = 'Using a healing item on an ally heals every other ally for 35% of the heal, adds 5% of it to their MP and heals you for 5% of max HP'}}},
   -- 11 Cannoneer (Lancer + Gunner)
   {line = 'Siege',
-   {'hit', {'firstHit'}, 'Your first hit on each foe', 's', {{'strip', {'protect'}}, {'ally', 'bravery', h},
+   {'hit', {'firstHit'}, 'Your first hit on each foe', 's', {{'strip', {'protect'}}, {'otherAlly', 'bravery', h},
      {'strip', {'shell'}, f = 2}, {'dmg', {15, 15, 15, 25}, f = 3}}},
    {'hit', {'buffless', 'about'}, 'Hits on an unbuffed foe about to act', 'p', {{'push', {10, 10, 10, 15}},
      {'foe', 'silence', h, f = 2}, {'dmg', 15, f = 3}}},
@@ -1076,7 +1076,7 @@ local function apply(fx, ev, s, m, a, L, add, push, other)
       if type(c.current) == 'number' and type(c.required) == 'number' and c.current > 0 and c.current < c.required
           and c.last == c.current then
         a.chargeTo = math.max(1, math.min(a.chargeTo or c.current, c.current) - math.floor(c.required * v / 100))
-      end
+      elseif s.winding and foe then other(a, {op = 'push', unit = foe, fraction = v / 100}) end
     elseif foe then other(a, {op = 'push', unit = foe, fraction = v / 100}) end
   elseif op == 'pushOther' then
     local f = s.foes and s.foes[1]

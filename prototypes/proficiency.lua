@@ -267,6 +267,8 @@ rules[M.JOB.gunner] = {hit = function(s, a)
   if frac > 0 and c and int(c.current, 1, 0x7FFFFFFF) and int(c.required, 1, 0x7FFFFFFF)
       and c.current < c.required and c.last == c.current then
     a.chargeTo = math.max(1, c.current - math.floor(c.required * frac))
+  elseif frac > 0 and s.winding then
+    other(a, {op = 'push', unit = s.target, fraction = frac})
   end
   if L[1] >= 3 and s.foes[1] then other(a, {op = 'push', unit = s.foes[1].address, fraction = 0.05}) end
 end}
