@@ -119,10 +119,15 @@ struct lr_inputs {
     uint8_t overlay_live;
     uint8_t field_open;
     uint8_t menu_closed;    // no seat menu, selector, stock frontend or native screen; unreadable counts as open
+    uint8_t join_question;  // a friend waits for the host's answer
 };
+constexpr bool p1_lr_free(const lr_inputs& in)
+{
+    return in.active != 0 && in.overlay_live != 0 && in.field_open != 0 && in.menu_closed != 0;
+}
 constexpr bool p1_lr_owned(const lr_inputs& in)
 {
-    return in.active != 0 && in.target_info != 0 && in.overlay_live != 0 && in.field_open != 0 && in.menu_closed != 0;
+    return p1_lr_free(in) && (in.target_info != 0 || in.join_question != 0);
 }
 
 constexpr uint64_t PULSE_MS = 65;              // one ring sample and one frame at least

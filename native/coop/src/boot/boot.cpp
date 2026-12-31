@@ -12,6 +12,7 @@
 #include "input/input_service.h"
 #include "movement/movement.h"
 #include "online/online.h"
+#include "online/join_prompt.h"
 #include "online/mod_check.h"
 #include "online/password_file.h"
 #include "online/save_lock.h"
@@ -984,6 +985,7 @@ DWORD WINAPI init_main(void*)
             }
             online::log_changes();
             online::tell_questions(now);
+            online::ask_on_screen(now);
             log_beat(watch);
             diag::beat_end(beat_started);
         }

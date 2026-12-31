@@ -839,7 +839,7 @@ class ModelTest(unittest.TestCase):
     def test_a_question_from_online_fits_and_passes_every_filter(self):
         lines = [make_line(1, cls=LK_NOTICE, actor=b'M' * 23, body=b'M', flags=LF_IMPORTANT, categories=CAT_SYSTEM, seats=0, dot=0),
                  make_line(2, cls=LK_NOTICE, actor=b'', flags=LF_IMPORTANT, categories=CAT_SYSTEM, seats=0, dot=0)]
-        want = ['M' * 24 + ' wants to join', 'Answer in the Mod Menu, Co-op, Online']
+        want = ['M' * 24 + ' wants to join', 'Answer on screen or in Mod Config']
         self.assertEqual([text(self.d, line) for line in lines], want)
         for line in lines:
             self.assertTrue(all(self.d.ILCT_BlPasses(ctypes.byref(line), f, 1) for f in range(5)))

@@ -23,6 +23,8 @@ inline void step(source from)
 // Any thread but the game's. 0 = queued, or an ilc_error. `local_route`: the LOCAL route is allowed.
 int32_t request(const ilc_online_command& command, bool local_route);
 void get(ilc_online* out);   // the header is the caller's
+// Not the game's thread. Who has waited longest for the host's answer, 0 = nobody.
+uint32_t first_asker(uint8_t name[ILC_ONLINE_NAME_MAX]);
 
 // FF12Hcleanup: tells the others and refuses everything after. Waits at most SHUT_DOWN_WAIT_MS for a running step.
 void shut_down();

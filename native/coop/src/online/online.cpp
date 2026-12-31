@@ -1252,6 +1252,15 @@ int32_t request(const ilc_online_command& command, bool local_route)
     return post(r);
 }
 
+uint32_t first_asker(uint8_t name[ILC_ONLINE_NAME_MAX])
+{
+    AcquireSRWLockExclusive(&g_lock);
+    const asker a = g_questions[0];
+    ReleaseSRWLockExclusive(&g_lock);
+    memcpy(name, a.name, sizeof(a.name));
+    return a.peer;
+}
+
 void get(ilc_online* out)
 {
     AcquireSRWLockExclusive(&g_lock);

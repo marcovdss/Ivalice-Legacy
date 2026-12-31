@@ -513,7 +513,7 @@ void build(const line& l, runs& r, bool status_words)
             put(r, l.body, tone);
             put(r, l.extra[0] != '\0' ? l.extra : " wants to join", tone);
         } else {
-            put(r, "Answer in the Mod Menu, Co-op, Online", tone);
+            put(r, "Answer on screen or in Mod Config", tone);
         }
         break;
     default:

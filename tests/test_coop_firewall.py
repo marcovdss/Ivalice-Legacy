@@ -58,7 +58,7 @@ Policy = S('Policy', [('p1_mask', u32), ('other_mask', u32), ('flags', u32), ('r
 P1_IN = ('replacement', 'menu_open', 'target_page', 'leader_selector', 'driver', 'confirm_edge', 'cancel_edge',
          'prompt_state', 'target_info', 'target_info_due', 'confirm_native')
 P1Inputs = S('P1Inputs', [(n, u8) for n in P1_IN])
-LR_IN = ('active', 'target_info', 'overlay_live', 'field_open', 'menu_closed')
+LR_IN = ('active', 'target_info', 'overlay_live', 'field_open', 'menu_closed', 'join_question')
 LrInputs = S('LrInputs', [(n, u8) for n in LR_IN])
 LAYOUTS = [FwRecord, MenuReport, BeatInputs, Counters, DebugView, PolicyInputs, Contract, Policy, P1Inputs, LrInputs]
 Ctx = iso.Ctx
@@ -416,7 +416,9 @@ class TargetDpadRuleTest(unittest.TestCase):
             return d.ILCT_FwLrOwned(ctypes.byref(li))
 
         self.assertEqual(owned(), 1)
-        for name in LR_IN:
+        self.assertEqual((owned(target_info=0), owned(join_question=0)), (1, 1), 'either of our two uses is enough')
+        self.assertEqual(owned(target_info=0, join_question=0), 0)
+        for name in ('active', 'overlay_live', 'field_open', 'menu_closed'):
             self.assertEqual(owned(**{name: 0}), 0, f'{name} off: D-Left and D-Right stay stock')
 
 

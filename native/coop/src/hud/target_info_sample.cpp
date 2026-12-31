@@ -10,6 +10,7 @@
 #include "ilc/bridge_abi.h"
 #include "input/edge_history.h"
 #include "menu/model.h"
+#include "online/join_prompt.h"
 #include "patch/patch_engine.h"
 #include "session/reader.h"
 #include "submit/submit.h"
@@ -626,7 +627,7 @@ void read_presses(uint8_t press[SNAP_SEATS])
         }
         const uint32_t left = k == 0 ? d.pad_pressed & ilc_pad_bit(ILC_PAD_DPAD_LEFT)
                                      : d.act_pressed & (1u << ILC_ACTION_MENU_LEFT);
-        if (left == 0) {
+        if (left == 0 || (k == 0 && online::prompt_owns_dpad())) {
             continue;
         }
         frontend::seat_view sv;

@@ -28,6 +28,7 @@
 #include "online/stream.h"
 #include "online/text.h"
 #include "online/visit.h"
+#include "online/join_prompt.h"
 #include "online/save_lock.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
@@ -40,6 +41,22 @@
 using namespace ilc;
 
 extern "C" {
+
+// `held`: 1 yes, 2 no. Out: shown, owns the D-pad, percent of yes, percent of no. Returns the answer; peer 0 and now 0 start over.
+int32_t ILCT_JoinPrompt(uint32_t peer, uint32_t open, uint32_t held, uint64_t now, int32_t out[4])
+{
+    static online::prompt_state s;
+    if (now == 0) {
+        s = {};
+    }
+    const online::prompt_in in = {peer, static_cast<uint8_t>(open), static_cast<uint8_t>(held & 1), static_cast<uint8_t>(held >> 1), 0};
+    const online::prompt_out o = online::prompt_step(s, in, now);
+    out[0] = o.shown;
+    out[1] = s.owns;
+    out[2] = static_cast<int32_t>(o.yes * 100.0f);
+    out[3] = static_cast<int32_t>(o.no * 100.0f);
+    return o.answer;
+}
 
 void ILCT_OnlineForceReady(int32_t forced) { online::test_force_ready(forced); }
 void ILCT_OnlineForceWorld(int32_t forced) { online::test_force_world(forced); }

@@ -10,6 +10,7 @@
 #include "interaction/interaction.h"
 #include "interaction/interaction_facts.h"
 #include "isolation/isolation.h"
+#include "online/join_prompt.h"
 #include "overlay/overlay.h"
 #include "runtime/options.h"
 #include "session/reader.h"
@@ -55,6 +56,7 @@ struct core {
     uint8_t guest_devices;
     uint8_t prompt_ready;
     uint8_t prompt_foe;
+    uint8_t dpad_free;
     uint32_t prompt_why;
     uint64_t prompt_ms;        // ready without the grace, 0 none
     uint64_t prompt_any_ms;    // non-foe prompt highlighted, P1 armed or not, 0 none
@@ -347,6 +349,8 @@ fw_record beat(const beat_inputs& in, uint64_t now)
     li.overlay_live = in.overlay_live;
     li.field_open = in.field_open;
     li.menu_closed = !native_menu && m.p1_open == 0 && m.leader_selector == 0 && in.stock_frontend == 0 ? 1 : 0;
+    li.join_question = online::prompt_owns_dpad() ? 1 : 0;
+    g.dpad_free = p1_lr_free(li) ? 1 : 0;
     if (p1_lr_owned(li)) {
         rec.p1_mask |= M_HORIZONTAL;
         if ((in.pad_pressed[0] & ilc_pad_bit(ILC_PAD_DPAD_LEFT)) != 0) {
@@ -564,6 +568,11 @@ uint32_t p1_prompt_why()
 bool p1_prompt_near()
 {
     return g.prompt_near != 0;
+}
+
+bool p1_dpad_free()
+{
+    return g.dpad_free != 0;
 }
 
 uint32_t decide_button()

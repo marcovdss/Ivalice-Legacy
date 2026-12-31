@@ -909,14 +909,16 @@ Online play is still early. Up to three friends join one host, over Steam or a l
   their own to join from the title.
 - **The password** is the text after `password =` in `IvaliceLegacy-Password.txt` in the game folder. Host and friends
   write the same text.
-- **The host answers for each friend.** "Let in: play only" gives a friend a character to play. "Let in: also people,
-  doors and shops" lets them talk, trade and open doors too. The host can change that later or remove a friend.
+- **The host answers for each friend.** The question shows at the top of the screen while no menu is open: hold Right on
+  the D-pad to let them in, or Left for no (Y and N on a keyboard). A friend who is let in this way plays a character.
+  Under Online the host can also let them talk to people, trade and open doors, or remove them again.
 - **One story, one save.** Everyone plays in the host's game, with the host's party, foes, gear and bag. A friend cannot
   save there, and their own saves are never changed. Leaving brings them back to their own game.
 - **Different mods.** Once connected, both games compare the files that change how the game plays. When they differ, the
   battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod and where to get it. Nobody is
   refused and nothing is downloaded.
-- **Not there yet.** A door or chest the host opens stays shut on the friend's screen.
+- **The same area.** Friends see the host's chests, and foes that hide or wait appear for them when they do for the host.
+- **Not there yet.** A door the host opens stays shut on the friend's screen.
 
 ## Separate saves and settings
 

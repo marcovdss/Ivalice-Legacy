@@ -156,6 +156,7 @@ SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/te
             'src/online/perform.cpp', 'src/online/friends.cpp', 'src/online/own.cpp', 'src/online/roster.cpp',
             'src/online/hits.cpp', 'src/online/show.cpp', 'src/online/visit.cpp', 'src/online/still.cpp',
             'src/online/leave.cpp', 'src/online/gear.cpp', 'src/online/foes.cpp', 'src/online/chests.cpp',
+            'src/online/join_prompt.cpp', 'src/overlay/join_scene.cpp',
             'src/online/member.cpp', 'src/online/bag.cpp', 'src/online/lines.cpp', 'src/online/mod_list.cpp', 'src/online/mod_check.cpp']
 NET_HEADER = '../net/include/iln.h'
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))

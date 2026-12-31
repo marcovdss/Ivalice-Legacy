@@ -15,6 +15,7 @@
 #include "hud/snapshot_facts.h"
 #include "hud/target_info_native.h"
 #include "isolation/isolation.h"
+#include "online/join_prompt.h"
 #include "session/game_facts.h"
 #include "hud/battle_log.h"
 #include "hud/party_rows.h"
@@ -29,6 +30,7 @@
 #include "overlay/hide.h"
 #include "overlay/never_draw.h"
 #include "overlay/hud_scene.h"
+#include "overlay/join_scene.h"
 #include "overlay/icons.h"
 #include "overlay/menu_aa.h"
 #include "overlay/scene.h"
@@ -154,6 +156,7 @@ feed::record g_feed;
 hud::target_info::view g_ti;
 hud::battle_log::view g_log;
 states::record g_states;
+online::prompt_view g_asks;
 // The carousel's restarts: when each seat's cursor arrived on its row, when Target Info's target changed.
 struct focus_key {
     uint8_t kind, page, group, cursor;
@@ -190,7 +193,8 @@ struct job {
     uint32_t hud;              // the HUD elements' inputs this frame (hud_have bits)
     uint8_t boss_gauge;
     uint8_t party_on;          // the party list element is switched on
-    uint8_t reserved[2];
+    uint8_t asks;              // a friend wants to join: g_asks
+    uint8_t reserved;
     uint32_t picker_handle;    // the member under the stock leader picker's cursor (0 none)
     uint32_t picker_member;    // its party id (MEMBER_NONE unknown)
     float alpha;
@@ -251,6 +255,9 @@ void run_job(void* arg)
         in.ti_since = g_ti_since;
         g_batch.alpha = j.alpha;
         j.hud_out = hud_scene::compose(g_batch, in);
+        if (j.asks != 0) {
+            join_question(g_batch, g_asks, j.boss_gauge != 0);
+        }
     }
     const uint32_t card_from = g_batch.count();
     if (j.test_card != 0) {
@@ -1228,6 +1235,7 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
     j.hud = hud_presentable(epoch, now, j.menus != 0, j.menus != 0, &j.boss_gauge);
     // The party list element's switch: off, the list draws nothing, so the vanilla panel is never hidden.
     j.party_on = hud::party_rows::enabled() ? 1 : 0;
+    j.asks = online::prompt_shown(&g_asks, now) ? 1 : 0;
     j.picker_handle = picker_handle(now);
     j.picker_member = j.picker_handle != 0 ? __atomic_load_n(&g_picker_member, __ATOMIC_RELAXED)
                                            : uint32_t{sf::MEMBER_NONE};

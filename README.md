@@ -82,9 +82,9 @@ when the window loses focus, and one key ends co-op immediately. The page warns 
 co-op and can put them right. Solo play works as before.
 
 Online play works over Steam or a local network and is still early. The host picks Host Game and a friend picks Join
-Game, on the title screen or in the Mod Menu. Both write the same password in `IvaliceLegacy-Password.txt` in the game
-folder. The host decides what each friend may do, a friend's own save is never changed, and the game tells both when
-their mods don't match.
+Game, on the title screen or in the Mod Menu, and the host lets them in with a held button. Both write the same password
+in `IvaliceLegacy-Password.txt` in the game folder. The host decides what each friend may do, a friend's own save is
+never changed, and the game tells both when their mods don't match.
 
 With co-op on, Legacy draws its own HUD (second screenshot): a command window per seat along the bottom, the party
 list, Target Info and a colour-coded battle log. Damage dealt is amber, damage taken red, healing green, buffs blue,
@@ -186,7 +186,7 @@ tests. The Lua tests need [Lupa](https://pypi.org/project/lupa/).
 
 ## Planned
 
-- Chests, doors and licenses for online friends
+- Doors and cutscenes for online friends
 - A reworked Clan Centurio
 - Job armour lines and more gear with real trade-offs
 - Monster family signatures for every family

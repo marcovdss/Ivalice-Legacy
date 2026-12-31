@@ -79,6 +79,8 @@ enum prompt_block : uint32_t {
     PB_FOE = 0x20,
 };
 uint32_t p1_prompt_why();
+// Co-op thread, this beat: player 1 is in the field, our HUD is on screen and no menu wants Left or Right.
+bool p1_dpad_free();
 // Whether or not P1's buttons are withheld: P1's A then went to the prompt.
 bool p1_prompt_near();
 // Any thread; the vanilla block alone does not count. No epoch check: a stalled co-op thread leaves the last record.

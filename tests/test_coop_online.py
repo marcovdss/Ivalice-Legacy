@@ -199,7 +199,7 @@ class OnlineSessionTest(OnlineCase):
     def test_a_question_is_told_in_the_battle_log(self):
         host, friend = self.open(), self.game()
         name = 'Party One of Twenty-Four'
-        lines = [f'{name} wants to join', 'Answer in the Mod Menu, Co-op, Online']
+        lines = [f'{name} wants to join', 'Answer on screen or in Mod Config']
         self.assertEqual(host.do('log_lines', 1000), [])
         friend.connect(self.port, name=name)
         peer = host.wait(lambda s: s['asks'])['asks']
@@ -213,6 +213,26 @@ class OnlineSessionTest(OnlineCase):
         host.wait(lambda s: not s['asks'])
         self.assertEqual(host.do('log_lines', 96000), lines * 2)
         self.assertNotIn('Party One', host.do('log'))
+
+    def test_the_question_on_screen_needs_a_whole_hold(self):
+        dll, out = ctypes.WinDLL(str(coop_dll())), (ctypes.c_int32 * 4)()
+        YES, NO = 1, 2
+
+        def step(now, held=0, peer=7, opened=1):
+            return dll.ILCT_JoinPrompt(peer, opened, held, ctypes.c_uint64(now), out), out[0], out[1]
+
+        self.assertEqual(step(0, peer=0), (0, 0, 0))
+        self.assertEqual([step(t, YES) for t in (10, 1500, 3000)], [(0, 1, 1)] * 3, 'a button that was down before the question')
+        self.assertEqual([step(t, h)[0] for t, h in ((3010, 0), (3020, YES), (3900, YES), (3910, 0), (3920, YES), (4919, YES))], [0] * 6)
+        self.assertEqual((out[2], out[3]), (99, 0))
+        self.assertEqual(step(4920, YES), (YES, 0, 1), 'Right stays ours until it is let go')
+        self.assertEqual((step(5000, YES), step(5010)), ((0, 0, 1), (0, 0, 0)))
+        self.assertEqual(step(7920), (0, 1, 1), 'the answer changed nothing')
+        self.assertEqual([step(t, YES | NO)[0] for t in (7930, 9000)], [0, 0])
+        self.assertEqual([step(t, NO)[0] for t in (9010, 10009, 10010)], [0, 0, NO])
+        self.assertEqual([step(t, NO, peer=8) for t in (10020, 12000)], [(0, 1, 1)] * 2, 'the next friend needs a hold of their own')
+        self.assertEqual([step(t, h, peer=8, opened=o)[:2] for t, h, o in ((12010, 0, 1), (12020, NO, 1), (12900, NO, 0), (13100, NO, 1), (15000, NO, 1))],
+                         [(0, 1), (0, 1), (0, 0), (0, 1), (0, 1)], 'a menu in between starts over')
 
     def test_the_way_back_in_until_the_host_answers(self):
         host, second = self.open(), self.game()
