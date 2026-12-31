@@ -245,5 +245,23 @@
     {"pair": "Ronin", "name": "Last Cup", "element": "water",
      "battle": "Deal {water} water damage worth 2.25 attacks, more for each fallen ally.",
      "menu": "Water damage worth 2.25 attacks, and three quarters more for\neach fallen ally."}
-  ]
+  ],
+  "espers": {
+    "firstRow": 169, "firstId": 41000,
+    "lines": [
+      "Summon Belias. Grants you Bravery, then deals {fire} fire damage.",
+      "Summon Mateus. Slows the foes, then deals {ice} ice damage.",
+      "Summon Adrammelech. Grants you Faith, then deals {lightning} lightning damage.",
+      "Summon Hashmal. Grants you Protect, then deals {earth} earth damage.",
+      "Summon Cúchulainn. Draws the foes' attacks and drains their HP.",
+      "Summon Famfrit. Cures ailments, grants Regen and restores HP.",
+      "Summon Zalera. Slays ordinary foes one by one, but not marks or bosses.",
+      "Summon Shemhazai. Grants you Shell and silences the foes.",
+      "Summon Chaos. Deals {wind} wind damage, and strikes all foes when there are many.",
+      "Summon Zeromus. Below 70% of his HP, strikes harder the more HP he has lost.",
+      "Summon Exodus. Dispels the foes, then deals damage that ignores defense.",
+      "Summon Ultima. Grants you Protect and Shell, then deals {holy} holy damage.",
+      "Summon Zodiark. Grants you Haste, then deals {dark} dark damage."
+    ]
+  }
 }

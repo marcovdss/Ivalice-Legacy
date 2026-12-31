@@ -39,6 +39,8 @@ def check(patch):
         lines = s['menu'].split('\n')
         require(len(lines) == 2 and all(0 < len(x) <= MENU_LINE for x in lines), f"Menu help does not fit: {s['name']}")
         require(len(s['menu']) <= CAROUSEL, f"Menu help does not fit the co-op menu: {s['name']}")
+    for line in patch['espers']['lines']:
+        require(len(re.sub(r'\{\w+\}', '*', line)) <= BATTLE_LINE and '\n' not in line, f"Battle help does not fit: {line}")
     return skills
 
 
@@ -47,8 +49,9 @@ def text(value):
     return b''.join(icon(p) if i % 2 else encode(p) if p else b'' for i, p in enumerate(parts))
 
 
-def append(raw, first, texts):
-    """The help table with `texts` added after its last record, which must be number first - 1."""
+def append(raw, first, texts, rows=None):
+    """The help table with `texts` added after its last record, which must be number first - 1.
+    `rows` = {row: (help number, new text)} of lines that change."""
     require(raw[:4] == b'st2e', 'Expected ST2E help')
     count, stride, start, _, body = struct.unpack_from('<5I', raw, 4)
     require((stride, start) == (4, 32) and body == start + 4 * count, 'Unexpected help layout')
@@ -61,6 +64,10 @@ def append(raw, first, texts):
     grow = 4 * len(texts)
     strings = bytearray(raw[sub + offsets[0]:sub + offsets[-1]])
     at = [o + grow for o in offsets[:-1]]
+    for row, (number, t) in (rows or {}).items():
+        require(ids[row] == number and offsets[:-1].count(offsets[row]) == 1, f'Help row {row} is not the expected one')
+        at[row] = 8 + 4 * count + grow + len(strings)
+        strings += t + b'\0'
     for t in texts:
         at.append(8 + 4 * count + grow + len(strings))
         strings += t + b'\0'
@@ -146,9 +153,10 @@ def reword_lines(raw, words, whole=None):
 
 def build_files(files, patch):
     """{deploy path: bytes} of the changed tables. `files` maps the same archive paths to the current ones."""
-    skills, words = check(patch), patch['words']
+    skills, words, own = check(patch), patch['words'], patch['espers']
+    espers = {own['firstRow'] + i: (own['firstId'] + i, text(line)) for i, line in enumerate(own['lines'])}
     out = {
-        BATTLE_HELP: append(files[BATTLE_HELP], patch['firstBattle'], [text(s['battle']) for s in skills]),
+        BATTLE_HELP: append(files[BATTLE_HELP], patch['firstBattle'], [text(s['battle']) for s in skills], espers),
         MENU_HELP: append(files[MENU_HELP], patch['firstMenu'], [encode(s['menu']) for s in skills]),
         ACTION_NAMES: add_names(reword_names(files[ACTION_NAMES], words), patch['firstName'], [s['name'] for s in skills]),
         LICENSE_NAMES: reword_names(files[LICENSE_NAMES], words),

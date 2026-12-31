@@ -6,7 +6,7 @@ import struct
 from .technicks import help_layout, help_strings
 
 GLYPHS = {' ': 4, '\n': 2, '%': 0x9E, '/': 0xA2, '+': 0xA4, '-': 0xA5, '=': 0xA6, ',': 0xA7, '.': 0xA8,
-          ':': 0xAA, "'": 0xAC, '<': 0xB2, '≥': 0xC4,
+          ':': 0xAA, "'": 0xAC, '<': 0xB2, '≥': 0xC4, 'ú': 0x81,
           **{str(i): 0x85 + i for i in range(10)},
           **{chr(65 + i): 0x20 + i for i in range(26)},
           **{chr(97 + i): 0x3A + i for i in range(26)}}

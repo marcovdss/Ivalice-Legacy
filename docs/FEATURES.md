@@ -490,7 +490,8 @@ Each Esper now helps in its own way. It still uses its element on every foe that
 Esper also breaks big moves. Do not call one whose element the foe is immune to: it strikes for nothing until you
 order it. An Esper that can heal now does so in a fight, at half HP; before, it only healed between fights. Its great
 attack comes in its last 20 seconds, or when you order it. Stats, Mist cost and the time an Esper stays are the
-original ones. Anyone may license any Esper, and none gives its owner a lasting bonus.
+original ones. Anyone may license any Esper, and none gives its owner a lasting bonus. The help line of each summon says
+what that Esper does.
 
 | Esper | Mist | Call it when | What it does by itself |
 |---|---|---|---|

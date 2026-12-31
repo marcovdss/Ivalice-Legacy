@@ -138,7 +138,12 @@ class ClassSkillTextTest(unittest.TestCase):
                 self.assertEqual(after[i], lookup(out[path], i) + b'\0')
         for path, first in ((T.BATTLE_HELP, 322), (T.MENU_HELP, 251)):
             before, after = records(files[path]), records(out[path])
-            self.assertEqual([after[i] for i in range(first)], [before[i] for i in range(first)])
+            own = {PATCH['espers']['firstRow'] + i: x for i, x in enumerate(PATCH['espers']['lines'])} if path == T.BATTLE_HELP else {}
+            kept = [i for i in range(first) if i not in own]
+            self.assertEqual([lookup(out[path], i) for i in kept], [lookup(files[path], i) for i in kept])
+            for i, line in own.items():
+                self.assertEqual(lookup(out[path], i), T.text(line))
+                self.assertTrue(line.startswith('Summon ') and lookup(files[path], i).startswith(T.encode(line.split('.')[0])))
 
     @unittest.skipUnless(os.environ.get('IVALICE_LEGACY_GAME'), 'set IVALICE_LEGACY_GAME')
     def test_an_installed_kit_with_the_new_names_has_every_line(self):
