@@ -131,6 +131,24 @@ def apply_field_corrections(raw, corrections):
     return bytes(out)
 
 
+def add_rows(raw, added):
+    """Append copies of existing rows with a few u16 fields set. The picker skips page and order 0xFF."""
+    start = table_rows(raw)
+    end = start + TABLE_ROWS * TABLE_STRIDE
+    rows = b''
+    for count, extra in enumerate(added):
+        require(extra['row'] == TABLE_ROWS + count and 0 <= extra['copy'] < TABLE_ROWS, 'Added gambit rows must follow the table')
+        row = bytearray(raw[start + extra['copy'] * TABLE_STRIDE:][:TABLE_STRIDE])
+        for offset, value in extra['set']:
+            struct.pack_into('<H', row, offset, value)
+        # Owned gambits are 256 bits in the save, so a further row can never be bought or picked.
+        require(row[22:24] == b'\xff\xff', 'An added gambit row must stay out of the picker')
+        rows += row
+    out = bytearray(raw[:end] + rows + raw[end:])
+    struct.pack_into('<I', out, 4, TABLE_ROWS + len(added))
+    return bytes(out)
+
+
 def build(table, names, help_file, patch):
     """Return the patched gambit table, name table and help file after full validation."""
     pins = patch['sourcePins']
@@ -141,7 +159,7 @@ def build(table, names, help_file, patch):
     require(len({r['nameIndex'] for r in records}) == len(records), 'Repeated gambit name')
     require(len({r['helpIndex'] for r in records}) == len(records), 'Repeated gambit help')
     start = table_rows(table)
-    fixed = apply_field_corrections(table, patch['fieldCorrections'])
+    fixed = add_rows(apply_field_corrections(table, patch['fieldCorrections']), patch.get('addedRows', []))
     for record in records:
         row = start + record['row'] * TABLE_STRIDE
         require(struct.unpack_from('<H', fixed, row + 20)[0] & 0x7FF == record['nameIndex'], 'Gambit name link mismatch')

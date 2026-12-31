@@ -8046,6 +8046,38 @@
    "helpIndex": 254,
    "name": "Foe: targeted by most allies",
    "help": "Target the foe that the most allies are\ntargeting."
+  },
+  {
+   "row": 256,
+   "nameIndex": 255,
+   "helpIndex": 255,
+   "name": "Foe: when own HP < 30%",
+   "help": "Target the foe with the highest max HP when this\ncharacter has less than 30% HP."
+  }
+ ],
+ "addedRows": [
+  {
+   "row": 256,
+   "copy": 255,
+   "set": [
+    [
+     4,
+     16255
+    ],
+    [
+     6,
+     100
+    ],
+    [
+     10,
+     3846
+    ],
+    [
+     20,
+     12543
+    ]
+   ],
+   "reason": "For the Espers only: the highest max HP foe while own HP is below 30%"
   }
  ]
 }

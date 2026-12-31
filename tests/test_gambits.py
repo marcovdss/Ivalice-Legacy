@@ -4,7 +4,7 @@ import struct
 import unittest
 from pathlib import Path
 
-from ivalice_legacy.gambits import (GLYPHS, HELP_BASE, TABLE_ROWS, TABLE_STRIDE, build, encode, replace_help_text,
+from ivalice_legacy.gambits import (GLYPHS, HELP_BASE, TABLE_ROWS, TABLE_STRIDE, add_rows, build, encode, replace_help_text,
                                     replace_names, sha, word_name)
 from ivalice_legacy.technicks import help_strings
 
@@ -78,6 +78,20 @@ class GambitTests(unittest.TestCase):
         self.assertEqual(strings[2], encode('Target a foe whose HP is at least 90% without\nSafety protection.'))
         self.assertEqual(strings[:2], help_strings(self.help)[:2])
 
+    def test_an_added_row_follows_the_table_and_stays_out_of_the_picker(self):
+        source = bytearray(self.table)
+        source[32 + 255 * TABLE_STRIDE + 22:32 + 255 * TABLE_STRIDE + 24] = b'\xff\xff'
+        added = [{'row': 256, 'copy': 255, 'set': [[10, 0x0F06]]}]
+        out = add_rows(bytes(source) + b'tail', added)
+        self.assertEqual(struct.unpack_from('<I', out, 4)[0], 257)
+        self.assertEqual(out[8:-36], bytes(source)[8:])
+        want = bytearray(source[-TABLE_STRIDE:])
+        want[10:12] = b'\x06\x0f'
+        self.assertEqual(out[-36:], bytes(want) + b'tail')
+        for bad in ({'row': 257}, {'copy': 5}, {'set': [[22, 1]]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                add_rows(bytes(source), [{**added[0], **bad}])
+
     def test_changed_source_is_refused(self):
         for key, args in (('table', (self.table + b'\0', self.names, self.help)),
                           ('names', (self.table, self.names + b'\0', self.help)),
@@ -110,8 +124,9 @@ class GambitTests(unittest.TestCase):
 
     def test_shipped_rows_stay_inside_the_save_and_the_picker(self):
         patch = json.loads((Path(__file__).parents[1] / 'patches/gambit_text.json').read_text(encoding='utf-8'))
-        # Row 255 is the empty gambit; owned gambits are one bit per row in the save.
-        self.assertEqual(sorted(r['row'] for r in patch['records']), list(range(255)))
+        # Row 255 has no name; owned gambits are one bit per row in the save, so row 256 stays out of the picker.
+        self.assertEqual(sorted(r['row'] for r in patch['records']), [*range(255), 256])
+        self.assertEqual([r['row'] for r in patch['addedRows']], [256])
         self.assertTrue(all(0 <= c['row'] < 255 and c['offset'] in (6, 8, 10, 12, 14, 16, 18, 22, 24, 26, 28)
                             for c in patch['fieldCorrections']))
         places = [(c['after'] & 0xFF, c['after'] >> 8) for c in patch['fieldCorrections'] if c['offset'] == 22]
