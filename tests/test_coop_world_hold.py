@@ -393,6 +393,26 @@ class WorldHoldTest(unittest.TestCase):
         action, _, kind = struct.unpack('<HHh', uc.mem_read(0x1EEC298, 6))
         self.assertEqual((action, kind >= 0), (WAIT, True), 'the wait command, without the mark of a manual order')
 
+    def test_a_combo_goes_on_with_the_hosts_outcome(self):
+        """The brain's end of a stroke, with the outcome show.cpp left in the action: the next stroke starts there, or the action is over."""
+        self.install()
+        self.emulator(True)
+        brain, swing, run, can, flees, begin, no_targets = (0x308751, 0x3087DD), (0x30FA00, 0x30FA92), 0x307BE0, 0x30C010, 0x253B90, 0x30F760, 0x316D30
+        uc = self.emu.uc
+        for what, outcome, fleeing, goes_on in (('one more', 0x400, 0, True), ('the last', 0, 0, False), ('a critical, the last', 0x800, 0, False), ('the party flees', 0x400, 1, False)):
+            with self.subTest(what):
+                self.unit()
+                uc.mem_write(ACTOR + 0x708, struct.pack('<QIH', ACTOR + 0xBA0, 0x00200013, 0x60))
+                uc.mem_write(ACTOR + 0x6B4, bytes([9, 0, 0, 1, 2]))
+                uc.mem_write(ACTOR + 0x780, struct.pack('<QI', BODY, outcome))
+                uc.mem_write(STACK_AT + 0x28, struct.pack('<Q', BACK))
+                out = self.play(brain[0], brain, swing, RBX=ACTOR, answers={run: 2, can: 1, flees: fleeing, begin: 1})
+                self.assertEqual(out['exit'], BACK if goes_on else no_targets)
+                self.assertEqual(begin in out['calls'], goes_on)
+                self.assertEqual(0x3105D0 in out['calls'], not goes_on, 'otherwise the action is given up')
+                phase, _, _, count = struct.pack('<I', self.word_after(out, ACTOR + 0x6B4))
+                self.assertEqual((phase, count), (5, 2) if goes_on else (9, 1))
+
     def word_after(self, out, at):
         old = self.emu.uc.mem_read(at, 4)
         return struct.unpack('<I', bytes(out['final'].get(at + k, old[k]) for k in range(4)))[0]
