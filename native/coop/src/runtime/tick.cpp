@@ -57,7 +57,12 @@ constexpr bool core_allowed(const char* id)
            same_id(id, "SK-01") || same_id(id, "SK-02") ||
            same_id(id, "SV-01") || same_id(id, "SV-02") || same_id(id, "SV-03") || same_id(id, "SV-04") ||
            (id[0] == 'W' && id[1] == 'H' && id[2] == '-') || same_id(id, "WS-01") || same_id(id, "WK-01") ||
-           same_id(id, "TM-01") || same_id(id, "MP-01") || same_id(id, "SP-01") || same_id(id, "SP-02") || same_id(id, "PW-01");
+           same_id(id, "TM-01") || same_id(id, "MP-01") || same_id(id, "SP-01") || same_id(id, "SP-02") || same_id(id, "PW-01") ||
+           same_id(id, "PW-02") ||
+           same_id(id, "PW-03") ||
+           same_id(id, "PW-04") ||
+           same_id(id, "PW-05") ||
+           same_id(id, "PW-06");
 }
 constexpr uint32_t core_patch_rows()
 {
@@ -69,7 +74,7 @@ constexpr uint32_t core_patch_rows()
     }
     return n;
 }
-static_assert(core_patch_rows() == 38, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..17, WS-01, WK-01, TM-01, MP-01, SP-01/02, the PW rows");
+static_assert(core_patch_rows() == 43, "the CORE PATCH rows are UT-01, the background rows, GA-01/02, SK-01/02, SV-01..04, WH-01..17, WS-01, WK-01, TM-01, MP-01, SP-01/02, the PW rows");
 
 counters g_counters;
 volatile uint32_t g_in_tick = 0;

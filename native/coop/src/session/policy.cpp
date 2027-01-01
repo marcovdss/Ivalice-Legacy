@@ -388,7 +388,9 @@ void evaluate_world(const identity& id, const world_sample& w, int32_t materiali
             reason = WR_P1_NOT_LEADER;
         }
     }
-    const bool menus_open = w.control_enabled && !menu_blocks && !w.modal_active && !w.town && !w.chocobo;
+    const bool stopped = menu_blocks || w.modal_active;   // a page hides the field's HUD, which reads as a dialog too
+    const bool may_open = w.control_enabled && !w.town && !w.chocobo;
+    const bool menus_open = may_open && !stopped;
     out->loading = loading;
     out->cutscene = cutscene;
     out->p1_gameplay = p1_gameplay;
@@ -396,10 +398,11 @@ void evaluate_world(const identity& id, const world_sample& w, int32_t materiali
     out->p1_is_leader = p1_is_leader;
     out->p1_menu = p1_gameplay && menus_open && p1_is_leader && (summon_seat == NO_SEAT || summon_seat == 0);
     for (uint32_t s = 1; s < ACTIVE_SEATS; ++s) {
-        out->guest_menu[s] = gameplay && in_session(id, s) && id.member[s] != MEMBER_NONE && menus_open &&
+        out->guest_menu[s] = gameplay && in_session(id, s) && id.member[s] != MEMBER_NONE &&
+                             (stopped ? may_open && (w.kept & 1u << s) != 0 : menus_open) &&
                              (summon_seat == NO_SEAT || summon_seat == static_cast<int8_t>(s));
     }
-    out->movement = gameplay && w.control_enabled && !menu_blocks && !w.modal_active;
+    out->movement = gameplay && w.control_enabled && (!stopped || w.kept != 0);
     out->camera = gameplay && !cutscene;
     out->summon_seat = summon_seat;
     if (p1_is_leader) {
@@ -438,8 +441,8 @@ bool guest_may_move(const world_view& v, const identity& id, const world_sample&
             ready = true;
         }
     }
-    const bool menu_blocks = w.menu_open && !w.p1_battle_menu;   // as evaluate_world
-    return v.p1_gameplay && w.control_enabled && !menu_blocks && !w.modal_active && !v.loading && !v.cutscene &&
+    const bool stopped = w.kept == 0 && ((w.menu_open && !w.p1_battle_menu) || w.modal_active);   // as evaluate_world
+    return v.p1_gameplay && w.control_enabled && !stopped && !v.loading && !v.cutscene &&
            ready;
 }
 

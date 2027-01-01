@@ -312,6 +312,18 @@ class WorldEvaluateTest(DllCase):
         w.p1_battle_menu, w.p1_native = 1, 1
         self.assertEqual(self.view(id_, w).cutscene, 0, 'a menu up is never a cutscene (the raw flag)')
 
+    def test_a_friend_goes_on_under_the_hosts_menu(self):
+        id_, w = identity(0, 5, 1), sample(current=(0, 5, 1, NONE), menu=True)
+        w.kept = 1 << 2
+        v = self.view(id_, w)
+        self.assertEqual((list(v.guest_menu)[:3], v.movement, v.p1_menu), ([0, 0, 1], 1, 0), 'only the friend')
+        w.modal_active = 1
+        v = self.view(id_, w)
+        self.assertEqual((list(v.guest_menu)[:3], v.movement), ([0, 0, 1], 1), "a page hides the field's HUD, which reads as a dialog")
+        w.kept = 0
+        v = self.view(id_, w)
+        self.assertEqual((list(v.guest_menu)[:3], v.movement), ([0, 0, 0], 0))
+
     def test_guest_menu_follows_its_own_seat(self):
         v = self.view(identity(0, 5, 1), sample(current=(0, 5, 1, NONE)))
         self.assertEqual(list(v.guest_menu)[:3], [0, 1, 1])

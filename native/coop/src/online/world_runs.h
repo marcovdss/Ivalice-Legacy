@@ -9,5 +9,7 @@ void world_runs_attach(uintptr_t image_base);   // at boot, before the hooks are
 // A friend's game: the host's battle clock stands. Game thread, every frame.
 void clock_waits(bool on);
 bool clock_waiting();
+// Where the game goes on after it asked, 0 = with its own answer.
+uintptr_t test_clock_asked();
 
 }

@@ -4,6 +4,7 @@
 
 #include "overlay/backdrop.h"
 
+#include "online/page_world.h"
 #include "overlay/backdrop_pack.h"
 #include "overlay/backdrop_scene.h"
 #include "overlay/batch.h"
@@ -411,7 +412,7 @@ bool field_running()
         return forced != 0;
     }
     uint8_t mode = 0;
-    return load_at(game(bf::GAME_MODE), &mode) && mode == bf::MODE_FIELD;
+    return load_at(game(bf::GAME_MODE), &mode) && online::mode_shown(mode) == bf::MODE_FIELD;
 }
 
 // The field is shown and played: not the menu, and the HUD drew within FIELD_BEAT_MS (it is hidden in area loads,
@@ -423,7 +424,7 @@ bool field_settled()
         return forced == 1;
     }
     uint8_t mode = 0;
-    if (!load_at(game(bf::GAME_MODE), &mode) || mode == bf::MODE_FULLMENU) {
+    if (!load_at(game(bf::GAME_MODE), &mode) || online::mode_shown(mode) == bf::MODE_FULLMENU) {
         return false;
     }
     const uint64_t beat = __atomic_load_n(&ilc::overlay::stats()->hud_ms, __ATOMIC_ACQUIRE);

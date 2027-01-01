@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "online/page_world.h"
 #include "runtime/game_thread.h"
 #include "runtime/probe.h"
 #include "movement/movement.h"
@@ -497,6 +498,7 @@ void step(uint64_t now)
     game_reader r(c.image_base);
     sample_world(r, &c.world);
     c.world.p1_native = p1_native() ? 1 : 0;   // keeps the policy pure
+    c.world.kept = c.world.menu_open != 0 && online::page_world_runs() ? c.cfg.remote : 0;
     const world_sample& w = c.world;
     if (reresolve) {
         identity resolved;
@@ -792,7 +794,7 @@ void step(uint64_t now)
     gates |= (c.life.logical && manual != 0) ? GATE_LOGICAL : 0u;
     gates |= c.life.shared_camera ? GATE_SHARED_CAMERA : 0u;
     gates |= guests_master(mf.ownership && !down, steers) ? GATE_GUESTS_MOVE : 0u;
-    gates |= (valid && session_move && steers != 0 && !down) ? GATE_INTERACTION : 0u;
+    gates |= (valid && session_move && w.kept == 0 && steers != 0 && !down) ? GATE_INTERACTION : 0u;
     gates |= down ? GATE_PARTY_DOWN : 0u;
 
     // Any change in who steers what, or a new epoch, makes older jobs stale.

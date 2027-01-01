@@ -26,6 +26,7 @@
 #include "online/mod_check.h"
 #include "online/own.h"
 #include "online/pace.h"
+#include "online/page_world.h"
 #include "online/roster.h"
 #include "online/puppets.h"
 #include "online/save_lock.h"
@@ -389,6 +390,7 @@ void close_session()
     leave_clear();
     wait::hold_for_host(false);
     clock_waits(false);
+    page_world_frame(false);
     g_catch_up = 0;
     g_dirty = true;
 }
@@ -1043,7 +1045,7 @@ void tell_world(uint64_t now)
         vote_on_pace(r, somebody, now);
     }
     if (g_hosting && somebody) {
-        const still_why why = why_still(r, phase_now());
+        const still_why why = page_world_runs() ? STILL_NO : why_still(r, phase_now());
         if (why == STILL_NO && g_told_still > STILL_NO && !still_holds(static_cast<uint8_t>(g_told_still))) {
             g_catch_up = now + CATCH_UP_MS;
         }
@@ -1355,6 +1357,7 @@ void step_awake(source from)
             tell_world(now);
             pump(now);
         }
+        page_world_frame(g_open && g_hosting && somebody_here());
         go_along(now);
         if (g_open) {
             show_world(now);

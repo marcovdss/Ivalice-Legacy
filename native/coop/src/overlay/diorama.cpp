@@ -10,6 +10,7 @@
 #include "hud/snapshot.h"
 #include "hud/snapshot_facts.h"
 #include "menu/help.h"
+#include "online/page_world.h"
 #include "overlay/batch.h"
 #include "overlay/diorama_input.h"
 #include "overlay/hide.h"
@@ -391,6 +392,7 @@ menu_read read_menu()
         !readable) {
         return m;
     }
+    mode = online::mode_shown(mode);
     m.main_frontend = mode == df::MODE_FULLMENU && flag == 1 && (id & df::FRONTEND_ID_MASK) == df::FRONTEND_MAIN_MENU;
     if (list == 0 || !load(list, &list_handler)) {
         return m;
@@ -504,7 +506,7 @@ bool sample_gate(session::game_reader& r, uint64_t* list_out)
         return false;
     }
     *list_out = list;
-    return menu_gate(mode, id, flag, list, handler, r.global(df::LIST_HANDLER));
+    return menu_gate(online::mode_shown(mode), id, flag, list, handler, r.global(df::LIST_HANDLER));
 }
 
 bool sample_labels(session::game_reader& r, uint64_t list, uint64_t now, labels_record* out)

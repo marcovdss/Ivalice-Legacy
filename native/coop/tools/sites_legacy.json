@@ -3362,6 +3362,91 @@
         "hits_in_text": 1
       },
       "purpose": "The eight timers 0x3eb9a0, the battle clock among them, ask 0x226ba0 here whether the game is paused (rax not 0: they stay). In a friend's game they stay while the host's world stands."
+    },
+    {
+      "id": "PW-02",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x22ba23",
+      "rva": "0x10ba23",
+      "length": 5,
+      "expected": "e8 f8 85 0e 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "ba 01 00 00 00 8b ca e8 ?? ?? ?? ?? 48 8d 0d ?? ?? ?? ?? e8 ?? ?? ?? ?? e8 ?? ?? ?? ?? 48 8d 0d ?? ?? ?? ?? e8 ?? ?? ?? ?? e8 ?? ?? ?? ?? e8 ?? ?? ?? ?? 85 c0 74 05",
+        "site_offset": 7,
+        "hits_in_text": 1
+      },
+      "purpose": "The loop of the full screen menu runs the field here with its world standing (0x314020(1, 1)). With friends in the host's world a whole step of that world goes in its place."
+    },
+    {
+      "id": "PW-03",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x358d47",
+      "rva": "0x238d47",
+      "length": 5,
+      "expected": "e8 94 07 00 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 4c 8b cf 4c 8d 44 24 20",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The leader's stick (rcx = float[4]). It belongs to the page while the world runs under it."
+    },
+    {
+      "id": "PW-04",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x281ea8",
+      "rva": "0x161ea8",
+      "length": 5,
+      "expected": "e8 b3 4e 0a 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 48 8b 05 ?? ?? ?? ?? 48 c7 80 d8 00 00 00 00 00 00 00",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "A page closes: 0x326d60 puts the party back where it stood when the page opened. After a world that ran on, those places are brought up to date first."
+    },
+    {
+      "id": "PW-05",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x306bd0",
+      "rva": "0x1e6bd0",
+      "length": 5,
+      "expected": "48 89 74 24 10",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 74 24 10 57 48 83 ec 20 8b 05 ?? ?? ?? ?? 48 8b f2 48 8b f9 85 c0 74 1b",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "An action with a scene of its own asks to begin; 0 = not yet, it asks again. It waits until the host's page is closed."
+    },
+    {
+      "id": "PW-06",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x2621d0",
+      "rva": "0x1421d0",
+      "length": 5,
+      "expected": "48 89 5c 24 10",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 5c 24 10 48 89 4c 24 08 55 56 57 41 54 41 55 41 56 41 57 48 83 ec 30 48 8b bc 24 90 00 00 00 45 8b f9",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "Runs one script command (rdx = object, r8 = stack, r9d = set and number, 5th = its state). Under the host's page those that begin a scene, a message, a fade or an area change wait, with the stack kept."
     }
   ]
 }

@@ -6,6 +6,7 @@
 #include <x86intrin.h>
 
 #include "control/control.h"
+#include "online/page_world.h"
 #include "overlay/backdrop.h"
 #include "overlay/diorama.h"
 #include "overlay/gpu.h"
@@ -608,7 +609,7 @@ uint32_t gate_now()
         uint32_t flag = 0;
         if (load_at(game(df::GAME_MODE), &mode) && load_at(game(df::FRONTEND_ID), &id) &&
             load_at(game(df::FRONTEND_FLAG), &flag)) {
-            in.mode = mode;
+            in.mode = online::mode_shown(mode);
             in.frontend_id = id;
             in.frontend_open = flag == 1 ? 1 : 0;
         }
@@ -705,7 +706,7 @@ uint32_t stage_gen_now()
     g_pool_seen = pool;
     uint8_t mode = 0;
     uint32_t location = 0;
-    if (load_at(game(df::GAME_MODE), &mode) && mode != df::MODE_FULLMENU && load_at(game(sf::LOCATION_ID), &location) &&
+    if (load_at(game(df::GAME_MODE), &mode) && online::mode_shown(mode) != df::MODE_FULLMENU && load_at(game(sf::LOCATION_ID), &location) &&
         location != 0) {
         moved = moved || (g_location_seen != 0 && location != g_location_seen);
         g_location_seen = location;
@@ -840,7 +841,7 @@ void set_flag(copy& c, uint32_t v)
 bool mode_now(uint8_t want)
 {
     uint8_t mode = 0;
-    return load_at(game(df::GAME_MODE), &mode) && mode == want;
+    return load_at(game(df::GAME_MODE), &mode) && online::mode_shown(mode) == want;
 }
 
 bool res_ready(uint64_t res)
@@ -2407,7 +2408,7 @@ bool on_main_menu()
     uint32_t id = 0;
     uint32_t flag = 0;
     return load_at(game(df::GAME_MODE), &mode) && load_at(game(df::FRONTEND_ID), &id) &&
-           load_at(game(df::FRONTEND_FLAG), &flag) && main_menu_open(mode, id, flag);
+           load_at(game(df::FRONTEND_FLAG), &flag) && main_menu_open(online::mode_shown(mode), id, flag);
 }
 
 // RI-02: registers at 0x2EEEB0's entry, once per frame in every mode. Copies left live off the main menu (another
@@ -2548,7 +2549,7 @@ void step_bands(uint64_t now)
     uint32_t flag = 0;
     if (diorama::enabled() && coop_now() && never_draw::ready() && page_now(now) &&
         r.u8(r.global(df::GAME_MODE), &mode) && r.u32(r.global(df::FRONTEND_ID), &id) &&
-        r.u32(r.global(df::FRONTEND_FLAG), &flag) && main_menu_open(mode, id, flag)) {
+        r.u32(r.global(df::FRONTEND_FLAG), &flag) && main_menu_open(online::mode_shown(mode), id, flag)) {
         n = find_bands(r, next);
     }
     publish_bands(next, n);

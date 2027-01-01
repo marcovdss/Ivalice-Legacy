@@ -22,7 +22,7 @@ struct world_sample {
     uint8_t location_read;
     uint8_t p1_battle_menu;  // the open frontend is P1's own battle menu, leader select or command tree
     uint32_t leader;         // 0xFFFF = none, also when unread
-    uint32_t reserved1;
+    uint32_t kept;           // bit s: this friend goes on under the open menu. The session's, not read from the game
     uint64_t battle_state;   // 0 = none
     uint16_t current[facts::LAYOUT_ENTRIES];  // MEMBER_NONE = empty
     uint16_t ui[facts::LAYOUT_ENTRIES];
@@ -34,6 +34,8 @@ struct world_sample {
 static_assert(sizeof(world_sample) == 72, "world_sample layout (host tests read it)");
 
 void sample_world(game_reader& r, world_sample* out);
+// 0 while a script has taken the control away. False when it cannot be read.
+bool control_here(game_reader& r, uint8_t* on);
 
 struct party_actor {
     uint32_t index;   // = the low 16 bits of its handle

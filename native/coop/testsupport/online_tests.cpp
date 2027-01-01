@@ -40,6 +40,7 @@
 #include "online/world_hold.h"
 #include "online/world_image.h"
 #include "online/world_runs.h"
+#include "online/page_world.h"
 #include "online/world_start.h"
 #include "overlay/states.h"
 #include "patch/patch_engine.h"
@@ -296,8 +297,27 @@ uint32_t ILCT_VoteTold(const online::vote_state* v, uint32_t players)
     const online::vote_record r = online::vote_told(*v, players);
     return static_cast<uint32_t>(r.pace) | static_cast<uint32_t>(r.yes) << 8 | static_cast<uint32_t>(r.needed) << 16;
 }
+uint64_t ILCT_ClockAsked(int32_t waits)
+{
+    online::clock_waits(waits != 0);
+    const uint64_t on = online::test_clock_asked();
+    online::clock_waits(false);
+    return on;
+}
 int32_t ILCT_ClockWaits(void) { return online::clock_waiting() ? 1 : 0; }
 void ILCT_WorldRunsAttach(uint64_t image_base) { online::world_runs_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_PageAttach(uint64_t image_base) { online::page_world_attach(static_cast<uintptr_t>(image_base)); }
+// The game's functions of one step in the order of page_calls; null = the game's own.
+void ILCT_PageCalls(const online::page_calls* calls) { online::test_page_calls(calls); }
+void ILCT_PageRuns(int32_t forced) { online::test_page_runs(forced); }
+void ILCT_PageFrame(int32_t wanted) { online::page_world_frame(wanted != 0); }
+int32_t ILCT_PageTick(void) { return online::test_page_tick(); }
+int32_t ILCT_PageCloses(void) { return online::test_page_closes(); }
+uint32_t ILCT_ModeShown(uint32_t mode) { return online::mode_shown(static_cast<uint8_t>(mode)); }
+int32_t ILCT_ScriptCommand(uint64_t object, uint64_t stack, uint32_t word, uint64_t state, int32_t in_step)
+{
+    return online::test_script_command(static_cast<uintptr_t>(object), static_cast<uintptr_t>(stack), word, static_cast<uintptr_t>(state), in_step != 0);
+}
 void ILCT_VoteAttach(uint64_t image_base) { online::vote_attach(static_cast<uintptr_t>(image_base)); }
 void ILCT_VoteListen(uint32_t on) { online::vote_listen(on != 0); }
 void ILCT_FieldMapOff(void) { online::field_map_off(); }

@@ -5,6 +5,7 @@
 #include "input/edge_history.h"
 #include "input/input_service.h"
 #include "input/keyboard.h"
+#include "online/page_world.h"
 #include "overlay/hide.h"
 #include "overlay/never_draw.h"
 #include "patch/call_island.h"
@@ -200,7 +201,7 @@ bool menu_now()
     uint32_t id = 0;
     uint32_t flag = 0;
     return load_at(game(df::GAME_MODE), &mode) && load_at(game(df::FRONTEND_ID), &id) &&
-           load_at(game(df::FRONTEND_FLAG), &flag) && mode == df::MODE_FULLMENU && flag == 1 &&
+           load_at(game(df::FRONTEND_FLAG), &flag) && online::mode_shown(mode) == df::MODE_FULLMENU && flag == 1 &&
            (id & df::FRONTEND_ID_MASK) == df::FRONTEND_MAIN_MENU;
 }
 

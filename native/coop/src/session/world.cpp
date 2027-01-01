@@ -63,23 +63,6 @@ bool area_is_town(game_reader& r, uint32_t location, bool* ok)
     return (entry & 1u) != 0;
 }
 
-bool control_here(game_reader& r, uint8_t* on)
-{
-    *on = 1;
-    for (uint32_t i = 0; i < SCRIPT_SET_COUNT; ++i) {
-        const uintptr_t set = r.global(SCRIPT_SETS + i * SCRIPT_SET_SIZE);
-        uint8_t flags = 0;
-        uint8_t control = 0;
-        if (!r.u8(set + SET_FLAGS, &flags) || !r.u8(set + SET_CONTROL, &control)) {
-            return false;
-        }
-        if ((flags & 1) != 0 && control == 0) {
-            *on = 0;
-        }
-    }
-    return true;
-}
-
 void clear_world(world_sample* out)
 {
     out->roots = 0;
@@ -97,6 +80,23 @@ void clear_world(world_sample* out)
     out->location_ui = LOCATION_NONE;
 }
 
+}
+
+bool control_here(game_reader& r, uint8_t* on)
+{
+    *on = 1;
+    for (uint32_t i = 0; i < SCRIPT_SET_COUNT; ++i) {
+        const uintptr_t set = r.global(SCRIPT_SETS + i * SCRIPT_SET_SIZE);
+        uint8_t flags = 0;
+        uint8_t control = 0;
+        if (!r.u8(set + SET_FLAGS, &flags) || !r.u8(set + SET_CONTROL, &control)) {
+            return false;
+        }
+        if ((flags & 1) != 0 && control == 0) {
+            *on = 0;
+        }
+    }
+    return true;
 }
 
 void sample_world(game_reader& r, world_sample* out)

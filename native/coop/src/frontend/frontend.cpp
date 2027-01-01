@@ -14,6 +14,7 @@
 #include "menu/menus.h"
 #include "online/friends.h"
 #include "online/online.h"
+#include "online/page_world.h"
 #include "online/roster.h"
 #include "online/units_here.h"
 #include "party/party_facts.h"
@@ -603,6 +604,35 @@ const char* seat_gate(const seat_entry& e, bool hidden, bool control_ok)
     return nullptr;
 }
 
+void refresh_tables(const sources& src, uint64_t now)
+{
+    if (g.tables_ready && now < g.next_tables) {
+        return;
+    }
+    g.next_tables = now + TABLES_EVERY_MS;
+    bump(g_counters.table_reads);
+    g.tables_status = src.tables(&g_tables_next);
+    if (g.tables_status == menu::TABLES_OK) {
+        memcpy(&g_tables, &g_tables_next, sizeof(g_tables));
+        g.tables_ready = true;
+    } else {
+        bump(g_counters.table_failures);  // the committed tables stay
+    }
+}
+
+void refresh_shared(const sources& src, uint64_t now)
+{
+    if (g.shared_ok && now < g.next_shared) {
+        return;
+    }
+    g.next_shared = now + SHARED_EVERY_MS;
+    menu::shared_state next;
+    if (src.shared(&next) == menu::SAMPLE_OK) {
+        g_shared = next;
+        g.shared_ok = true;
+    }
+}
+
 // Returns the seat (1..) asking for the native Party screen, else 0. confirm_open opens a closed menu only.
 uint8_t run_seat(uint32_t s, const session_record& rec, const seat_edges& edges, bool hidden, bool control_ok,
                  uint64_t now, bool confirm_open = false)
@@ -765,6 +795,21 @@ void post(const firewall::menu_report& m)
 }
 
 // `base` keeps only what needs no drawn menu (a Quickening chain passthrough).
+// The world runs on under the host's menu: orders from friends count there although nothing of ours is on the screen.
+void friends_go_on(const sources& src, const session_record& rec, uint64_t now)
+{
+    if (!online::page_world_runs() || (rec.facts & session::FACT_MENU) == 0) {
+        return;
+    }
+    refresh_tables(src, now);
+    refresh_shared(src, now);
+    for (uint32_t s = 1; s < ACTIVE && g.tables_ready; ++s) {
+        if ((rec.seat[s].flags & session::SEATF_REMOTE) != 0) {
+            run_seat(s, rec, seat_edges{}, false, (rec.facts & session::FACT_CONTROL) != 0, now);
+        }
+    }
+}
+
 void idle(bool rec_ok, const session_record& rec, uint64_t now, const firewall::menu_report& base = {})
 {
     (void)now;
@@ -1060,6 +1105,7 @@ void step(uint64_t now)
         return;
     }
     const sources src = live_sources();
+    friends_go_on(src, rec, now);
     const uint32_t screen = src.screen(rec);
     firewall::menu_report qk = quickening_report(rec, (screen & SCREEN_QUICKENING) != 0);
     // While the co-op menus own P1 the gate refuses these, so one that is up is P1's own.
@@ -1113,17 +1159,7 @@ void step(uint64_t now)
         idle(rec_ok, rec, now, qk);
         return;
     }
-    if (!g.tables_ready || now >= g.next_tables) {
-        g.next_tables = now + TABLES_EVERY_MS;
-        bump(g_counters.table_reads);
-        g.tables_status = src.tables(&g_tables_next);
-        if (g.tables_status == menu::TABLES_OK) {
-            memcpy(&g_tables, &g_tables_next, sizeof(g_tables));
-            g.tables_ready = true;
-        } else {
-            bump(g_counters.table_failures);  // the committed tables stay
-        }
-    }
+    refresh_tables(src, now);
     if (!g.tables_ready) {
         note_refused_all(edges, "the menu tables could not be read");
         p1_latch_step(&g.latch, li, now);
@@ -1136,14 +1172,7 @@ void step(uint64_t now)
     if (p1_native() && busy(0)) {
         hard_close(0);
     }
-    if (!g.shared_ok || now >= g.next_shared) {
-        g.next_shared = now + SHARED_EVERY_MS;
-        menu::shared_state next;
-        if (src.shared(&next) == menu::SAMPLE_OK) {
-            g_shared = next;
-            g.shared_ok = true;
-        }
-    }
+    refresh_shared(src, now);
 
     g.roles = roles;
     const uint8_t open_before = open_mask();
