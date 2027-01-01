@@ -95,7 +95,7 @@ S.FINISH_HEAL, S.FINISH_BURN, S.FINISH_BURN_TOUGH, S.FINISH_SLOW = 0.1, 0.1, 0.0
 
 -- Forge's power function per weapon formula; formula 23 (axe, hammer, hand-bomb) damages through 126.
 local POWER = {[20] = 65, [21] = 66, [22] = 67, [23] = 68, [24] = 69, [25] = 66, [26] = 65, [27] = 70, [28] = 71,
-               [29] = 72, [64] = 65}
+               [29] = 72, [64] = 65, [103] = 78, [104] = 79}
 
 local R, Family  -- the shared runtimes, bound by S.attach
 local env        -- Forge's classes and helpers, from the last formula

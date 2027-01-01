@@ -14,7 +14,7 @@ try:
 except ImportError:
     LuaRuntime = None
 
-FORGE_STEPS = (62, 65, 92, 93, 95, 96, 97, 113, 126)
+FORGE_STEPS = (62, 65, 79, 92, 93, 95, 96, 97, 113, 126)
 
 WORLD = r'''
 local real_load = load
