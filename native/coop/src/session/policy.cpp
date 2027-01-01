@@ -364,7 +364,7 @@ void evaluate_world(const identity& id, const world_sample& w, int32_t materiali
     }
 
     const bool loading = !(p1_structural || summon_structural);
-    const bool cutscene = p1_structural && !w.control_enabled && !w.menu_open && !w.modal_active;
+    const bool cutscene = p1_structural && !w.control_enabled && !w.menu_open && !w.modal_active && w.kept == 0;
     const bool p1_gameplay = (p1_structural || summon_seat == 0) && !loading;
     const bool gameplay = structural && !loading;
     const bool p1_is_leader = w.leader != LEADER_NONE && w.leader == p1_now;
@@ -389,8 +389,8 @@ void evaluate_world(const identity& id, const world_sample& w, int32_t materiali
         }
     }
     const bool stopped = menu_blocks || w.modal_active;   // a page hides the field's HUD, which reads as a dialog too
-    const bool may_open = w.control_enabled && !w.town && !w.chocobo;
-    const bool menus_open = may_open && !stopped;
+    const bool field = !w.town && !w.chocobo;
+    const bool menus_open = w.control_enabled && field && !stopped;
     out->loading = loading;
     out->cutscene = cutscene;
     out->p1_gameplay = p1_gameplay;
@@ -399,10 +399,10 @@ void evaluate_world(const identity& id, const world_sample& w, int32_t materiali
     out->p1_menu = p1_gameplay && menus_open && p1_is_leader && (summon_seat == NO_SEAT || summon_seat == 0);
     for (uint32_t s = 1; s < ACTIVE_SEATS; ++s) {
         out->guest_menu[s] = gameplay && in_session(id, s) && id.member[s] != MEMBER_NONE &&
-                             (stopped ? may_open && (w.kept & 1u << s) != 0 : menus_open) &&
+                             (menus_open || (field && (w.kept & 1u << s) != 0)) &&
                              (summon_seat == NO_SEAT || summon_seat == static_cast<int8_t>(s));
     }
-    out->movement = gameplay && w.control_enabled && (!stopped || w.kept != 0);
+    out->movement = gameplay && (w.kept != 0 || (w.control_enabled && !stopped));
     out->camera = gameplay && !cutscene;
     out->summon_seat = summon_seat;
     if (p1_is_leader) {
@@ -441,8 +441,8 @@ bool guest_may_move(const world_view& v, const identity& id, const world_sample&
             ready = true;
         }
     }
-    const bool stopped = w.kept == 0 && ((w.menu_open && !w.p1_battle_menu) || w.modal_active);   // as evaluate_world
-    return v.p1_gameplay && w.control_enabled && !stopped && !v.loading && !v.cutscene &&
+    const bool stopped = !w.control_enabled || (w.menu_open && !w.p1_battle_menu) || w.modal_active;   // as evaluate_world
+    return v.p1_gameplay && (w.kept != 0 || !stopped) && !v.loading && !v.cutscene &&
            ready;
 }
 

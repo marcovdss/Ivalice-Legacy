@@ -59,6 +59,7 @@ enum fact_bit : uint32_t {
     FACT_CONTROL = 0x10,
     FACT_SUMMON = 0x20,
     FACT_SCAN_OK = 0x40,
+    FACT_GOES_ON = 0x80,          // friends play on while P1 is in a menu or a talk
 };
 
 enum seat_flag : uint16_t {

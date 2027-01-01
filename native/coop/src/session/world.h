@@ -22,7 +22,7 @@ struct world_sample {
     uint8_t location_read;
     uint8_t p1_battle_menu;  // the open frontend is P1's own battle menu, leader select or command tree
     uint32_t leader;         // 0xFFFF = none, also when unread
-    uint32_t kept;           // bit s: this friend goes on under the open menu. The session's, not read from the game
+    uint32_t kept;           // bit s: this friend goes on while P1 is in a menu or a talk. The session's, not read from the game
     uint64_t battle_state;   // 0 = none
     uint16_t current[facts::LAYOUT_ENTRIES];  // MEMBER_NONE = empty
     uint16_t ui[facts::LAYOUT_ENTRIES];

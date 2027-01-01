@@ -1,4 +1,4 @@
-// The host's world goes on under the host's main menu while friends play in it. Game thread, where nothing else is said.
+// The host's world goes on under the host's main menu and shops while friends play in it. Game thread, where nothing else is said.
 #pragma once
 
 #include <stdint.h>
@@ -13,6 +13,11 @@ bool page_world_runs();
 constexpr uint64_t PAGE_FRESH_MS = 250;
 // Any thread: the game's mode byte without the 2 it holds during such a step.
 uint8_t mode_shown(uint8_t mode);
+
+// A talk of the host's: every command of a script is told to talk_runs_command, and actions with a scene of their own wait.
+void watch_commands(bool on);
+bool commands_watched();
+void apply_pauses_now();
 
 // The game's own functions of one step.
 struct page_calls {

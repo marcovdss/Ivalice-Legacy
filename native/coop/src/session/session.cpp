@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "online/page_world.h"
+#include "online/talk_world.h"
 #include "runtime/game_thread.h"
 #include "runtime/probe.h"
 #include "movement/movement.h"
@@ -498,7 +499,7 @@ void step(uint64_t now)
     game_reader r(c.image_base);
     sample_world(r, &c.world);
     c.world.p1_native = p1_native() ? 1 : 0;   // keeps the policy pure
-    c.world.kept = c.world.menu_open != 0 && online::page_world_runs() ? c.cfg.remote : 0;
+    c.world.kept = (c.world.menu_open != 0 && online::page_world_runs()) || online::talk_goes_on() ? c.cfg.remote : 0;
     const world_sample& w = c.world;
     if (reresolve) {
         identity resolved;
@@ -775,7 +776,7 @@ void step(uint64_t now)
         phase = PHASE_LOADING;
     } else if (v.cutscene) {
         phase = PHASE_CUTSCENE;
-    } else if (w.menu_open || w.modal_active) {
+    } else if (w.menu_open || w.modal_active || w.kept != 0) {
         phase = PHASE_MENU;
     }
     c.phase = phase;
@@ -822,7 +823,7 @@ void step(uint64_t now)
     rec.world_epoch = c.world_epoch;
     rec.facts = (w.town ? FACT_TOWN : 0u) | (w.chocobo ? FACT_CHOCOBO : 0u) | (w.menu_open ? FACT_MENU : 0u) |
                 (w.modal_active ? FACT_MODAL : 0u) | (w.control_enabled ? FACT_CONTROL : 0u) |
-                (v.summon_seat != NO_SEAT ? FACT_SUMMON : 0u) | (c.party.manager_ok ? FACT_SCAN_OK : 0u);
+                (v.summon_seat != NO_SEAT ? FACT_SUMMON : 0u) | (c.party.manager_ok ? FACT_SCAN_OK : 0u) | (w.kept != 0 ? FACT_GOES_ON : 0u);
     rec.location = v.location;
     rec.leader = w.leader <= 0xFFFFu ? static_cast<uint16_t>(w.leader) : MEMBER_NONE;
     rec.phase = static_cast<uint8_t>(phase);

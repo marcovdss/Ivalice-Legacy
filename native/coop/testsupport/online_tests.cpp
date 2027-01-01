@@ -41,6 +41,7 @@
 #include "online/world_image.h"
 #include "online/world_runs.h"
 #include "online/page_world.h"
+#include "online/talk_world.h"
 #include "online/world_start.h"
 #include "overlay/states.h"
 #include "patch/patch_engine.h"
@@ -297,6 +298,23 @@ uint32_t ILCT_VoteTold(const online::vote_state* v, uint32_t players)
     const online::vote_record r = online::vote_told(*v, players);
     return static_cast<uint32_t>(r.pace) | static_cast<uint32_t>(r.yes) << 8 | static_cast<uint32_t>(r.needed) << 16;
 }
+void ILCT_TalkAttach(uint64_t image_base)
+{
+    online::talk_world_attach(static_cast<uintptr_t>(image_base));
+    for (uint32_t row = 0; row < patch::SITE_COUNT; ++row) {
+        const char* id = patch::SITES[row].id;
+        if (id[0] == 'P' && id[1] == 'W' && (id[4] == '1' || id[4] == '7' || id[4] == '8')) {
+            patch::set_pinned(row, true);   // the twin is never armed
+        }
+    }
+}
+void ILCT_TalkFrame(int32_t wanted) { online::talk_world_frame(wanted != 0); }
+int32_t ILCT_TalkGoesOn(void) { return online::talk_goes_on() ? 1 : 0; }
+void ILCT_TalkStops(void (*hold)(), void (*idle)()) { online::test_talk_stops(hold, idle); }
+int32_t ILCT_TalkSuspends(void) { return online::test_talk_suspends(); }
+int32_t ILCT_TalkReady(uint32_t* answer) { return online::test_talk_ready(answer); }
+// As the game's timers ask now: where they go on, 0 = with the game's own answer.
+uint64_t ILCT_ClockGoesOn(void) { return online::test_clock_asked(); }
 uint64_t ILCT_ClockAsked(int32_t waits)
 {
     online::clock_waits(waits != 0);

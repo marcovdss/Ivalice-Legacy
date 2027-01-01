@@ -30,6 +30,8 @@ Steam or a local network ("Play over" on the page).
   A door, gate, bridge or switch stands for everybody as it does for the host, also for a friend who comes in later.
 - **Speed.** Everyone plays at the same speed. Pressing the speed button (L1) asks the others, and the game speeds up when
   more than half of them press it too. One press by anyone brings back normal speed. Each PC has one vote.
+- **Nobody waits for a menu.** While one player is in a menu or a shop, talks to somebody or saves at a crystal, the
+  others walk and fight on. Only story scenes and area changes are for everyone at once.
 - **Films.** When a film of the story plays for the host, friends see it too. The host decides whether it is skipped. In
   every other scene a friend waits in the field until the host is done.
 

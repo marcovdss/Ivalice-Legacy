@@ -14,7 +14,6 @@
 #include "menu/menus.h"
 #include "online/friends.h"
 #include "online/online.h"
-#include "online/page_world.h"
 #include "online/roster.h"
 #include "online/units_here.h"
 #include "party/party_facts.h"
@@ -795,17 +794,17 @@ void post(const firewall::menu_report& m)
 }
 
 // `base` keeps only what needs no drawn menu (a Quickening chain passthrough).
-// The world runs on under the host's menu: orders from friends count there although nothing of ours is on the screen.
+// The world runs on while the host is in a menu or a talk: orders from friends count there although nothing of ours is on the screen.
 void friends_go_on(const sources& src, const session_record& rec, uint64_t now)
 {
-    if (!online::page_world_runs() || (rec.facts & session::FACT_MENU) == 0) {
+    if ((rec.facts & session::FACT_GOES_ON) == 0) {
         return;
     }
     refresh_tables(src, now);
     refresh_shared(src, now);
     for (uint32_t s = 1; s < ACTIVE && g.tables_ready; ++s) {
         if ((rec.seat[s].flags & session::SEATF_REMOTE) != 0) {
-            run_seat(s, rec, seat_edges{}, false, (rec.facts & session::FACT_CONTROL) != 0, now);
+            run_seat(s, rec, seat_edges{}, false, true, now);
         }
     }
 }
@@ -1332,6 +1331,9 @@ void step(uint64_t now)
     }
     uint8_t party_seat = 0;
     for (uint32_t s = 0; s < ACTIVE; ++s) {
+        if ((rec.facts & session::FACT_GOES_ON) != 0 && (rec.seat[s].flags & session::SEATF_REMOTE) != 0) {
+            continue;   // friends_go_on had it
+        }
         // Left out for over LIVE_MS closes; left out of the last frame only takes no input.
         if (busy(s) && presenter::seat_lost(s, now)) {
             hard_close(s);

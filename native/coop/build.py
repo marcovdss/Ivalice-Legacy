@@ -151,7 +151,7 @@ SOURCES += ['src/skills/skills.cpp', 'src/skills/use_skill.cpp']
 SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/text.cpp', 'src/online/password_file.cpp',
             'src/online/stream.cpp', 'src/online/scene.cpp', 'src/online/watch.cpp',
             'src/online/save_lock.cpp', 'src/online/world_image.cpp',
-             'src/online/world_hold.cpp', 'src/online/world_start.cpp', 'src/online/world_runs.cpp', 'src/online/page_world.cpp',
+             'src/online/world_hold.cpp', 'src/online/world_start.cpp', 'src/online/world_runs.cpp', 'src/online/page_world.cpp', 'src/online/talk_world.cpp',
             'src/online/units_here.cpp', 'src/online/mirror.cpp', 'src/online/walk.cpp', 'src/online/puppets.cpp',
             'src/online/perform.cpp', 'src/online/friends.cpp', 'src/online/own.cpp', 'src/online/pace.cpp', 'src/online/vote.cpp', 'src/online/roster.cpp',
             'src/online/hits.cpp', 'src/online/show.cpp', 'src/online/visit.cpp', 'src/online/still.cpp',

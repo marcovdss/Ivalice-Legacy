@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "online/roster.h"
+#include "online/talk_world.h"
 #include "patch/call_island.h"
 #include "patch/patch_engine.h"
 #include "runtime/game_thread.h"
@@ -57,6 +58,9 @@ constexpr uintptr_t RETURN = 0x305CB4;           // VA: a `ret`
 constexpr uint8_t MODE_PAGE = 3;
 constexpr uint8_t MODE_FIELD = 2;
 constexpr uint32_t MAIN_MENU = 2;
+constexpr uint32_t SHOP = 10;
+constexpr uint32_t BATTLE_MENUS = 1u << 1 | 1u << 3 | 1u << 4;   // by id: the command menu in both modes, the choice of a leader
+constexpr int32_t BATTLE_MENU_REASONS[] = {0, 2};
 constexpr int32_t REASON_PAGE = 0xD;             // taken for every full screen page
 constexpr uintptr_t LOGIC_EVERY_FRAME = 0x1DFE0C0;  // VA: u32, 1 while a page is open: everything moves at double speed at 60 frames
 constexpr uintptr_t STICK_TILT = 0x22C8008;    // VA: float, how far the stick is pushed
@@ -130,6 +134,9 @@ uintptr_t g_base = sf::IMAGE_VA;
 bool g_wanted = false;
 bool g_refused = false;      // a row is missing: pages stop the world as in the original
 bool g_page = false;         // steps began under the page that is open
+bool g_watch = false;        // a talk goes on
+uint32_t g_menu = 0;         // the battle menu that is open
+uint32_t g_menu_let = 0;     // its pause reasons that were let go
 uint32_t g_due = 0;
 uint32_t g_held_count = 0;
 held_command g_held[HELD_MAX];
@@ -160,12 +167,14 @@ bool reads(session::game_reader& r, uintptr_t va, uint32_t want)
     return r.u32(r.global(va), &v) && v == want;
 }
 
-bool main_menu_up(session::game_reader& r)
+bool page_runs_on(uint32_t id) { return id == MAIN_MENU || (id == SHOP && talk_goes_on()); }
+
+bool page_up(session::game_reader& r)
 {
     uint8_t mode = 0;
     uint32_t id = 0;
     return r.u8(r.global(wf::GAME_MODE), &mode) && mode == MODE_PAGE && reads(r, wf::FRONTEND_FLAG, 1) &&
-           r.u32(r.global(wf::FRONTEND_ID), &id) && (id & wf::FRONTEND_ID_MASK) == MAIN_MENU;
+           r.u32(r.global(wf::FRONTEND_ID), &id) && page_runs_on(id & wf::FRONTEND_ID_MASK);
 }
 
 bool party_builds(session::game_reader& r)
@@ -187,7 +196,7 @@ bool world_is_free(session::game_reader& r)
     uint8_t control = 0;
     uint32_t save = 0;
     uint32_t asked = 0;
-    return session::control_here(r, &control) && control != 0 && reads(r, NEXT_AREA, 0xFFFFFFFF) && reads(r, PRESENTATION, 0) &&   // NOTADDR
+    return session::control_here(r, &control) && (control != 0 || talk_goes_on()) && reads(r, NEXT_AREA, 0xFFFFFFFF) && reads(r, PRESENTATION, 0) &&   // NOTADDR
            r.u32(r.global(SAVE_WRITES), &save) && save != 1 && r.u32(r.global(LEADER_REQUESTS), &asked) && (asked & GAME_OVER) == 0 &&
            !party_builds(r) && !rides(r);
 }
@@ -200,7 +209,7 @@ bool map_is_ready(const page_calls& calls)
 void arm_page(bool on)
 {
     for (const uint32_t row : PAGE_ROWS) {
-        patch::set_site_armed(row, on || (row == COMMAND_ROW && g_held_count != 0));
+        patch::set_site_armed(row, on || (row == COMMAND_ROW && g_held_count != 0) || (g_watch && (row == COMMAND_ROW || row == ACTION_ROW)));
     }
 }
 
@@ -285,7 +294,7 @@ int32_t world_step(session::game_reader& r, const page_calls& calls, uint32_t ti
 int32_t page_tick(ctx* c, uint32_t)
 {
     session::game_reader r(g_base);
-    if (!g_wanted || g_refused || !main_menu_up(r) || !world_is_free(r)) {
+    if (!g_wanted || g_refused || !page_up(r) || !world_is_free(r)) {
         return patch::RUN_ORIGINAL;
     }
     const page_calls calls = calls_now();
@@ -346,7 +355,7 @@ int32_t page_closes(ctx*, uint32_t)
 // 0 = not yet: the action asks again.
 int32_t page_action(ctx* c, uint32_t)
 {
-    if (__atomic_load_n(&g_in_step, __ATOMIC_ACQUIRE) == 0) {
+    if (__atomic_load_n(&g_in_step, __ATOMIC_ACQUIRE) == 0 && !talk_goes_on()) {
         return patch::RUN_ORIGINAL;
     }
     c->rax = 0;
@@ -367,7 +376,7 @@ held_command* held_for(uint64_t state)
 void drop(held_command* h)
 {
     h->state = 0;
-    if (--g_held_count == 0 && !g_page) {
+    if (--g_held_count == 0 && !g_page && !g_watch) {
         patch::set_site_armed(COMMAND_ROW, false);
     }
 }
@@ -394,6 +403,15 @@ int32_t not_yet(ctx* c)
     return patch::RESUME;
 }
 
+// A command that starts now.
+int32_t starts(uintptr_t object, uint32_t word)
+{
+    if (g_watch && *reinterpret_cast<const volatile uint8_t*>(object + OBJECT_SET) < WORLD_SETS) {
+        talk_runs_command(word);
+    }
+    return patch::RUN_ORIGINAL;
+}
+
 int32_t command(ctx* c, uintptr_t object, uintptr_t stack, uint32_t word, uintptr_t state)
 {
     volatile uint8_t& waits = *reinterpret_cast<volatile uint8_t*>(state + STATE_WAITS);
@@ -406,7 +424,7 @@ int32_t command(ctx* c, uintptr_t object, uintptr_t stack, uint32_t word, uintpt
     if (h == nullptr) {
         h = hold && waits == 0 ? held_for(0) : nullptr;
         if (h == nullptr) {
-            return patch::RUN_ORIGINAL;
+            return waits == 0 ? starts(object, word) : patch::RUN_ORIGINAL;
         }
         h->state = state;
         h->word = word;
@@ -422,7 +440,34 @@ int32_t command(ctx* c, uintptr_t object, uintptr_t stack, uint32_t word, uintpt
     memcpy(reinterpret_cast<void*>(stack), h->stack, STACK_BYTES);
     waits = 0;
     drop(h);
-    return patch::RUN_ORIGINAL;
+    return starts(object, word);
+}
+
+// Each reason once an opening: a pause that is taken again is the player's own.
+void battle_menus_go_on()
+{
+    session::game_reader r(g_base);
+    uint32_t up = 0;
+    uint32_t id = 0;
+    uint32_t held = 0;
+    if (!r.u32(r.global(wf::FRONTEND_FLAG), &up) || !r.u32(r.global(wf::FRONTEND_ID), &id) || !r.u32(r.global(wf::REASONS_HELD), &held)) {
+        return;
+    }
+    id &= wf::FRONTEND_ID_MASK;
+    if (up != 1 || id > 4 || (BATTLE_MENUS >> id & 1) == 0) {
+        g_menu = 0;
+        return;
+    }
+    if (g_menu != id) {
+        g_menu = id;
+        g_menu_let = 0;
+    }
+    for (const int32_t reason : BATTLE_MENU_REASONS) {
+        if ((held & ~g_menu_let & 1u << reason) != 0) {
+            g_menu_let |= 1u << reason;
+            calls_now().let_go(reason, -1);
+        }
+    }
 }
 
 bool page_steps()
@@ -466,8 +511,8 @@ page_calls page_calls_at(uintptr_t image_base)
 void page_world_attach(uintptr_t image_base)
 {
     g_base = image_base;
-    g_wanted = g_refused = g_page = false;
-    g_held_count = 0;
+    g_wanted = g_refused = g_page = g_watch = false;
+    g_held_count = g_menu = g_menu_let = 0;
     memset(g_held, 0, sizeof(g_held));
     const struct {
         uint32_t row;
@@ -487,6 +532,9 @@ void page_world_frame(bool wanted)
         g_refused = false;
         patch::set_site_armed(TICK_ROW, wanted);
     }
+    if (wanted) {
+        battle_menus_go_on();
+    }
     if (!g_page && g_held_count == 0) {
         return;
     }
@@ -501,6 +549,16 @@ void page_world_frame(bool wanted)
     }
 }
 
+void watch_commands(bool on)
+{
+    g_watch = on;
+    arm_page(g_page);
+}
+
+bool commands_watched() { return g_watch && patch::row_open(COMMAND_ROW) && patch::row_open(ACTION_ROW); }
+
+void apply_pauses_now() { calls_now().apply_pauses(); }
+
 bool page_world_runs()
 {
     const int32_t forced = __atomic_load_n(&g_forced, __ATOMIC_RELAXED);
@@ -510,7 +568,7 @@ bool page_world_runs()
 uint8_t mode_shown(uint8_t mode)
 {
     const bool stepped = mode == MODE_FIELD && (__atomic_load_n(&g_in_step, __ATOMIC_ACQUIRE) != 0 || __atomic_load_n(&g_step_at, __ATOMIC_ACQUIRE) != 0);
-    return stepped && global<uint32_t>(wf::FRONTEND_FLAG) == 1 && (global<uint32_t>(wf::FRONTEND_ID) & wf::FRONTEND_ID_MASK) == MAIN_MENU && page_steps() ? MODE_PAGE : mode;
+    return stepped && global<uint32_t>(wf::FRONTEND_FLAG) == 1 && page_runs_on(global<uint32_t>(wf::FRONTEND_ID) & wf::FRONTEND_ID_MASK) && page_steps() ? MODE_PAGE : mode;
 }
 
 void test_page_calls(const page_calls* calls) { g_test_calls = calls; }

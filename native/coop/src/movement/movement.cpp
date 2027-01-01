@@ -8,7 +8,6 @@
 #include "interaction/interaction.h"
 #include "movement/movement_facts.h"
 #include "online/friends.h"
-#include "online/page_world.h"
 #include "runtime/probe.h"
 #include "session/game_facts.h"
 #include "session/reader.h"
@@ -345,7 +344,7 @@ void step(uint64_t now_ms)
     // A guest held by an interaction stands still.
     const uint32_t held = interaction::hold_seats(in.session.head.epoch);
     for (uint32_t s = 1; s < ACTIVE_SEATS; ++s) {
-        const bool waits = (in.session.facts & session::FACT_MENU) != 0 && (in.session.seat[s].flags & session::SEATF_REMOTE) == 0 && online::page_world_runs();
+        const bool waits = (in.session.facts & session::FACT_GOES_ON) != 0 && (in.session.seat[s].flags & session::SEATF_REMOTE) == 0;
         in.input[s].hold = waits || (held & (1u << s)) != 0 ? 1 : in.input[s].hold;
     }
     session::game_reader r(g_image_base);

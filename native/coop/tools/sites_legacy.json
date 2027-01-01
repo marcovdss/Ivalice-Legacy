@@ -3447,6 +3447,40 @@
         "hits_in_text": 1
       },
       "purpose": "Runs one script command (rdx = object, r8 = stack, r9d = set and number, 5th = its state). Under the host's page those that begin a scene, a message, a fade or an area change wait, with the stack kept."
+    },
+    {
+      "id": "PW-07",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x310f12",
+      "rva": "0x1f0f12",
+      "length": 5,
+      "expected": "e8 69 47 f5 ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 85 c0 0f 84 ?? ?? ?? ?? e8 ?? ?? ?? ?? 33 d2 48 8b ce",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "A unit's regular effects (poison, regen, traps, loot) ask 0x265680 here whether the player has control. While only the host talks they go on."
+    },
+    {
+      "id": "PW-08",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x356970",
+      "rva": "0x236970",
+      "length": 5,
+      "expected": "48 83 ec 28 e8",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 83 ec 28 e8 ?? ?? ?? ?? 48 83 c4 28 e9 ?? ?? ?? ?? cc cc cc cc cc cc cc cc cc cc cc cc cc cc 40 53 48 83 ec 20 0f b6 4a 15",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The script command suspendbattle. A talk of the host's that is no scene, a crystal above all, leaves the battle of everybody else alone."
     }
   ]
 }

@@ -226,6 +226,8 @@ OPTIONAL_BY_DECISION = {
     'PW-01': "if another mod rewrote this call, a friend's statuses run on while the host is in a menu, and nothing else is refused",
     **dict.fromkeys(('PW-02', 'PW-03', 'PW-04', 'PW-05', 'PW-06'),
                     "if another mod rewrote this point, the host's world stands while the main menu is open, as in the game, and nothing else is refused"),
+    **dict.fromkeys(('PW-07', 'PW-08'),
+                    "if another mod rewrote this point, the host's world stands while the host talks, as in the game, and nothing else is refused"),
     'FP-05': 'if another mod rewrote this call, two copies of the game on one PC shake the same controller, and nothing else is refused',
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '
@@ -236,6 +238,7 @@ INTERIOR_WAIVED: dict[str, str] = {
     'SK-02': 'the dword at .text+0xb2a45 is the opcode and rel32 of the jmp at VA 0x1D3A45, not a reference',
     'WH-05': 'the 83 values in .rdata are the last digits of numbers kept as text ("4180" and a zero), not pointers',
     'WH-11': 'the dwords at .text+0x248c38 and .text+0x317898 are the operand [rsp + 0x1140] of two moves',
+    'PW-07': 'the dwords are the nop 0f 1f 00 in front of aligned code with the byte before it, not references',
 }
 
 # Every value found that points inside a site, for --notes.
