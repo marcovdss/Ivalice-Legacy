@@ -58,6 +58,20 @@ class WritingTest(unittest.TestCase):
         text = item_text.action_text(bytes(row), 'Black Magick 12', 'word ' * 60)
         self.assertLessEqual(max(map(item_text.width, text.split('\n'))), item_text.NOTE)
 
+    def test_a_spell_shows_the_power_the_party_casts_with(self):
+        powers = item_text.party_powers((ROOT / 'package/x64/scripts/IvaliceLegacy/magicks.lua').read_text(encoding='utf-8'))
+        self.assertEqual((len(powers), powers[21], powers[24], powers[17]), (19, 27, 41, 100))
+        row = bytearray(60)
+        row[0x21], row[0x10], row[0x11] = 2, 37, 1
+        self.assertIn('<Power>27', item_text.action_text(bytes(row), None, None, powers[21]))
+        self.assertIn('<Power>37', item_text.action_text(bytes(row), None, None))
+
+    def test_a_condition_is_no_effect(self):
+        row = bytearray(60)
+        row[0x21] = 7
+        struct.pack_into('<I', row, 0x18, 1 << gear.STATUS.index('HP Critical'))
+        self.assertNotIn('HP Critical', item_text.action_text(bytes(row), None, 'Heal a critical ally.'))
+
     def test_an_unknown_letter_stops_the_build(self):
         with self.assertRaises(KeyError):
             item_text.plain(b'\x22\xFD')

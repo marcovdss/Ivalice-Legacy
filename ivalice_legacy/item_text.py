@@ -145,15 +145,15 @@ def status_label(formula, names):
     return 'Applies' if all(n in GOOD for n in names) else 'Inflicts'
 
 
-def action_text(row, license_name, note):
-    """One action row (section 14)."""
+def action_text(row, license_name, note, power=None):
+    """One action row (section 14). `power` is what the party casts with, where that is not the row's own."""
     get = row.__getitem__
     kind, far = KINDS[get(0x21)], get(0x36)
     head = (['[flying]'] if far & 0x10 else []) + (['[undead]'] if far & 0x20 else []) + icons(flags(get(0x13), gear.ELEMENTS)[:1])
     head += [f'<Category>{kind}'] + ([f'<License>{license_name}'] if license_name else [])
-    parts = named([('Power', get(0x10) * max(get(0x11), 1)), ('Range', get(5)), ('MP Cost', get(0x0A)),
+    parts = named([('Power', power or get(0x10) * max(get(0x11), 1)), ('Range', get(5)), ('MP Cost', get(0x0A)),
                    ('Accuracy Rate%', get(0x12)), ('Hit Rate%', get(0x14)), ('Charge Time', get(9)), ('AOE Range', get(6))])
-    names = flags(signed(row, 0x18, '<I'), gear.STATUS)
+    names = [n for n in flags(signed(row, 0x18, '<I'), gear.STATUS) if n != 'HP Critical']  # First Aid asks for it
     lines = [head, parts] + (pack([], [(status_label(get(8), names), icons(names))]) if names else [])
     return join(lines) + ('\n' + wrap(note) if note else '')
 
@@ -195,7 +195,7 @@ def owners(licenses, names, action_content):
     return out
 
 
-def descriptions(equipment, acts, licenses, license_names, helps, notes, last_item=486, last_action=182):
+def descriptions(equipment, acts, licenses, license_names, helps, notes, powers, last_item=486, last_action=182):
     """{content id: markup}. `notes` are our own texts; an action without one keeps the game's help line."""
     count, size, start, blocks = gear.layout(equipment)
     action_rows = [acts[o:o + s] for c, s, e in [action_table.layout(acts)] for o in range(e, e + c * s, s)]
@@ -212,7 +212,7 @@ def descriptions(equipment, acts, licenses, license_names, helps, notes, last_it
         key = content[i]
         if key == 0xFFFF or key in out or row[0x21] not in KINDS:
             continue
-        out[key] = action_text(row, who.get(key), notes.get(key) or helps.get(struct.unpack_from('<H', row, 0x2E)[0]))
+        out[key] = action_text(row, who.get(key), notes.get(key) or helps.get(struct.unpack_from('<H', row, 0x2E)[0]), powers.get(i))
     return out
 
 
@@ -221,9 +221,14 @@ def lua(texts):
     return 'return {\n' + ''.join(f'[{k}]={quote(v)},\n' for k, v in sorted(texts.items())) + '}\n'
 
 
-def build(read, notes):
+def party_powers(script):
+    """{action: power} of the spells that magicks.lua changes for the party."""
+    return {int(a): int(p) for a, p in re.findall(r"^  \[(\d+)\] = \{'[^']+', \d+, (\d+), ", script, re.M)}
+
+
+def build(read, notes, powers):
     """Source of item_texts.lua. `read` gives a file below binaryfile/; `notes` are {content id as text: sentence}."""
     section = lambda number: read(f'battle_pack.bin.dir/section_{number:03d}.bin')
     names = word_names(read('battle_pack.bin.dir/section_061.bin.dir/section_003.bin'))
     return lua(descriptions(section(13), section(14), section(12), names, help_lines(read('listhelp_action.bin')),
-                            {int(key): text for key, text in notes.items()}))
+                            {int(key): text for key, text in notes.items()}, powers))
