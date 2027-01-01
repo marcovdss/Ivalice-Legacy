@@ -70,6 +70,7 @@ struct scene {
     uint8_t still;          // still_why
     uint8_t pace;           // still_record
     leave_record leave;
+    vote_record vote;
     scene_unit units[UNITS_MAX];
     uint32_t count;
     uint32_t checks_ok;

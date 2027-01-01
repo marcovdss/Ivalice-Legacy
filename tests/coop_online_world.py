@@ -300,6 +300,13 @@ class World:
     def puts(self, actor: int, at, home: int, always: int):
         self.put_there.append((actor, list(at.contents), home, always))
 
+    def speed(self, mode: int | None = None) -> int:
+        """The speed this game runs in: 0 normal, 1 x2, 2 x4."""
+        if mode is not None:
+            for at, value in ((0x1FD4A98, mode), (0x208E6B4, int(mode != 0))):
+                self.image.put_global(at, struct.pack('<I', value))
+        return self.word(0x1FD4A98) if self.word(0x208E6B4) else 0
+
     def word(self, at: int) -> int:
         return struct.unpack('<i', ctypes.string_at(self.image.va(at), 4))[0]
 

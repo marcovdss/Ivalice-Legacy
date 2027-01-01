@@ -87,7 +87,7 @@ class RecordTest(unittest.TestCase):
         bad = {'no such action': rec(ACT, 'IIHBB', 1, 2, 0x21F, 2, 0), 'hit with no such action': rec(HIT, 'IIHHBiB', 2, 1, 0x21F, 0, 1, 1, 0),
                'a fall by somebody': rec(HIT, 'IIHHBiB', 2, 1, 0xFFFF, 0, 1, 1, 0), 'kind 0': rec(0, ''), 'kind 14': rec(14, 'I', 1), 'no step': rec(ACT, 'IIHBB', 1, 2, 3, 0, 0), 'step 4': rec(ACT, 'IIHBB', 1, 2, 3, 4, 0),
                'seat 4': rec(SEAT, 'BHB', 4, 1, 0), 'half on': rec(SEAT, 'BHB', 1, 1, 2), 'wish 0': rec(WISH, 'BBHIH', 1, 0, 1, 1, 1),
-               'wish 5': rec(WISH, 'BBHIH', 1, 5, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
+               'wish 6': rec(WISH, 'BBHIH', 1, 6, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
                'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),
                'another result': rec(HIT, 'IIHHB', 2, 1, 5, 0x1000, 0), 'hit by nobody': rec(HIT, 'IIHHB', 2, 0, 5, 0, 0),
                'nine marks': rec(MARKS, '3B' + 'I8B' * 9, 9, 0, 0, *[1, 0, 0, 0, 0, 0, 0, 0, 0] * 9), 'chain 16': rec(MARKS, '3BI8B', 1, 0, 0, 1, *[0] * 6, 16, 0),

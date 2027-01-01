@@ -32,6 +32,7 @@ enum record_kind : uint8_t {
     REC_DOORS = 21,
     REC_TRAPS = 22,
     REC_FILM = 23,      // the host watches one
+    REC_VOTE = 24,      // on the speed
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -286,6 +287,13 @@ struct still_record {
 };
 
 constexpr uint8_t PLAYERS_MOST = 4;
+
+struct vote_record {
+    uint8_t pace;           // asked for, 0 = no vote runs
+    uint8_t yes;
+    uint8_t needed;
+};
+
 constexpr uint8_t LEAVE_SECONDS = 20;
 
 struct leave_record {
@@ -312,7 +320,7 @@ struct steer_record {
     float speed;
 };
 
-enum wish_kind : uint8_t { WISH_CHARACTER = 1, WISH_GAMBITS = 2, WISH_ORDER = 3, WISH_USE = 4 };   // USE: whatever is in front of them
+enum wish_kind : uint8_t { WISH_CHARACTER = 1, WISH_GAMBITS = 2, WISH_ORDER = 3, WISH_USE = 4, WISH_PACE = 5 };   // USE: whatever is in front of them
 
 // What a friend chose in the menus of their own game. The host's game decides.
 struct wish_record {
@@ -349,6 +357,7 @@ struct record {
         doors_record doors;
         traps_record traps;
         film_record film;
+        vote_record vote;
     };
 };
 

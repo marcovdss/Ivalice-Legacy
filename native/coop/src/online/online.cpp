@@ -37,6 +37,7 @@
 #include "online/units_here.h"
 #include "online/traps.h"
 #include "online/visit.h"
+#include "online/vote.h"
 #include "online/watch.h"
 #include "online/world_hold.h"
 #include "online/world_image.h"
@@ -167,6 +168,9 @@ bool g_damaged = false;          // the host sent bytes that make no sense
 uint32_t g_nonsense_from = 0;    // the friend who did, until the module says they are out
 int32_t g_told_still = -1;       // host: still_why the friends know, -1 = tell them
 uint8_t g_told_pace = 0;
+vote_state g_vote;                // host
+vote_record g_told_vote;
+bool g_voting = false;
 uint8_t g_still = STILL_NO;      // a friend's: why this world waits
 uint64_t g_still_at = 0;
 bool g_still_told = false;
@@ -371,6 +375,7 @@ void close_session()
     g_damaged = false;
     g_nonsense_from = 0;
     g_told_still = -1;
+    g_told_vote = {};
     g_still = STILL_NO;
     g_still_told = false;
     g_leave = {};
@@ -583,6 +588,7 @@ void on_friend(const iln_event& e)
     if (e.kind == ILN_EV_PEER_IN) {
         watch_restart();
         g_told_still = -1;
+        g_told_vote.needed = PLAYERS_MOST + 1;   // tell them
         g_leave = {};
         say_about(ILC_ONLINE_REASON_NONE, shown, e.returned != 0 ? " is back." : " joined.");
     } else if (e.kind == ILN_EV_PLACE_FREE) {
@@ -627,6 +633,26 @@ uint32_t one_way_ms(uint32_t peer)
     return 0;
 }
 
+// The host is 1.
+uint32_t voter(uint32_t peer) { return peer + 1; }
+
+uint32_t players_here(uint32_t* who)
+{
+    uint32_t n = 1;
+    if (who != nullptr) {
+        who[0] = 1;
+    }
+    for (uint32_t i = 0; i < g_view.peer_count && n < VOTERS; ++i) {
+        if (g_view.peers[i].present != 0) {
+            if (who != nullptr) {
+                who[n] = voter(g_view.peers[i].peer);
+            }
+            ++n;
+        }
+    }
+    return n;
+}
+
 void remove_for_nonsense(uint32_t peer)
 {
     g_nonsense_from = peer;
@@ -641,6 +667,9 @@ void on_friend_record(const iln_event& e, uint64_t now)
     if (whole && r.kind == REC_STEER && e.stream == STREAM_MOVE) {
         session::game_reader here(g_image);
         friend_steers(e.peer, r.steer, watch_visit(), one_way_ms(e.peer), pace_rate(pace_here(here)), now);
+    } else if (whole && r.kind == REC_WISH && r.wish.kind == WISH_PACE && e.stream == STREAM_WORLD) {
+        session::game_reader here(g_image);
+        vote_press(g_vote, voter(e.peer), static_cast<uint8_t>(r.wish.what), pace_setting(here), players_here(nullptr), now);
     } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
         friend_wishes(e.peer, r.wish, watch_visit(), now);
     } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
@@ -925,6 +954,42 @@ void tell_still(still_why why, uint8_t pace)
     }
 }
 
+// The speed of everybody here is the one they agreed on. A scene or a load may end it, as in the game.
+void vote_on_pace(session::game_reader& r, bool somebody, uint64_t now)
+{
+    static record out;
+    if (somebody && !g_voting) {
+        g_vote = {};
+        pace_set(r, 0);
+    }
+    g_voting = somebody;
+    if (!somebody) {
+        return;
+    }
+    uint32_t who[VOTERS] = {};
+    const uint32_t players = players_here(who);
+    const uint8_t press = vote_button();
+    const uint8_t setting = pace_setting(r);
+    const bool yes = is_a_yes(press, g_vote.agreed);
+    vote_press(g_vote, who[0], press, setting, players, now);
+    vote_step(g_vote, who, players, now);
+    const uint8_t here = pace_here(r);
+    const uint8_t pace = vote_pace(g_vote, here);
+    if (here != pace) {
+        pace_set(r, pace);
+        pace_notice(pace);
+    }
+    const vote_record told = vote_told(g_vote, players);
+    vote_show(told, yes, now);
+    if (memcmp(&told, &g_told_vote, sizeof(told)) != 0) {
+        g_told_vote = told;
+        out.kind = REC_VOTE;
+        out.vote = told;
+        tell_friends(nullptr, out);
+        send_outbox();
+    }
+}
+
 void tell_film(session::game_reader& r, bool at_title)
 {
     static record out;
@@ -958,6 +1023,9 @@ void tell_world(uint64_t now)
         send_outbox();
         owe_new_world();
         send_worlds(r, now);
+    }
+    if (g_hosting) {
+        vote_on_pace(r, somebody, now);
     }
     if (g_hosting && somebody) {
         const still_why why = why_still(r, phase_now());
@@ -1251,7 +1319,26 @@ void step_awake(source from)
             compare_mods();
         }
         session::game_reader here(g_image);
-        pace_follow(here, g_scene.pace, g_open && !g_hosting && g_showing);
+        const bool in_hosts = g_open && !g_hosting && g_showing;
+        const uint8_t pace = pace_here(here);
+        pace_follow(here, g_scene.pace, in_hosts);
+        if (in_hosts) {
+            const uint8_t press = vote_button();
+            if (press != NO_PRESS) {
+                static record ask;
+                ask.kind = REC_WISH;
+                ask.wish = {g_scene.area.visit, WISH_PACE, press, 0, NO_MEMBER};
+                tell_host(nullptr, ask);
+            }
+            if (g_scene.pace != pace) {
+                pace_notice(g_scene.pace);
+            }
+            vote_show(g_scene.vote, is_a_yes(press, pace), now);
+        } else if (!g_open || !g_hosting || !somebody_here()) {
+            g_voting = false;
+            vote_show({}, false, now);
+        }
+        vote_listen(in_hosts || (g_open && g_hosting && somebody_here()));
         const uint8_t phase = phase_now();
         film_step(g_scene, stands_with_host(), phase == session::PHASE_LOADING || phase == session::PHASE_NO_WORLD, film_calls_at(g_image), now);
         __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);

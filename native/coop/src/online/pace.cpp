@@ -33,15 +33,20 @@ uint32_t pace_rate(uint8_t mode)
     return mode < PACE_MODES ? 1u << mode : 1u;
 }
 
+void pace_set(session::game_reader& r, uint8_t mode)
+{
+    const uint32_t want = mode < PACE_MODES ? mode : 0;
+    set(r, SPEED_MODE, want);
+    set(r, SPEED_MODE_ON, want != 0 ? 1 : 0);
+}
+
 void pace_follow(session::game_reader& r, uint8_t mode, bool held)
 {
     if (!held && !g_held) {
         return;
     }
     g_held = held;
-    const uint32_t want = held && mode < PACE_MODES ? mode : 0;
-    set(r, SPEED_MODE, want);
-    set(r, SPEED_MODE_ON, want != 0 ? 1 : 0);
+    pace_set(r, held ? mode : 0);
 }
 
 }

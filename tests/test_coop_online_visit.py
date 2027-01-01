@@ -484,6 +484,33 @@ class BetweenGamesTest(online.OnlineCase):
         friend.wait(lambda s: s['state'] == 'OFF')
         self.assertEqual(waits()[1], 0, 'nobody left to wait for')
 
+    def test_more_speed_is_voted_on(self):
+        host = self.hosts()
+        host.do('world', 'speed', 2)
+        friend = self.visitor(host)
+        friend.do('world', 'speed', 0)
+        self.comes(friend, 1)
+        self.shows(host, friend, 511)
+        speeds = lambda: [g.do('world', 'speed') for g in (host, friend)]
+        shown = lambda: [tuple(g.do('call', 'ILCT_VoteShown').to_bytes(4, 'little')) for g in (host, friend)]
+        self.until(lambda: speeds() == [0, 0])
+        for first, second in ((friend, host), (host, friend)):
+            first.do('call', 'ILCT_VotePressed', 2)
+            self.until(lambda: shown() == [(2, 1, 2, int(g is first)) for g in (host, friend)])
+            self.assertEqual(speeds(), [0, 0])
+            second.do('call', 'ILCT_VotePressed', 3)
+            self.until(lambda: speeds() == [2, 2])
+            self.until(lambda: shown() == [(0, 0, 0, 0)] * 2)
+            time.sleep(2.1)
+            self.assertEqual(speeds(), [2, 2])
+            first.do('call', 'ILCT_VotePressed', 3)
+            self.until(lambda: speeds() == [0, 0])
+        host.do('call', 'ILCT_VotePressed', 2)
+        self.until(lambda: shown()[1][0] == 2)
+        host.do('command', 'CLOSE')
+        friend.wait(lambda s: s['state'] == 'OFF')
+        self.until(lambda: shown() == [(0, 0, 0, 0)] * 2)
+
     def test_everybody_reads_who_waits_at_an_exit(self):
         host = self.hosts()
         friend = self.visitor(host)

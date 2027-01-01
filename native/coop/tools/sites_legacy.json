@@ -3294,6 +3294,57 @@
       "rip_relative_in_displaced": false,
       "signature": {"pattern": "e8 ?? ?? ?? ?? ff 15 ?? ?? ?? ?? 48 39 05 ?? ?? ?? ?? 0f 85", "site_offset": 0, "hits_in_text": 1},
       "purpose": "The vibration of a pad, sent at every XInput poll 0x7a2140: XInputSetState(ecx = the pad object's number, rdx = both motors), focused or not. A copy with a controller of its own sends its first pad's there and nothing for the other three; a copy behind another copy of the game sends nothing."
+    },
+    {
+      "id": "MP-01",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x2501a0",
+      "rva": "0x1301a0",
+      "length": 9,
+      "expected": "48 83 ec 28 e8 47 9c fd ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 83 ec 28 e8 ?? ?? ?? ?? 85 c0 74 1d e8 ?? ?? ?? ?? 8b 05 ?? ?? ?? ?? f3 0f 2c c8 99 f7 f9 85 d2 74 07 33 c0 48 83 c4 28 c3 0f b6 05 ?? ?? ?? ?? d1 e8",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "Whether the field map over the screen is asked for, 0x2501a0, called by the field input 0x253c70 only. The handler answers no."
+    },
+    {
+      "id": "SP-01",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x23b200",
+      "rva": "0x11b200",
+      "length": 9,
+      "expected": "48 83 ec 28 e8 d7 4d 13 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 83 ec 28 e8 ?? ?? ?? ?? 0f ba e0 0a 73 12 83 3d",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The speed button, 0x23b200, called by the field loop 0x22a770 while it is down or has just been let go. Online the press starts or joins a vote."
+    },
+    {
+      "id": "SP-02",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x239790",
+      "rva": "0x119790",
+      "length": 6,
+      "expected": "40 53 48 83 ec 20",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "40 53 48 83 ec 20 8b d9 e8 ?? ?? ?? ?? 83 eb 01 74 62 83 eb 01 74 2e",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "The speed keys, 0x239790(ecx = 1, 2 or 4). Online the press starts or joins a vote."
     }
   ]
 }

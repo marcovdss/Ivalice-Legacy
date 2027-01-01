@@ -153,7 +153,7 @@ SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/te
             'src/online/save_lock.cpp', 'src/online/world_image.cpp',
              'src/online/world_hold.cpp', 'src/online/world_start.cpp',
             'src/online/units_here.cpp', 'src/online/mirror.cpp', 'src/online/walk.cpp', 'src/online/puppets.cpp',
-            'src/online/perform.cpp', 'src/online/friends.cpp', 'src/online/own.cpp', 'src/online/pace.cpp', 'src/online/roster.cpp',
+            'src/online/perform.cpp', 'src/online/friends.cpp', 'src/online/own.cpp', 'src/online/pace.cpp', 'src/online/vote.cpp', 'src/online/roster.cpp',
             'src/online/hits.cpp', 'src/online/show.cpp', 'src/online/visit.cpp', 'src/online/still.cpp',
             'src/online/leave.cpp', 'src/online/gear.cpp', 'src/online/foes.cpp', 'src/online/chests.cpp', 'src/online/marks.cpp',
             'src/online/doors.cpp', 'src/online/traps.cpp', 'src/online/film.cpp',

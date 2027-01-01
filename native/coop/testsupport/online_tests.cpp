@@ -33,6 +33,7 @@
 #include "online/text.h"
 #include "online/traps.h"
 #include "online/visit.h"
+#include "online/vote.h"
 #include "online/join_prompt.h"
 #include "online/save_lock.h"
 #include "online/watch.h"
@@ -281,6 +282,31 @@ uint32_t ILCT_PaceFollow(uint64_t image, uint32_t mode, int32_t held)
     online::pace_follow(r, static_cast<uint8_t>(mode), held != 0);
     return online::pace_here(r);
 }
+
+void ILCT_VotePress(online::vote_state* v, uint32_t who, uint32_t press, uint32_t setting, uint32_t players, uint64_t now)
+{
+    online::vote_press(*v, who, static_cast<uint8_t>(press), static_cast<uint8_t>(setting), players, now);
+}
+void ILCT_VoteStep(online::vote_state* v, const uint32_t* who, uint32_t players, uint64_t now) { online::vote_step(*v, who, players, now); }
+// Out: pace, yes, needed: a byte each.
+uint32_t ILCT_VoteTold(const online::vote_state* v, uint32_t players)
+{
+    const online::vote_record r = online::vote_told(*v, players);
+    return static_cast<uint32_t>(r.pace) | static_cast<uint32_t>(r.yes) << 8 | static_cast<uint32_t>(r.needed) << 16;
+}
+void ILCT_VoteAttach(uint64_t image_base) { online::vote_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_VoteListen(uint32_t on) { online::vote_listen(on != 0); }
+void ILCT_FieldMapOff(void) { online::field_map_off(); }
+uint64_t ILCT_VotePressAt(void) { return reinterpret_cast<uint64_t>(online::test_vote_press()); }
+void ILCT_VotePressed(uint32_t press) { *online::test_vote_press() = static_cast<uint8_t>(press); }
+// As ILCT_VoteTold, and whether this player has voted.
+uint32_t ILCT_VoteShown(void)
+{
+    online::vote_view v;
+    online::vote_shown(&v);
+    return static_cast<uint32_t>(v.pace) | static_cast<uint32_t>(v.yes) << 8 | static_cast<uint32_t>(v.needed) << 16 | static_cast<uint32_t>(v.voted) << 24;
+}
+uint32_t ILCT_VotePace(online::vote_state* v, uint32_t here) { return online::vote_pace(*v, static_cast<uint8_t>(here)); }
 
 void ILCT_OnlineStartAttach(uint64_t image_base) { online::world_start_attach(static_cast<uintptr_t>(image_base)); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }

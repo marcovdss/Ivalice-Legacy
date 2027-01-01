@@ -141,6 +141,10 @@ bool scene_apply(scene& s, const record& r)
         s.pace = r.still.pace;
         return true;
     }
+    if (r.kind == REC_VOTE) {
+        s.vote = r.vote;
+        return true;
+    }
     if (r.kind == REC_FILM) {
         s.film = r.film;
         ++s.films;

@@ -1890,6 +1890,18 @@ class WarpHudTest(unittest.TestCase):
         self.select(0)
         self.combat('warp-hud-combat-1920x1080.png')
 
+    def test_the_speed_question(self):
+        for pace, yes, needed, voted, keys, name in ((2, 1, 2, 0, 0, 'ask'), (1, 1, 2, 0, 1, 'keys'), (2, 2, 3, 1, 0, 'voted')):
+            with self.subTest(name=name):
+                self.d.ILCT_OvWarpClear(0)
+                info = tov.FrameInfo()
+                self.assertEqual(self.d.ILCT_OvWarpVote((u8 * 5)(pace, yes, needed, voted, keys), 0, ctypes.byref(info)), tov.DRAWN)
+                px = self.pixels()
+                self.assertGreater(self.alpha_at(px, 700, 30, 1220, 130), 200)
+                self.assertEqual(self.alpha_at(px, 0, 200, self.W, self.H), 0)
+                if PREVIEW:
+                    tov.write_png(Path(PREVIEW) / f'warp-vote-{name}.png', self.W, self.H, px)
+
     def combat(self, name):
         v = tov.view_with({0: thm.seat_view(member=0, toggle=True, title='Vaan', help_text='Attack with weapon in hand.'),
                            1: thm.seat_view(kind=thm.WK_TARGET, member=1, rows=3, title='P2 - Fira',

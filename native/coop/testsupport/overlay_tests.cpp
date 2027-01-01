@@ -14,6 +14,7 @@
 #include "overlay/font.h"
 #include "overlay/gpu.h"
 #include "overlay/hud_scene.h"
+#include "overlay/join_scene.h"
 #include "overlay/overlay.h"
 #include "overlay/scene.h"
 #include "runtime/guard.h"
@@ -612,6 +613,14 @@ int32_t ILCT_OvWarpHud(const hud::menus_draw::menu_view* v, const hud::hud_snaps
     if (out != nullptr) {
         *out = o;
     }
+    return gpu::frame(reinterpret_cast<uint64_t>(g_warp.renderer), g_batch, info);
+}
+
+// The speed question alone: pace, yes, needed, voted, keys.
+int32_t ILCT_OvWarpVote(const online::vote_view* v, uint32_t boss, gpu::frame_info* info)
+{
+    g_batch.clear();
+    overlay::speed_question(g_batch, *v, boss != 0);
     return gpu::frame(reinterpret_cast<uint64_t>(g_warp.renderer), g_batch, info);
 }
 

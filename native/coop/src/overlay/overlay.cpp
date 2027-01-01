@@ -157,6 +157,7 @@ hud::target_info::view g_ti;
 hud::battle_log::view g_log;
 states::record g_states;
 online::prompt_view g_asks;
+online::vote_view g_votes;
 // The carousel's restarts: when each seat's cursor arrived on its row, when Target Info's target changed.
 struct focus_key {
     uint8_t kind, page, group, cursor;
@@ -194,6 +195,7 @@ struct job {
     uint8_t boss_gauge;
     uint8_t party_on;          // the party list element is switched on
     uint8_t asks;              // a friend wants to join: g_asks
+    uint8_t votes;             // g_votes
     uint8_t reserved;
     uint32_t picker_handle;    // the member under the stock leader picker's cursor (0 none)
     uint32_t picker_member;    // its party id (MEMBER_NONE unknown)
@@ -257,6 +259,8 @@ void run_job(void* arg)
         j.hud_out = hud_scene::compose(g_batch, in);
         if (j.asks != 0) {
             join_question(g_batch, g_asks, j.boss_gauge != 0);
+        } else if (j.votes != 0) {
+            speed_question(g_batch, g_votes, j.boss_gauge != 0);
         }
     }
     const uint32_t card_from = g_batch.count();
@@ -1236,6 +1240,7 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
     // Off, the list draws nothing, so the vanilla panel is never hidden.
     j.party_on = hud::party_rows::enabled() && !hide::esper_out() ? 1 : 0;
     j.asks = online::prompt_shown(&g_asks, now) ? 1 : 0;
+    j.votes = online::vote_shown(&g_votes) ? 1 : 0;
     j.picker_handle = picker_handle(now);
     j.picker_member = j.picker_handle != 0 ? __atomic_load_n(&g_picker_member, __ATOMIC_RELAXED)
                                            : uint32_t{sf::MEMBER_NONE};

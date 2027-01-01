@@ -332,7 +332,7 @@ void fields(C& c, wish_record& r)
     c(r.what);
     c(r.target);
     c(r.reserve);
-    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_USE;
+    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_PACE;
 }
 
 template <typename C>
@@ -350,6 +350,15 @@ void fields(C& c, leave_record& r)
     c(r.of);
     c(r.seconds);
     c.ok = c.ok && r.here <= r.of && r.of <= PLAYERS_MOST && r.seconds <= LEAVE_SECONDS;
+}
+
+template <typename C>
+void fields(C& c, vote_record& r)
+{
+    c(r.pace);
+    c(r.yes);
+    c(r.needed);
+    c.ok = c.ok && r.pace < PACE_MODES && r.yes <= PLAYERS_MOST && r.needed <= PLAYERS_MOST;
 }
 
 template <typename C>
@@ -386,6 +395,8 @@ void body(C& c, record& r)
         return fields(c, r.still);
     case REC_LEAVE:
         return fields(c, r.leave);
+    case REC_VOTE:
+        return fields(c, r.vote);
     case REC_GEAR:
         return fields(c, r.gear);
     case REC_MEMBER:

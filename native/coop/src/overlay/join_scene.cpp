@@ -31,7 +31,7 @@ void keycap(batch& b, float x, float y, const char* key)
     solid(b, x, y, CROSS, CROSS, rgba(232, 236, 246, 255), false);
     text_style st = {};
     st.core = rgba(10, 15, 30, 255);
-    text(b, FACE_TITLE, x + CROSS * 0.5f, y + (CROSS - font::line_height(FACE_TITLE, 17.0f)) * 0.5f, 17.0f, key, 1, st, 0.0f, 2);
+    text(b, FACE_TITLE, x + CROSS * 0.5f, y + (CROSS - font::line_height(FACE_TITLE, 17.0f)) * 0.5f, 17.0f, key, 2, st, 0.0f, 2);
 }
 
 // `held`: 0..1 of the way there.
@@ -75,6 +75,26 @@ void join_question(batch& b, const online::prompt_view& v, bool boss_gauge)
     x += hold + 16.0f;
     answer(b, x, y, true, v.keys != 0, v.yes, "Let in", st, in);
     answer(b, x + CROSS + GAP + in + APART, y, false, v.keys != 0, v.no, "No", st, out);
+}
+
+void speed_question(batch& b, const online::vote_view& v, bool boss_gauge)
+{
+    const float top = TOP + (boss_gauge ? hud_scene::BOSS_DY : 0.0f);
+    const text_style st = hud_scene::hud_text(theme::active().core), quiet = hud_scene::hud_text(rgba(176, 186, 210, 255));
+    const char count[] = {static_cast<char>('0' + v.yes % 10), ' ', 'o', 'f', ' ', static_cast<char>('0' + v.needed % 10), '\0'};
+    const char* const ask = v.pace == 2 ? "Speed x4?" : "Speed x2?";
+    const char* const word = v.voted != 0 ? "You said yes" : v.keys != 0 ? "Press the speed key for yes" : "Yes";
+    text(b, FACE_BODY, CX - font::measure(FACE_BODY, NAME_EM, ask, 32, extra_of(st, NAME_EM)) * 0.5f, top, NAME_EM, ask, 32, st);
+    const bool cap = v.voted == 0 && v.keys == 0;
+    const float button = cap ? CROSS + GAP : 0.0f;
+    const float w = font::measure(FACE_BODY, EM, word, 32, extra_of(st, EM));
+    const float all = button + w + APART * 0.5f + font::measure(FACE_BODY, EM, count, 16, extra_of(quiet, EM));
+    const float x = CX - all * 0.5f, y = top + SECOND;
+    if (cap) {
+        keycap(b, x, y + (font::line_height(FACE_BODY, EM) - CROSS) * 0.5f, "L1");
+    }
+    text(b, FACE_BODY, x + button, y, EM, word, 32, st);
+    text(b, FACE_BODY, x + button + w + APART * 0.5f, y, EM, count, 16, quiet);
 }
 
 }
