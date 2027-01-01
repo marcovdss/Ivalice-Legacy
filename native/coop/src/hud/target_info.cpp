@@ -696,6 +696,21 @@ uint32_t build_drops(const uint8_t* loot, const uint8_t* known, uint16_t steal_l
     return n;
 }
 
+void add_letter(char* name, uint32_t cap, uint32_t instance)
+{
+    const uint32_t letter = static_cast<int32_t>(instance) < 0 ? instance & 0xFFFF : 0;
+    if (letter == 0 || letter > 26 || cap < 4) {
+        return;
+    }
+    uint32_t n = 0;
+    while (n < cap - 3 && name[n] != '\0') {
+        ++n;
+    }
+    name[n] = ' ';
+    name[n + 1] = static_cast<char>('A' + letter - 1);
+    name[n + 2] = '\0';
+}
+
 uint32_t build_statuses(const hud_unit& u, uint32_t block, bool show_immune, uint32_t tick_scale, uint8_t* ids,
                         uint8_t* flags, uint16_t* secs)
 {

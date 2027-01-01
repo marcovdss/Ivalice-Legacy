@@ -194,7 +194,6 @@ void action_name(uint16_t action, char* out, uint32_t cap)
     }
 }
 
-// Copy letter: 1 = A.
 void foe_name(game_reader& r, uint64_t actor, char* out, uint32_t cap)
 {
     out[0] = '\0';
@@ -207,19 +206,7 @@ void foe_name(game_reader& r, uint64_t actor, char* out, uint32_t cap)
     }
     uint32_t instance = 0;
     if (r.u32(unit + f::UNIT_INSTANCE, &instance)) {
-        const uint32_t letter = instance & 0xFFFF;
-        uint32_t n = 0;
-        while (n < cap && out[n] != '\0') {
-            ++n;
-        }
-        if (letter >= 1 && letter <= 26 && cap >= 4 && n + 2 >= cap) {
-            n = cap - 3;   // the name is cut, never the letter
-        }
-        if (letter >= 1 && letter <= 26 && n + 2 < cap) {
-            out[n] = ' ';
-            out[n + 1] = static_cast<char>('A' + letter - 1);
-            out[n + 2] = '\0';
-        }
+        target_info::add_letter(out, cap, instance);
     }
 }
 

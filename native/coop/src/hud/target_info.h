@@ -199,6 +199,8 @@ uint32_t build_drops(const uint8_t* loot, const uint8_t* known, uint16_t steal_l
 
 // Single-byte game text to ASCII: control tokens skipped, unknown glyphs '?', newlines as spaces, trimmed.
 uint32_t decode_text(const uint8_t* text, uint32_t len, char* out, uint32_t cap);
+// " B" behind the name of the second foe of a kind; a long name is cut, never the letter. instance = the word at UNIT_INSTANCE.
+void add_letter(char* name, uint32_t cap, uint32_t instance);
 
 // KO, HP Critical and Libra left out; immune ones greyed when revealed. seconds = ticks / (300 * tick_scale).
 uint32_t build_statuses(const hud_unit& u, uint32_t block, bool show_immune, uint32_t tick_scale, uint8_t* ids,

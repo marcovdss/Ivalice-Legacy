@@ -17,6 +17,7 @@ constexpr uint32_t CLOSE_HANDLE = 0xFFFFFFFFu;  // NOTADDR: r9d of the close req
 
 constexpr uint32_t ACTOR_UNIT = 0x10;           // pointer to the unit block
 constexpr uint32_t UNIT_NAME = 0xF8;            // pointer to the name text (game encoding, NUL-terminated)
+constexpr uint32_t UNIT_INSTANCE = 0x100;       // u16 copy number (1 = A), s16 name id: with one there is no letter (0x263A10)
 constexpr uint32_t ACTOR_BATTLE = 0x698;        // pointer to the battle record
 constexpr uint32_t ACTOR_EXT = 0x6A0;           // pointer to the extended battle block
 constexpr uint32_t EXT_STEAL_LEFT = 0x14;       // u16: bit per steal slot still available (clear = already stolen)

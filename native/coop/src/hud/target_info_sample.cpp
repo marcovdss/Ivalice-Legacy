@@ -428,6 +428,10 @@ void read_name(game_reader& r, uintptr_t actor, view* v)
     }
     if (len >= 8 && decode_text(raw, len, v->name, NAME_MAX) != 0) {
         v->head.flags |= VIEW_NAME;
+        uint32_t instance = 0;
+        if (r.u32(unit + tf::UNIT_INSTANCE, &instance)) {
+            add_letter(v->name, NAME_MAX, instance);
+        }
     }
 }
 

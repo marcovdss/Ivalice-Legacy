@@ -1116,12 +1116,13 @@ class SampleTest(unittest.TestCase):
         self.img.close()
 
     # The game side.
-    def foe(self, index=5, name='Hyena', loot=None, bestiary=12, steal_left=7, block=0):
+    def foe(self, index=5, name='Hyena', loot=None, bestiary=12, steal_left=7, block=0, instance=0):
         a = self.world.add_actor(index, 0, handle_class=FOE_CLASS, hp=1644)
         unit_block = self.img.alloc(0x200)
         name_at = self.img.alloc(64)
         self.img.put(name_at, encode(name) + b'\0')
         self.img.p64(unit_block + UNIT_NAME, name_at)
+        self.img.p32(unit_block + 0x100, instance)
         self.img.p64(a.actor + ACTOR_UNIT, unit_block)
         self.img.p32(a.battle + REC_BLOCK, block)
         if loot is not None:
@@ -1182,6 +1183,18 @@ class SampleTest(unittest.TestCase):
         seats = [(0, 0)] * 4
         seats[seat] = (u.handle, NOW)
         return snap_with([u], seats, flags=flags, members=members)
+
+    def test_the_letter_behind_the_name(self):
+        for instance, name in ((0xFFFF0002, b'Hyena B'), (0x00120002, b'Hyena'), (0xFFFF0000, b'Hyena'), (0xFFFF001B, b'Hyena')):
+            with self.subTest(instance=hex(instance)):
+                self.assertEqual(self.build(self.snap_for(self.foe(instance=instance))).name, name)
+        a = self.foe(name='Abcdefghijklmnopqrstuvwxyzabcdefghij', instance=0xFFFF0001)
+        self.assertEqual(self.build(self.snap_for(a)).name, b'Abcdefghijklmnopqrstuvwxyzabc A', 'the name is cut')
+
+    def test_bubble_doubles_the_most_hp(self):
+        a = self.foe()
+        v = self.build(self.snap_for(a, u=unit(handle=FOE_CLASS | a.index, hp=4000, hp_max=2782, timed=1 << 28)))
+        self.assertEqual((v.hp, v.hp_max), (4000, 5564))
 
     def test_view_of_a_foe(self):
         loot = loot_record(drops=(0x2001, 0x2002, 0xFFFF, 0x1005, 0xFFFF), steals=(0x0003, 0xFFFF, 0xFFFF))

@@ -86,7 +86,7 @@ constexpr uint16_t ACTION_ATTACK = 150;            // NOTADDR
 constexpr uint32_t UNIT_TYPE = 0x0E;               // u8, low nibble: 1, 4, 7 foes; 3 neutral; others are no foe
 constexpr uint8_t UNIT_FOE = 1, UNIT_NEUTRAL = 3, UNIT_MIMIC = 4, UNIT_HUNT = 7;
 constexpr uint32_t UNIT_NAME = 0xF8;               // pointer to the name text (game encoding)
-constexpr uint32_t UNIT_INSTANCE = 0x100;          // u32, low 16 bits: the copy letter (1 = A)
+constexpr uint32_t UNIT_INSTANCE = 0x100;          // u32, see target_info::add_letter
 constexpr uint64_t ACTOR_MANAGER_PTR = 0x2098E18;  // VA: u32 count, then one entry per actor index (+0x30 the actor)
 constexpr uint32_t MANAGER_COUNT = 0x00;
 constexpr uint32_t MANAGER_ENTRIES = 0x08;
