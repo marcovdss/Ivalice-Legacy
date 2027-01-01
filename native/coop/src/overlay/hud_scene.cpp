@@ -834,8 +834,8 @@ bool target_info(batch& b, const input& in, uint32_t budget)
 
 bool battle_log(batch& b, const input& in, uint32_t budget)
 {
-    // Replaces the native chain counter (which is blocked): drawn whenever the chain is above 0.
-    const bool chain_on = in.feed != nullptr && in.feed->chain_known != 0 && in.feed->chain != 0;
+    // Replaces the native chain counter (which is blocked). Like it, a chain of 1 is none (0x3F9E50).
+    const bool chain_on = in.feed != nullptr && in.feed->chain_known != 0 && in.feed->chain > 1;
     if (in.log == nullptr && !chain_on) {
         return false;
     }

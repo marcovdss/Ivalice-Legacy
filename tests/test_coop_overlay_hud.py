@@ -1651,9 +1651,10 @@ class ReviewFixTest(HudCase):
         self.assertTrue(head)
         self.assertLess(min(q.x0 for q in head), self.log_x + 20, "the title starts at the log's left edge")
         self.assertGreater(max(q.x1 for q in head), self.log_right - 20, 'the chain ends at its right edge')
-        no_chain, _ = self.element(EL_LOG, log=log_view(lines=1), feed=feed_record(chain=0))
-        head = [q for q in no_chain if q.mode == tov.QM_SDF and q.y1 < 82]
-        self.assertLess(max(q.x1 for q in head), self.log_x + 260, 'without a chain only the title, on the left')
+        for chain in (0, 1):
+            no_chain, _ = self.element(EL_LOG, log=log_view(lines=1), feed=feed_record(chain=chain))
+            head = [q for q in no_chain if q.mode == tov.QM_SDF and q.y1 < 82]
+            self.assertLess(max(q.x1 for q in head), self.log_x + 260, 'without a chain only the title, on the left')
 
 
 class HpStepTest(HudCase):
