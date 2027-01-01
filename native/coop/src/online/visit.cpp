@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "online/area_start.h"
 #include "online/save_facts.h"
 #include "online/save_lock.h"
 #include "online/unit_facts.h"
@@ -99,6 +100,7 @@ void put_image(game_reader& r, const uint8_t* image)
     memcpy(world, image, sf::IMAGE_BYTES);
     memcpy(world + sf::AT_SETTINGS, settings, sizeof(settings));
     world[sf::AT_KEEP_WEATHER] = 1;
+    start_with_weather(static_cast<int8_t>(image[sf::AT_WEATHER]));
     *reinterpret_cast<volatile uint32_t*>(r.global(sf::FROM_A_SAVE)) = 1;
     __atomic_add_fetch(&g_words[1], 1u, __ATOMIC_RELEASE);
 }
@@ -143,6 +145,7 @@ void arrive_home(bool own_world)
     g_state = AT_HOME;
     __atomic_store_n(&g_words[WORD_OWN_WORLD], own_world ? 1u : 0u, __ATOMIC_RELEASE);
     say_away(false);
+    start_with_weather(ANY_WEATHER);
     release_world();
     g_unlock = true;
 }
@@ -289,6 +292,7 @@ void test_visit_away(bool away) { say_away(away); }
 
 void test_visit_clear()
 {
+    start_with_weather(ANY_WEATHER);
     release_world();
     save_unlock();
     g_state = AT_HOME;

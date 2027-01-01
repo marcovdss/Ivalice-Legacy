@@ -12,6 +12,7 @@
 #include "input/input_service.h"
 #include "movement/movement.h"
 #include "online/online.h"
+#include "online/area_start.h"
 #include "online/join_prompt.h"
 #include "online/mod_check.h"
 #include "online/password_file.h"
@@ -810,6 +811,7 @@ bool run_steps()
     online::save_lock_attach(g_host.image_base);
     online::world_hold_attach(g_host.image_base);
     online::world_start_attach(g_host.image_base);
+    online::area_start_attach(g_host.image_base);
     online::puppets_attach(g_host.image_base);
     online::vote_attach(g_host.image_base);
     online::field_map_off();

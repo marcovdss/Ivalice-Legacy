@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "online/area_start.h"
 #include "online/chests.h"
 #include "online/doors.h"
 #include "online/bag.h"
@@ -310,6 +311,8 @@ uint32_t ILCT_VoteShown(void)
 uint32_t ILCT_VotePace(online::vote_state* v, uint32_t here) { return online::vote_pace(*v, static_cast<uint8_t>(here)); }
 
 void ILCT_OnlineStartAttach(uint64_t image_base) { online::world_start_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_OnlineAreaAttach(uint64_t image_base) { online::area_start_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_OnlineAreaWeather(int32_t slot) { online::start_with_weather(static_cast<int8_t>(slot)); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
 // The game's start of a world as the test's own functions; null = the game's.
 static online::visit_calls g_visit_calls;

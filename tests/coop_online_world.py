@@ -246,7 +246,7 @@ class World:
         for at in SHOWN:
             img.put_global(at, b'\x31\xC0\xC3')
             img.protect(img.va(at), 3, 0x40)
-        for attach in (d.ILCT_OnlineSaveAttach, d.ILCT_OnlineHoldAttach, d.ILCT_OnlineStartAttach):
+        for attach in (d.ILCT_OnlineSaveAttach, d.ILCT_OnlineHoldAttach, d.ILCT_OnlineStartAttach, d.ILCT_OnlineAreaAttach):
             attach(ctypes.c_uint64(img.base))
         self.calls, self.begun, self.put_there, self.told = [], [], [], []
         note = lambda name: lambda *args: self.calls.append((name, *args))

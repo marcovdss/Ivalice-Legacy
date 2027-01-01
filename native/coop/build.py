@@ -158,7 +158,7 @@ SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/te
             'src/online/leave.cpp', 'src/online/gear.cpp', 'src/online/foes.cpp', 'src/online/chests.cpp', 'src/online/marks.cpp',
             'src/online/doors.cpp', 'src/online/traps.cpp', 'src/online/film.cpp',
             'src/online/join_prompt.cpp', 'src/overlay/join_scene.cpp',
-            'src/online/member.cpp', 'src/online/bag.cpp', 'src/online/moments.cpp', 'src/online/lines.cpp', 'src/online/mod_list.cpp', 'src/online/mod_check.cpp']
+            'src/online/member.cpp', 'src/online/bag.cpp', 'src/online/moments.cpp', 'src/online/area_start.cpp', 'src/online/lines.cpp', 'src/online/mod_list.cpp', 'src/online/mod_check.cpp']
 NET_HEADER = '../net/include/iln.h'
 MINHOOK_DIR = Path(os.environ.get('ILC_MINHOOK_DIR', str(HERE / 'build' / 'minhook')))
 MINHOOK_LOCK = 'third_party/minhook/minhook.lock.json'

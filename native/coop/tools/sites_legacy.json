@@ -3345,6 +3345,23 @@
         "hits_in_text": 1
       },
       "purpose": "The speed keys, 0x239790(ecx = 1, 2 or 4). Online the press starts or joins a vote."
+    },
+    {
+      "id": "MT-01",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x262109",
+      "rva": "0x142109",
+      "length": 5,
+      "expected": "e8 92 8b ff ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "f6 41 10 04 0f 85 ?? ?? ?? ?? e8 ?? ?? ?? ?? 33 c9 e8 ?? ?? ?? ?? e8 ?? ?? ?? ??",
+        "site_offset": 22,
+        "hits_in_text": 1
+      },
+      "purpose": "The roll of the weather when an area starts, 0x25aca0(). On a friend the image gets the host's weather and the order to keep it first, which a map script may have used up."
     }
   ]
 }
