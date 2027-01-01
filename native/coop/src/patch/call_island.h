@@ -47,7 +47,7 @@ constexpr uint32_t count_call_rows()
 }
 
 constexpr uint32_t ROWS = count_call_rows();  // keep in step with ILC_CALL_ROWS in call_stubs.cpp
-static_assert(ROWS == 46, "the call-type rows: 42 CALL rows plus four `mov rcx, reg; call` rows");
+static_assert(ROWS == 47, "the call-type rows: 43 CALL rows plus four `mov rcx, reg; call` rows");
 
 // Call index k is in site-table order.
 constexpr uint32_t row_of(uint32_t k)

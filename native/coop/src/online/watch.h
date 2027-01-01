@@ -26,6 +26,8 @@ void watch_step(session::game_reader& r, uint64_t now, tell_fn tell, void* self)
 // Units beyond UNITS_MAX, which friends never hear of.
 uint32_t watch_left_out();
 // The area friends were told last. False before the first.
+// The number the next area gets that the host enters.
+uint8_t watch_next_world();
 bool watch_area(uint32_t* location, uint32_t* world);
 uint8_t watch_visit();
 // Friends hear once more what this member wears.

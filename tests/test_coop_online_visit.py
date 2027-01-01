@@ -11,7 +11,7 @@ import coop_online_support as support
 import test_coop_online as online
 import test_coop_patch_engine as pe
 from coop_native_support import native_test
-from coop_online_world import EXPLORED, FILE_TASK, IMAGE_BYTES, JUMP_LOCK, NEXT_AREA, SETTINGS, WORKING, World, save_state
+from coop_online_world import EXPLORED, FILE_TASK, FLAGS, IMAGE_BYTES, JUMP_LOCK, NEXT_AREA, SETTINGS, WORKING, World, save_state
 
 NOTHING, CANNOT, BEGAN, OVER, LEFT = range(5)
 HOME, ON_THE_WAY, THERE, GOING_HOME = range(4)
@@ -48,6 +48,7 @@ class VisitTest(unittest.TestCase):
     def new_world(self):
         self.d.ILCT_VisitClear()
         self.d.ILCT_VisitTitle(0)
+        self.d.ILCT_VisitEarly(0)
         self.world = World(self.d)
         self.world.save(3, OURS)
         self.world.visits()
@@ -246,6 +247,124 @@ class VisitTest(unittest.TestCase):
         self.step(stay=0)
         self.assertEqual((self.state(), self.d.ILCT_VisitBusy(), len(self.world.begun)), ((HOME, 0, 0), 0, 1))
 
+    def files_left(self, left: int = 0) -> int:
+        """The game's start of an area asks what is still on the way."""
+        return self.d.ILCT_OnlineFilesLeft(left)
+
+    def early(self, seed: int = 10, location: int = NEXT, number: int = 2) -> bytes:
+        """On the way with the host, and the area has loaded."""
+        self.d.ILCT_VisitEarly(1)
+        self.addCleanup(self.d.ILCT_VisitEarly, 0)
+        world = theirs(seed, location)
+        self.step(world=world, location=location, number=number)
+        self.assertEqual((self.state(), self.files_left(5), self.files_left()), ((ON_THE_WAY, 1, 1), 5, 1))
+        return world
+
+    def final(self, world: bytes, *changes: tuple[int, bytes]) -> bytes:
+        self.d.ILCT_VisitEarly(0)
+        for at, value in changes:
+            world = world[:at] + value + world[at + len(value):]
+        return world
+
+    def test_along_before_the_host_stands_there(self):
+        self.go_in()
+        w, (at, n) = self.world, SETTINGS
+        early = self.early()
+        self.assertEqual(w.went()[1][0], NEXT)
+        for _ in range(3):
+            self.step()
+            self.step(world=None)
+            self.assertEqual((self.files_left(), self.state()), (1, (ON_THE_WAY, 1, 1)), 'the host is not there yet')
+        mine = bytes(range(n))
+        w.image.put_global(WORKING + at, mine)
+        w.image.put_global(WORKING + 0x1262, b'\x21')
+        party = ctypes.string_at(w.image.va(WORKING + 0xE240), IMAGE_BYTES - 0xE240)
+        final = self.final(early, (0x204, b'the door is open'), (0x1260, b'\2\0\4'), (0xE240, b'\x77' * 0x200), (0x20000, b'not this'))
+        worlds = self.d.ILCT_VisitWord(1)
+        self.step(world=final)
+        self.assertEqual((self.files_left(), len(w.begun), self.d.ILCT_VisitWord(1)), (0, 2, worlds), 'the same world goes on')
+        head = bytearray(final[:0xE240])
+        head[at:at + n], head[0x1261], head[0x1262] = mine, 1, 0x24
+        self.assertEqual(w.working()[:0xE240], bytes(head), "the host's values, this player's settings")
+        self.assertEqual(w.working()[0xE240:], party)
+        self.assertEqual(ctypes.string_at(w.image.va(FLAGS), 0x200), b'\x77' * 0x200)
+        self.assertEqual(self.d.ILCT_VisitStands(2), 0)
+        w.arrives()
+        self.step()
+        self.assertEqual((self.state(), self.d.ILCT_VisitStands(2), len(w.begun)), ((THERE, 1, 1), 1, 2))
+
+    def test_the_host_is_there_first(self):
+        self.go_in()
+        self.d.ILCT_VisitEarly(1)
+        early = theirs(10, NEXT)
+        self.step(world=early, location=NEXT, number=2)
+        self.d.ILCT_VisitEarly(0)
+        self.step()
+        self.assertEqual(self.files_left(2), 2)
+        self.assertEqual((self.files_left(), self.step(), self.files_left()), (1, NOTHING, 0), 'the final values wait for the area')
+
+    def test_home_while_the_area_waits(self):
+        own = self.world.own()
+        self.go_in()
+        self.early()
+        w = self.world
+        self.assertEqual((self.step(stay=0, world=None), self.state(), self.files_left()), (NOTHING, (ON_THE_WAY, 1, 1), 0), 'it goes on first')
+        self.step(field=0)
+        w.game.place(THEIRS)
+        self.assertEqual((self.d.ILCT_OnlineExitsAreFree(), len(w.begun)), (1, 2), 'a scene may lead on to another area')
+        w.arrives()
+        self.step(field=0)
+        self.assertEqual((len(w.begun), self.state()), (2, (ON_THE_WAY, 1, 1)))
+        self.step(field=1)
+        self.assertEqual((w.went()[2], self.state(), self.d.ILCT_OnlineExitsAreFree()), ([OURS, own], (GOING_HOME, 1, 1), 0))
+        w.arrives()
+        self.assertEqual((self.step(), self.state()), (OVER, (HOME, 1, 0)))
+        self.step()
+        self.assertEqual((self.state(), self.d.ILCT_VisitBusy(), self.d.ILCT_OnlineStartHeld()), ((HOME, 0, 0), 0, 0))
+
+    def test_the_wrong_area_waits(self):
+        other = theirs(12, THEIRS)
+        for name, early, world, where in (('the host went on', 1, other, THEIRS), ('the host is somewhere else', 0, other, THEIRS),
+                                          ('another way in', 0, None, NEXT)):
+            with self.subTest(name):
+                self.new_world()
+                self.go_in()
+                first = self.early()
+                world = world or self.final(first, (0x1248, b'\x09'))
+                self.d.ILCT_VisitEarly(early)
+                self.step(world=world, location=where, number=2 if where == NEXT else 3)
+                self.assertEqual((self.files_left(), len(self.world.begun)), (0, 2))
+                self.world.arrives()
+                self.step()
+                self.assertEqual((len(self.world.begun), self.world.went()[-1][0], self.files_left()), (3, where, early))
+
+    def test_the_area_does_not_wait(self):
+        for name in ('another mod', 'it went on by itself', 'it never asked'):
+            with self.subTest(name):
+                self.reset(*(['MT-02'] if name == 'another mod' else []))
+                self.go_in()
+                self.d.ILCT_VisitEarly(1)
+                w, early = self.world, theirs(10, NEXT)
+                self.step(world=early, location=NEXT, number=2)
+                self.assertEqual(len(w.begun), 1 if name == 'another mod' else 2)
+                if name == 'it went on by itself':
+                    self.assertEqual([self.files_left() for _ in range(2001)][-1], 0)
+                for _ in range(3):
+                    w.arrives()
+                    self.step()
+                self.assertEqual(len(w.begun), 1 if name == 'another mod' else 2, 'not twice from the same early image')
+                self.assertEqual(self.d.ILCT_VisitStands(2), 0)
+                self.step(world=self.final(early))
+                self.assertEqual((w.went()[-1][0], len(w.begun)), (NEXT, 2 if name == 'another mod' else 3), 'as without an early one')
+                w.arrives()
+                self.step()
+                self.assertEqual((self.state(), self.d.ILCT_VisitStands(2)), ((THERE, 1, 1), 1))
+
+    def test_the_way_in_takes_no_early_world(self):
+        self.d.ILCT_VisitEarly(1)
+        self.addCleanup(self.d.ILCT_VisitEarly, 0)
+        self.assertEqual((self.step(), self.state()), (NOTHING, (HOME, 0, 0)))
+
     def test_explored_squares_stay_in_the_world_they_belong_to(self):
         w, before, there = self.world, bytes(range(1, 33)), bytes(range(101, 133))
         w.explore(before)
@@ -281,11 +400,15 @@ class VisitTest(unittest.TestCase):
             for _ in range(80):
                 if r.random() < 0.3:
                     w.arrives()
+                self.d.ILCT_VisitEarly(int(r.random() < 0.4))
+                for _ in range(r.choice((0, 0, 1, 3000))):
+                    self.files_left()
                 number = r.randrange(1, 4)
                 end = self.step(stay=int(r.random() < 0.8), field=int(r.random() < 0.8), down=int(r.random() < 0.1), number=number,
                                 location=(THEIRS, NEXT, OURS)[number - 1], world=theirs(20 + number, (THEIRS, NEXT, OURS)[number - 1]))
                 where, locked, held = self.state()
                 self.assertEqual((held, locked or where == HOME), (int(where != HOME), 1), (seed, end))
+            self.d.ILCT_VisitEarly(0)
             for _ in range(8):
                 w.arrives()
                 self.step(stay=0, field=1, down=0)
@@ -381,6 +504,43 @@ class BetweenGamesTest(online.OnlineCase):
         self.until(lambda: friend.do('awake') == 0)
         self.assertEqual([friend.do('call', f'ILCT_{n}') for n in ('VisitWhere', 'VisitBusy', 'OnlineSaveLocked', 'OnlineWorldHeld')], [0, 0, 0, 0])
         self.assertIn('online: in the own world', friend.do('log'))
+
+    def waits(self, friend, times: int):
+        """The next area has loaded and holds."""
+        self.until(lambda: len(friend.do('world', 'went')) == times and friend.do('call', 'ILCT_OnlineStartHeld') == 1)
+        self.assertEqual(friend.do('call', 'ILCT_OnlineFilesLeft', 0), 1)
+
+    def test_along_at_once(self):
+        host = self.hosts()
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        self.shows(host, friend, 777)
+        host.do('world', 'leaves', 940)
+        time.sleep(0.3)
+        self.assertEqual(len(friend.do('world', 'went')), 1, 'it may open with a scene')
+        host.do('world', 'arrives')
+        self.comes(friend, 2)
+        self.shows(host, friend, 778)
+        for times, place in ((3, self.PLACE), (4, 940)):
+            host.do('world', 'leaves', place)
+            self.waits(friend, times)
+            self.assertEqual(friend.do('world', 'went')[-1][0], place)
+            host.do('world', 'door', times)
+            host.do('world', 'arrives')
+            self.until(lambda: friend.do('call', 'ILCT_OnlineFilesLeft', 0) == 0)
+            self.assertEqual(friend.do('world', 'head'), host.do('world', 'head'))
+            friend.do('world', 'arrives')
+            self.shows(host, friend, 780 + times)
+            self.assertEqual(len(friend.do('world', 'went')), times)
+            self.assertEqual([friend.do('log').count(s) for s in ('waits here for the host', 'goes on here')], [times - 2] * 2)
+        host.do('world', 'leaves', self.PLACE)
+        self.waits(friend, 5)
+        host.do('command', 'CLOSE')
+        self.until(lambda: friend.do('call', 'ILCT_OnlineFilesLeft', 0) == 0)
+        friend.do('world', 'arrives')
+        self.assertEqual(self.comes(friend, 6), friend.own)
+        self.until(lambda: friend.do('awake') == 0)
+        self.assertEqual([friend.do('call', f'ILCT_{n}') for n in ('VisitWhere', 'VisitBusy', 'OnlineSaveLocked', 'OnlineWorldHeld')], [0, 0, 0, 0])
 
     def test_a_film_that_opens_an_area(self):
         host = self.hosts()

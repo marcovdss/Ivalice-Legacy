@@ -991,6 +991,7 @@ DWORD WINAPI init_main(void*)
             online::log_changes();
             online::tell_questions(now);
             online::ask_on_screen(now);
+            online::leave_from_wait(now);
             online::vote_looks_for_pad();
             log_beat(watch);
             diag::beat_end(beat_started);

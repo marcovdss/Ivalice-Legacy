@@ -46,6 +46,7 @@ static_assert(fits(GIVE, sf::GIVE_DATA, true) && fits(WRITE, sf::WRITE_FILE, fal
 
 volatile uintptr_t g_base = sf::IMAGE_VA;
 volatile uint32_t g_locked = 0;
+exit_fn g_exit = nullptr;
 
 uintptr_t at(uintptr_t va)
 {
@@ -91,6 +92,9 @@ int32_t on_delete(ctx* c, uint32_t)
 
 int32_t on_autosave(ctx* c, uint32_t)
 {
+    if (g_exit != nullptr && !locked()) {
+        g_exit(static_cast<uint32_t>(c->rcx));
+    }
     return skip(c, sf::AUTOSAVE_TEST);
 }
 
@@ -115,7 +119,7 @@ bool all_closed_to_files()
 void open_up()
 {
     for (const lock_row& r : ROWS) {
-        patch::set_site_armed(r.row, false);
+        patch::set_site_armed(r.row, r.row == AUTO && g_exit != nullptr);
     }
     __atomic_store_n(&g_locked, 0u, __ATOMIC_RELEASE);
 }
@@ -130,6 +134,21 @@ void save_lock_attach(uintptr_t image_base)
         patch::set_pinned(r.row, true);
         patch::set_handler(r.row, r.handler);
     }
+}
+
+void watch_exits(exit_fn seen)
+{
+    if (g_exit != seen) {
+        g_exit = seen;
+        patch::set_site_armed(AUTO, seen != nullptr || locked());
+    }
+}
+
+void test_exit(uint32_t location)
+{
+    ctx c = {};
+    c.rcx = location;
+    on_autosave(&c, 0);
 }
 
 bool save_lock()

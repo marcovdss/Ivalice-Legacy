@@ -486,6 +486,8 @@ bool watch_jumps(game_reader& r)
     return loads;
 }
 
+uint8_t watch_next_world() { return static_cast<uint8_t>(g_world + 1); }
+
 bool watch_area(uint32_t* location, uint32_t* world)
 {
     *location = g_watch.location;

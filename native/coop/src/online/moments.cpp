@@ -20,7 +20,8 @@ noted g_noted[KEPT];
 volatile uint32_t g_written = 0;
 volatile uint32_t g_read = 0;
 
-constexpr const char* WORDS[] = {"the host leaves", "the host stands there", "world sent", "world came", "start here", "stands here"};
+constexpr const char* WORDS[] = {"the host leaves", "the host stands there", "world sent", "world came", "start here", "stands here", "waits here for the host", "goes on here"};
+static_assert(sizeof(WORDS) / sizeof(WORDS[0]) == MOMENTS);
 
 }
 

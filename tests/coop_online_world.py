@@ -250,7 +250,7 @@ class World:
             attach(ctypes.c_uint64(img.base))
         self.calls, self.begun, self.put_there, self.told = [], [], [], []
         note = lambda name: lambda *args: self.calls.append((name, *args))
-        self.fakes = (ctypes.CFUNCTYPE(None)(note('scripts')), ctypes.CFUNCTYPE(None)(note('settle')), ctypes.CFUNCTYPE(None)(self.begins),
+        self.fakes = (ctypes.CFUNCTYPE(None)(self.scatters), ctypes.CFUNCTYPE(None)(note('settle')), ctypes.CFUNCTYPE(None)(self.begins),
                       ctypes.CFUNCTYPE(None, ctypes.c_int32)(note('end')),
                       ctypes.CFUNCTYPE(None, ctypes.c_uint64, ctypes.POINTER(F * 3), ctypes.c_int32, ctypes.c_int32)(self.puts),
                       ctypes.CFUNCTYPE(None)(self.stores))
@@ -261,6 +261,11 @@ class World:
 
     def working(self) -> bytes:
         return ctypes.string_at(self.image.va(WORKING), IMAGE_BYTES)
+
+    def scatters(self):
+        """0x5843E0, as far as a start needs it: the flags."""
+        self.calls.append(('scripts',))
+        self.image.put_global(0x2099FF0, self.working()[0xE240:0xE440])
 
     def begins(self):
         """0x36FCC0: the new place has its name at once, and the area loads from then on."""
@@ -343,6 +348,23 @@ class World:
         self.image.put_global(WORKING + 0x1244, struct.pack('<I', location))
         self.image.put_global(0x21B28E4, struct.pack('<I', location))
         self.image.put_global(JUMP_LOCK, b'\1')
+
+    def leaves(self, location: int):
+        """The same with the game's stop before its autosave, where the image already names the next area."""
+        self.image.put_global(WORKING + 0x1244, struct.pack('<I', location))
+        self.dll.ILCT_OnlineHostExit(location)
+        self.jumps(location)
+
+    def door(self, value: int):
+        """The area's scripts change something while it starts."""
+        self.image.put_global(WORKING + 0x900, struct.pack('<I', value))
+        self.image.put_global(0x2099FF0, struct.pack('<I', value))
+
+    def head(self) -> str:
+        """The image in use, without the player's settings, the two bytes of this start and the copy of the party, and the flags."""
+        world, (at, n) = bytearray(self.working()[:0xE240]), SETTINGS
+        world[at:at + n], world[0x1261:0x1263], world[0x2200:0x8200] = bytes(n), bytes(2), bytes(0x6000)
+        return hashlib.sha256(world + ctypes.string_at(self.image.va(0x2099FF0), 0x200)).hexdigest()
 
     def hook(self, which: int, **regs):
         from test_coop_hud_battle_log_hits import ALL_ROWS, ctx

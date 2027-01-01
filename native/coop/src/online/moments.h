@@ -12,6 +12,9 @@ enum moment : uint32_t {
     WORLD_CAME = 3,
     FRIEND_STARTS = 4,
     FRIEND_STANDS = 5,
+    FRIEND_WAITS = 6,       // the area has loaded, and the host does not stand there yet
+    FRIEND_GOES_ON = 7,
+    MOMENTS = 8,
 };
 
 // Game thread. `bytes` is left out of the log when it is 0.

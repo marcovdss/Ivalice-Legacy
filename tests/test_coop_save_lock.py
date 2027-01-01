@@ -137,6 +137,20 @@ class SaveLockTest(unittest.TestCase):
             self.emulator()
             self.assertEqual(self.play(ask, (ask, saves), stop=then)[0], calls)
 
+    def test_a_host_hears_of_an_area_change_and_saves_as_ever(self):
+        d, ask, saves = self.d, 0x31476E, 0x31477D
+        d.ILCT_OnlineExitSeen.restype = ctypes.c_uint64
+        seen = d.ILCT_OnlineExitSeen()
+        self.install()
+        self.addCleanup(d.ILCT_OnlineWatchExits, 0)
+        for on, locked, heard, calls, then in ((1, 0, 512, [CAN_AUTOSAVE], saves), (0, 0, 0, [CAN_AUTOSAVE], saves), (1, 1, 0, [], 0x3147EE), (1, 0, 512, [CAN_AUTOSAVE], saves)):
+            with self.subTest(on=on, locked=locked):
+                d.ILCT_OnlineWatchExits(on)
+                self.assertEqual((d.ILCT_OnlineSaveLock if locked else d.ILCT_OnlineSaveUnlock)(), 1)
+                self.emulator()
+                self.emu.uc.mem_write(seen, bytes(4))
+                self.assertEqual((self.play(ask, (ask, saves), stop=then, RCX=512)[0], self.word(seen)), (calls, heard))
+
     def test_the_lock_outlives_co_op(self):
         d = self.d
         self.install()

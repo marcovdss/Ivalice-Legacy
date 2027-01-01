@@ -8,6 +8,7 @@
 #include "control/control.h"
 #include "hud/battle_log.h"
 #include "ilc/version.h"
+#include "online/area_start.h"
 #include "online/bag.h"
 #include "online/chests.h"
 #include "online/doors.h"
@@ -29,6 +30,7 @@
 #include "online/pace.h"
 #include "online/roster.h"
 #include "online/puppets.h"
+#include "online/quiet_areas.h"
 #include "online/save_lock.h"
 #include "online/show.h"
 #include "online/still.h"
@@ -64,6 +66,7 @@ constexpr uint64_t PEERS_MS = 250;
 constexpr uint64_t WORLD_AGAIN_MS = 500;   // a friend could not be given the world
 constexpr uint64_t WORLD_READ_MS = 50;      // it could not be read now
 constexpr uint64_t WORLD_SETTLE_MS = 1000;
+constexpr uint32_t TITLE_LOCATION = 12;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint64_t FOES_TOLD_MS = 30000;
@@ -165,6 +168,7 @@ struct {
 } g_came;                        // a friend's: the last world of this session
 uint32_t g_number = 0;           // of that world, another one for every world to go into
 const char* g_wait = nullptr;    // what the way in waits for
+bool g_waits_here = false;       // the next area has loaded and waits for the host
 uint64_t g_wait_at = 0;
 bool g_wait_told = false;
 const visit_calls* g_test_calls = nullptr;
@@ -240,6 +244,23 @@ uint32_t g_owed[ILC_ONLINE_FRIENDS];   // host: friends the world still has to g
 uint64_t g_owed_at = 0;
 uint64_t g_settled_at = 0;   // not before this: a world has just started
 bool g_loads = false;        // host: an area loads
+
+// Host: an area change has begun, and its image is not sent yet.
+struct {
+    bool any;
+    uint32_t location;
+    uint32_t world;
+} g_leaves;
+uint32_t g_has_early[ILC_ONLINE_FRIENDS];   // friends who got the last early image
+
+// Where the host stood in this session, and at which point of the story: no scene opens it again at the same one.
+struct stood {
+    uint32_t location;
+    int32_t story;
+};
+constexpr uint32_t STOOD_KEPT = 64;
+stood g_stood[STOOD_KEPT];
+uint32_t g_stood_count = 0;
 uint32_t g_starts = 0;
 
 volatile uint64_t g_loop_at = 0;
@@ -326,6 +347,44 @@ void owe_world(uint32_t peer, bool owed)
     }
 }
 
+bool stood_before(uint32_t location, int32_t story)
+{
+    for (uint32_t i = 0; i < g_stood_count && i < STOOD_KEPT; ++i) {
+        if (g_stood[i].location == location && g_stood[i].story == story) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A friend who waits for the host sees nothing, so never for as long as a scene lasts.
+bool opens_quietly(uint32_t location, int32_t story)
+{
+    for (const uint16_t quiet : QUIET_AREAS) {
+        if (quiet == location) {
+            return true;
+        }
+    }
+    return stood_before(location, story);
+}
+
+bool has_early(uint32_t peer, bool forget)
+{
+    for (uint32_t& p : g_has_early) {
+        if (p == peer && peer != 0) {
+            p = forget ? 0 : p;
+            return true;
+        }
+    }
+    return false;
+}
+
+void early_is_old()
+{
+    g_leaves = {};
+    memset(g_has_early, 0, sizeof(g_has_early));
+}
+
 bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action);
 void use_at_host();
 
@@ -357,6 +416,9 @@ void close_session()
     memcpy(g_view.text, text, sizeof(text));
     memset(g_askers, 0, sizeof(g_askers));
     memset(g_owed, 0, sizeof(g_owed));
+    early_is_old();
+    g_stood_count = 0;
+    watch_exits(nullptr);
     scene_clear(g_scene);
     puppets_walk(false);
     mirror_clear();
@@ -583,6 +645,7 @@ void on_friend(const iln_event& e)
     }
     forget_asker(e.peer);
     owe_world(e.peer, e.kind == ILN_EV_PEER_IN);
+    has_early(e.peer, true);
     if (e.kind == ILN_EV_PEER_IN) {
         friend_in(e.peer);
         mods_with(e.peer);
@@ -887,6 +950,32 @@ bool world_can_be_read(session::game_reader& r)
     return phase == session::PHASE_FIELD || why == STILL_NO || why == STILL_MENU;
 }
 
+void stood_here(uint32_t location, int32_t story)
+{
+    if (!stood_before(location, story)) {
+        g_stood[g_stood_count++ % STOOD_KEPT] = {location, story};
+    }
+}
+
+// `change`: to the friends who have the early one, and the whole world to everybody else.
+void send_world(uint32_t location, uint32_t world, bool change, uint64_t now)
+{
+    packed_world p = {};
+    for (uint32_t& peer : g_owed) {
+        if (peer == 0 || has_early(peer, false) != change) {
+            continue;
+        }
+        p = p.len != 0 ? p : change ? pack_change() : pack_whole();
+        if (p.len == 0) {
+            has_early(peer, true);
+        } else if (g_net->send(peer, STREAM_IMAGE, p.bytes, p.len, 1) != ILN_E_BUSY) {
+            has_early(peer, true);
+            peer = 0;
+            note_moment(WORLD_SENT, location, world, p.len, now);
+        }
+    }
+}
+
 // After the watch, so the AREA the world belongs to is already on its way.
 void send_worlds(session::game_reader& r, uint64_t now)
 {
@@ -899,18 +988,43 @@ void send_worlds(session::game_reader& r, uint64_t now)
     if (!owed || now < g_owed_at || now < g_settled_at || !world_can_be_read(r) || !watch_area(&location, &world)) {
         return;
     }
-    const uint8_t* bytes = nullptr;
-    uint32_t len = 0;
     keep_explored(r, calls_now());
-    if (pack_world(r, location, world, &bytes, &len) != WORLD_OK) {
+    if (read_world(r, location, world) != WORLD_OK) {
         g_owed_at = now + WORLD_READ_MS;
         return;
     }
     g_owed_at = now + WORLD_AGAIN_MS;
-    for (uint32_t& peer : g_owed) {
-        if (peer != 0 && g_net->send(peer, STREAM_IMAGE, bytes, len, 1) != ILN_E_BUSY) {
-            peer = 0;
-            note_moment(WORLD_SENT, location, world, len, now);
+    stood_here(location, world_story());
+    send_world(location, world, true, now);
+    send_world(location, world, false, now);
+}
+
+void host_leaves(uint32_t location)
+{
+    early_is_old();
+    if (location == 0 || location == TITLE_LOCATION) {
+        return;
+    }
+    session::game_reader r(g_image);
+    const uint32_t world = watch_next_world();
+    if (read_early(r, location, world) == WORLD_OK) {
+        g_leaves = {true, location, world};
+    }
+}
+
+// In the same frame: the next ones are long while the area loads.
+void send_early(uint64_t now)
+{
+    if (!g_leaves.any) {
+        return;
+    }
+    g_leaves.any = false;
+    const packed_world p = opens_quietly(g_leaves.location, early_story()) ? pack_early() : packed_world{};
+    for (uint32_t i = 0; i < g_view.peer_count && i < ILC_ONLINE_FRIENDS && p.len != 0; ++i) {
+        const uint32_t peer = g_view.peers[i].peer;
+        if (g_view.peers[i].present != 0 && g_net->send(peer, STREAM_IMAGE, p.bytes, p.len, 1) == ILN_OK) {
+            g_has_early[i] = peer;
+            note_moment(WORLD_SENT, g_leaves.location, g_leaves.world, p.len, now);
         }
     }
 }
@@ -1032,6 +1146,7 @@ void tell_world(uint64_t now)
     if (another) {
         g_starts = starts;
         g_settled_at = now + WORLD_SETTLE_MS;
+        early_is_old();
         watch_new_world();
     }
     const bool somebody = somebody_here();
@@ -1044,6 +1159,8 @@ void tell_world(uint64_t now)
             note_moment(HOST_LEAVES, location, world, 0, now);
         }
         g_loads = loads;
+        watch_exits(somebody ? host_leaves : nullptr);
+        send_early(now);
         friends_step(r, now, tell_friend, nullptr);
     }
     const bool watched = g_hosting && somebody && world_stands();
@@ -1076,6 +1193,13 @@ bool world_fits()
 {
     const world_here w = world_taken();
     return g_scene.entered && w.image != nullptr && w.location == g_scene.area.location && w.world == g_scene.area.world;
+}
+
+// The host is on the way into it.
+bool world_comes_next()
+{
+    const world_here w = world_taken();
+    return g_scene.entered && w.image != nullptr && w.early && w.world == static_cast<uint8_t>(g_scene.area.world + 1);
 }
 
 const char* what_waits()
@@ -1120,8 +1244,10 @@ void go_along(uint64_t now)
     session::game_reader r(g_image);
     visit_wish w = {};
     w.stay = joined || (g_open && g_view.returning != 0);
-    w.image = w.stay && world_fits() ? world_taken().image : nullptr;
-    w.location = g_scene.area.location;
+    const world_here world = world_taken();
+    w.image = w.stay && (world_fits() || world_comes_next()) ? world.image : nullptr;
+    w.location = world.location;
+    w.early = world.early;
     w.number = g_number;
     // No area loads under a film.
     w.in_field = phase == session::PHASE_FIELD && !film_busy();
@@ -1133,6 +1259,11 @@ void go_along(uint64_t now)
     const visit_event end = visit_step(r, w, calls_now());
     if (w.stay && visit_worlds() != worlds) {
         note_moment(FRIEND_STARTS, w.location, g_came.world, 0, now);
+    }
+    const bool waits = start_held() == START_WAITS;
+    if (waits != g_waits_here) {
+        g_waits_here = waits;
+        note_moment(waits ? FRIEND_WAITS : FRIEND_GOES_ON, g_came.location, g_came.world, 0, now);
     }
     if (visit_where() == VISIT_THERE && before != VISIT_THERE) {
         note_moment(FRIEND_STANDS, g_came.location, g_came.world, 0, now);

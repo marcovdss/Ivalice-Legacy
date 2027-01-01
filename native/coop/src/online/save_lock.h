@@ -14,4 +14,9 @@ bool save_lock();
 bool save_unlock();
 bool save_locked();
 
+// Host: called where the game would save for a change of area, with the number of the next one. The save goes on as ever.
+using exit_fn = void (*)(uint32_t location);
+void watch_exits(exit_fn seen);   // game thread; nullptr stops it
+void test_exit(uint32_t location);
+
 }
