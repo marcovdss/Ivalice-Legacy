@@ -251,8 +251,8 @@ class RowTest(SkillWorld):
           sit()
           assert(bpack.section14[208].castAnimation ~= 210)
           FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
-          FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
-          assert(SAVED.enabled == 0 and SAVED.chosen == 1, 'the choice is kept')
+          FLAGS['IvaliceLegacy.skills.enabled'] = 2; sit()
+          assert(SAVED.enabled == 0 and SAVED.chosen == 2, 'the choice is kept')
           for id = 208, 225 do
             local want = quickening(id)
             for at = 0, 0x3B do
@@ -268,7 +268,7 @@ class RowTest(SkillWorld):
           hero(0, 4)
           FLAGS['IvaliceLegacy.skills.enabled'], FLAGS['IvaliceLegacy.skills.allies'] = 1, 1; sit()
           local before = SAVED
-          for name in pairs(FLAGS) do FLAGS[name] = 0 end   -- the loader's own clean-up, while a timer is still due
+          for name in pairs(FLAGS) do if name ~= S.STATE.mode then FLAGS[name] = 0 end end   -- the loader's own clean-up, while a timer is still due
           sit()
           return SAVED == before, IvaliceLegacySignature.settings.enabled
         """)
@@ -297,7 +297,7 @@ class RowTest(SkillWorld):
         got = self.run_lua('''
           hero(0, 4, {charge=1}); sit()
           act(0, 0xFFFF, 208, true); FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
-          FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          FLAGS['IvaliceLegacy.skills.enabled'] = 2; sit()
           local waiting = S.live()
           act(0, 0xFFFF, 208, false); sit()
           return waiting, S.live(), bpack.section14[208].castAnimation
@@ -308,7 +308,7 @@ class RowTest(SkillWorld):
         self.assertTrue(self.run_lua('''
           hero(0, 4, {charge=1}); sit(); act(0, 208, 208)
           FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
-          FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          FLAGS['IvaliceLegacy.skills.enabled'] = 2; sit()
           return S.live()
         '''))
 
@@ -333,7 +333,7 @@ class RowTest(SkillWorld):
         got = self.run_lua(self.OWNED + '''
           hero(1, 2); sit(); SPELLS[0xC00C] = true
           FLAGS['IvaliceLegacy.skills.enabled'] = 1; sit()
-          licences(1, 0x03, 0, 0); FLAGS['IvaliceLegacy.skills.enabled'] = 0; sit()
+          licences(1, 0x03, 0, 0); FLAGS['IvaliceLegacy.skills.enabled'] = 2; sit()
           return S.live(), ADDED and ADDED[1]
         ''')
         self.assertEqual(got, (False, 0xC00D))
@@ -907,7 +907,7 @@ class AnswerTest(SkillWorld):
         self.assertEqual(self.run_lua(self.READY + '''
           local knight, foe = hero(0, 4), enemy(); hero(1, 2); pays(1); sit()
           FLAGS['IvaliceLegacy.skills.allies'] = 1; sit()
-          FLAGS['IvaliceLegacy.skills.allies'] = 0; sit()
+          FLAGS['IvaliceLegacy.skills.allies'] = 2; sit()
           use(knight, foe); later(1)
           return #S.answers(R.playClock())
         '''), 0)

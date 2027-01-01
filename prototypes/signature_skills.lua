@@ -833,17 +833,12 @@ end
 -- ---------------------------------------------------------------- switches
 S.SETTINGS_FILE = 'scripts/config/IvaliceLegacy/class_skills.json'
 S.settings = {enabled = 1, allies = 1}
+-- 1 on, 2 off. The loader sets every flag to 0 while the game closes, so 0 is never a choice.
 S.REQUEST = {enabled = 'IvaliceLegacy.skills.enabled', allies = 'IvaliceLegacy.skills.allies'}
 S.STATE = {enabled = 'IvaliceLegacy.skills.state.enabled', allies = 'IvaliceLegacy.skills.state.allies',
            mode = 'IvaliceLegacy.skills.state.mode'}
 S.SITE = 'IvaliceLegacy.skills.site'  -- set by the co-op script while the module's entry fix is live
 local shown, asks = {}, {}
-
--- The loader empties every flag while the game closes, before the last timers run.
-local function closing()
-  local ok, v = pcall(event.getFlag, S.STATE.mode)
-  return shown[S.STATE.mode] ~= nil and (not ok or v ~= shown[S.STATE.mode])
-end
 
 local function flag(name)
   local ok, v = pcall(event.getFlag, name)
@@ -860,7 +855,7 @@ end
 
 function S.loadSettings()
   local data = config and config.loadJson and config.loadJson(S.SETTINGS_FILE)
-  if type(data) == 'table' and data.chosen ~= 1 then return end   -- without the mark, closing the game may have written the zeros
+  if type(data) == 'table' and data.chosen ~= 2 then return end   -- without this mark, closing the game may have written the zeros
   for key in pairs(S.settings) do
     local v = type(data) == 'table' and math.tointeger(data[key])
     if v == 0 or v == 1 then S.settings[key] = v end
@@ -875,16 +870,16 @@ function S.mode()
 end
 
 local function followSwitches()
-  if closing() then return end
   for key, name in pairs(S.REQUEST) do
     local v = flag(name)
-    if (v == 0 or v == 1) and v ~= asks[key] then
+    v = v == 1 and 1 or v == 2 and 0 or nil
+    if v and v ~= asks[key] then
       local first = asks[key] == nil
       asks[key] = v
       if not first and S.settings[key] ~= v then
         S.settings[key] = v
         if config and config.saveJson then
-          pcall(config.saveJson, S.SETTINGS_FILE, {enabled = S.settings.enabled, allies = S.settings.allies, chosen = 1})
+          pcall(config.saveJson, S.SETTINGS_FILE, {enabled = S.settings.enabled, allies = S.settings.allies, chosen = 2})
         end
       end
     end

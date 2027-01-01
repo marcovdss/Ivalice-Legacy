@@ -161,12 +161,12 @@ function M.skillsValue(key)
   local live = readFlag(M.SKILLS_STATE[key])
   if live == 0 or live == 1 then return math.tointeger(live) end
   local ok, data = pcall(function() return config.loadJson(M.SKILLS_FILE) end)
-  return ok and type(data) == 'table' and data.chosen == 1 and data[key] == 0 and 0 or 1
+  return ok and type(data) == 'table' and data.chosen == 2 and data[key] == 0 and 0 or 1
 end
 
 function M.skillsCreate()
   if not (event and event.createFlag) then return end
-  for key, name in pairs(M.SKILLS_REQUEST) do pcall(event.createFlag, name, M.skillsValue(key)) end
+  for key, name in pairs(M.SKILLS_REQUEST) do pcall(event.createFlag, name, M.skillsValue(key) == 1 and 1 or 2) end
 end
 
 function M.skillsSet(key, v)
@@ -174,7 +174,7 @@ function M.skillsSet(key, v)
   if v == 1 and readFlag(M.SKILLS_MODE) == 'refused' then
     return false, 'Another mod changed the Quickenings, so class skills stay off.'
   end
-  if not pcall(event.setFlag, M.SKILLS_REQUEST[key], v) then return false, 'Class skills did not take the request.' end
+  if not pcall(event.setFlag, M.SKILLS_REQUEST[key], v == 1 and 1 or 2) then return false, 'Class skills did not take the request.' end
   return true
 end
 
