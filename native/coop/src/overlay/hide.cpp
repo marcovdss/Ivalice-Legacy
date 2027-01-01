@@ -112,6 +112,7 @@ volatile int32_t g_force_elements = -1;
 volatile int32_t g_force_hud_up = -1;
 serve_state g_serve = {};              // game thread, under g_owner
 volatile uint32_t g_unserved = 0;      // g_serve.unserved, for the other threads
+volatile uint32_t g_esper_out = 0;
 uint64_t g_live_ms = 0;                // the last tick overlay::live held (game thread, under g_owner)
 uint64_t g_picker_since = 0;           // the tick the stock leader picker was first seen up (game thread)
 bool g_pins_once = false;
@@ -230,6 +231,7 @@ void serve_reset()
 {
     g_serve = serve_state{};
     __atomic_store_n(&g_unserved, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_esper_out, 0u, __ATOMIC_RELEASE);
 }
 
 // Bit 0 party list, bit 1 Target Info, bit 2 battle log.
@@ -541,6 +543,11 @@ bool unserved(uint32_t element)
     return (__atomic_load_n(&g_unserved, __ATOMIC_ACQUIRE) >> element & 1u) != 0;
 }
 
+bool esper_out()
+{
+    return __atomic_load_n(&g_esper_out, __ATOMIC_ACQUIRE) != 0;
+}
+
 uint64_t presented(uint32_t element)
 {
     return element < ELEM_COUNT ? __atomic_load_n(&g_presented[element], __ATOMIC_ACQUIRE) : 0;
@@ -603,6 +610,7 @@ void tick(bool live)
     session::session_record rec;
     const bool have_session = session::read(&rec);
     in.summon = have_session && (rec.facts & session::FACT_SUMMON) != 0 ? 1 : 0;
+    __atomic_store_n(&g_esper_out, uint32_t{in.summon}, __ATOMIC_RELEASE);
     uint64_t stamps[ELEM_COUNT];
     for (uint32_t e = 0; e < ELEM_COUNT; ++e) {
         stamps[e] = presented(e);

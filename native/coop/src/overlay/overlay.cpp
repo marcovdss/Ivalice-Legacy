@@ -1233,8 +1233,8 @@ int32_t frame_hook(patch::ctx* c, uint32_t epoch)
     j.menus = menus_presentable(epoch, now) ? 1u : 0u;
     j.p1 = frontend::p1_native() ? 0u : 1u;   // read once: the co-op thread may flip it between frames
     j.hud = hud_presentable(epoch, now, j.menus != 0, j.menus != 0, &j.boss_gauge);
-    // The party list element's switch: off, the list draws nothing, so the vanilla panel is never hidden.
-    j.party_on = hud::party_rows::enabled() ? 1 : 0;
+    // Off, the list draws nothing, so the vanilla panel is never hidden.
+    j.party_on = hud::party_rows::enabled() && !hide::esper_out() ? 1 : 0;
     j.asks = online::prompt_shown(&g_asks, now) ? 1 : 0;
     j.picker_handle = picker_handle(now);
     j.picker_member = j.picker_handle != 0 ? __atomic_load_n(&g_picker_member, __ATOMIC_RELAXED)

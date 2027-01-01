@@ -111,6 +111,7 @@ bool pins_ok();
 bool own_pin_ok();                            // HH-V8 holds its pinned bytes (test_force_pins overrides it too)
 void note_presented(uint32_t element, uint64_t now_ms);   // render thread: presented, even with nothing to show
 bool unserved(uint32_t element);                          // any thread: its vanilla pieces are given back
+bool esper_out();                                         // any thread: the game's party list has the Esper's row and timer
 uint64_t presented(uint32_t element);                    // any thread: the element's last stamp (0 never)
 void tick(bool live);                         // game thread, every UI tick (live = LIVE mode)
 void stale();                                 // game thread, UT-01's stale handler: give everything back
