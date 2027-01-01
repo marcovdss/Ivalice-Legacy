@@ -6338,14 +6338,14 @@
    "nameIndex": 10,
    "helpIndex": 10,
    "name": "Foe: highest max HP",
-   "help": "Target the foe with the highest maximum HP."
+   "help": "Target the foe with the largest maximum HP."
   },
   {
    "row": 11,
    "nameIndex": 11,
    "helpIndex": 11,
    "name": "Foe: lowest max HP",
-   "help": "Target the foe with the lowest maximum HP."
+   "help": "Target the foe with the smallest maximum HP."
   },
   {
    "row": 12,
