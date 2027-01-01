@@ -6,16 +6,18 @@ You need FINAL FANTASY XII THE ZODIAC AGE on Steam, version 1.0.4.0, with the ga
 
 These have to be installed and enabled when you play:
 
-- [FF12 External File Loader](https://www.nexusmods.com/finalfantasy12/mods/170)
-- [FF12 LUA Loader](https://www.nexusmods.com/finalfantasy12/mods/171) 2.0.1 with its dialog plugin
+- [FF12 External File Loader](https://www.nexusmods.com/finalfantasy12/mods/170) 1.6.1
+- [FF12 LUA Loader](https://www.nexusmods.com/finalfantasy12/mods/171) 2.0.1
 - [The Insurgent's Forge](https://www.nexusmods.com/finalfantasy12/mods/386)
 - [The Insurgent's Stat Lores](https://www.nexusmods.com/finalfantasy12/mods/299)
-- [Dynamic Description](https://www.nexusmods.com/finalfantasy12/mods/466) 1.1.14 or 1.2.0
 - [The Insurgent's Descriptive Inventory](https://www.nexusmods.com/finalfantasy12/mods/319)
+- [Dynamic Description](https://www.nexusmods.com/finalfantasy12/mods/466) 1.1.14 or 1.2.0
 - [Dynamic Bosses](https://www.nexusmods.com/finalfantasy12/mods/503) 1.0.2
 - [Instanced Foes](https://www.nexusmods.com/finalfantasy12/mods/528) 1.0.1
 
-The versions matter. The setup program tells you when one doesn't fit.
+In Vortex, open Files on each mod's page and press the Vortex or Mod manager download button. Then enable the mod.
+
+The versions matter. The setup program only checks Dynamic Description, so check the others yourself.
 
 ## 2. Build the mod
 
@@ -29,8 +31,12 @@ The program only reads the game and that mod. That zip is the one thing it makes
 
 ## 3. Install it
 
-**With Vortex:** make a new profile, drop the zip into Vortex and enable it with the mods listed above. Let
-Ivalice Legacy win every conflict, then deploy.
+**With Vortex:**
+
+1. Make a new profile if you want to keep your current setup, and enable the eight mods in it.
+2. Drop the zip into Vortex, on the Mods page. Install and enable it.
+3. If Vortex reports conflicts, let Ivalice Legacy load after the other mods, so its files win.
+4. Press Deploy Mods.
 
 **By hand:** copy the `mods` and `x64` folders from the zip into the game folder and merge them. Do this after the other
 mods are in place.
