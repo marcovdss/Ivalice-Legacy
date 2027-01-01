@@ -11,6 +11,10 @@ An overhaul mod for FINAL FANTASY XII THE ZODIAC AGE (PC), built around a party 
 one machine or online. The pace is closer to FINAL FANTASY XI: slower fights, jobs that combine, gear that changes how a
 character plays, and enemies reworked one by one.
 
+![Title screen with Host Game and Join Game](docs/images/title-screen.png)
+
+The title screen isn't in the download yet.
+
 ![Main menu with the party standing in the current area](docs/images/main-menu.png)
 
 ![Battle HUD: Target Info, battle log, party list and a seat's command window](docs/images/battle-hud.png)
