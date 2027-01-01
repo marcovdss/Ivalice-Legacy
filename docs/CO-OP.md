@@ -32,6 +32,8 @@ Steam or a local network ("Play over" on the page).
   more than half of them press it too. One press by anyone brings back normal speed. Each PC has one vote.
 - **Nobody waits for a menu.** While one player is in a menu or a shop, talks to somebody or saves at a crystal, the
   others walk and fight on. Only story scenes and area changes are for everyone at once.
+- **Your character answers at once.** Walking, attacks and spells start on your own screen as you press. The host's game
+  takes them over, and still decides hits, damage and costs.
 - **Films.** When a film of the story plays for the host, friends see it too. The host decides whether it is skipped. In
   every other scene a friend waits in the field until the host is done.
 

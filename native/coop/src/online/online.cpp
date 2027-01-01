@@ -48,10 +48,12 @@
 #include "online/world_image.h"
 #include "online/world_runs.h"
 #include "online/world_start.h"
+#include "menu/menu_facts.h"
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
 #include "session/reader.h"
 #include "session/session.h"
+#include "skills/skills_facts.h"
 #include "title/title_link.h"
 #include "title/title_screen.h"
 #include "wait/wait.h"
@@ -74,6 +76,8 @@ constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint64_t FOES_TOLD_MS = 30000;
 constexpr uint64_t SETTLE_MS = 600;
+constexpr uint64_t LATE_LOOK_MS = 200;
+constexpr uint64_t SCENE_MOVED_MS = 7000;   // a scene may have moved the party: by then the friends' games have followed
 constexpr uint64_t CATCH_UP_MS = 1000;   // after a menu the party may be built anew first
 constexpr uint64_t BACK_MS = 1000;       // behind a menu of their own nobody sees the units of a friend's game, and none moves
 constexpr uint64_t FOES_WORSE_MS = 3000;
@@ -186,6 +190,7 @@ vote_record g_told_vote;
 bool g_voting = false;
 uint8_t g_still = STILL_NO;      // a friend's: why the host's world stands
 uint64_t g_catch_up = 0;         // the host's: until then the friends who walked on are put where they are
+uint64_t g_late_look = 0;
 uint64_t g_still_at = 0;
 bool g_still_told = false;
 bool g_stands = false;            // a friend's: this world is held
@@ -757,7 +762,7 @@ void on_friend_record(const iln_event& e, uint64_t now)
             party_wished(here, r.wish, now);
         }
     } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
-        friend_wishes(e.peer, r.wish, watch_visit(), now);
+        friend_wishes(e.peer, r.wish, watch_visit(), one_way_ms(e.peer), now);
     } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
         friend_dresses(e.peer, r.gear);
     } else {
@@ -895,6 +900,20 @@ void tell_host(void*, const record& r)
     }
 }
 
+perform_calls act_calls()
+{
+    const uintptr_t slide = g_image - session::facts::IMAGE_VA;
+    return {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide), unit_facts::WAIT_COMMAND + slide};
+}
+
+// Class skills and summons stop the battle, and only the host's game does that.
+bool starts_here(uint32_t target, uint16_t action)
+{
+    namespace mf = menu::facts;
+    return target != 0 && action <= skills::facts::ACTION_LAST && (action < mf::QUICKENING_FIRST || action > mf::QUICKENING_LAST) &&
+           (action < mf::ESPER_FIRST || action > mf::ESPER_LAST) && g_scene.still == STILL_NO && !g_stands;
+}
+
 // The menus run between two steps, on the same thread.
 bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t action)
 {
@@ -906,6 +925,9 @@ bool order_to_host(uint32_t source, uint32_t target, uint8_t reserve, uint16_t a
     const bool taken = g_open && g_showing && own_order(r, g_scene, source, target, reserve, action, &out);
     if (taken) {
         tell_host(nullptr, out);
+        if (starts_here(target, action)) {
+            mirror_begin(r, source, target, action, act_calls());
+        }
     }
     __atomic_store_n(&g_busy, 0u, __ATOMIC_RELEASE);
     return taken;
@@ -1192,9 +1214,13 @@ void tell_world(uint64_t now)
         if (why == STILL_NO && g_told_still > STILL_NO && !still_holds(static_cast<uint8_t>(g_told_still))) {
             g_catch_up = now + CATCH_UP_MS;
         }
-        if (now < g_catch_up && why == STILL_NO && !party_loads(r)) {
+        if (why != STILL_NO && still_holds(why)) {
+            g_late_look = now + SCENE_MOVED_MS;
+        }
+        if ((now < g_catch_up || now >= g_late_look) && why == STILL_NO && !party_loads(r)) {
+            friends_catch_up(r, calls_now().put_there, now, now < g_catch_up);
             g_catch_up = 0;
-            friends_catch_up(r, calls_now().put_there, now);
+            g_late_look = now > g_late_look ? now + LATE_LOOK_MS : g_late_look;
         }
         tell_still(why, pace_here(r));
         tell_film(r, why == STILL_TITLE);
@@ -1343,6 +1369,28 @@ bool area_is_shown(session::game_reader& r)
     return area_here(r, &location) && location == g_scene.area.location;
 }
 
+// Twice a minute, when there is something to say.
+void log_orders(uint64_t now)
+{
+    static uint64_t next = 0;
+    if (now < next) {
+        return;
+    }
+    next = now + FOES_TOLD_MS;
+    const own_orders own = perform_counts();
+    const friend_counts theirs = friends_counts();
+    log::line l;
+    if (own.begun + own.refused + own.alone != 0) {
+        l.s("online: own orders ").u(own.begun).s(", the host began them after ").u(own.begun != 0 ? own.after_ms / own.begun : 0).s(" ms, refused ")
+         .u(own.refused).s(", no word on ").u(own.alone);
+        log::post(log::INFO, l);
+    } else if (theirs.put + theirs.paid != 0) {
+        l.s("online: friends' orders ").u(theirs.paid).s(", given back ").u(theirs.paid != 0 ? theirs.paid_ms / theirs.paid : 0)
+         .s(" ms each, put where the friend is ").u(theirs.put);
+        log::post(log::INFO, l);
+    }
+}
+
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
 void show_world(uint64_t now)
 {
@@ -1352,9 +1400,7 @@ void show_world(uint64_t now)
     if (!g_hosting && world_fits() && visit_stands(g_number) && world_held() && save_locked() && world_stands()) {
         session::game_reader r(g_image);
         const uintptr_t slide = g_image - session::facts::IMAGE_VA;
-        const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide), reinterpret_cast<motion_fn>(PLAY_MOTION + slide),
-                                    {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
-                                     unit_facts::WAIT_COMMAND + slide},
+        const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide), reinterpret_cast<motion_fn>(PLAY_MOTION + slide), act_calls(),
                                     one_way_ms(ILN_PEER_HOST), reinterpret_cast<put_fn>(unit_facts::PUT_THERE + slide),
                                     stands_with_host() && g_scene.still != STILL_NO, g_stands};
         const bool follow = foes_held();
@@ -1535,6 +1581,7 @@ void step_awake(source from)
         go_along(now);
         if (g_open) {
             show_world(now);
+            log_orders(now);
             compare_mods();
         }
         session::game_reader here(g_image);

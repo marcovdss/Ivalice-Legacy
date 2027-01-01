@@ -367,6 +367,24 @@ uintptr_t mirror_own()
     return g_walking ? g_own : 0;
 }
 
+bool mirror_begin(game_reader& r, uint32_t source, uint32_t target, uint16_t action, const perform_calls& calls)
+{
+    for (twin& t : g_twins) {
+        if (t.theirs != 0 && t.ours == source && t.actor == mirror_own()) {
+            perform_first(r, t.act, t.actor, target, action, calls);
+            return true;
+        }
+    }
+    return false;
+}
+
+void mirror_refused()
+{
+    for (twin& t : g_twins) {
+        t.act.refused = t.act.next.on || t.act.runs.on;
+    }
+}
+
 bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, bool by_slot, mirror_counts* out)
 {
     uint32_t location = 0;
@@ -429,7 +447,7 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
         if (g_twins[i].theirs != 0) {
             uint32_t target = 0;
             const uintptr_t actor = mirror_actor(s.units[i].act.target, &target);
-            perform(r, g_twins[i].act, s.units[i], g_twins[i].actor, target, actor, calls.act);
+            perform(r, g_twins[i].act, s.units[i], g_twins[i].actor, target, actor, calls.act, now);
         }
     }
     out->missing = s.count - out->matched;

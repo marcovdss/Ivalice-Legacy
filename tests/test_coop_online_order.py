@@ -199,6 +199,31 @@ class HostTest(fe.LayerCase):
                 self.assertEqual(gear.wears(member)[2], want)
                 self.assertEqual(self.told(), [(PEER, REFUSED)] if want == NOBODY and peer == PEER else [])
 
+    def test_the_time_on_the_line_is_given_back_once(self):
+        foe, actor = self.handle(self.foes[0]), self.actors[1].actor
+        self.d.ILCT_FriendLate(80)
+        self.addCleanup(self.d.ILCT_FriendLate, 0)
+
+        def does(action, phase, charged):
+            self.img.p16(actor + 0x714, action)
+            self.img.p32(actor + 0x710, foe)
+            self.img.p8(actor + 0x6B4, phase)
+            self.img.p32(actor + 0x768, charged)
+            self.img.p32(actor + 0x76C, 3000)
+            self.now += 16
+            self.told()
+            return ctypes.c_int32.from_address(actor + 0x768).value
+        for name, before, most in (('from rest', (0x4021, 0), True), ('the gauge it is in', (fe.ATTACK, 4), False), ('the next one', (fe.ATTACK, 10), True)):
+            with self.subTest(name):
+                order = wish(ORDER, fe.ATTACK, foe)
+                does(*before, 400)
+                self.d.ILCT_FriendWish(PEER, order, len(order), VISIT, self.now)
+                does(*before, 500)
+                self.assertEqual(does(fe.ATTACK, 4, 600), 600)
+                got = does(fe.ATTACK, 4, 700)
+                self.assertIn(got, range(1700, 2000) if most else (700,))
+                self.assertEqual([does(fe.ATTACK, 4, 800 + 100 * k) for k in range(20)], [800 + 100 * k for k in range(20)])
+
     def test_the_last_order_counts(self):
         a, b = (self.handle(f) for f in self.foes)
         order = wish(ORDER, fe.ATTACK, a)

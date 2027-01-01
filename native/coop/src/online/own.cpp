@@ -129,6 +129,9 @@ void own_step(session::game_reader& r, const scene& s, const own_calls& calls, u
     const bool refused = g_refused != s.refused;
     g_seats = s.seats;
     g_refused = s.refused;
+    if (refused) {
+        mirror_refused();
+    }
     if (refused && s.seat.member != NO_MEMBER && !member_stands(r, s.seat.member)) {
         g_leader_at = now + DOWN_AGAIN_MS;
     } else if (refused) {

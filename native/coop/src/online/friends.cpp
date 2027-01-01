@@ -7,10 +7,13 @@
 #include <math.h>
 #include <string.h>
 
+#include "hud/snapshot_facts.h"
 #include "input/input_service.h"
 #include "online/gear.h"
+#include "online/unit_facts.h"
 #include "online/units_here.h"
 #include "online/watch.h"
+#include "runtime/probe.h"
 #include "session/session.h"
 
 namespace ilc::online {
@@ -18,6 +21,21 @@ namespace {
 
 constexpr uint32_t SEATS = ILC_ACTIVE_SEATS_MAX;
 constexpr float TOO_LATE = 4.0f;         // metres: less is walked
+constexpr float TOO_LATE_STANDING = 2.5f;
+constexpr uint64_t TOO_LATE_MS = 600;    // sooner than their own game gives up, mirror.cpp
+constexpr uint64_t AT_ONCE_MS = 200;     // an order that starts later waited for the action before it, in both games
+constexpr uint64_t OWED_MOST_MS = 300;
+
+// Their gauge started when they chose. What the order lost on the line is given back, so both games strike together.
+struct line_debt {
+    uint64_t ms;            // 0 none
+    uint64_t came_at;
+    uint16_t action;
+    bool seen;              // `before` is valid
+    action_here before;
+    uint64_t charged_at;    // 0 until it charges
+    int32_t charged;
+};
 
 struct one_friend {
     uint32_t peer;          // 0 none
@@ -26,6 +44,8 @@ struct one_friend {
     bool talks;
     uint8_t seat;           // NO_SEAT while they watch
     seat_record last;
+    uint64_t late_at;       // since when their character is too far off, 0 it is not
+    line_debt debt;
 };
 
 // What the co-op thread walks by. `who` changes with every friend who gets the seat.
@@ -39,6 +59,7 @@ struct place {
 };
 
 one_friend g_friends[ILC_ONLINE_FRIENDS];
+friend_counts g_counts;
 place g_places[SEATS];      // game thread
 bool g_places_changed = false;
 uint32_t g_givings = 0;
@@ -69,6 +90,7 @@ struct late_ones {
     session::game_reader& r;
     place_fn put;
     uint64_t now;
+    bool at_once;
     uint16_t layout[PARTY_LAYOUT];
 };
 
@@ -79,21 +101,73 @@ void put_late(void* self, const unit_here& u)
     if (!who_is(l.r, u, l.layout, &who) || who.member == NO_MEMBER) {
         return;
     }
-    for (const one_friend& f : g_friends) {
+    for (one_friend& f : g_friends) {
         if (f.peer == 0 || f.away || f.seat == NO_SEAT || !f.told || f.last.member != who.member) {
             continue;
         }
         const place& p = g_places[f.seat];
+        const uint64_t since = f.late_at;
+        uint32_t hp = 0;
+        f.late_at = 0;
         move_entry here = {};
         if (p.heard_ms == 0 || l.now - p.heard_ms > STEER_STALE_MS || !read_place(l.r, u.actor, &here)) {
             continue;
         }
         const float x = p.at.at[0] - here.at[0];
         const float z = p.at.at[2] - here.at[2];
-        if (sqrtf(x * x + z * z) > TOO_LATE) {
+        const float most = l.at_once ? TOO_LATE : p.at.speed > 0 ? TOO_LATE * static_cast<float>(p.rate) : TOO_LATE_STANDING;
+        if (sqrtf(x * x + z * z) <= most && fabsf(p.at.at[1] - here.at[1]) <= TOO_LATE) {
+            continue;
+        }
+        if (!l.at_once && (since == 0 || l.now - since < TOO_LATE_MS || !l.r.u32(u.battle + hud::snapfacts::REC_HP, &hp) || hp == 0)) {
+            f.late_at = since != 0 ? since : l.now;
+        } else {
             alignas(16) const float at[4] = {p.at.at[0], p.at.at[1], p.at.at[2], 1};
             l.put(u.actor, at, 0, 1);
+            ++g_counts.put;
         }
+    }
+}
+
+void pay_line(session::game_reader& r, line_debt& d, uintptr_t actor, uint64_t now)
+{
+    using namespace unit_facts;
+    action_here a = {};
+    int32_t clock[2] = {};   // charged, charge
+    if (d.ms == 0) {
+        return;
+    }
+    if (actor == 0 || !read_action(r, actor, &a) || !r.read(actor + ACTOR_CHARGED, clock, sizeof(clock))) {
+        d = {};
+        return;
+    }
+    if (d.charged_at == 0) {
+        const bool starts = d.seen && a.action == d.action && a.phase == PHASE_CHARGE &&
+                            (d.before.action != a.action || d.before.target != a.target || d.before.phase > a.phase);
+        d.before = a;
+        d.seen = true;
+        if (starts) {
+            d.ms += now - d.came_at;
+            d.ms = d.ms < OWED_MOST_MS ? d.ms : OWED_MOST_MS;
+            d.charged_at = now;
+            d.charged = clock[0];
+        } else if (now - d.came_at >= AT_ONCE_MS) {
+            d = {};
+        }
+        return;
+    }
+    if (a.action != d.action || a.phase != PHASE_CHARGE) {
+        d = {};
+    } else if (clock[0] <= d.charged || now == d.charged_at) {
+        d.charged_at = now;   // the world stood
+        d.charged = clock[0];
+    } else {
+        const int64_t owed = int64_t{clock[0] - d.charged} * static_cast<int64_t>(d.ms) / static_cast<int64_t>(now - d.charged_at);
+        const int32_t full = clock[0] + owed < clock[1] ? static_cast<int32_t>(clock[0] + owed) : clock[1];
+        store_game(reinterpret_cast<void*>(actor + ACTOR_CHARGED), &full, sizeof(full));
+        ++g_counts.paid;
+        g_counts.paid_ms += static_cast<uint32_t>(d.ms);
+        d = {};
     }
 }
 
@@ -285,7 +359,7 @@ void friend_in(uint32_t peer)
         return;
     }
     const uint8_t seat = f->peer == peer ? f->seat : NO_SEAT;
-    *f = {peer, false, false, f->peer == peer && f->talks, seat, {}};
+    *f = {peer, false, false, f->peer == peer && f->talks, seat, {}, 0, {}};
     g_seat_at = 0;
     if (seat != NO_SEAT) {
         clear_place(seat);
@@ -337,9 +411,9 @@ void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t
     g_places_changed = true;
 }
 
-void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now)
+void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint32_t late_ms, uint64_t now)
 {
-    const one_friend* const f = find(peer);
+    one_friend* const f = find(peer);
     if (f == nullptr || f->away || f->seat == NO_SEAT) {
         return;
     }
@@ -351,6 +425,9 @@ void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t 
     g_wishes[f->seat][r.kind - 1] = {true, now, r};
     ReleaseSRWLockExclusive(&g_lock);
     g_wishes_until = now + WISH_KEPT_MS;
+    if (r.kind == WISH_ORDER) {
+        f->debt = {2 * uint64_t{late_ms} + 1, now, r.what, false, {}, 0, 0};
+    }
 }
 
 void friend_dresses(uint32_t peer, const gear_record& r)
@@ -366,12 +443,19 @@ void friend_dresses(uint32_t peer, const gear_record& r)
     watch_gear_again(r.member);
 }
 
-void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now)
+void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now, bool at_once)
 {
-    late_ones l = {r, put, now, {}};
+    late_ones l = {r, put, now, at_once, {}};
     if (layout_here(r, l.layout)) {
         each_unit(r, put_late, &l);
     }
+}
+
+friend_counts friends_counts()
+{
+    const friend_counts n = g_counts;
+    g_counts = {};
+    return n;
 }
 
 void friends_step(session::game_reader& reader, uint64_t now, tell_peer_fn tell, void* self)
@@ -390,6 +474,7 @@ void friends_step(session::game_reader& reader, uint64_t now, tell_peer_fn tell,
         }
         const session::seat_entry& e = s.seat[f.seat];
         const bool theirs = f.seat != NO_SEAT && (e.flags & session::SEATF_REMOTE) != 0;
+        pay_line(reader, f.debt, theirs ? e.actor : 0, now);
         seat_record now_theirs = {f.seat, theirs ? e.member : NO_MEMBER, 0};
         if (now_theirs.member != NO_MEMBER && !gambits_here(reader, now_theirs.member, &now_theirs.gambits)) {
             continue;

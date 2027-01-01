@@ -52,6 +52,9 @@ void mirror_clear();
 bool mirror_step(session::game_reader& r, const scene& s, const mirror_calls& calls, uint64_t now, bool by_slot, mirror_counts* out);
 // The actor this player walks themselves, as of the last step. 0 none.
 uintptr_t mirror_own();
+// Their order starts here at once. Handles of this game. False: not their character.
+bool mirror_begin(session::game_reader& r, uint32_t source, uint32_t target, uint16_t action, const perform_calls& calls);
+void mirror_refused();
 // The host's number of one of this game's units, 0 none.
 uint32_t mirror_number(uint32_t ours);
 // This game's actor and handle of one of the host's units. 0 not here.

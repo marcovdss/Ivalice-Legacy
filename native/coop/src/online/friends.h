@@ -29,9 +29,16 @@ void friend_may(uint32_t peer, bool talk);  // else chests only
 void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t late_ms, uint32_t rate, uint64_t now);
 // Their own character's gear, and with the second right everybody's.
 void friend_dresses(uint32_t peer, const gear_record& r);
-void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now);
-// The host's world stood while they walked on: whoever is far from their character gets it at once.
-void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now);
+void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint32_t late_ms, uint64_t now);
+// The friend's place counts: a character that does not get there on foot is put there. `at_once`: this world stood while they walked on.
+void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now, bool at_once);
+struct friend_counts {
+    uint32_t put;           // characters that did not get there on foot
+    uint32_t paid;          // orders whose time on the line was given back
+    uint32_t paid_ms;       // all of them together
+};
+// Since the last call.
+friend_counts friends_counts();
 void friends_step(session::game_reader& r, uint64_t now, tell_peer_fn tell, void* self);
 
 // The first guest seat nobody has a pad for, else one whose pad is off, else 0. Bit s = seat s.

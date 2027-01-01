@@ -963,6 +963,22 @@ int32_t ILCT_FriendWay(uint32_t seat, const float* here, uint64_t now, online::w
 {
     return online::friend_way(seat, here, now, out) ? 1 : 0;
 }
+static uint32_t g_friend_late = 0;
+void ILCT_FriendLate(uint32_t ms) { g_friend_late = ms; }
+// Returns how often a unit was put somewhere.
+uint32_t ILCT_FriendsCatchUp(uint64_t image, uint64_t now, int32_t at_once)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    g_fake_puts = 0;
+    online::friends_catch_up(r, fake_put, now, at_once != 0);
+    return g_fake_puts;
+}
+// The friend's own order starts in their game.
+int32_t ILCT_MirrorBegin(uint64_t image, uint32_t source, uint32_t target, uint32_t action)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    return online::mirror_begin(r, source, target, static_cast<uint16_t>(action), FAKE_CALLS.act) ? 1 : 0;
+}
 void ILCT_FriendsClear(void) { online::friends_clear(); }
 void ILCT_FriendIn(uint32_t peer) { online::friend_in(peer); }
 void ILCT_FriendAway(uint32_t peer) { online::friend_away(peer); }
@@ -973,7 +989,7 @@ int32_t ILCT_FriendWish(uint32_t peer, const uint8_t* bytes, uint32_t len, uint3
     if (online::read_record(bytes, len, &r) != len || r.kind != online::REC_WISH) {
         return 0;
     }
-    online::friend_wishes(peer, r.wish, static_cast<uint8_t>(visit), now);
+    online::friend_wishes(peer, r.wish, static_cast<uint8_t>(visit), g_friend_late, now);
     return 1;
 }
 // One step on the host. Out: who is told what, each as the peer's number and the record. Returns the bytes.

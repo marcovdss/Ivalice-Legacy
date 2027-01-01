@@ -1,5 +1,5 @@
 // A friend's own character: the leader of their own game. Their pad moves it at once, and the host's game follows.
-// What they choose in a menu goes to the host as a wish; the action itself comes back like everybody else's.
+// What they choose in a menu goes to the host as a wish. Their own order charges here meanwhile, and its stroke waits for the host's.
 #pragma once
 
 #include <stdint.h>

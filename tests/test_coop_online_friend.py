@@ -273,6 +273,27 @@ class HostTest(online.OnlineCase):
         self.assertLess(apart(at, far), 0.01, 'where they walked to meanwhile')
         self.assertEqual(how, [0, 1])
 
+    def test_a_place_the_host_cannot_walk_to(self):
+        host, told = self.playing(), {}
+        net = self.raw()
+        self.until(host, [(net, told)], lambda: told.get('seat', (0, 0))[1] != 0xFFFF and 'visit' in told)
+        x, y, z = host.do('seat', 1)['at']
+        host.do('world', 'visits')
+        host.do('world', 'nothing_loads')
+        up, began = [x, y + 30, z], time.perf_counter()
+        puts = []
+        while time.perf_counter() - began < 1.5 and not puts:
+            message = steer(told['visit'], int((time.perf_counter() - began) * 1000) + 1, up, 0, 0)
+            net.send(0, 1, message, len(message), 0)
+            self.hear(net, told)
+            if put := host.do('world', 'last_put'):
+                puts.append((time.perf_counter() - began, put[1]))
+            time.sleep(0.03)
+        self.assertEqual(len(puts), 1)
+        self.assertGreater(puts[0][0], 0.5, 'not at once')
+        self.assertLess(apart(puts[0][1], up), 0.01)
+        self.assertEqual(host.status()['peers'][0]['present'], 1)
+
     def test_somebody_silent_stands_still(self):
         host, told = self.playing(), {}
         net = self.raw()
@@ -342,7 +363,7 @@ class HostTest(online.OnlineCase):
         good = steer(1, 5, (0, 0, 0))
         for stream, reliable, data in ((0, 1, good), (1, 0, good + good), (1, 0, good[:-1]), (1, 0, rec(SEAT, 'BHB', 1, 1, 0)),
                                        (1, 0, rec(WISH, 'BBHIH', 1, 3, 1, 1, 1)), (0, 1, rec(WISH, 'BBHIH', 1, 9, 1, 1, 1)), (0, 1, rec(REFUSED, '')),
-                                       (0, 1, rec(ACT, 'IIHBB', 1, 2, 3, 1, 0)), (2, 1, bytes(40))):
+                                       (0, 1, rec(ACT, 'IIHBBH', 1, 2, 3, 1, 0, 0)), (2, 1, bytes(40))):
             with self.subTest(stream=stream, data=data[:8]):
                 self.port = net_support.free_port()
                 host, told = self.playing(), {}
