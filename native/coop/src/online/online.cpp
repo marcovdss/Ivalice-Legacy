@@ -1050,6 +1050,9 @@ void wait_with_host(bool shown, uint64_t now)
     }
 }
 
+volatile uint32_t g_furthest = 0;   // both since the last line in the log
+volatile uint32_t g_jumps = 0;
+
 bool area_is_shown(session::game_reader& r)
 {
     uint32_t location = 0;
@@ -1065,7 +1068,7 @@ void show_world(uint64_t now)
     if (!g_hosting && world_fits() && visit_stands(g_number) && world_held() && save_locked() && world_stands()) {
         session::game_reader r(g_image);
         const uintptr_t slide = g_image - session::facts::IMAGE_VA;
-        const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide),
+        const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide), reinterpret_cast<motion_fn>(PLAY_MOTION + slide),
                                     {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
                                      unit_facts::WAIT_COMMAND + slide}};
         const bool follow = foes_held();
@@ -1073,6 +1076,10 @@ void show_world(uint64_t now)
             member_follow(r, g_scene, member_calls_at(g_image));
         }
         shown = mirror_step(r, g_scene, calls, now, follow, &g_mirrored);
+        if (g_mirrored.furthest > __atomic_load_n(&g_furthest, __ATOMIC_RELAXED)) {
+            __atomic_store_n(&g_furthest, g_mirrored.furthest, __ATOMIC_RELAXED);
+        }
+        __atomic_add_fetch(&g_jumps, g_mirrored.jumps, __ATOMIC_RELAXED);
         if (shown) {
             if (follow) {
                 foes_step(r, g_scene, foe_calls_at(g_image), now);
@@ -1363,7 +1370,8 @@ void log_foes(const picture& p, uint64_t now)
     extra = p.here.foes_extra;
     log::line l;
     log::post(worse ? log::WARNING : log::INFO, l.s("online: the host's foes in area ").u(p.location).s(": here ").u(p.here.foes).s(", missing ").u(missing)
-                  .s(", extra ").u(extra).s(p.follows ? "" : ", this game's spawners could not be stopped"));
+                  .s(", extra ").u(extra).s(", up to ").u(__atomic_exchange_n(&g_furthest, 0u, __ATOMIC_RELAXED)).s(" cm off, jumps ")
+                  .u(__atomic_exchange_n(&g_jumps, 0u, __ATOMIC_RELAXED)).s(p.follows ? "" : ", this game's spawners could not be stopped"));
 }
 
 }

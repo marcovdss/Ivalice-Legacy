@@ -333,13 +333,13 @@ class WorldHoldTest(unittest.TestCase):
                 self.assertEqual(open_rows, [])
 
     def test_the_status_writer_as_the_mirror_calls_it(self):
-        """0x30E360 past the held test: the bit, the time and the actor's fall, no reward and no word to its script."""
+        """0x30E360 past the held test: the bit and the time, no reward, and no motion for a fall."""
         self.install()
         self.emulator(True)
-        writer, owner, rewards, fall, talk = (0x30E360, 0x30E88C), 0x31B860, 0x312280, 0x300FC0, 0x3299B0
+        writer, owner, rewards, dismiss, motion = (0x30E360, 0x30E88C), 0x31B860, 0x312280, 0x300FC0, 0x3299B0
         name, recount, get_up = 0x3284D0, 0x30FED0, 0x301140
         cases = [('slow', 5, 1234, 3, (0, 0), (1 << 5, 0), {name}), ('slow, no name', 5, 1234, 3 | 0x10, (0, 0), (1 << 5, 0), set()),
-                 ('fall', 0, 0, 3, (0, 0), (1, 0), {name, fall}), ('up', 0, 0, 3, (1, 0), (0, 0), {get_up}),
+                 ('fall', 0, 0, 3, (0, 0), (1, 0), {name, dismiss}), ('up', 0, 0, 3, (1, 0), (0, 0), {get_up}),
                  ('worn', 20, 0, 3, (0, 0), (0, 1 << 20), {name}), ('taken off', 20, 0, 3, (0, 1 << 20), (0, 0), set())]
         for what, status, ticks, flags, before, after, called in cases:
             with self.subTest(what):
@@ -359,7 +359,7 @@ class WorldHoldTest(unittest.TestCase):
                 calls = set(out['calls'])
                 self.assertNotIn(rewards, calls)
                 self.assertNotIn(NO_EFFECT_ON, calls, 'the held test is not asked')
-                self.assertEqual(calls & {name, fall, talk, get_up}, called)
+                self.assertEqual(calls & {name, dismiss, motion, get_up}, called)
                 self.assertIn(recount, calls)
 
     def test_an_order_from_the_host_and_who_waits_for_what(self):

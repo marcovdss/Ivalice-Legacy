@@ -157,9 +157,12 @@ class MirrorTest(unittest.TestCase):
     def test_a_fall_and_getting_up(self):
         host, friend = self.worlds()
         self.step(host, friend)
+        self.dll.ILCT_MirrorFalls()
         host.set(1, hp=0, timed=KO, left=[0] * 32)
         n = self.step(host, friend)
         self.assertEqual((n['give timed'], n['fell with HP']), (1, 0), 'the HP is gone before the status falls')
+        self.step(host, friend)
+        self.assertEqual(self.dll.ILCT_MirrorFalls(), 1, 'the body falls once')
         self.same(host, friend)
         host.set(1, hp=250, timed=0)
         self.assertEqual(self.step(host, friend)['take timed'], 1)

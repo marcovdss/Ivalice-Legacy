@@ -339,6 +339,16 @@ static void fake_status(void* record, void*, uint8_t id, int32_t ticks, int32_t,
     }
 }
 
+static uint32_t g_falls;
+static void fake_motion(uintptr_t, uint32_t motion, uint32_t) { g_falls += motion == 0x2008 ? 1 : 0; }   // NOTADDR
+// Since the last call.
+uint32_t ILCT_MirrorFalls(void)
+{
+    const uint32_t n = g_falls;
+    g_falls = 0;
+    return n;
+}
+
 // What 0x311CF0 and 0x30F760 do to the actor.
 static uint32_t g_orders[2];
 
@@ -369,7 +379,7 @@ static int32_t fake_start(uintptr_t actor, uintptr_t command, uint32_t action, u
     return 1;
 }
 
-static constexpr online::mirror_calls FAKE_CALLS = {fake_status, {fake_order, fake_start, 0x1234}};   // NOTADDR
+static constexpr online::mirror_calls FAKE_CALLS = {fake_status, fake_motion, {fake_order, fake_start, 0x1234}};   // NOTADDR
 
 // Out: orders and starts since the last call.
 void ILCT_MirrorOrders(uint32_t out[2])

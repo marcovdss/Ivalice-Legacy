@@ -1,6 +1,7 @@
 // See mirror.h.
 #include "online/mirror.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "hud/snapshot_facts.h"
@@ -30,6 +31,7 @@ constexpr int32_t GIVE_TIMED = 3;
 constexpr int32_t GIVE_LASTING = 4;
 constexpr int32_t USUAL_PERIOD = -1;
 constexpr uint32_t KO = 1u << 0;
+constexpr uint32_t FALLS_DOWN = 0x2008;      // NOTADDR: the end of this motion lets the body fade and frees its slot
 
 struct local {
     unit_here here;
@@ -189,7 +191,8 @@ void statuses(uintptr_t battle, const unit_record& now, const unit_record& want,
 }
 
 // A fall is told by the status, so the HP must be 0 before it; somebody who gets up has HP after it.
-void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint32_t scale, status_fn status)
+// The status alone leaves the body standing: the game starts the motion where it takes the HP.
+void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint32_t scale, const mirror_calls& calls)
 {
     unit_record now = {};
     const unit_record& want = u.values;
@@ -208,12 +211,25 @@ void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint
         keep(battle + sf::REC_HP, now.hp, want.hp);
     }
     if (t.told != u.told) {
-        statuses(battle, now, want, scale, t.told == 0, status);
+        uint32_t timed = 0;
+        statuses(battle, now, want, scale, t.told == 0, calls.status);
         t.told = u.told;
+        if (falls && (now.timed & KO) == 0 && r.u32(battle + sf::REC_STATUS_TIMED, &timed) && (timed & KO) != 0) {
+            calls.motion(t.actor, FALLS_DOWN, 0);
+        }
     }
     if (!falls && r.u32(battle + sf::REC_HP, &now.hp)) {
         keep(battle + sf::REC_HP, now.hp, want.hp);
     }
+}
+
+void count_way(const twin& t, const scene_unit& u, const float* here, mirror_counts* out)
+{
+    const float x = u.move.at[0] - here[0];
+    const float z = u.move.at[2] - here[2];
+    const uint32_t off = static_cast<uint32_t>(sqrtf(x * x + z * z) * 100);
+    out->furthest = off > out->furthest ? off : out->furthest;
+    out->jumps += t.way.jump ? 1 : 0;
 }
 
 // This player's own character: only put back when the host's game has it somewhere else for a while.
@@ -315,13 +331,17 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
         if (l != nullptr) {
             ++out->matched;
             out->foes += s.units[i].who.member == NO_MEMBER ? 1 : 0;
-            values(r, g_twins[i], s.units[i], l->here.battle, scale, calls.status);
+            values(r, g_twins[i], s.units[i], l->here.battle, scale, calls);
             g_twins[i].goes = s.units[i].moved;
             if (own != NO_MEMBER && s.units[i].who.member == own) {
                 g_own = g_twins[i].actor;
                 own_way(g_twins[i], s.units[i], l->who.at, g_own != last, now);
             } else if (s.units[i].moved) {
+                const bool placed = g_twins[i].walk.placed;
                 g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at);
+                if (placed && s.units[i].who.member == NO_MEMBER && s.units[i].values.hp != 0) {
+                    count_way(g_twins[i], s.units[i], l->who.at, out);
+                }
             }
         }
     }

@@ -11,13 +11,17 @@
 namespace ilc::online {
 
 constexpr uintptr_t STATUS_CHANGE = 0x30E360;   // VA
+constexpr uintptr_t PLAY_MOTION = 0x3299B0;     // VA
 
 // The game's own status change. `op`: 0 and 1 take a timed or a lasting status away, 3 and 4 give one.
 using status_fn = void (*)(void* record, void* source, uint8_t id, int32_t ticks, int32_t period, uint32_t flags, int32_t op);
 
+using motion_fn = void (*)(uintptr_t actor, uint32_t motion, uint32_t from);
+
 // The game's own functions the mirror uses.
 struct mirror_calls {
     status_fn status;
+    motion_fn motion;
     perform_calls act;
 };
 
@@ -28,6 +32,8 @@ struct mirror_counts {
     uint32_t foes;          // of `matched`, without the party
     uint32_t foes_missing;
     uint32_t foes_extra;
+    uint32_t furthest;      // centimetres between a foe here and the host's, before this step moves it
+    uint32_t jumps;         // foes put there because they were too far away to walk
 };
 
 void mirror_clear();

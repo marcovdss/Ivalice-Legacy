@@ -15,6 +15,7 @@ using skills::facts::ACTION_LAST;
 using skills::facts::ACTOR_ORDER_WAITS;
 
 constexpr uint8_t TRIES = 60;   // frames: the target can still be on its way, or a status that forbids orders still wears off
+constexpr uint32_t DOWN = 0x80000003;   // NOTADDR: KO, Stone, X-Zone
 constexpr int32_t NEARLY = 16;   // the last part of a charge waits for the host
 
 template <typename T>
@@ -72,7 +73,7 @@ void perform(session::game_reader& r, perform_state& p, const scene_unit& u, uin
             if (waits) {
                 no_order(actor, flags);
             }
-            if (unseen) {
+            if (unseen && ((u.values.timed | u.values.lasting) & DOWN) == 0) {   // the wait would end the motion of a fall
                 calls.start(actor, calls.wait_command, WAIT_ACTION, 0, 1);
             }
         }
