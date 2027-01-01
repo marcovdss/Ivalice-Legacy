@@ -12,6 +12,7 @@ These have to be installed and enabled when you play:
 - [The Insurgent's Stat Lores](https://www.nexusmods.com/finalfantasy12/mods/299) 1.2.1
 - [The Insurgent's Descriptive Inventory](https://www.nexusmods.com/finalfantasy12/mods/319) 1.2.2
 - [Dynamic Description](https://www.nexusmods.com/finalfantasy12/mods/466) 1.1.14 or 1.2.0
+- [The Insurgent's Manifesto](https://www.nexusmods.com/finalfantasy12/mods/218) 1.5.2, for the status icons in descriptions
 - [Dynamic Bosses](https://www.nexusmods.com/finalfantasy12/mods/503) 1.0.2
 - [Instanced Foes](https://www.nexusmods.com/finalfantasy12/mods/528) 1.0.1
 
@@ -33,7 +34,7 @@ The program only reads the game and that mod. That zip is the one thing it makes
 
 **With Vortex:**
 
-1. Make a new profile if you want to keep your current setup, and enable the eight mods in it.
+1. Make a new profile if you want to keep your current setup, and enable the nine mods in it.
 2. Drop the zip into Vortex, on the Mods page. Install and enable it.
 3. If Vortex reports conflicts, let Ivalice Legacy load after the other mods, so its files win.
 4. Press Deploy Mods.

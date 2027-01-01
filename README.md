@@ -52,7 +52,7 @@ Expect rough balance and some bugs, and please [report them](https://github.com/
 
 ## Installing
 
-You need the Steam version of the game (1.0.4.0) and these eight mods, installed and enabled when you play:
+You need the Steam version of the game (1.0.4.0) and these nine mods, installed and enabled when you play:
 
 - [FF12 External File Loader](https://www.nexusmods.com/finalfantasy12/mods/170) 1.6.1
 - [FF12 LUA Loader](https://www.nexusmods.com/finalfantasy12/mods/171?tab=files) 2.0.1, under Old files. Newer ones like 2.0.5 haven't been tested yet
@@ -60,12 +60,13 @@ You need the Steam version of the game (1.0.4.0) and these eight mods, installed
 - [The Insurgent's Stat Lores](https://www.nexusmods.com/finalfantasy12/mods/299) 1.2.1
 - [The Insurgent's Descriptive Inventory](https://www.nexusmods.com/finalfantasy12/mods/319) 1.2.2
 - [Dynamic Description](https://www.nexusmods.com/finalfantasy12/mods/466) 1.1.14 or 1.2.0
+- [The Insurgent's Manifesto](https://www.nexusmods.com/finalfantasy12/mods/218) 1.5.2, for the status icons in descriptions
 - [Dynamic Bosses](https://www.nexusmods.com/finalfantasy12/mods/503) 1.0.2
 - [Instanced Foes](https://www.nexusmods.com/finalfantasy12/mods/528) 1.0.1
 
 With Vortex:
 
-1. Install the eight mods above with Vortex: on each mod's page open Files and press the Vortex or Mod manager
+1. Install the nine mods above with Vortex: on each mod's page open Files and press the Vortex or Mod manager
    download button. Enable them.
 2. Download `IvaliceLegacy-<version>-setup.zip`, unpack it and run `IvaliceLegacySetup.exe`. It builds the mod from
    your own game and your copy of Dynamic Description, and makes a zip.
