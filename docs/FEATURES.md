@@ -377,14 +377,14 @@ job's and the third the pair's. Each one also adds a Mist Charge.
 | White Mage | Saint's Mercy | Holy | 1 | Heals the party for 20% of their full HP |
 | Black Mage | Cinderfall | Fire | 1.25 | Uses the strongest attack magick you know; foes within 10 metres that Fire can hurt take half |
 
-Haste, Disable and the Knight's pull last longer with the user's Vitality, as they do from any other action.
+Haste and the Knight's pull last longer with the user's Vitality, as they do from any other action.
 
 Strike is a multiple of an ordinary hit with your weapon, or of the spell for the Black Mage. A foe that is immune to the
 element or absorbs it takes the plain strike, and no chain starts. A foe that is immune to physical attacks stops every
 skill but the Black Mage's and the pair skills measured in casts, and one that is immune to magick stops those.
 
-**The skill of the pair.** Each of the 66 pairs has one that does what neither job can do alone. Statuses last half their
-usual time, and a foe that none of them can hold is Staggered. "Nearby" is within 10 metres of the foe. "Breaks a big move"
+**The skill of the pair.** Each of the 66 pairs has one that does what neither job can do alone. Statuses with a timer last
+half their usual time, and a foe that none of them can hold is Staggered. "Nearby" is within 10 metres of the foe. "Breaks a big move"
 works on any foe, whatever it fears, unless it has just lost one.
 
 | Pair | Skill | Element | Strike and effect |
