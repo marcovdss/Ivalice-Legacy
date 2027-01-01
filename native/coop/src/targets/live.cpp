@@ -240,8 +240,9 @@ int32_t read_picker(session::game_reader& r, const session::session_record& rec,
         a.z = where[2];
         uintptr_t name = 0;
         a.name = r.ptr(unit + facts::UNIT_NAME, &name) ? name : 0;
-        const bool lettered = r.u32(unit + facts::UNIT_INSTANCE, &instance) && static_cast<int32_t>(instance) < 0;
-        a.instance = lettered ? static_cast<uint16_t>(instance & 0xFFFF) : 0;
+        a.instance = !r.u32(unit + facts::UNIT_INSTANCE, &instance) ? INSTANCE_UNREAD
+                     : static_cast<int32_t>(instance) < 0             ? static_cast<uint16_t>(instance & 0xFFFF)
+                                                                      : uint16_t{0};
         ++out->actor_count;
     }
     return PICK_OK;

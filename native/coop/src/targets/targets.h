@@ -13,6 +13,7 @@
 namespace ilc::targets {
 
 constexpr uint32_t ACTOR_CAP = 256;      // nearest first after filtering
+constexpr uint16_t INSTANCE_UNREAD = 0xFFFF;
 constexpr uint32_t CANDIDATE_CAP = 96;   // all groups together
 constexpr uint32_t PARTY_SLOTS = 4;
 constexpr uint32_t RESERVE_SLOTS = 5;    // layout slots 4..8
@@ -30,7 +31,7 @@ struct actor_snapshot {
     uint32_t handle;
     uint8_t unit_type;       // low nibble of the unit block's type
     uint8_t flags;
-    uint16_t instance;       // 0 or 0xFFFF = none
+    uint16_t instance;       // the copy number the game shows, 0 = none
     uint32_t hp;
     uint32_t status;         // timed | lasting
     float x, y, z;

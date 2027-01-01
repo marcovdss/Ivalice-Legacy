@@ -34,7 +34,7 @@ double ground_distance(float ax, float az, float bx, float bz)
     return sqrt(dx * dx + dz * dz);
 }
 
-// The game's own copy number when it has one, else its position among actors sharing its name (only when several).
+// The game's own copy number, none when the game gives none. Unread, its place among the actors of that name counts.
 void suffix_of(const picker_input& in, uint32_t k, uint8_t* letter, uint16_t* number)
 {
     const actor_snapshot& a = in.actors[k];
@@ -44,7 +44,7 @@ void suffix_of(const picker_input& in, uint32_t k, uint8_t* letter, uint16_t* nu
         *letter = static_cast<uint8_t>('A' + a.instance - 1);
         return;
     }
-    if (a.instance > 26 && a.instance != 0xFFFF) {
+    if (a.instance != INSTANCE_UNREAD) {
         *number = a.instance;
         return;
     }

@@ -199,15 +199,16 @@ class CandidateFilterTest(TargetCase):
         name = 0x9000
         actors = [foe(0x51, 1.0, name=name, instance=1), foe(0x52, 2.0, name=name, instance=26),
                   foe(0x53, 3.0, name=name, instance=27), foe(0x54, 4.0, name=0x9100, instance=0),
-                  foe(0x55, 5.0, name=0x9200), foe(0x56, 6.0, name=0x9200, instance=0xFFFF),
-                  foe(0x57, 99.0, name=0x9200)]  # out of range, still a sibling
+                  foe(0x55, 5.0, name=0x9200, instance=0xFFFF), foe(0x56, 6.0, name=0x9200, instance=0xFFFF),
+                  foe(0x57, 99.0, name=0x9200, instance=0xFFFF),  # out of range, still a sibling
+                  foe(0x58, 7.0, name=0x9400), foe(0x59, 8.0, name=0x9400)]  # two the game gives no letter
         l = self.build(picker(actors))
         got = {c.handle: (chr(c.letter) if c.letter else '', c.number) for c in self.group(l, TG_FOES)}
         self.assertEqual(got, {0x51: ('A', 0), 0x52: ('Z', 0), 0x53: ('', 27), 0x54: ('', 0),
-                               0x55: ('A', 0), 0x56: ('B', 0)})
+                               0x55: ('A', 0), 0x56: ('B', 0), 0x58: ('', 0), 0x59: ('', 0)})
 
     def test_more_than_26_unnamed_copies_are_numbered(self):
-        actors = [foe(0x100 + k, 0.1 * k, name=0x9300) for k in range(30)]
+        actors = [foe(0x100 + k, 0.1 * k, name=0x9300, instance=0xFFFF) for k in range(30)]
         l = self.build(picker(actors))
         tail = self.group(l, TG_FOES)[26:]
         self.assertEqual([(c.letter, c.number) for c in tail], [(0, 27), (0, 28), (0, 29), (0, 30)])
