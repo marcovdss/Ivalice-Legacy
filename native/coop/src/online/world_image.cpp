@@ -73,10 +73,10 @@ bool is_a_world(const uint8_t* image, uint32_t location)
            get<uint32_t>(image + sf::AT_LOCATION) == location && location != 0xFFFFFFFFu;   // NOTADDR
 }
 
-bool variables(session::game_reader& r, uintptr_t pointer, uint8_t* out)
+bool spawn_slots(session::game_reader& r, uintptr_t pointer, uint8_t* out)
 {
     uintptr_t block = 0;
-    return r.ptr(r.global(pointer), &block) && (block == 0 || r.read(block, out, sf::VARIABLES_BYTES));
+    return r.ptr(r.global(pointer), &block) && (block == 0 || r.read(block, out, sf::SLOTS_BYTES));
 }
 
 }
@@ -143,8 +143,8 @@ world_result gather_world(session::game_reader& r, uint8_t* out)
     }
     if (!r.ptr(r.global(sf::PARTY), &block) || block == 0 || !r.read(r.global(sf::WORKING), out, sf::IMAGE_HEAD) ||
         !r.read(block, party, sf::PARTY_BYTES) || !r.read(r.global(sf::FLAGS), out + sf::AT_FLAGS, sf::FLAGS_BYTES) ||
-        !variables(r, sf::VARIABLES, out + sf::AT_VARIABLES) || !variables(r, sf::MORE_VARIABLES, out + sf::AT_MORE_VARIABLES) ||
-        !r.read(r.global(sf::SCRIPT_FIRST), out + sf::AT_SCRIPT, 2) || !r.read(r.global(sf::SCRIPT_SECOND), out + sf::AT_SCRIPT + 2, 2) ||
+        !spawn_slots(r, sf::SLOTS_LIVE, out + sf::AT_SLOTS_LIVE) || !spawn_slots(r, sf::SLOTS_KEPT, out + sf::AT_SLOTS_KEPT) ||
+        !r.read(r.global(sf::AREA_KEPT), out + sf::AT_SPAWN, 2) || !r.read(r.global(sf::AREA_LIVE), out + sf::AT_SPAWN + 2, 2) ||
         !r.read(r.global(sf::TIMER_KIND), &kind, 1) || !r.read(r.global(sf::TIMER_AREA), timers + 4, 4)) {
         return WORLD_UNREADABLE;
     }

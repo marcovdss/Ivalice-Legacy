@@ -571,7 +571,7 @@ uint32_t effective_max(uint32_t hp_max, uint32_t status)
     if ((status & STATUS_BUBBLE) == 0) {
         return hp_max;
     }
-    return hp_max > 0x7FFFFFFFu ? 0xFFFFFFFFu : 2u * hp_max;
+    return hp_max > 0x7FFFFFFFu ? 0xFFFFFFFFu : 2u * hp_max;   // NOTADDR
 }
 
 bool low_hp(uint32_t hp, uint32_t hp_max, uint32_t status)

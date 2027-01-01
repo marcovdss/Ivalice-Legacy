@@ -61,7 +61,7 @@ constexpr uint64_t FN_KILL_POPUP = 0x28FB80;       // VA: KR-01, the entry (mov 
 // Chain globals: written only by 0x317ED0 (before the pop-up), reset by 0x3183A0.
 constexpr uint64_t CHAIN_LEVEL = 0x22C3158;        // VA: s32 0..3
 constexpr uint64_t CHAIN_COUNT = 0x22C315C;        // VA: s32 0..999
-constexpr uint64_t CHAIN_SHOWN_PLUS = 0x1E02814;   // VA: u32; non-zero: the chain counter shows count + 1 (0x229e40)
+constexpr uint64_t CHAIN_SHOWN_PLUS = 0x1E02814;   // VA: u32 language number; all but 0 (Japanese) show the chain as count + 1 (0x229e40)
 constexpr uint64_t FN_CHAIN_RESET = 0x3183A0;      // VA: CH-V1 (verify-only: its stores pin the globals above)
 constexpr uint64_t FN_CHAIN_SHOWN = 0x229E40;      // VA: CH-V2 (verify-only: mov eax, [0x1e02814]; ret)
 constexpr int32_t CHAIN_MAX = 999;                 // NOTADDR

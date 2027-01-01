@@ -1377,6 +1377,7 @@ uint32_t test_picker_member() { return g_picker_member; }
 
 void test_reset()
 {
+    __atomic_store_n(&g_attached, 0u, __ATOMIC_RELEASE);
     g_picker_handle = 0;
     g_picker_member = sf::MEMBER_NONE;
     g_picker_ms = 0;
