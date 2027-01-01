@@ -327,7 +327,7 @@ function S.strike(skill, formula, caster, target, functions, classes, helpers, s
     if weapon.formula == 23 then step = 126 end
     if skill.pierces then formula.modifier = 0 elseif skill.magickResist then formula.modifier = target.magickResist end
   end
-  status.oil = oil
+  formula.target.statusEffects.oil = oil  -- read again: Forge has one statusEffects table for both sides
   local power = formula.power * share
   local taken = takes(helpers, formula.action, target)
   local scale = 1
