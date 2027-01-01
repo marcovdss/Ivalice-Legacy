@@ -354,12 +354,11 @@ class FoeMarkTest(CombatRules):
 
 @unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
 class PlayClockTest(CombatRules):
-    """Windows given in seconds count seconds of play: the pause and Wait menus do not use them up."""
+    """Windows given in seconds count seconds of battle: a pause does not use them up."""
     OVERRIDES = ('accessory_effects', 'status_resist')
     SETUP = FISTS + '''
       local S = R.Resist
-      memory.u8[S.GAME_MODE], memory.u64[S.PAUSE_A], memory.u64[S.PAUSE_B] = 2, 0, 0
-      function pause(on) memory.u64[S.PAUSE_A] = on and 0x20000 or 0 end
+      function pause(on) pace(on and 0 or 1) end
       function wait(seconds)
         for _ = 1, seconds * 4 do NOW = NOW + 250000; runTicks() end
       end
@@ -383,17 +382,8 @@ class PlayClockTest(CombatRules):
         for value, expected in zip(got, (12, 0, 12, 0)):
             self.assertAlmostEqual(value, expected, delta=0.5)
 
-    def test_the_wait_menu_stops_it_too(self):
-        self.assertLessEqual(self.run_lua(self.SETUP + '''
-          on(); wait(1)
-          return elapsed(function() memory.u32[S.REASONS_HELD] = S.WAIT_BIT; wait(30) end)
-        '''), 0.5)
-
-    def test_the_freeze_of_a_skill_stops_it(self):
-        self.assertLessEqual(self.run_lua(self.SETUP + '''
-          on(); wait(1)
-          return elapsed(function() memory.u32[S.REASONS_HELD] = S.FREEZE_BIT; wait(30) end)
-        '''), 0.5)
+    def test_fast_mode_speeds_it_up(self):
+        self.assertAlmostEqual(self.run_lua(self.SETUP + 'pace(4) return elapsed(function() wait(3) end)'), 12, delta=0.1)
 
     def check(self, body):
         for mode in ('on', 'off'):

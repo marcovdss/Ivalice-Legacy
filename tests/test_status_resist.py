@@ -1,6 +1,8 @@
 from pathlib import Path
 import unittest
 
+from runtime_world import BATTLE_CLOCK
+
 try:
     from lupa.lua55 import LuaRuntime
 except ImportError:
@@ -18,10 +20,10 @@ loadfile = function(p, mode, env)
   return sources[p] and real_load(sources[p], '@'..p, mode, env) or nil
 end
 local function zeros() return setmetatable({}, {__index=function() return 0 end}) end
-memory = {u8=zeros(), u32=zeros(), u64=zeros(), readArray=function() return {} end, execute=function() return 0 end}
-memory.u8[0x02064AD3] = 2
+memory = {u8=zeros(), u64=zeros(), readArray=function() return {} end, execute=function() return 0 end}
 arg = {s32=0}
 NOW = 1000000
+''' + BATTLE_CLOCK + r'''
 event = {registerEventSync=function(name, fn) handlers[name] = fn return true end,
          registerEventAsync=function(name, fn) handlers[name] = fn return true end,
          registerLoadHandler=function(_, fn) handlers.load = fn return true end,
@@ -428,52 +430,15 @@ class StatusResistTest(unittest.TestCase):
           land(b, 15); assert(lit(b, 15) and dur(b, 15) == FULL, 'KO drops the foe')
         ''')
 
-    def test_game_clock_stops_while_paused_and_falls_back_to_wall_time(self):
+    def test_windows_run_on_the_games_battle_clock(self):
         self.run_lua('''
           local boss = foe(900, 16500)
           land(boss, 15); clear(boss, 15); wait(0.3)
-          memory.u32[0x01FD46D4] = 1                       -- Wait: the battle menu holds reason 0
-          wait(60)
-          land(boss, 15); assert(not lit(boss, 15), 'a paused minute does not count')
-          memory.u32[0x01FD46D4] = 0
-          memory.u64[0x0209AD28] = 0x140000000              -- the pause screen
-          wait(60); land(boss, 15); assert(not lit(boss, 15))
-          memory.u64[0x0209AD28] = 0
-          memory.u8[0x02064AD3] = 4
-          wait(60); land(boss, 15); assert(not lit(boss, 15), 'not in play')
-          memory.u8[0x02064AD3] = 2
-          wait(31); land(boss, 15); assert(lit(boss, 15), 'running time counts')
-          clear(boss, 15); wait(0.3)
-          memory.u32 = setmetatable({}, {__index=function() error('unreadable') end})
-          wait(31); land(boss, 15); assert(lit(boss, 15), 'wall time when the pause state is unreadable')
-          assert(logged('pause state unreadable'))
-        ''')
-
-    def test_clock_reads_only_the_wait_reason_and_garbage_counts_wall_time(self):
-        self.run_lua('''
-          local boss = foe(900, 16500)
-          land(boss, 15); clear(boss, 15); wait(0.3)
-          memory.u32[0x01FD46D4] = 0x800                   -- an event reason: battle time still runs
-          wait(31); land(boss, 15); assert(lit(boss, 15), 'other reasons do not stop the clock')
-          assert(not logged('pause state unreadable'))
-          clear(boss, 15); wait(0.3)
-          memory.u32[0x01FD46D4] = 0
-          memory.u8[0x02064AD3] = 200                      -- not a game mode: another exe
-          wait(31); land(boss, 15); assert(lit(boss, 15), 'garbage reads count wall time')
-          assert(logged('pause state unreadable'))
-        ''')
-
-    def test_formulas_resolving_move_a_held_clock_and_one_step_is_capped(self):
-        self.run_lua('''
-          local boss = foe(900, 16500)
-          land(boss, 15); clear(boss, 15); wait(0.3)
-          memory.u32[0x01FD46D4] = 1                       -- read as paused, yet the battle resolves hits
-          for _ = 1, 124 do NOW = NOW + 250000; S.refuses(900, 15) end
-          land(boss, 15); assert(lit(boss, 15), 'formulas resolving count as battle time')
-          clear(boss, 15); wait(0.3)
-          memory.u32[0x01FD46D4] = 0
-          NOW = NOW + 60000000                             -- one late step after a long gap
-          land(boss, 15); assert(not lit(boss, 15), 'one step adds at most a second')
+          pace(0)
+          wait(60); land(boss, 15); assert(not lit(boss, 15), 'a paused minute does not count')
+          pace(4)
+          wait(7); land(boss, 15); assert(not lit(boss, 15), '28 seconds of battle')
+          wait(1); land(boss, 15); assert(lit(boss, 15), 'fast mode: 30 seconds of battle are over after 8')
         ''')
 
     def test_errors_and_the_switch_leave_statuses_native(self):

@@ -2,6 +2,19 @@ import deployed_scripts as D
 
 MODULES = ('proficiency', 'proficiency_runtime', 'hybrid_proficiency', 'mp_economy')
 
+# The game's battle clock: 60 ticks for each second of NOW, times the pace (0 = paused, 4 = fast mode).
+BATTLE_CLOCK = r'''
+local battle, seen, rate = 0, NOW, 1
+function battleTicks(_, at)
+  if at ~= 0x208D45C then return 0 end
+  battle, seen = battle + (NOW - seen) * rate, NOW
+  return battle * 60 // 1000000
+end
+function pace(n) battleTicks(nil, 0x208D45C); rate = n end
+memory.u32 = setmetatable({}, {__index=battleTicks})
+memory.s32 = {[0x1DFE0B4]=2}
+'''
+
 SETUP = r'''
 printed, boxes, handlers, keys = {}, {}, {}, {}
 print = function(s) printed[#printed+1] = s end
@@ -9,7 +22,7 @@ local real_load = load
 loadfile = function(p, mode, env) return sources[p] and real_load(sources[p], '@'..p, mode, env) or nil end
 local wide = function(s) return (s:gsub('.', '%0\0')) end
 local mem = {[0x120000]='MZ', [0x120180]='PE\0\0\x64\x86', [0xD113D4]='LEGCY_\0', [0xD12200]=wide('%sLEGCY_%03d\0')}
-memory = {u8={}, u32=setmetatable({}, {__index=function() return 0 end}), u64={}, arg={s32='s32', u32='u32'},
+memory = {u8={}, u64={}, arg={s32='s32', u32='u32'},
           readArray=function(a, n) return (mem[a] or ''):sub(1, n) end,
           execute=function(fn, ret, t1, id, t2, v2, t3, v3)
             if fn == 0x2FD970 then return keys[id] and 1 or 0 end
@@ -18,6 +31,7 @@ memory = {u8={}, u32=setmetatable({}, {__index=function() return 0 end}), u64={}
           end}
 dialog = {amese={open=function() return 1 end}, aaske={open=function() return 1 end}}
 NOW, ticks = 1000000000, {}
+''' + BATTLE_CLOCK + r'''
 event = {registerEventSync=function(name, fn) handlers[name] = fn return true end,
          registerEventAsync=function(name, fn) handlers[name] = fn return true end,
          registerLoadHandler=function(_, fn) handlers.load = fn return true end,

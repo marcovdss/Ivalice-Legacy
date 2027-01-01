@@ -122,7 +122,7 @@ BLOCK = {}
 memory.alloc = function() return 0x900000 end
 memory.registerGlobalSymbol = function() return true end
 memory.writeArray = function() end
-memory.u32 = setmetatable({}, {__index=function(_, at) return BLOCK[at] or 0 end, __newindex=function(_, at, v) BLOCK[at] = v end})
+memory.u32 = setmetatable({}, {__index=function(_, at) return BLOCK[at] or battleTicks(_, at) end, __newindex=function(_, at, v) BLOCK[at] = v end})
 
 S = load(SKILLS, '@skills', 't', _ENV)()
 Chain = S.Chain

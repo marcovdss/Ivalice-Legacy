@@ -9,7 +9,6 @@ S.FADE_US = 60000000
 S.POLL_MS = 250
 S.RECENT_US = 1000000
 S.CLOCK_LOG_US = 10000000
-S.STEP_CAP_US = 1000000  -- most game time one clock step may add, so a missed pause leaks at most this much
 S.SPAWN_TRIES = 8
 S.CAP_US = 60000000
 S.LIFT_TRIES = 3
@@ -29,12 +28,9 @@ S.TOUGH = {boss = true, mark = true, rare = true}
 S.EXTRA_TOUGH = {[16399] = true, [16859] = true}  -- Vossler, King Bomb: absent from Dynamic Bosses' kind list
 S.KING_FIRST, S.KING_LAST = nil, nil             -- Bestiary id range of the Kings, given by attach
 
--- Exe 1.0.4.0. Reason bit 0 = Wait-mode battle menu, bit 10 = everyone holds still for one action. Mode 2 = in play.
-S.REASONS_HELD = 0x01FD46D4
-S.WAIT_BIT = 0x1
-S.FREEZE_BIT = 0x400
-S.GAME_MODE = 0x02064AD3
-S.PAUSE_A, S.PAUSE_B = 0x0209AD28, 0x0209AD30
+-- Exe 1.0.4.0. The game's battle clock: it stands still in every pause and runs 2 or 4 times as fast in fast mode.
+-- 30 * divisor ticks are one second.
+S.TICKS, S.TICK_DIVISOR = 0x0208D45C, 0x01DFE0B4
 
 S.SETTINGS_FILE = 'scripts/config/IvaliceLegacy/status_resist.json'
 S.settings = {enabled = 1, observe = 0, clockLog = 0}
@@ -56,7 +52,7 @@ S.wall = function() return event.getClock and event.getClock() or 0 end
 
 local foes, known, recent, snapshot, pending = {}, {}, {}, {}, {}
 local counts = {landed = 0, refused = 0, shortened = 0}
-local clock = {game = 0, wall = nil, fallback = false, logWall = nil, logGame = 0}
+local clock = {game = 0, ticks = nil, logWall = nil, logGame = 0}
 S.classes = nil
 
 function S.fail(where, err)
@@ -136,45 +132,21 @@ function S.listen()
 end
 
 -- ---------------------------------------------------------------- game clock
-local function pointer(v) return v == 0 or (v >= 0x10000 and v < 0x800000000000) end
-
-local function running()
-  local mode = memory.u8[S.GAME_MODE]
-  local held = memory.u32[S.REASONS_HELD]
-  local a, b = memory.u64[S.PAUSE_A], memory.u64[S.PAUSE_B]
-  if math.type(mode) ~= 'integer' or math.type(held) ~= 'integer' or math.type(a) ~= 'integer'
-      or math.type(b) ~= 'integer' or mode < 0 or mode > 15 or not pointer(a) or not pointer(b) then
-    error('unreadable pause state')
-  end
-  return mode == 2 and held & (S.WAIT_BIT | S.FREEZE_BIT) == 0 and a == 0 and b == 0, held, mode, a, b
-end
-
--- Game microseconds: wall time counted while the battle runs, or while a Forge formula resolves (`resolving`), which
--- only happens in play. One step adds at most STEP_CAP_US. A pause state that reads wrong counts wall time.
-function S.now(resolving)
-  local wall = S.wall()
-  if clock.wall == nil then clock.wall = wall return clock.game end
-  local dt = wall - clock.wall
-  clock.wall = wall
-  if dt <= 0 then return clock.game end
-  local ok, on = pcall(running)
-  if not ok then
-    if not clock.fallback then clock.fallback = true; log('pause state unreadable: the 30 s window counts wall time') end
-    on = true
-  end
-  if on or resolving then clock.game = clock.game + math.min(dt, S.STEP_CAP_US) end
+-- Microseconds of battle. A new game and a load set the game's count back to 0: that step adds nothing.
+function S.now()
+  local ticks = memory.u32[S.TICKS]
+  local step = ticks - (clock.ticks or ticks)
+  clock.ticks = ticks
+  if step > 0 then clock.game = clock.game + step * 1000000 // (30 * memory.s32[S.TICK_DIVISOR]) end
   return clock.game
 end
 
 local function clockLog()
   if S.settings.clockLog ~= 1 then clock.logWall = nil return end
-  local wall = clock.wall or S.wall()
+  local wall = S.wall()
   if clock.logWall == nil then clock.logWall, clock.logGame = wall, clock.game return end
   if wall - clock.logWall < S.CLOCK_LOG_US then return end
-  local ok, on, held, mode, a, b = pcall(running)
-  log(string.format('clock: wall +%.1f s game +%.1f s held=0x%X mode=%s pause=%s/%s fallback=%s',
-    (wall - clock.logWall) / 1e6, (clock.game - clock.logGame) / 1e6, ok and held or 0, ok and tostring(mode) or '?',
-    ok and (a ~= 0 and 1 or 0) or '?', ok and (b ~= 0 and 1 or 0) or '?', clock.fallback and 'yes' or 'no'))
+  log(string.format('clock: wall +%.1f s game +%.1f s', (wall - clock.logWall) / 1e6, (clock.game - clock.logGame) / 1e6))
   clock.logWall, clock.logGame = wall, clock.game
 end
 
@@ -306,7 +278,7 @@ function S.refuses(address, id)
   local f = foes[address]
   if not f then return false end
   return guard('refuses', function()
-    local now = S.now(true)
+    local now = S.now()
     local okK, keep = pcall(S.classes.getBattleUnitKeep, address)
     if okK and isObject(keep) then sync(f, id, keep, now) end
     return immune(f.st[id], now)
@@ -328,7 +300,7 @@ function S.gate(n, formula, caster, target, classes, helpers, before)
   guard('gate', function()
     local f = foeOf(target, classes, helpers)
     if not f then return end
-    local now, refused = S.now(true), 0
+    local now, refused = S.now(), 0
     for id in pairs(S.SCOPE) do
       if newlyAdded(formula.target, before, id) and immune(sync(f, id, target, now), now) then
         formula.target.addedStatusEffects[id] = 0
@@ -373,7 +345,7 @@ function S.beforeCommit(formula, caster, target, classes, helpers)
     if not isObject(caster) or not isObject(target) or target.type ~= 1 or target.address == 0 then return nil end
     local f = foeOf(target, classes, helpers)
     if not f then return nil end
-    local plus, keep, now = formula.target, target, S.now(true)
+    local plus, keep, now = formula.target, target, S.now()
     local was, granted, budgets = {}, {}, {}
     for id in pairs(S.SCOPE) do
       sync(f, id, keep, now)
@@ -412,7 +384,7 @@ function S.afterCommit(pre, formula, caster, target, classes, helpers)
   for id in pairs(pre.lift) do pcall(function() formula.target.removedStatusEffects[id] = 0 end) end
   if S.mode() == 'off' then return end
   guard('324 after', function()
-    local now = S.now(true)
+    local now = S.now()
     local how = caster.type == 1 and 'cleansed' or 'removed'
     for id in pairs(S.SCOPE) do
       settle(pre.f, id, target, pre.was[id], pre.party, pre.actor, pre.granted[id], pre.budgets[id], now,
@@ -428,7 +400,7 @@ function S.beforeDirect(source, keep, id, d, classes, helpers)
   local out = guard('direct before', function()
     local f = foeOf(keep, classes, helpers)
     if not f then return nil end
-    local now = S.now(true)
+    local now = S.now()
     local s = sync(f, id, keep, now)
     local t = {f = f, id = id, was = keep.temporaryStatusEffects[id] == 1, actor = source.identifier, d = d}
     if S.mode() ~= 'live' then return t end
@@ -451,7 +423,7 @@ end
 function S.afterDirect(t, keep)
   if not t or S.mode() == 'off' then return end
   guard('direct after', function()
-    settle(t.f, t.id, keep, t.was, true, t.actor, t.allowance, t.budget, S.now(true), 'removed')
+    settle(t.f, t.id, keep, t.was, true, t.actor, t.allowance, t.budget, S.now(), 'removed')
   end)
 end
 

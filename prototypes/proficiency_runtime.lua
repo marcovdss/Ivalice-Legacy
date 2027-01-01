@@ -917,9 +917,6 @@ function R.register()
       R.Resist = nil
     end
   end
-  if R.Resist and type(event.executeAfterMs) == 'function' then
-    event.executeAfterMs(R.CLOCK_POLL_MS, function() R.tick('clock', R.CLOCK_POLL_MS, R.clockStep) end)
-  end
   return ok
 end
 
@@ -940,22 +937,17 @@ end
 R.foeStatusSet = foeStatusSet
 
 local function wallClock() return event.getClock and event.getClock() or 0 end
--- Microseconds of play: status resistance's battle clock, which stops in the pause and Wait menus. It starts at 0, which
--- every window reads as "no clock", hence the offset. `resolving`: the call comes from inside a Forge formula.
+-- Microseconds of play: status resistance's battle clock. It starts at 0, which every window reads as "no clock",
+-- hence the offset.
 R.CLOCK_START = 1000000
-function R.playClock(resolving)
+function R.playClock()
   if R.Resist and type(R.Resist.now) == 'function' then
-    local ok, now = pcall(R.Resist.now, resolving)
+    local ok, now = pcall(R.Resist.now)
     if ok and type(now) == 'number' then return R.CLOCK_START + now end
   end
   return wallClock()
 end
-local function clock() return R.playClock(true) end
--- One step of the battle clock counts at most a second, and its own poll rests while status resistance is off.
-R.CLOCK_POLL_MS = 250
-function R.clockStep()
-  if R.Resist and R.Resist.mode() == 'off' then R.playClock() end
-end
+local function clock() return R.playClock() end
 
 -- An area spell reaches targets about a second apart, so casts are keyed by Forge's onCastPre (222) for the spell's
 -- initial target. Only Magicks (menu category 1). P.CAST_WINDOW is the fallback.

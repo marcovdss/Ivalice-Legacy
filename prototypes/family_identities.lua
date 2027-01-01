@@ -61,9 +61,9 @@ local function wallClock()
   return type(event) == 'table' and type(event.getClock) == 'function' and event.getClock() or 0
 end
 -- The Proficiency runtime's clock of play, shared so both modules date Broken alike; the event clock without it.
-function M.playClock(resolving)
+function M.playClock()
   local R = rawget(_G, 'IvaliceLegacyProficiency')
-  if type(R) == 'table' and type(R.playClock) == 'function' then return R.playClock(resolving) end
+  if type(R) == 'table' and type(R.playClock) == 'function' then return R.playClock() end
   return wallClock()
 end
 
@@ -858,7 +858,7 @@ function M.armCharge(address, fraction, classes, helpers)
   end
   local w = classes.getBattleUnitWork(helpers.getBattleUnitWork(address))
   if w.address == 0 then return false end
-  pendingCharge[address] = {fraction = fraction, expires = M.playClock(true) + CHARGE_WAIT, classes = classes,
+  pendingCharge[address] = {fraction = fraction, expires = M.playClock() + CHARGE_WAIT, classes = classes,
                             helpers = helpers, above = w.currentChargeTime >= w.requiredChargeTime,
                             last = w.currentChargeTime}
   if not chargePolling then
@@ -915,7 +915,7 @@ function M.register()
   end)
   registered = {
     active = function() return legacyMode() end,
-    clock = function() return M.playClock(true) end,
+    clock = function() return M.playClock() end,
     wall = wallClock,
     armCharge = M.armCharge,
     category = function(unit)

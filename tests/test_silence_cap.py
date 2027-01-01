@@ -52,15 +52,9 @@ class SilenceCapTest(unittest.TestCase):
         self.run_lua('''
           local boss = foe(900, 16500)
           land(boss, SILENCE)
-          memory.u32[0x01FD46D4] = 1                       -- Wait: battle menu held
-          wait(120); hit(boss); assert(silenced(boss), 'two minutes in the battle menu do not count')
-          memory.u32[0x01FD46D4] = 0
-          memory.u64[0x0209AD28] = 0x140000000              -- the pause screen
-          wait(120); hit(boss); assert(silenced(boss), 'the pause screen does not count')
-          memory.u64[0x0209AD28] = 0
-          memory.u8[0x02064AD3] = 4                         -- not in play
-          wait(120); hit(boss); assert(silenced(boss), 'outside play does not count')
-          memory.u8[0x02064AD3] = 2
+          pace(0)
+          wait(120); hit(boss); assert(silenced(boss), 'two minutes of pause do not count')
+          pace(1)
           wait(59.5); hit(boss); assert(silenced(boss), '59.5 s of battle so far')
           wait(0.75); hit(boss); assert(not silenced(boss), 'lifted once 60 s of battle passed')
         ''')

@@ -575,7 +575,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
   skill = S.with(skill, gear.adds)
   R.seeFoe(target.address)
   local x = {formula = formula, caster = caster, target = target, classes = classes, helpers = helpers,
-             now = R.playClock(true), tough = R.isTough(target.address, classes, helpers),
+             now = R.playClock(), tough = R.isTough(target.address, classes, helpers),
              staggered = R.foeStaggered(target.address, classes, helpers)}
   local around
   x.near = function() around = around or S.near(target.address, classes, helpers) return around end
@@ -667,7 +667,7 @@ function S.landed(n, formula, caster, target, before, classes, helpers)
   if not row then return end
   if n == 170 and target.type == 1 then
     local element = R.element(formula.action)
-    if Chain.spell(target.address, target.maxHp, target.level, member, element, R.playClock(true)) then
+    if Chain.spell(target.address, target.maxHp, target.level, member, element, R.playClock()) then
       formula.target.removedHp = math.floor(formula.target.removedHp * S.SPELL_BONUS)
       log(string.format('member %d: spell %d inside the finisher, %d damage', member, formula.action, formula.target.removedHp))
     end
