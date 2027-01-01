@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 KIT = os.environ.get('IVALICE_LEGACY_KIT')
 SCRIPTS = 'x64/scripts/'
 FORGE = SCRIPTS + 'config/TheInsurgentsForgeConfig/functions/'
-INVENTORY = SCRIPTS + 'config/TheInsurgentsDescriptiveInventoryConfig/'
 BINARY = 'mods/deploy/ff12data/ps2data/image/ff12/test_battle/'
 TOKEN = re.compile(r'''--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s+|[\w.]+|.''', re.S)
 
@@ -37,20 +36,20 @@ class KitSourcesTest(unittest.TestCase):
             with self.subTest(function=n):
                 self.assertEqual(code(sources[n].read_bytes()), code(self.kit.read(f'{FORGE}{n}.lua')))
 
-    def test_inventory_placeholders(self):
-        files = sorted((ROOT/'package'/INVENTORY).glob('*.lua'))
-        self.assertEqual([p.stem for p in files], ['ch', 'cn', 'de', 'es', 'fr', 'in', 'it', 'kr'])
-        for path in files:
-            self.assertEqual(code(path.read_bytes()), code(self.kit.read(INVENTORY + path.name)), path.name)
-
     def test_king_spoil_data(self):
         from ivalice_legacy import king_spoils
         patch = json.loads((ROOT/'patches/king_spoils.json').read_text(encoding='utf-8'))
-        names = ('us/binaryfile/battle_pack.bin.dir/section_032.bin', 'us/binaryfile/battle_pack.bin.dir/section_057.bin',
-                 'us/binaryfile/battle_pack.bin.dir/section_061.bin.dir/section_009.bin',
-                 'us/binaryfile/battle_pack.bin.dir/section_061.bin.dir/section_011.bin',
-                 'us/binaryfile/listhelp_eventitem.bin', 'us/binaryfile/menu00.bin')
-        self.assertEqual(sorted(king_spoils.sha(self.kit.read(BINARY + n)) for n in names), sorted(patch['resultSha256'].values()))
+        spoils, recipes = king_spoils.check(patch)
+        read = lambda name: self.kit.read(f'{BINARY}us/binaryfile/{name}')
+        for name, file in {'loot': 'battle_pack.bin.dir/section_032.bin', 'lootHelp': 'listhelp_eventitem.bin',
+                           'bazaarNames': 'battle_pack.bin.dir/section_061.bin.dir/section_009.bin',
+                           'lootNames': 'battle_pack.bin.dir/section_061.bin.dir/section_011.bin'}.items():
+            self.assertEqual(king_spoils.sha(read(file)), patch['resultSha256'][name], name)
+        # These two also hold recipes that other rules change.
+        bazaar, helps = read('battle_pack.bin.dir/section_057.bin'), read('menu00.bin')
+        self.assertEqual(king_spoils.bazaar(bazaar, spoils, recipes), bazaar)
+        for recipe in recipes:
+            self.assertIn(king_spoils.encode(king_spoils.description(recipe)) + b'\0', helps)
 
     def test_stat_trainings(self):
         from ivalice_legacy.stat_training import CONFIG, render

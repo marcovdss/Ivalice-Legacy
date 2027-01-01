@@ -142,10 +142,8 @@ class InstalledRuntimeTest(unittest.TestCase):
             reset()
             local first = F({initial=900, target={removedHp=50, identifier=9, work=works[900]}, caster={status=status}})
             R.hook165(first, sam, foe, classes, helpers)
-            NOW = NOW + 150000                                              -- the follow-up lands 0.15 s later: a combo
-            local second = F({initial=900, target={removedHp=50, identifier=9, work=works[900]}, caster={status=status}})
+            local second = F({initial=900, combo=1, target={removedHp=50, identifier=9, work=works[900]}, caster={status=status}})
             R.hook165(second, sam, foe, classes, helpers)
-            NOW = NOW + 20000000
             return first, second
           end
           local sam = party(1, {job1=P.JOB.samurai})
