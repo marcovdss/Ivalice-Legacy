@@ -51,10 +51,10 @@ Expect rough balance and some bugs, and please [report them](https://github.com/
 You need the Steam version of the game (1.0.4.0) and these eight mods, installed and enabled when you play:
 
 - [FF12 External File Loader](https://www.nexusmods.com/finalfantasy12/mods/170) 1.6.1
-- [FF12 LUA Loader](https://www.nexusmods.com/finalfantasy12/mods/171) 2.0.1
-- [The Insurgent's Forge](https://www.nexusmods.com/finalfantasy12/mods/386)
-- [The Insurgent's Stat Lores](https://www.nexusmods.com/finalfantasy12/mods/299)
-- [The Insurgent's Descriptive Inventory](https://www.nexusmods.com/finalfantasy12/mods/319)
+- [FF12 LUA Loader](https://www.nexusmods.com/finalfantasy12/mods/171?tab=files) 2.0.1, under Old files. Newer ones like 2.0.5 haven't been tested yet
+- [The Insurgent's Forge](https://www.nexusmods.com/finalfantasy12/mods/386) 1.0.4
+- [The Insurgent's Stat Lores](https://www.nexusmods.com/finalfantasy12/mods/299) 1.2.1
+- [The Insurgent's Descriptive Inventory](https://www.nexusmods.com/finalfantasy12/mods/319) 1.2.2
 - [Dynamic Description](https://www.nexusmods.com/finalfantasy12/mods/466) 1.1.14 or 1.2.0
 - [Dynamic Bosses](https://www.nexusmods.com/finalfantasy12/mods/503) 1.0.2
 - [Instanced Foes](https://www.nexusmods.com/finalfantasy12/mods/528) 1.0.1
