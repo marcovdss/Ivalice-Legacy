@@ -5,6 +5,7 @@
 
 #include "hud/battle_log_facts.h"
 #include "ilc/bridge_abi.h"
+#include "skills/skills_facts.h"
 
 namespace ilc::online {
 namespace {
@@ -280,7 +281,7 @@ void fields(C& c, act_record& r)
     c(r.action);
     c(r.step);
     c(r.outcome);
-    c.ok = c.ok && r.step >= ACT_BEGINS && r.step <= ACT_STOPS;
+    c.ok = c.ok && r.step >= ACT_BEGINS && r.step <= ACT_STOPS && r.action <= skills::facts::ACTION_LAST;
 }
 
 template <typename C>
@@ -291,7 +292,8 @@ void fields(C& c, hit_record& r)
     c(r.action);
     c(r.result);
     c(r.count);
-    c.ok = c.ok && r.count <= HIT_NUMBERS && (r.result == NO_RESULT || (r.caster != 0 && r.result <= HIT_RESULT));
+    c.ok = c.ok && r.count <= HIT_NUMBERS && (r.result == NO_RESULT || (r.caster != 0 && r.result <= HIT_RESULT)) &&
+           (r.action <= skills::facts::ACTION_LAST || (r.caster == 0 && r.action == ACTION_FALL));
     for (uint32_t i = 0; c.ok && i < r.count; ++i) {
         c(r.numbers[i].amount);
         c(r.numbers[i].how);
