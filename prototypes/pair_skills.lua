@@ -1,5 +1,5 @@
 -- The own skill of each pair of jobs, by pair index (the order of hybrid_proficiency.lua). It costs two Mist Charges.
--- cast, body, aura and strike as in signature_skills.lua; a status lasts half its usual time.
+-- cast, body, aura and strike as in signature_skills.lua; a status with a timer lasts half its usual time.
 local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
 local SECOND = 1000000
 

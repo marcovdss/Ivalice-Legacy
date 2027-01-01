@@ -504,10 +504,10 @@ class BalanceFollowupRulesTest(unittest.TestCase):
         self.assertEqual(self.gear('Umbra', 1, 1), 'Each counter leeches 5% of your max MP from the foe')
         self.assertEqual(self.gear('Snare', 2, 4),
                          'Taking a physical hit while you have Lure inflicts Blind on the\n'
-                         'foe at 3/4 duration, strips its Bravery and leeches 5% of your max MP from it')
+                         'foe, strips its Bravery and leeches 8% of your max MP from it')
         self.assertEqual(self.gear('Snare', 2, 3),
                          'Taking a physical hit while you have Lure inflicts Blind on the\n'
-                         'foe at half duration, strips its Bravery and leeches 5% of your max MP from it')
+                         'foe, strips its Bravery and leeches 5% of your max MP from it')
         self.assertEqual(self.gear('Abyss', 1, 3),
                          'Each counter gives you Lure at 3/4 duration,\n'
                          'heals you for 5% of max HP and leeches 5% of your max MP from the foe')

@@ -71,7 +71,7 @@ H.LINES = {
      {'quick', 15, f = 3}}}},
   -- 8 Red Mage (White Mage + Black Mage)
   {line = 'Doublecast',
-   {'magick', {'afterHeal'}, 'A damage spell right after a heal', 's', {{'foe', 'oil', {h, h, h, t}}, {'dmg', 15, f = 2},
+   {'magick', {'afterHeal'}, 'A damage spell right after a heal', 's', {{'foe', 'oil', h}, {'dmg', {15, 15, 15, 25}, f = 2},
      {'mp', 3, f = 3}}},
    {'heal', {'afterMagick'}, 'A heal right after another spell', 's', {{'ally', 'regen', {h, h, h, t}},
      {'quick', 15, f = 2}, {'ally', 'bravery', h, f = 3}}},
@@ -107,8 +107,8 @@ H.LINES = {
   {line = 'Unmake',
    {'hit', {'ailing'}, 'Hits on a foe ailing or Broken', 'p', {{'drain', {5, 5, 5, 8}}, {'strip', {'protect', 'shell'}, f = 2},
      {'strip', {'haste', 'regen'}, f = 3}, {'strip', {'reflect', 'faith'}, f = 4}}},
-   {'status', {'buffless'}, 'An ailment you land on an unbuffed foe', 's', {{'foe', 'silence', {h, h, h, t}},
-     {'drain', 5, f = 2}, {'self', 'shell', h, f = 3}}},
+   {'status', {'buffless'}, 'An ailment you land on an unbuffed foe', 's', {{'foe', 'silence', h},
+     {'drain', {5, 5, 5, 8}, f = 2}, {'self', 'shell', h, f = 3}}},
    {'hit', {'lowMp', 'buffless'}, 'Hits on an unbuffed foe with a quarter of its MP or less', 'p', {{'foe', 'berserk', {h, h, h, t}},
      {'dmg', 15, f = 2}, {'party', 'faith', h, f = 3}}}},
   -- 13 Templar (Knight + Lancer)
@@ -145,8 +145,8 @@ H.LINES = {
      {'foe', 'immobilize', h, f = 2}, {'party', 'bravery', h, f = 3}}}},
   -- 17 Beastslayer (Lancer + Hunter)
   {line = 'Big Game',
-   {'hit', {'healthy'}, 'Hits on a foe above half HP', 'p', {{'foe', 'disease', {h, h, h, t}}, {'strip', {'regen'}},
-     {'dmg', 15, f = 2}, {'heal', 5, f = 3}}},
+   {'hit', {'healthy'}, 'Hits on a foe above half HP', 'p', {{'foe', 'disease', h}, {'strip', {'regen'}},
+     {'dmg', {15, 15, 15, 25}, f = 2}, {'heal', 5, f = 3}}},
    {'hit', {'wounded'}, 'Hits on a foe below half HP', 'p', {{'strip', {'protect', 'shell'}}, {'heal', 10, f = 2},
      {'push', {10, 10, 10, 15}, f = 3}}},
    {'hit', {'tough'}, 'Hits on a boss, mark or rare game', 'p', {{'strip', {'protect', 'regen'}},
@@ -171,9 +171,8 @@ H.LINES = {
   {line = 'Corrode',
    {'status', nil, 'An ailment you land', 's', {{'cureAlly', 1}, {'strip', {'shell'}}, {'strip', {'protect'}, f = 2},
      {'strip', {'regen'}, f = 3}, {'strip', {'haste'}, f = 4}}},
-   {'hit', {'ailing', 'buffless'}, 'Hits on an unbuffed foe ailing or Broken', 'p', {{'foe', 'disease', {h, h, h, t}},
-     {'dmg', 15, f = 2}, {'allyMp', 5, f = 3}},
-    text = {[4] = 'Hits on an unbuffed foe ailing or Broken inflict Disease for longer, deal 15% more and give the lowest-MP ally 5% of the damage as MP'}},
+   {'hit', {'ailing', 'buffless'}, 'Hits on an unbuffed foe ailing or Broken', 'p', {{'foe', 'disease', h},
+     {'dmg', {15, 15, 15, 25}, f = 2}, {'allyMp', 5, f = 3}}},
    {'hit', {'diseased'}, 'Hits on a Diseased foe', 'p', {{'otherCopy', {h, h, h, t}}, {'foe', 'silence', h, f = 2},
      {'self', 'haste', h, f = 3, fresh = true}, {'push', 10, f = 4}}}},
   -- 21 Trickster (Gunner + Green Mage)
@@ -221,8 +220,8 @@ H.LINES = {
      {'pushOther', 15, f = 2}, {'quick', 25, f = 3}}}},
   -- 26 Sniper (Hunter + Gunner)
   {line = 'Scope',
-   {'hit', {'ailing'}, 'Hits on a foe ailing or Broken', 'p', {{'foe', 'silence', {h, h, h, t}}, {'quick', 10, f = 2},
-     {'push', 10, f = 3}}},
+   {'hit', {'ailing'}, 'Hits on a foe ailing or Broken', 'p', {{'foe', 'silence', h}, {'quick', 10, f = 2},
+     {'push', {10, 10, 10, 15}, f = 3}}},
    {'hit', {'about', 'ailing'}, 'Hits on a foe ailing or Broken about to act', 'p', {{'dmg', {20, 20, 20, 30}},
      {'foe', 'disable', h, f = 2}, {'mp', 3, f = 3}}},
    {'hit', {'chain3'}, 'Every 3rd hit in a row on one foe', 's', {{'dmg', {25, 25, 25, 35}}, {'pushOther', 10, f = 2},
@@ -255,8 +254,8 @@ H.LINES = {
   {line = 'Snare',
    {'status', nil, 'An ailment you land', 's', {{'self', 'lure', {h, h, t, t}}, {'drain', {5, 5, 5, 8}, f = 2},
      {'foe', 'oil', h, f = 3}}},
-   {'struck', {'lured'}, 'Taking a physical hit while you have Lure', 's', {{'foe', 'blind', {h, h, h, t}},
-     {'strip', {'bravery'}, f = 2}, {'drainFoe', 5, f = 3}}},
+   {'struck', {'lured'}, 'Taking a physical hit while you have Lure', 's', {{'foe', 'blind', h},
+     {'strip', {'bravery'}, f = 2}, {'drainFoe', {5, 5, 5, 8}, f = 3}}},
    {'guard', {'parryBlock', 'ailing'}, 'A parry or block against a foe ailing or Broken', 's', {{'foe', 'disable', {h, h, h, t}},
      {'self', 'regen', h, f = 2}, {'self', 'shell', h, f = 3}}}},
   -- 31 Monk (Green Mage + Mystic)
@@ -271,7 +270,7 @@ H.LINES = {
      {'extend', 'slow', 10, f = 2}, {'self', 'faith', h, f = 3}}},
    {'status', {'slowed'}, 'An ailment you land on a Slowed foe', 's', {{'foe', 'disable', {h, h, h, t}},
      {'mp', 3, f = 2}, {'ally', 'shell', h, f = 3}}},
-   {'hit', {'stopped'}, 'Hits on a Stopped foe', 'p', {{'foe', 'silence', {h, h, h, t}}, {'mp', 3, f = 2},
+   {'hit', {'stopped'}, 'Hits on a Stopped foe', 'p', {{'foe', 'silence', h}, {'mp', {3, 3, 3, 5}, f = 2},
      {'party', 'faith', h, f = 3}}}},
   -- 33 Lanista (Warrior + Green Mage)
   {line = 'Leech',
@@ -283,7 +282,7 @@ H.LINES = {
      {'self', 'haste', h, f = 2, fresh = true}, {'party', 'regen', h, f = 3}}}},
   -- 34 Stalker (Hunter + Green Mage)
   {line = 'Quarry',
-   {'hit', {'ailing'}, 'Hits on a foe ailing or Broken', 'p', {{'foe', 'blind', {h, h, h, t}}, {'drain', 5, f = 2},
+   {'hit', {'ailing'}, 'Hits on a foe ailing or Broken', 'p', {{'foe', 'blind', h}, {'drain', {5, 5, 5, 8}, f = 2},
      {'allyMp', 5, f = 3}}},
    {'magick', {'ailing'}, 'Spells on a foe ailing or Broken', 'p', {{'dmg', {15, 15, 15, 25}},
      {'self', 'faith', h, f = 2}, {'drain', 5, f = 3}}},
@@ -335,7 +334,7 @@ H.LINES = {
      {'push', 10, f = 2}, {'drainFoe', {5, 5, 5, 8}, f = 3}},
     text = {[3] = 'Being struck by a physical hit gives you Lure and Bravery, pushes the foe back 10% and leeches 5% of your max MP from it',
             [4] = 'Being struck by a physical hit gives you Lure and Bravery, pushes the foe back 10% and leeches 8% of your max MP from it'}},
-   {'hit', {'low50'}, 'Below half HP, your hits', 'p', {{'foe', 'blind', {h, h, h, t}}, {'dmg', 10, f = 2},
+   {'hit', {'low50'}, 'Below half HP, your hits', 'p', {{'foe', 'blind', h}, {'dmg', {10, 10, 10, 15}, f = 2},
      {'ally', 'protect', h, f = 3}}},
    {'struck', {'dropCritical'}, 'Dropping to critical HP from a physical hit', 's', {{'party', 'bravery', {h, h, h, t}},
      {'self', 'shell', h, f = 2}, {'foe', 'disable', h, f = 3}}}},
@@ -419,7 +418,7 @@ H.LINES = {
   {line = 'Stormfront',
    {'hit', {'hasted'}, 'While Hasted, your hits', 'p', {{'foe', 'slow', {h, h, h, t}}, {'dmg', 15, f = 2},
      {'allyHeal', 10, f = 3}}},
-   {'hit', {'slowed', 'low50'}, 'Below half HP, hits on a Slowed foe', 'p', {{'foe', 'sap', {h, h, h, t}},
+   {'hit', {'slowed', 'low50'}, 'Below half HP, hits on a Slowed foe', 'p', {{'foe', 'sap', h},
      {'self', 'bravery', h, f = 2, fresh = true}, {'extend', 'slow', 10, f = 3}, {'pushOther', 10, f = 4}}},
    {'struck', {'dropCritical'}, 'Dropping to critical HP from a physical hit', 's', {{'self', 'haste', {h, h, h, t}},
      {'other', 'slow', h}, {'stopChance', 15, f = 2}, {'party', 'shell', h, f = 3}},
@@ -462,7 +461,7 @@ H.LINES = {
   {line = 'Raid',
    {'hit', {'ailing'}, 'Hits on a foe ailing or Broken', 'p', {{'steal'}, {'heal', {10, 10, 10, 15}},
      {'self', 'bravery', h, f = 2, fresh = true}, {'dmg', 10, f = 3}}},
-   {'hit', {'wounded'}, 'Hits on a foe below half HP', 'p', {{'foe', 'sap', {h, h, h, t}}, {'dmg', 10, f = 2},
+   {'hit', {'wounded'}, 'Hits on a foe below half HP', 'p', {{'foe', 'sap', h}, {'dmg', {10, 10, 10, 15}, f = 2},
      {'allyHeal', 10, f = 3}}},
    {'hit', {'wounded', 'kill'}, 'Killing a wounded foe', 's', {{'quick', {20, 20, 20, 30}}, {'otherCopy', h, f = 2},
      {'party', 'bravery', h, f = 3}}}},
@@ -472,8 +471,8 @@ H.LINES = {
      {'dmg', 15, f = 2}, {'drain', 5, f = 3}}},
    {'magick', {'afterHit'}, 'A spell after a weapon hit', 's', {{'self', 'haste', {h, h, h, t}, fresh = true},
      {'dmg', 15, f = 2}, {'allyHeal', 10, f = 3}}},
-   {'struck', {'afterMagick'}, 'Being struck by a physical hit right after a spell', 's', {{'foe', 'sap', {h, h, h, t}},
-     {'mp', 3, f = 2}, {'party', 'faith', h, f = 3}}}},
+   {'struck', {'afterMagick'}, 'Being struck by a physical hit right after a spell', 's', {{'foe', 'sap', h},
+     {'mp', {3, 3, 3, 5}, f = 2}, {'party', 'faith', h, f = 3}}}},
   -- 58 Berserker (Warrior + Samurai)
   {line = 'Frenzy',
    {'hit', {'brave'}, 'While Brave, your hits', 'p', {{'evade'}, {'drain', 5, f = 2}, {'ally', 'bravery', h, f = 3, fresh = true},
@@ -526,7 +525,7 @@ H.LINES = {
      {'self', 'faith', h, f = 2}, {'party', 'shell', h, f = 3}}}},
   -- 64 Detonator (Chemist + Black Mage)
   {line = 'Ignite',
-   {'status', nil, 'An ailment you land', 's', {{'foe', 'oil', {h, h, h, t}}, {'quick', 15, f = 2}, {'mp', 2, f = 3}}},
+   {'status', nil, 'An ailment you land', 's', {{'foe', 'oil', h}, {'quick', {15, 15, 15, 20}, f = 2}, {'mp', 2, f = 3}}},
    {'magick', {'ailing'}, 'Spells on a foe ailing or Broken', 'p', {{'consume', {30, 30, 30, 45}}, {'mp', 3, f = 2},
      {'foe', 'immobilize', h, f = 3}}},
    {'magick', {'kill'}, 'A spell that kills', 's', {{'otherCopy', {h, h, h, t}}, {'mp', 3, f = 2},
@@ -601,8 +600,17 @@ local function firstEvent(spec) if type(spec) == 'table' then return spec[1] end
 H.hears, H.firstEvent = hears, firstEvent
 local GROUPED = {self = true, foe = true, ally = true, party = true, strip = true, allyRemove = true, other = true}
 
-local function groupPhrase(op, ev, items)
-  local same, names = true, {}
+-- These last until cured: no length to speak of. In a mixed list they stand last.
+local ENDLESS = {silence = true, oil = true, sap = true, blind = true, disease = true}
+local function groupPhrase(op, ev, list0)
+  local same, names, items = true, {}, {}
+  for _, last in ipairs({false, true}) do
+    for _, it in ipairs(list0) do
+      if (ENDLESS[it.id] or false) == last then
+        items[#items + 1] = {id = it.id, scale = last and 1 or it.scale, fresh = it.fresh}
+      end
+    end
+  end
   for i, it in ipairs(items) do if it.scale ~= items[1].scale then same = false end end
   for i, it in ipairs(items) do names[#names + 1] = NAMES[it.id] .. (same and '' or scaleText(it.scale, i > 1)) end
   local tail = same and scaleText(items[1].scale) or ''
