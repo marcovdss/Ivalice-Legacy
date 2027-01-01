@@ -38,14 +38,12 @@ A.INDIGO_SCALE = 0.5           -- Indigo Pendant: ailments its wearer's Vitality
 A.SPILL_SHARE = 10             -- Mistflow: the overflow heals the most hurt ally, at most 10% of that ally's max HP
 
 local foe, wearer = {}, {}
-local lastHit = {}   -- party member address -> {target, at}: the member's previous hit, for combo follow-ups
 local fight, lastFoe = 1, nil
 local dispatched = 0     -- the fight the fightStart event was last sent for
 A.log = function() end
 
 function A.reset()
   foe, wearer = {}, {}
-  lastHit = {}
   fight, lastFoe = fight + 1, nil
 end
 
@@ -90,14 +88,6 @@ function A.noteStatus(target, status)
     if name and not status[name] then m.ailments[id] = nil end
   end
   if not status.oil then m.kindled = nil end
-end
-
--- `window` is the Proficiency runtime's COMBO_WINDOW. Called for every party hit, whoever wears what.
-function A.noteHit(by, target, now, window)
-  if type(by) ~= 'number' or type(target) ~= 'number' or type(now) ~= 'number' then return false end
-  local prev = lastHit[by]
-  lastHit[by] = {target = target, at = now}
-  return prev ~= nil and prev.target == target and type(window) == 'number' and now - prev.at < window
 end
 
 local LOCAL = {}

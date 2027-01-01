@@ -1615,9 +1615,10 @@ function R.distance(formula)
   return math.sqrt((tx - cx) ^ 2 + (ty - cy) ^ 2 + (tz - cz) ^ 2)
 end
 
--- 165: every physical hit after damage. Combo follow-ups land 0.13-0.2 s apart, separate attacks 0.75 s or more.
-R.COMBO_WINDOW = 350000
-local lastHit = {}
+-- A later swing of a combo. Forge has one battleUnitWork table for both sides, so take the target's after this call.
+function R.followUp(formula)
+  return formula.caster.battleUnitWork.comboCount > 0
+end
 
 -- Fists never parry, so a completed Cadence streak counts as one counter for the fighter's Counter line.
 local cadenceEnv = nil
@@ -1706,7 +1707,7 @@ function R.hook165(formula, caster, target, classes, helpers)
   if caster.type == 0 and target.type == 1 then
     local s = R.base(caster, formula.caster.statusEffects, classes, helpers)
     if not s then return end
-    local damage, work = formula.target.removedHp, formula.target.battleUnitWork
+    local damage = formula.target.removedHp
     if damage == -1 then return end  -- the target was immune: nothing landed
     local category, weaponCt = nil, nil
     if type(caster.weapon) == 'number' and caster.weapon >= 0x1000 and caster.weapon - 0x1000 < bpack.section13.count then
@@ -1715,8 +1716,8 @@ function R.hook165(formula, caster, target, classes, helpers)
     end
     s.targetId, s.foe, s.target, s.damage = formula.target.identifier, true, target.address, damage
     s.weapon, s.weaponCt = caster.weapon, weaponCt
-    local now, struck, prev = clock(), wallClock(), lastHit[caster.address]
-    s.comboFollow = prev ~= nil and prev.target == target.address and struck - prev.at < R.COMBO_WINDOW
+    local now = clock()
+    s.comboFollow = R.followUp(formula)
     -- A hit that answers the blow the defender just parried or blocked is the reaction's own swing.
     local swungAt = R.counterSwing[caster.address]
     if swungAt and now - swungAt <= R.COUNTER_SWING_WINDOW then
@@ -1724,7 +1725,6 @@ function R.hook165(formula, caster, target, classes, helpers)
       R.counterSwing[caster.address] = nil
     end
     s.critical = formula.criticalState == 1
-    lastHit[caster.address] = {at = struck, target = target.address}
     s.targetHp, s.laterScale = target.currentHp, R.cadenceScale(formula, caster, target)
     s.settle = function(d) return R.settled(formula, d) end
     s.kill = P.lethal(s)
@@ -1736,6 +1736,7 @@ function R.hook165(formula, caster, target, classes, helpers)
     s.targetMaxMp = target.maxMp
     s.broken = R.isBroken(target, now)
     if s.job >= Hybrid.FIRST_ID then s.tough = R.isTough(target.address, classes, helpers) end
+    local work = formula.target.battleUnitWork
     if work.address ~= 0 then
       s.charge = {current = work.currentChargeTime, required = work.requiredChargeTime, last = work.lastChargeTime}
       s.winding = R.isWinding(work)
@@ -2054,12 +2055,11 @@ function R.accessory165(formula, caster, target, classes, helpers)
     fightStart(classes, helpers)
     local status = statusSet(formula.target.statusEffects)
     Accessory.noteStatus(target.address, status)
-    local follow = Accessory.noteHit(caster.address, target.address, wallClock(), R.COMBO_WINDOW)
     local s = R.accessoryBase(caster, formula.caster.statusEffects, classes, helpers)
     if s then
       s.foe, s.target, s.targetId, s.targetStatus = true, target.address, formula.target.identifier, status
       s.damage = formula.target.removedHp
-      s.hitCombo, s.hitCritical = follow, formula.criticalState == 1
+      s.hitCombo, s.hitCritical = R.followUp(formula), formula.criticalState == 1
       s.allyBroken, s.allyStaggered = R.alliedHold(caster, target, now, formula.target.battleUnitWork)
       decideAccessory('hit', s, formula, caster, classes, helpers, target)
     end

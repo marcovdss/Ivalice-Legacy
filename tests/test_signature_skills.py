@@ -971,7 +971,7 @@ class GaugeTest(SkillWorld):
     def test_a_combo_counts_once(self):
         self.assertEqual(self.run_lua('''
           local knight, foe = hero(0, 4, {maxMp=100}), enemy(); sit()
-          hit(knight, foe); NOW = NOW + 200000; hit(knight, foe); NOW = NOW + 200000; hit(knight, foe)
+          hit(knight, foe); hit(knight, foe, {combo=1}); hit(knight, foe, {combo=2})
           return MIST[knight.address]
         '''), 4)
 

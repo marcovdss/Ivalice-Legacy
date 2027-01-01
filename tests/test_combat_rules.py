@@ -201,7 +201,7 @@ class KillTest(CombatRules):
             local f = F({action=150, target={removedHp=1000}})
             local read = Family.cadenceScale(f, monk, foe)
             assert(read == Family.cadenceScale(f, monk, foe))
-            local steps = Family.cadenceStep(monk, foe, {clock=function() return NOW end}).steps
+            local steps = Family.cadenceStep(f, monk, foe, {clock=function() return NOW end}).steps
             out[i] = math.floor(1000 * read) == math.floor(1000 * (1 + steps * Family.CADENCE_STEP))
           end
           return table.unpack(out)
@@ -413,19 +413,6 @@ class PlayClockTest(CombatRules):
           wait(12)
           return held, punch(monk, foe, 100).target.removedHp > 100
         ''')
-
-    def test_a_combo_is_still_told_by_the_time_between_its_hits(self):
-        self.assertEqual(self.run_lua(self.SETUP + '''
-          on(); wait(1)
-          local monk = party(0, {job1=4, weapon=0x1009})
-          local foe = unit({type=1, address=900, id=9, hp=9000, maxHp=9000})
-          local d = Family.deps()
-          local a = Family.cadenceStep(monk, foe, d).fresh
-          NOW = NOW + 200000
-          local b = Family.cadenceStep(monk, foe, d).fresh
-          pause(true); wait(2); pause(false)
-          return a, b, Family.cadenceStep(monk, foe, d).fresh
-        '''), (True, False, True))
 
     def test_hermes_fight_gap(self):
         self.check('''

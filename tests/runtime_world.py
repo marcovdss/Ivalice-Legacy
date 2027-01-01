@@ -132,6 +132,7 @@ function F(t)
   local f = {caster=plus(t.caster), target=plus(t.target), action=t.action or 150, causeType=t.causeType or 0,
              criticalState=t.critical and 1 or 0, outcomeType=t.outcome or 0,
              initialTarget={address=t.initial or 0}, initialTargetPointer=t.initial or 0}
+  f.caster.battleUnitWork = f.caster.battleUnitWork or {address=0, comboCount=t.combo or 0}
   return f
 end
 function mpTotal() local n = 0 for _, m in ipairs(LOG.mp) do n = n + m.amount end return n end

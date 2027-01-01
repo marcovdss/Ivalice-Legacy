@@ -670,7 +670,8 @@ class HybridEngineHookTest(unittest.TestCase):
                      getBattleUnitWork=function(a) return {address=a, ardUnit={name=NAMES[a]}} end}
           function plus(t)
             local p = {statusEffects=flags(t and t.status), addedStatusEffects=flags(), removedStatusEffects=flags(),
-                       statusEffectDurations=setmetatable({}, {__index=function() return -1 end})}
+                       statusEffectDurations=setmetatable({}, {__index=function() return -1 end}),
+                       battleUnitWork={address=0, comboCount=0}}
             for k, v in pairs(t or {}) do if k ~= 'status' then p[k] = v end end
             return p
           end

@@ -31,7 +31,6 @@ M.CADENCE_STEP = 0.06        -- Fists: +6% damage per consecutive Attack on the 
 M.CADENCE_HASTE = 0.05       -- and the next action charges 5% faster per step
 M.CADENCE_CAP = 5            -- at most five steps (+30% damage, next charge 25% faster)
 M.CADENCE_WINDOW = 10000000  -- 10 s without striking that target breaks the streak
-M.COMBO_WINDOW = 350000  -- hits closer than this are one Attack's combo
 M.FATIGUE_CUT = 0.25         -- Guard fatigue: each avoid in a row cuts shield, weapon and parry evasion by 25%
 M.FATIGUE_MAX = 4            -- four in a row and the next attack meets no evasion at all
 M.FATIGUE_WINDOW = 10000000  -- 10 s without being attacked and the guard is fresh again
@@ -376,16 +375,15 @@ end
 
 -- Mace and fists, post-damage 165: Spellbreak stacks on any queued MP loss, capped by the foe's pool.
 -- Foes are keyed by address with a maxHp fingerprint. Combo follow-ups are not a fresh Attack.
-local function cadenceNext(caster, target, deps)
+local function cadenceNext(formula, caster, target, deps)
   local now = deps.clock and deps.clock() or 0
   if type(now) ~= 'number' then now = 0 end
-  local struck = deps.wall and deps.wall() or now
   local m = cadence[caster.address]
   local same = m and m.target == target.address and m.hp == target.maxHp
     and (now == 0 or now - m.at <= M.CADENCE_WINDOW)
   local hits = same and m.hits or 0
-  local fresh = hits == 0 or now == 0 or struck - m.struck >= M.COMBO_WINDOW
-  return same and m or nil, fresh, hits + (fresh and 1 or 0), now, struck
+  local fresh = hits == 0 or formula.caster.battleUnitWork.comboCount == 0
+  return same and m or nil, fresh, hits + (fresh and 1 or 0), now
 end
 
 local function plainHit(formula, caster, target, deps)
@@ -398,17 +396,17 @@ end
 function M.cadenceScale(formula, caster, target, deps)
   deps = deps or registered
   if not deps or not plainHit(formula, caster, target, deps) or deps.category(caster) ~= 'unarmed' then return 1 end
-  local _, _, hits = cadenceNext(caster, target, deps)
+  local _, _, hits = cadenceNext(formula, caster, target, deps)
   return 1 + math.min(hits - 1, M.CADENCE_CAP) * M.CADENCE_STEP
 end
 
-function M.cadenceStep(caster, target, deps)
-  local m, fresh, hits, now, struck = cadenceNext(caster, target, deps)
+function M.cadenceStep(formula, caster, target, deps)
+  local m, fresh, hits, now = cadenceNext(formula, caster, target, deps)
   if not m then
     m = {target = target.address, hp = target.maxHp}
     cadence[caster.address] = m
   end
-  m.hits, m.at, m.struck = hits, now, struck
+  m.hits, m.at = hits, now
   -- completed: the Attack that fills the streak (step CADENCE_CAP), once per streak
   local completed = fresh and m.hits - 1 >= M.CADENCE_CAP and not m.completed
   if completed then m.completed = true end
@@ -435,7 +433,7 @@ function M.wrap165(original, deps)
         -- the caller adds the burn to the queued loss, so a Green Mage's leech and the burn stack
         return 'spellbreak', math.min(wanted, cap, room)
       elseif category == 'unarmed' then
-        return 'cadence', M.cadenceStep(caster, target, deps)
+        return 'cadence', M.cadenceStep(formula, caster, target, deps)
       elseif category == 'gun' then
         -- About to act: charge at least 3/4 full, or standing still before a big move.
         local w = formula.target.battleUnitWork
@@ -916,7 +914,6 @@ function M.register()
   registered = {
     active = function() return legacyMode() end,
     clock = function() return M.playClock() end,
-    wall = wallClock,
     armCharge = M.armCharge,
     category = function(unit)
       local weapon = unit.weapon

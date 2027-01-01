@@ -80,7 +80,7 @@ class HudStatesLuaTest(unittest.TestCase):
           rawset(_G, 'IvaliceLegacySignature', {hud = function(now) return {foes = {}, members = {[0] = 9}} end})""")
         L.execute(f"""
           for i = 1, 3 do
-            fam.cadenceStep({{address = 0x10008}}, {{address = 0x900000, maxHp = 9}}, {{clock = function() return i * {S} end}})
+            fam.cadenceStep({{caster = {{battleUnitWork = {{comboCount = 0}}}}}}, {{address = 0x10008}}, {{address = 0x900000, maxHp = 9}}, {{clock = function() return i * {S} end}})
           end""")
         words = lambda: [(w.kind, w.value) for w in self.family.hudStates(4 * S, 0x10000).words.values()]
         self.assertEqual(words(), [(4, 9)])

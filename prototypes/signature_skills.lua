@@ -13,7 +13,6 @@ S.NAME = 545            -- section 14 name id of job 0's skill
 S.FIRST_PAIR = 12       -- skills are numbered like the Proficiency lines: 12 jobs, then 66 pairs
 S.NEAR = 10            -- metres
 S.TICK_MS = 250
-S.COMBO_WINDOW = 350000
 S.SPELL_BONUS = 1.25
 S.ASKED_WINDOW = 15 * SECOND
 
@@ -622,7 +621,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
 end
 
 -- ---------------------------------------------------------------- the gauge
-local carry, lastHit, credited = {}, {}, {}
+local carry, credited = {}, {}
 
 -- `percent` of one charge; the game itself adds the MP a hit hands back.
 function S.credit(caster, percent, returned, helpers)
@@ -632,11 +631,8 @@ function S.credit(caster, percent, returned, helpers)
   if whole > 0 then helpers.modifyMistCharges(caster.address, whole) end
 end
 
-local function firstOfAttack(formula, caster, target)
-  local now, last = event.getClock(), lastHit[caster.address]
-  lastHit[caster.address] = {at = now, target = target.address}
-  if last and last.target == target.address and now - last.at < S.COMBO_WINDOW then return false end
-  return formula.initialTargetPointer == 0 or formula.initialTargetPointer == target.address
+local function firstOfAttack(formula, target)
+  return not R.followUp(formula) and (formula.initialTargetPointer == 0 or formula.initialTargetPointer == target.address)
 end
 
 local function spellHit(n, formula, caster, target, before)
@@ -657,7 +653,7 @@ function S.landed(n, formula, caster, target, before, classes, helpers)
   env = {classes = classes, helpers = helpers}
   if n == 165 then
     if formula.action ~= S.ATTACK or formula.causeType == 2 or target.type ~= 1 or formula.target.removedHp <= 0
-       or not firstOfAttack(formula, caster, target) then return end
+       or not firstOfAttack(formula, target) then return end
     local weapon = bpack.section13[caster.weapon - 0x1000]
     local back = formula.caster.addedMp
     return S.credit(caster, (weapon.chargeTime + 12) / 9, back, helpers)
@@ -906,7 +902,7 @@ end
 
 function S.reset()
   Chain.reset()
-  carry, lastHit, credited, paid, S.handles, logged, watched = {}, {}, {}, {}, {}, 0, nil
+  carry, credited, paid, S.handles, logged, watched = {}, {}, {}, {}, 0, nil
 end
 
 function S.attach(runtime, family)

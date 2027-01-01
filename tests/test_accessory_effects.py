@@ -34,7 +34,7 @@ local W = {}
 function hook(n, f, caster, target, before) W[n] = W[n] or R.wrap(n, function() end); W[n](f, caster, target, nil, classes, helpers) end
 function hit(caster, foe, t)
   t = t or {}
-  local f = F({initial=foe.address, critical=t.critical, target={removedHp=t.damage or 100, identifier=9, work=works[foe.address], status=t.status},
+  local f = F({initial=foe.address, critical=t.critical, combo=t.combo, target={removedHp=t.damage or 100, identifier=9, work=works[foe.address], status=t.status},
                caster={status=t.casterStatus or {}}})
   hook(165, f, caster, foe)
   return f
@@ -105,10 +105,10 @@ class AccessoryEffectsTest(unittest.TestCase):
           local crit = R.spotter34(f(20), ally, t2, classes, helpers)
           local t3 = foe(902); NOW = NOW + 5000000; hit(cameo, t3)
           local afterFirst = R.spotter34(f(20), ally, t3, classes, helpers)
-          NOW = NOW + 200000; hit(cameo, t3)                             -- the same member again 0.2 s later
+          NOW = NOW + 200000; hit(cameo, t3, {combo=1})                  -- the second swing of a combo
           local combo = R.spotter34(f(20), ally, t3, classes, helpers)
           local t4 = foe(903); NOW = NOW + 5000000; hit(cameo, t4); NOW = NOW + 1000000; hit(cameo, t4)
-          local late = R.spotter34(f(20), ally, t4, classes, helpers)    -- a second apart: two swings
+          local late = R.spotter34(f(20), ally, t4, classes, helpers)    -- two Attacks
           return plain, crit, afterFirst, combo, late
         ''')
         self.assertEqual((plain, crit, afterFirst, combo, late), (False, True, False, True, False))
@@ -302,7 +302,7 @@ class AccessoryEffectsTest(unittest.TestCase):
           local wearer = wear(party(1, {weapon=0x1008, hp=500, maxHp=1000}), 4464)
           hit(wearer, foe, {status={sap=true}})
           local first = healed(wearer)
-          NOW = NOW + 150000; hit(wearer, foe, {status={sap=true}})          -- the same Attack's combo follow-up
+          NOW = NOW + 150000; hit(wearer, foe, {status={sap=true}, combo=1})  -- the same Attack's combo follow-up
           local follow = healed(wearer)
           NOW = NOW + 3000000; hit(wearer, foe, {status={sap=true}})         -- a new Attack
           return first, follow, healed(wearer)

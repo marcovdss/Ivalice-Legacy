@@ -450,7 +450,7 @@ class FamilyIdentityTests(unittest.TestCase):
           NOW=NOW+2000000; f=run(wrapped,a,t1)
           assert(f.target.removedHp==1060 and #armed==1 and armed[1][1]==11)
           assert(math.abs(armed[1][2]-0.05)<1e-9, armed[1][2])                 -- next charge 5% faster
-          NOW=NOW+100000; f=run(wrapped,a,t1)                                  -- the same Attack's combo hit
+          NOW=NOW+100000; f=run(wrapped,a,t1,{combosSoFar=1})                  -- the same Attack's combo hit
           assert(f.target.removedHp==1060 and #armed==1)                       -- same bonus, no step, no haste
           for i=1,8 do NOW=NOW+2000000; f=run(wrapped,a,t1) end
           assert(f.target.removedHp==1300)

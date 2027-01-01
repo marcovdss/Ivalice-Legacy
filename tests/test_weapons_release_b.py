@@ -147,7 +147,7 @@ HARNESS = r'''
   classes = {getBattleUnitKeep=function(a) return keeps[a] end, getBattleUnitWork=function() return {address=0} end}
   function plus(t)
     local p = {statusEffects=flags(t and t.status), addedStatusEffects=flags(), removedStatusEffects=flags(),
-               statusEffectDurations=setmetatable({}, {__index=function() return -1 end})}
+               statusEffectDurations=setmetatable({}, {__index=function() return -1 end}), battleUnitWork={address=0, comboCount=0}}
     for k, v in pairs(t or {}) do if k ~= 'status' then p[k] = v end end
     return p
   end
