@@ -6,6 +6,7 @@
 #include "firewall/firewall.h"
 #include "hud/hud_internal.h"
 #include "hud/layout.h"
+#include "hud/party_rows.h"
 #include "hud/target_info_facts.h"
 #include "hud/target_info_internal.h"
 #include "hud/target_info_native.h"
@@ -710,8 +711,10 @@ uint32_t build_statuses(const hud_unit& u, uint32_t block, bool show_immune, uin
         secs[n] = 0;
         const bool counting = ((u.status_timed & ~u.status_lasting) >> id & 1u) != 0;
         if (counting && tick_scale != 0 && u.duration[id] > 0) {
-            const uint64_t s = (static_cast<uint64_t>(u.duration[id]) + 300u * tick_scale - 1) /
-                               (300u * static_cast<uint64_t>(tick_scale));
+            const bool steps = id == party_rows::STATUS_DOOM || id == party_rows::STATUS_PETRIFY;
+            const uint64_t s = steps ? static_cast<uint64_t>(u.duration[id]) - 1
+                                     : (static_cast<uint64_t>(u.duration[id]) + 300u * tick_scale - 1) /
+                                           (300u * static_cast<uint64_t>(tick_scale));
             secs[n] = static_cast<uint16_t>(s > 9999 ? 9999 : s);
             flags[n] |= STATUS_TIMED;
         }

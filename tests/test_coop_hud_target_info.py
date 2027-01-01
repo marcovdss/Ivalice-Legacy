@@ -768,6 +768,8 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(len(self.statuses(u, block=block, show=False)), 3, 'immune statuses need Libra')
         many = unit(timed=0x0FFFFFFE)
         self.assertEqual(len(self.statuses(many, block=0xFFFFFFFF)), 10, 'at most 10')
+        steps = unit(timed=1 << 2 | 1 << 6, durations={2: 11, 6: 1})
+        self.assertEqual([secs for _, _, secs in self.statuses(steps, scale=2)], [10, 0], 'Petrify and Doom: the count the unit shows')
 
     def test_ghost(self):
         g = Ghost()
