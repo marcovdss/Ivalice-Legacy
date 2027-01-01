@@ -464,7 +464,7 @@ class LivePickerTest(TargetCase):
         self.img.p64(a.actor, flags)
         self.img.p8(a.root + 0x0E, unit)
         self.img.p64(a.root + 0xF8, name)
-        self.img.p32(a.root + 0x100, instance)
+        self.img.p32(a.root + 0x100, 0xFFFF0000 | instance)
         return a
 
     def record(self, seat_actor) -> Record:

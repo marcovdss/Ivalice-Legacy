@@ -24,7 +24,7 @@ constexpr uint32_t ACTOR_BATTLE = 0x698;               // pointer to the battle 
 constexpr uint32_t ACTOR_BATTLE_EXT = 0x6A0;           // pointer to the extended battle block (u8 flags at +0)
 constexpr uint32_t UNIT_TYPE = 0x0E;                   // u8, low nibble
 constexpr uint32_t UNIT_NAME = 0xF8;                   // pointer to the name text (shared by every copy of a foe)
-constexpr uint32_t UNIT_INSTANCE = 0x100;              // u32, low 16 bits: the game's own copy letter (1 = A)
+constexpr uint32_t UNIT_INSTANCE = 0x100;              // u16 copy letter (1 = A), s16 name id: with one there is no letter
 // Extended battle block flags that make an actor untargetable: despawned, dead, inactive, inactive-untargetable.
 constexpr uint8_t EXT_BLOCKED = 0x08 | 0x10 | 0x20 | 0x40;
 constexpr uint32_t BATTLE_HP = 0x48;                   // u32
