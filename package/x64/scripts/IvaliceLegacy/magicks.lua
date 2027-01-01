@@ -29,9 +29,9 @@ M.SPELLS = {
 -- Expose and Shear take 30%, as Wither and Addle do. Foes' own uses stay native.
 M.BREAK = 0.7
 
--- Decoy (action 70, Lure status 17) lasts about 45 s for party casts. Ticks = table value * 2 * 300; reading the value
--- as seconds is inferred from the table (Stop 30, Bubble 240), not timed in game.
-M.DECOY_ACTION, M.DECOY_STATUS, M.DECOY_TICKS = 70, 17, 45 * 2 * 300
+-- Decoy (action 70, Lure status 17) lasts 45 s for party casts. A status timer loses 300 a second at 30 fps and 600 at 60.
+M.DECOY_ACTION, M.DECOY_STATUS = 70, 17
+function M.decoyTicks() return 45 * 300 * memory.s32[0x01DFE0B4] end
 
 function M.power(action)
   local s = M.SPELLS[action]

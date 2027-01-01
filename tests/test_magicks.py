@@ -114,8 +114,10 @@ class AdapterTest(unittest.TestCase):
           return f.target.statusEffectDurations[17], f.target.addedStatusEffects[17], f.skipState
         ''')
 
-    def test_party_decoy_lasts_about_45_seconds(self):
-        self.assertEqual(self.decoy(), (27000, 1, None))
+    def test_party_decoy_lasts_45_seconds_at_both_frame_rates(self):
+        for divisor, ticks in ((1, 13500), (2, 27000)):
+            self.lua.execute(f'memory = {{s32 = {{[0x1DFE0B4] = {divisor}}}}}')
+            self.assertEqual(self.decoy(), (ticks, 1, None))
 
     def test_only_the_partys_decoy_is_longer(self):
         self.assertEqual(self.decoy(caster=1), (None, 1, None))       # a foe's Decoy keeps the status table's time

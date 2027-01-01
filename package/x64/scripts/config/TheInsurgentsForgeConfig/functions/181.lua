@@ -22,7 +22,7 @@ if M then
     original(formula, caster, target, functions, classes, helpers)
     if caster.type ~= 0 or formula.action ~= M.DECOY_ACTION then return end
     if formula.target.addedStatusEffects[M.DECOY_STATUS] == 1 then
-      formula.target.statusEffectDurations[M.DECOY_STATUS] = M.DECOY_TICKS
+      formula.target.statusEffectDurations[M.DECOY_STATUS] = M.decoyTicks()
     end
   end
 end

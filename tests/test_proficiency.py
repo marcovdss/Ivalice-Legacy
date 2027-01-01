@@ -675,7 +675,7 @@ class ProficiencyAdapterTest(unittest.TestCase):
           assert(calls['165'] == 1 and calls['182'] == 1 and calls['222'] == 1)
         ''')
         # 181 (status spells) lives in the package: Decoy inside, Proficiency outside, one shared runtime.
-        lua.globals().MAGICKS = "return {version='t', DECOY_ACTION=77, DECOY_STATUS=17, DECOY_TICKS=999}"
+        lua.globals().MAGICKS = "return {version='t', DECOY_ACTION=77, DECOY_STATUS=17, decoyTicks=function() return 999 end}"
         lua.execute('''
           local real = loadfile
           loadfile = function(p, mode, env)
