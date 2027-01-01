@@ -674,6 +674,11 @@ void on_friend_record(const iln_event& e, uint64_t now)
     } else if (whole && r.kind == REC_WISH && r.wish.kind == WISH_PACE && e.stream == STREAM_WORLD) {
         session::game_reader here(g_image);
         vote_press(g_vote, voter(e.peer), static_cast<uint8_t>(r.wish.what), pace_setting(here), players_here(nullptr), now);
+    } else if (whole && r.kind == REC_WISH && r.wish.kind == WISH_PARTY && e.stream == STREAM_WORLD) {
+        if (r.wish.visit == watch_visit()) {
+            session::game_reader here(g_image);
+            party_wished(here, r.wish, now);
+        }
     } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
         friend_wishes(e.peer, r.wish, watch_visit(), now);
     } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
@@ -1023,6 +1028,7 @@ void tell_world(uint64_t now)
     listen(watched);
     if (watched) {
         gear_grant(r, gear_calls_at(g_image));
+        party_wish_step(r, reinterpret_cast<set_party_fn>(SET_PARTY + g_image - session::facts::IMAGE_VA), now);
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
         owe_new_world();
@@ -1189,7 +1195,14 @@ void show_world(uint64_t now)
             traps_step(r, g_scene, trap_calls_at(g_image));
             const own_calls own = {reinterpret_cast<decltype(own_calls::gambits)>(SET_GAMBITS + slide), reinterpret_cast<decltype(own_calls::sound)>(UI_SOUND + slide)};
             own_step(r, g_scene, own, now, tell_host, nullptr);
-            roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now);
+            static record ask;
+            ask = {};
+            ask.kind = REC_WISH;
+            if (roster_step(r, g_scene, reinterpret_cast<set_party_fn>(SET_PARTY + slide), now, &ask.wish)) {
+                ask.wish.visit = g_scene.area.visit;
+                ask.wish.reserve = NO_MEMBER;
+                tell_host(nullptr, ask);
+            }
             gear_follow(r, g_scene, gear_calls_at(g_image), now, tell_host, nullptr);
             bag_follow(r, g_scene, gear_calls_at(g_image).add, now);
             show_step(r, g_scene, show_calls_at(g_image), now);

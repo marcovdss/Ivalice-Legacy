@@ -14,6 +14,9 @@
 #include "menu/menus.h"
 #include "online/friends.h"
 #include "online/online.h"
+#include "online/roster.h"
+#include "online/units_here.h"
+#include "party/party_facts.h"
 #include "overlay/hide.h"
 #include "overlay/overlay.h"
 #include "party/party.h"
@@ -494,6 +497,32 @@ bool nobody_plays(const session_record& rec, uint16_t member)
     return true;
 }
 
+// Somebody of the party in the field who stands and whom nobody plays. NO_MEMBER: everybody is down or taken.
+uint16_t free_member(const session_record& rec)
+{
+    session::game_reader r(image_base());
+    uint16_t layout[online::PARTY_LAYOUT];
+    if (!online::layout_here(r, layout)) {
+        return online::NO_MEMBER;
+    }
+    for (uint32_t i = 0; i < party::facts::SLOTS; ++i) {
+        if (layout[i] < online::REGULAR_MEMBERS && nobody_plays(rec, layout[i]) && online::member_stands(r, layout[i])) {
+            return layout[i];
+        }
+    }
+    return online::NO_MEMBER;
+}
+
+// Whom a friend may play. Their own character is down: another one that is free will do.
+uint16_t for_friend(const session_record& rec, uint32_t s, uint16_t wanted)
+{
+    if (nobody_plays(rec, wanted)) {
+        return wanted;
+    }
+    session::game_reader r(image_base());
+    return online::member_stands(r, rec.seat[s].member) ? online::NO_MEMBER : free_member(rec);
+}
+
 // What a friend chose in the menus of their own game goes through this seat's menu here, with the same checks as a guest's choice.
 void run_friend(uint32_t s, const session_record& rec, uint64_t now)
 {
@@ -501,8 +530,8 @@ void run_friend(uint32_t s, const session_record& rec, uint64_t now)
     online::wish_record w;
     while (online::take_wish(s, &w)) {
         if (w.kind == online::WISH_CHARACTER) {
-            if (nobody_plays(rec, w.what)) {
-                party::request_change(s, w.what);
+            if (const uint16_t member = for_friend(rec, s, w.what); member != online::NO_MEMBER) {
+                party::request_change(s, member);
             } else {
                 online::refuse_wish(s);
             }

@@ -332,7 +332,7 @@ void fields(C& c, wish_record& r)
     c(r.what);
     c(r.target);
     c(r.reserve);
-    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_PACE;
+    c.ok = c.ok && r.kind >= WISH_CHARACTER && r.kind <= WISH_PARTY;
 }
 
 template <typename C>
@@ -464,6 +464,30 @@ uint32_t read_record(const uint8_t* bytes, uint32_t len, record* out)
     unpacker u = {bytes + RECORD_HEAD, bytes + RECORD_HEAD + size, true};
     body(u, *out);
     return u.ok && u.at == u.end ? RECORD_HEAD + size : 0;
+}
+
+bool pack_party(const uint16_t* members, wish_record* out)
+{
+    uint64_t bits = 0;
+    for (uint32_t i = 0; i < PARTY_LAYOUT; ++i) {
+        if (members[i] >= PARTY_NOBODY && members[i] != NO_MEMBER) {
+            return false;
+        }
+        bits |= uint64_t{members[i] == NO_MEMBER ? PARTY_NOBODY : members[i]} << (i * PARTY_BITS);
+    }
+    out->kind = WISH_PARTY;
+    out->what = static_cast<uint16_t>(bits);
+    out->target = static_cast<uint32_t>(bits >> 16);
+    return true;
+}
+
+void unpack_party(const wish_record& w, uint16_t* members)
+{
+    const uint64_t bits = w.what | uint64_t{w.target} << 16;
+    for (uint32_t i = 0; i < PARTY_LAYOUT; ++i) {
+        const uint16_t m = static_cast<uint16_t>(bits >> (i * PARTY_BITS)) & PARTY_NOBODY;
+        members[i] = m == PARTY_NOBODY ? NO_MEMBER : m;
+    }
 }
 
 bool line_travels(uint32_t id)

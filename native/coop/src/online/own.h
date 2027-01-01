@@ -11,6 +11,7 @@ namespace ilc::online {
 
 constexpr uint64_t STEER_MS = 33;
 constexpr uint64_t STEER_STANDING_MS = 250;
+constexpr uint64_t DOWN_AGAIN_MS = 3000;     // their character is down, and the host had no other one
 constexpr uint64_t LEADER_AGAIN_MS = 1000;   // the game may refuse a change of leader for a while, and the host takes a moment to agree to one
 
 constexpr uintptr_t SET_GAMBITS = 0x311AF0;  // VA

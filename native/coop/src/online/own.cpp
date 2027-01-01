@@ -2,6 +2,7 @@
 #include "online/own.h"
 
 #include "online/mirror.h"
+#include "online/roster.h"
 #include "online/units_here.h"
 #include "party/party.h"
 
@@ -24,7 +25,7 @@ void wish(const scene& s, wish_kind kind, uint16_t what, send_fn send, void* sel
     send(self, out);
 }
 
-void keep_leader(const scene& s, uint16_t leader, uint64_t now, send_fn send, void* self)
+void keep_leader(session::game_reader& r, const scene& s, uint16_t leader, uint64_t now, send_fn send, void* self)
 {
     if (leader == s.seat.member) {
         g_mine = leader;
@@ -35,7 +36,11 @@ void keep_leader(const scene& s, uint16_t leader, uint64_t now, send_fn send, vo
         wish(s, WISH_CHARACTER, leader, send, self);
     } else if (now >= g_leader_at) {
         g_leader_at = now + LEADER_AGAIN_MS;
-        party::request_change(0, s.seat.member);
+        if (member_stands(r, s.seat.member) || !member_stands(r, leader)) {
+            party::request_change(0, s.seat.member);
+        } else {
+            wish(s, WISH_CHARACTER, leader, send, self);
+        }
     }
 }
 
@@ -124,7 +129,9 @@ void own_step(session::game_reader& r, const scene& s, const own_calls& calls, u
     const bool refused = g_refused != s.refused;
     g_seats = s.seats;
     g_refused = s.refused;
-    if (refused) {
+    if (refused && s.seat.member != NO_MEMBER && !member_stands(r, s.seat.member)) {
+        g_leader_at = now + DOWN_AGAIN_MS;
+    } else if (refused) {
         g_leader_at = 0;
         calls.sound(SOUND_NO);
     }
@@ -134,7 +141,7 @@ void own_step(session::game_reader& r, const scene& s, const own_calls& calls, u
     if (given) {
         g_leader_at = 0;
     }
-    keep_leader(s, leader, now, send, self);
+    keep_leader(r, s, leader, now, send, self);
     keep_gambits(r, s, calls, given || refused, send, self);
     if (leader == s.seat.member) {
         steer(r, s, now, send, self);

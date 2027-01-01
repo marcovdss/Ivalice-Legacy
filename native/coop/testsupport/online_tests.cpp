@@ -752,17 +752,47 @@ void ILCT_MirrorStill(uint32_t why) { g_mirror_scene.still = static_cast<uint8_t
 
 static int32_t g_party_set[10];
 static uint32_t g_party_sets;
+static online::wish_record g_party_wish;
+static uint32_t g_party_wishes;
+static void fake_set_party(const int32_t* members, uint32_t flags)
+{
+    memcpy(g_party_set, members, 9 * sizeof(*members));
+    g_party_set[9] = static_cast<int32_t>(flags);
+    ++g_party_sets;
+}
+
+// The nine members of the last wish and how many there were since the last call.
+uint32_t ILCT_PartyWish(uint16_t* out)
+{
+    online::unpack_party(g_party_wish, out);
+    const uint32_t n = g_party_wishes;
+    g_party_wishes = 0;
+    return n;
+}
+
+// The wish reaches the host `take` != 0, then one step there. Returns how often the party was set.
+uint32_t ILCT_HostParty(uint64_t image, uint64_t now, int32_t take, int32_t* out)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    g_party_sets = 0;
+    if (take != 0) {
+        online::party_wished(r, g_party_wish, now);
+    }
+    online::party_wish_step(r, fake_set_party, now);
+    memcpy(out, g_party_set, sizeof(g_party_set));
+    return g_party_sets;
+}
 
 // One step after the host's party. Returns how often the game's function was called, `out` has the nine members and the flags of the last call.
 uint32_t ILCT_MirrorRoster(uint64_t image, uint64_t now, int32_t* out)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
     g_party_sets = 0;
-    online::roster_step(r, g_mirror_scene, [](const int32_t* members, uint32_t flags) {
-        memcpy(g_party_set, members, 9 * sizeof(*members));
-        g_party_set[9] = static_cast<int32_t>(flags);
-        ++g_party_sets;
-    }, now);
+    online::wish_record w = {};
+    if (online::roster_step(r, g_mirror_scene, fake_set_party, now, &w)) {
+        g_party_wish = w;
+        ++g_party_wishes;
+    }
     memcpy(out, g_party_set, sizeof(g_party_set));
     return g_party_sets;
 }

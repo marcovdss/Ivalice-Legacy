@@ -226,6 +226,7 @@ class FriendTest(unittest.TestCase):
         self.now, self.sounds = 5000, self.dll.ILCT_MirrorSounds()
         self.dll.ILCT_MirrorSeat(1, 2, 0)
         self.friend.game.leader(2)
+        self.standing(self.friend)
         self.frames(3)
 
     def frames(self, n: int = 1) -> list[tuple]:
@@ -306,7 +307,7 @@ class FriendTest(unittest.TestCase):
         self.friend.image.p32(mode, 1)
         self.party(0)
         self.friend.image.p32(mode, 0)
-        self.dll.ILCT_MirrorStill(1)
+        self.dll.ILCT_MirrorStill(6)
         self.party(0)
         self.dll.ILCT_MirrorStill(0)
         self.assertEqual(self.party(2), ([0, 5, 3, 255, 2, 4, 255, 255, 255], 1), 'the task found no room: at once')
@@ -326,6 +327,75 @@ class FriendTest(unittest.TestCase):
         self.party(2)
         self.assertEqual(sum(self.dll.ILCT_MirrorRoster(self.friend.image.base, self.now + 1000 * k, (ctypes.c_int32 * 10)()) for k in range(1, 9)), 8,
                          'a party the game refuses is not asked for for ever')
+
+    def standing(self, world, **members):
+        for m in range(6):
+            at = world.game.battle + 8 + m * 0x1C8
+            hp = members.get(f'm{m}', 100)
+            world.image.p32(at + 0x48, hp)
+            for off in (0x3C, 0x64):
+                world.image.p32(at + off, 0)
+
+    def test_the_party_a_friend_chose_goes_to_the_host(self):
+        put = lambda at, form, v, w=None: (w or self.friend).image.put_global(at, struct.pack(form, v))
+        AREA, MENU, LOCKS, TASK = 0x1EED064, 0x2092734, 0x22CB720, 0x2EBF400
+        self.dll.ILCT_MirrorRoster.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_void_p]
+        self.dll.ILCT_HostParty.argtypes = [ctypes.c_uint64, ctypes.c_uint64, ctypes.c_int32, ctypes.c_void_p]
+        for w in (self.host, self.friend):
+            put(AREA, '<i', -1, w)
+            for at, form in ((MENU, '<I'), (LOCKS, '<I'), (TASK, '<Q')):
+                put(at, form, 0, w)
+            w.roster([0, 2, 3], [4, 5])
+            self.standing(w, m0=0, m2=0, m3=0)
+        wished = (ctypes.c_uint16 * 9)()
+        wishes = lambda: (self.dll.ILCT_PartyWish(wished), list(wished))
+        out = (ctypes.c_int32 * 10)()
+        host = lambda take, late=0: self.dll.ILCT_HostParty(self.host.image.base, self.now + late, take, out)
+        self.now += 1000
+        self.party(0)
+        self.friend.roster([4, 2, 3], [0, 5])
+        self.now += 1000
+        self.party(2)
+        self.assertEqual(wishes()[0], 0, 'not the player: no menu was open')
+        self.friend.roster([0, 2, 3], [4, 5])
+        self.party(0)
+        put(MENU, '<I', 1)
+        self.party(0)
+        self.friend.roster([4, 5, 3], [0, 2])
+        self.party(0)
+        self.assertEqual(wishes()[0], 0, 'the menu is still open')
+        put(MENU, '<I', 0)
+        self.party(0)
+        self.assertEqual(wishes(), (1, [4, 5, 3, NOBODY, 0, 2, NOBODY, NOBODY, NOBODY]))
+        for _ in range(100):
+            self.party(0)
+        self.assertEqual(wishes()[0], 0, 'asked once, and not undone here')
+        put(MENU, '<I', 1, self.host)
+        self.assertEqual(host(1), 0, 'the host is in a menu')
+        put(MENU, '<I', 0, self.host)
+        self.assertGreater(host(0, 5000), 0)
+        self.assertEqual(list(out[:9]), [4, 5, 3, 255, 0, 2, 255, 255, 255])
+        self.assertEqual(host(0, 5016), 0)
+        put(MENU, '<I', 1, self.host)
+        self.assertEqual(host(1), 0)
+        self.host.roster([5, 2, 3], [0, 4])
+        put(MENU, '<I', 0, self.host)
+        self.assertEqual(host(0), 0, 'the host chose another one meanwhile')
+        self.host.roster([0, 2, 3], [4, 5])
+        self.standing(self.host, m4=0, m5=0, m3=0)
+        self.assertEqual(host(1), 0, 'nobody of them stands')
+        self.now += 17000
+        self.party(2)
+
+    def test_their_character_is_down(self):
+        self.standing(self.friend, m2=0)
+        self.friend.game.leader(3)
+        self.assertEqual([w[2:4] for w in self.frames(3)], [(CHARACTER, 3)])
+        seq = self.asked()[0]
+        self.assertEqual([w[2:4] for w in self.frames(80)], [(CHARACTER, 3)], 'asks again and does not go back to the fallen one')
+        self.dll.ILCT_MirrorRefuse()
+        self.assertEqual(self.frames(100), [], 'refused: gives it time')
+        self.assertEqual((self.asked()[0], self.refused()), (seq, 0))
 
     def test_another_character(self):
         self.assertEqual(self.frames(4), [])

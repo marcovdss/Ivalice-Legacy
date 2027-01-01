@@ -39,6 +39,8 @@ enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE 
 
 constexpr uint32_t MOVE_UNITS = 38;       // the most that fit a message that may be lost
 constexpr uint32_t PARTY_LAYOUT = 9;
+constexpr uint32_t PARTY_BITS = 5;            // a member in a wish
+constexpr uint16_t PARTY_NOBODY = 31;
 constexpr uint32_t STATUSES = 32;
 constexpr uint32_t RECORD_HEAD = 3;
 constexpr uint32_t RECORD_MAX = 1100;
@@ -320,7 +322,7 @@ struct steer_record {
     float speed;
 };
 
-enum wish_kind : uint8_t { WISH_CHARACTER = 1, WISH_GAMBITS = 2, WISH_ORDER = 3, WISH_USE = 4, WISH_PACE = 5 };   // USE: whatever is in front of them
+enum wish_kind : uint8_t { WISH_CHARACTER = 1, WISH_GAMBITS = 2, WISH_ORDER = 3, WISH_USE = 4, WISH_PACE = 5, WISH_PARTY = 6 };   // USE: whatever is in front of them
 
 // What a friend chose in the menus of their own game. The host's game decides.
 struct wish_record {
@@ -330,6 +332,10 @@ struct wish_record {
     uint32_t target;        // the host's number, 0 = the reserve member
     uint16_t reserve;
 };
+
+// The nine places of a party in `what` and `target`. False: a member without a number there.
+bool pack_party(const uint16_t* members, wish_record* out);
+void unpack_party(const wish_record& w, uint16_t* members);
 
 struct record {
     record_kind kind;
