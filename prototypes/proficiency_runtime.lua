@@ -2345,13 +2345,15 @@ function R.wrap(n, original)
       R.run('reversedCure181', function() R.reversedCure181(formula, caster, target, classes, helpers, before) end)
     end
     -- a class skill's finisher strengthens the spell before Proficiency reads its damage
-    if signature then R.run('signature' .. n, function() signature.landed(n, formula, caster, target, before, classes, helpers) end) end
+    local function credit() signature.landed(n, formula, caster, target, before, classes, helpers) end
+    if signature and n ~= 165 then R.run('signature' .. n, credit) end
     local foe = SEES_FOE[n] and target.type == 1
     if foe then R.run('foe' .. n, function() P.seeFoe(formula.target.identifier, target.address, target.maxHp) end) end
     R.run('hook' .. n, function() hook(formula, caster, target, classes, helpers, before) end)
     -- the wearer's accessories, after the Proficiency hook of the same call
     local worn = R['accessory' .. n]
     if worn then R.run('accessory' .. n, function() worn(formula, caster, target, classes, helpers, before) end) end
+    if signature and n == 165 then R.run('signature165', credit) end
     if foe and n ~= 222 then R.run('windup' .. n, function() R.windup(n, formula, caster, target) end) end
     if foe then R.run('fallen' .. n, function() fallen(n, formula, caster, target) end) end
   end

@@ -645,7 +645,8 @@ local function spellHit(n, formula, caster, target, before)
   end
 end
 
--- After Forge step n (165 weapon damage, 170 spell damage, 110 healing, 181 statuses) and before Proficiency's hook.
+-- After Forge step n (165 weapon damage, 170 spell damage, 110 healing, 181 statuses): before Proficiency's hook, or after
+-- it for 165, where the MP a hit drains is known.
 function S.landed(n, formula, caster, target, before, classes, helpers)
   if caster.type ~= 0 or not S.live() then return end
   local member = R.partyActor(caster)
