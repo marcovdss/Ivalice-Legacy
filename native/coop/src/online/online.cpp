@@ -24,6 +24,7 @@
 #include "online/marks.h"
 #include "online/member.h"
 #include "online/mod_check.h"
+#include "online/moments.h"
 #include "online/own.h"
 #include "online/pace.h"
 #include "online/roster.h"
@@ -236,6 +237,7 @@ uint32_t g_mods_differ = 0;
 uint32_t g_owed[ILC_ONLINE_FRIENDS];   // host: friends the world still has to go to
 uint64_t g_owed_at = 0;
 uint64_t g_settled_at = 0;   // not before this: a world has just started
+bool g_loads = false;        // host: an area loads
 uint32_t g_starts = 0;
 
 volatile uint64_t g_loop_at = 0;
@@ -700,7 +702,7 @@ void on_mods(const iln_event& e)
 }
 
 // The same world comes again after a lost connection. Whoever stands in it stays.
-void on_world(const iln_event& e)
+void on_world(const iln_event& e, uint64_t now)
 {
     g_dirty = true;
     if (!take_world(e.data, e.len)) {
@@ -712,6 +714,7 @@ void on_world(const iln_event& e)
         ++g_number;
     }
     g_came = {true, w.location, w.world};
+    note_moment(WORLD_CAME, w.location, w.world, e.len, now);
 }
 
 void on_event(const iln_event& e, uint64_t now)
@@ -721,7 +724,7 @@ void on_event(const iln_event& e, uint64_t now)
         if (e.stream == STREAM_MODS) {
             on_mods(e);
         } else if (!g_hosting && e.stream == STREAM_IMAGE) {
-            on_world(e);
+            on_world(e, now);
         } else if (!g_hosting) {
             on_records(e);
         } else {
@@ -896,12 +899,13 @@ void send_worlds(session::game_reader& r, uint64_t now)
     for (uint32_t& peer : g_owed) {
         if (peer != 0 && g_net->send(peer, STREAM_IMAGE, bytes, len, 1) != ILN_E_BUSY) {
             peer = 0;
+            note_moment(WORLD_SENT, location, world, len, now);
         }
     }
 }
 
 // Friends come along into every area.
-void owe_new_world()
+void owe_new_world(uint64_t now)
 {
     uint32_t location = 0;
     uint32_t world = 0;
@@ -909,6 +913,7 @@ void owe_new_world()
         return;
     }
     g_told_world = world;
+    note_moment(HOST_STANDS, location, world, 0, now);
     for (uint32_t i = 0; i < g_view.peer_count; ++i) {
         if (g_view.peers[i].present != 0) {
             owe_world(g_view.peers[i].peer, true);
@@ -1021,7 +1026,13 @@ void tell_world(uint64_t now)
     const bool somebody = somebody_here();
     session::game_reader r(g_image);
     if (g_hosting) {
-        watch_jumps(r);
+        const bool loads = watch_jumps(r);
+        uint32_t location = 0;
+        uint32_t world = 0;
+        if (loads && !g_loads && somebody && watch_area(&location, &world)) {
+            note_moment(HOST_LEAVES, location, world, 0, now);
+        }
+        g_loads = loads;
         friends_step(r, now, tell_friend, nullptr);
     }
     const bool watched = g_hosting && somebody && world_stands();
@@ -1031,7 +1042,7 @@ void tell_world(uint64_t now)
         party_wish_step(r, reinterpret_cast<set_party_fn>(SET_PARTY + g_image - session::facts::IMAGE_VA), now);
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
-        owe_new_world();
+        owe_new_world(now);
         send_worlds(r, now);
     }
     if (g_hosting) {
@@ -1107,7 +1118,14 @@ void go_along(uint64_t now)
     w.from_title = title::screen::waits_for_world();
     w.at_title = title::screen::up();
     w.now = now;
+    const uint32_t worlds = visit_worlds();
     const visit_event end = visit_step(r, w, calls_now());
+    if (w.stay && visit_worlds() != worlds) {
+        note_moment(FRIEND_STARTS, w.location, g_came.world, 0, now);
+    }
+    if (visit_where() == VISIT_THERE && before != VISIT_THERE) {
+        note_moment(FRIEND_STANDS, g_came.location, g_came.world, 0, now);
+    }
     if (end == VISIT_BEGAN) {
         clear_text();
     } else if (end == VISIT_CANNOT) {
@@ -1513,6 +1531,7 @@ void log_foes(const picture& p, uint64_t now)
 
 void log_changes()
 {
+    log_moments();
     static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the password", "asking", "joined"};
     static uint32_t notice = 0;
     static uint8_t state = 0;

@@ -19,8 +19,8 @@ using tell_fn = void (*)(void* self, const record& r);
 void watch_restart();
 // The host loaded a save or started a new game.
 void watch_new_world();
-// Every step of a host: an area can change while nobody watches, even to itself.
-void watch_jumps(session::game_reader& r);
+// Every step of a host: an area can change while nobody watches, even to itself. True while one loads.
+bool watch_jumps(session::game_reader& r);
 // Call it only while there is a world; tells nothing while an area loads.
 void watch_step(session::game_reader& r, uint64_t now, tell_fn tell, void* self);
 // Units beyond UNITS_MAX, which friends never hear of.
