@@ -134,13 +134,15 @@ volatile uint32_t g_test_fail_attach = 0;  // host tests
 void fill_game_calls()
 {
     g_game.resolve = reinterpret_cast<uint64_t (*)(uint32_t)>(va(facts::FN_RESOLVE));
-    g_game.generic_scan = reinterpret_cast<void (*)(int32_t)>(va(facts::FN_GENERIC_SCAN));
+    g_game.generic_scan = guest_scan;
     g_game.exact_scan = reinterpret_cast<void (*)(int32_t)>(va(facts::FN_EXACT_SCAN));
     g_game.build_handle = reinterpret_cast<void (*)()>(va(facts::FN_BUILD_HANDLE));
     g_game.consumer = reinterpret_cast<void (*)()>(va(facts::FN_CONSUMER));
     g_game.gate = reinterpret_cast<int32_t (*)(int32_t)>(va(facts::FN_GATE));
     g_game.auxiliary = reinterpret_cast<uint64_t (*)(uint64_t)>(va(facts::FN_AUXILIARY));
     g_game.gateway = reinterpret_cast<void (*)()>(va(facts::FN_GATEWAY));
+    g_game.update_object = reinterpret_cast<void (*)(uint64_t, uint64_t)>(va(facts::FN_UPDATE_OBJECT));
+    g_game.update_actor = reinterpret_cast<void (*)(uint64_t, uint64_t)>(va(facts::FN_UPDATE_ACTOR));
 }
 
 const game_calls& calls()
@@ -245,6 +247,52 @@ int32_t mv08_body(ctx* c, const ix_record& r)
         }
     }
     return RUN_ORIGINAL;
+}
+
+struct scan_list {
+    uint32_t first;
+    uint32_t count;
+    uint32_t inside;
+    uint8_t state;   // bits of E_STATE the scan asks for
+};
+constexpr scan_list OBJECTS = {facts::REG_OBJECT_FIRST, facts::REG_OBJECT_COUNT, facts::OBJECT_INSIDE, facts::E_STATE_THERE};
+constexpr scan_list ACTORS = {facts::REG_ACTOR_FIRST, facts::REG_ACTOR_COUNT, facts::ACTOR_INSIDE, 0};
+
+// Only what can show a sign. The stock scan has all four characters, so touch events and the mark of who is inside stay its own.
+void scan_signs(uint64_t registry, const scan_list& list, void (*update)(uint64_t, uint64_t))
+{
+    uint16_t first = 0;
+    uint16_t count = 0;
+    uint64_t table = 0;
+    uint32_t size = 0;
+    if (!load(registry + list.first, &first) || !load(registry + list.count, &count) ||
+        !load(registry + facts::REG_TABLE, &table) || !load(table + facts::TABLE_COUNT, &size)) {
+        return;
+    }
+    for (uint32_t i = first; i < static_cast<uint32_t>(first) + count && i < size; ++i) {
+        uint64_t entry = 0;
+        uint64_t body = 0;
+        uint32_t flags = 0;
+        uint32_t inside = 0;
+        uint8_t scan = 0;
+        uint8_t state = 0;
+        if (!load(table + facts::TABLE_ENTRIES + 8ull * i, &entry) || !load(entry + facts::E_FLAGS, &flags) ||
+            (flags & facts::E_FLAG_TOUCH) != 0 || (flags & facts::E_FLAG_SIGNS) == 0 ||
+            !load(entry + facts::E_SCAN, &scan) || (scan & facts::E_SCAN_ON) == 0 ||
+            !load(entry + facts::E_STATE, &state) || (state & list.state) != list.state ||
+            !load(entry + facts::E_PHYSICS, &body) || !load(body + list.inside, &inside)) {
+            continue;
+        }
+        const uint32_t events = flags & facts::E_FLAG_INSIDE;
+        if (events != 0) {
+            store(entry + facts::E_FLAGS, flags & ~events);
+        }
+        update(registry, entry);
+        if (events != 0 && load(entry + facts::E_FLAGS, &flags)) {
+            store(entry + facts::E_FLAGS, flags | events);
+        }
+        store(body + list.inside, inside);
+    }
 }
 
 // IX-01 call row, ecx = registry index. The stock scan runs last because it recomputes range bits for P1.
@@ -352,8 +400,8 @@ int32_t ix05_body(ctx* c, uint32_t epoch)
     return resume_at(c, facts::ENABLE_ACCEPT);
 }
 
-// IX-06 / IX-07 `test byte [rsi+0x5D],mask; je reject`: range bits are the controlled actor's, so accept during a
-// pass when the scan source ([rbp-0x71]) is the guest.
+// IX-06 / IX-07 `test byte [rsi+0x5D],mask; je reject`: the bits tell whether the object has a size for this range.
+// A pass whose source ([rbp-0x71]) is the guest goes on without it.
 int32_t range_gate(ctx* c, uint8_t mask, uintptr_t accept)
 {
     uint8_t bits = 0;
@@ -859,6 +907,22 @@ int32_t ix20(ctx* c, uint32_t epoch)
     c->rax = 0;
     c->resume = back;  // the window consumed this frame's consumer call
     return RESUME;
+}
+
+// What 0x25C170 does, for a guest's signs.
+void guest_scan(int32_t registry)
+{
+    if (registry < 0 || registry >= static_cast<int32_t>(facts::REGISTRIES)) {
+        return;
+    }
+    const uint64_t set = va(facts::REGISTRY_BASE + static_cast<uint32_t>(registry) * facts::REGISTRY_STRIDE);
+    uint8_t flags = 0;
+    if (!load(set + facts::REG_FLAGS, &flags) || (flags & 1) == 0) {
+        return;
+    }
+    const game_calls& g = calls();
+    scan_signs(set, OBJECTS, g.update_object);
+    scan_signs(set, ACTORS, g.update_actor);
 }
 
 int32_t row_of(const char* id)

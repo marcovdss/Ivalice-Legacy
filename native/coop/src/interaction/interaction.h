@@ -108,6 +108,8 @@ struct game_calls {
     int32_t (*gate)(int32_t mode);
     uint64_t (*auxiliary)(uint64_t entry);
     void (*gateway)();
+    void (*update_object)(uint64_t registry, uint64_t entry);
+    void (*update_actor)(uint64_t registry, uint64_t entry);
 };
 
 struct counters {
@@ -172,6 +174,7 @@ int32_t ix18(patch::ctx* c, uint32_t epoch);
 int32_t ix19(patch::ctx* c, uint32_t epoch);
 int32_t ix20(patch::ctx* c, uint32_t epoch);
 int32_t lt01(patch::ctx* c, uint32_t epoch);
+void guest_scan(int32_t registry);
 int32_t row_of(const char* id);
 
 struct debug_view {

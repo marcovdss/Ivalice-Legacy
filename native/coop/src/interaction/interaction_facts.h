@@ -37,6 +37,10 @@ constexpr uint32_t REG_HEAD = 0x00;                    // qword, non-zero while 
 constexpr uint32_t REG_TABLE = 0x08;                   // pointer to {u32 count, entry pointers from +8}
 constexpr uint32_t REG_FLAGS = 0x10;                   // u8; bit 0 = enabled
 constexpr uint32_t REG_LIMIT = 0x20;                   // i32: indices below this are valid for handles
+constexpr uint32_t REG_OBJECT_COUNT = 0x1D2;           // u16: doors, chests, crystals, areas
+constexpr uint32_t REG_ACTOR_COUNT = 0x1D6;            // u16
+constexpr uint32_t REG_OBJECT_FIRST = 0x1DA;           // u16 index
+constexpr uint32_t REG_ACTOR_FIRST = 0x1DE;            // u16 index
 constexpr uint32_t TABLE_COUNT = 0x00;
 constexpr uint32_t TABLE_ENTRIES = 0x08;
 
@@ -47,22 +51,31 @@ constexpr uint32_t HANDLE_GENERATION_SHIFT = 20;
 constexpr uint32_t HANDLE_GENERATION_MASK = 0x7FF;
 
 // Registry entry: actor manager entry, NPC, door, chest or crystal.
+constexpr uint32_t E_STATE = 0x08;                     // u8; bit 0 = an object is there
+constexpr uint8_t E_STATE_THERE = 0x01;
 constexpr uint32_t E_TALK = 0x0B;                      // u8; 0x08 while in conversation (set at talk start only)
 constexpr uint8_t E_TALK_ACTIVE = 0x08;
 constexpr uint32_t E_RANGE = 0x0C;                     // u8; bit 1 = in range of the scan source this frame
 constexpr uint8_t E_RANGE_BIT = 0x02;
 constexpr uint32_t E_UNIT_TYPE = 0x0E;                 // u8; low nibble = unit type (4 = mimic)
+constexpr uint32_t E_SCAN = 0x14;                      // u8; bit 5 = the scans look at it
+constexpr uint8_t E_SCAN_ON = 0x20;
 constexpr uint32_t E_GENERATION = 0x16;                // u16
 constexpr uint32_t E_TYPE = 0x18;                      // u8; 1 = no script path in the consumer
 constexpr uint32_t E_FLAGS = 0x1C;                     // u32 interaction flags
 constexpr uint32_t E_FLAG_TALK = 0x004;
+constexpr uint32_t E_FLAG_TOUCH = 0x008;               // its scan never shows a sign
+constexpr uint32_t E_FLAG_INSIDE = 0x030;              // touchon and touchoff
 constexpr uint32_t E_FLAG_OTHER = 0x400;
 constexpr uint32_t E_FLAG_AUX = 0x2000;
+constexpr uint32_t E_FLAG_SIGNS = 0x12100;             // NOTADDR: any of the three that can show one
 constexpr uint32_t E_ACTOR = 0x30;                     // actor manager entries
 constexpr uint32_t E_SCRIPT = 0x40;                    // pointer the consumer reads for a non-type-1 target
 constexpr uint32_t E_SCRIPT_TABLE = 0x48;              // pointer the script request reads
 constexpr uint32_t E_SCRIPT_CONTEXT = 0x60;            // u8; 0xFF = no script context (the request is refused)
 constexpr uint32_t E_PHYSICS = 0xB8;                   // pointer the exact NPC scan reads from its source
+constexpr uint32_t OBJECT_INSIDE = 0x60;               // u32 behind E_PHYSICS: the party places inside at the last scan
+constexpr uint32_t ACTOR_INSIDE = 0x100;               // u32 behind E_PHYSICS: the same for an actor
 constexpr uint32_t E_SKELETON_HOST = 0xC0;             // pointer, +0x138 = the skeleton keep
 constexpr uint32_t SKELETON_KEEP = 0x138;
 constexpr uint32_t E_NAME_KEY = 0x102;                 // i16; 434 = a treasure chest
@@ -99,7 +112,8 @@ constexpr uintptr_t MENU_QUEUED = 0x215F1A0;           // VA: u8, 1 while a menu
 
 // Game functions: game thread, at a call boundary.
 constexpr uintptr_t FN_RESOLVE = 0x3588B0;             // entry* (u32 handle): generation-checked, 0 if gone
-constexpr uintptr_t FN_GENERIC_SCAN = 0x25C170;        // void (i32 registry): doors, chests, crystals
+constexpr uintptr_t FN_UPDATE_OBJECT = 0x25C830;       // void (registry*, entry*): one object of the scan 0x25C170
+constexpr uintptr_t FN_UPDATE_ACTOR = 0x25C230;        // void (registry*, entry*): one actor of it
 constexpr uintptr_t FN_EXACT_SCAN = 0x25B820;          // void (i32 registry): NPC talk candidates
 constexpr uintptr_t FN_BUILD_HANDLE = 0x268650;        // void (): descriptor handle from registry and index
 constexpr uintptr_t FN_CONSUMER = 0x268D00;            // void (): start the descriptor's interaction

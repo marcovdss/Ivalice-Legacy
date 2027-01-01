@@ -20,7 +20,7 @@ namespace {
 // One event per call into the fake game, with what the window had published then.
 struct fake_event {
     uint32_t kind;            // 1 resolve, 2 generic scan, 3 exact scan, 4 build handle, 5 consumer, 6 gate,
-                              // 7 auxiliary, 8 gateway
+                              // 7 auxiliary, 8 gateway, 9 object, 10 actor
     int32_t arg;              // low 32 bits
     uint32_t controlled;
     uint32_t guard;
@@ -228,8 +228,34 @@ void fake_gateway()
     log(8, 0);
 }
 
+// The flags it saw are the event's arg; it empties the mark and sets a flag of its own, as a script would.
+void fake_update(uint32_t kind, uint64_t entry, uint32_t inside_at)
+{
+    const uint32_t flags = peek<uint32_t>(entry + facts::E_FLAGS);
+    const uint32_t n = g_log_n;
+    log(kind, static_cast<int32_t>(flags));
+    if (n < LOG_CAP) {
+        g_log[n].target = entry;
+    }
+    poke<uint32_t>(entry + facts::E_FLAGS, flags | 0x40000000u);
+    poke<uint32_t>(peek<uint64_t>(entry + facts::E_PHYSICS) + inside_at, 0u);
+}
+
+void fake_update_object(uint64_t registry, uint64_t entry)
+{
+    (void)registry;
+    fake_update(9, entry, facts::OBJECT_INSIDE);
+}
+
+void fake_update_actor(uint64_t registry, uint64_t entry)
+{
+    (void)registry;
+    fake_update(10, entry, facts::ACTOR_INSIDE);
+}
+
 const game_calls FAKES = {fake_resolve, fake_generic_scan, fake_exact_scan, fake_build_handle,
-                          fake_consumer, fake_gate,         fake_auxiliary,  fake_gateway};
+                          fake_consumer, fake_gate,         fake_auxiliary,  fake_gateway,
+                          fake_update_object, fake_update_actor};
 
 volatile uint32_t g_presses = 0;
 uint32_t take_presses(uint32_t epoch)
@@ -504,6 +530,11 @@ void ILCT_IxFakeScan(int32_t registry, uint32_t index, uint32_t handle, uint32_t
     g_scan_handle = handle;
     g_scan_state = state;
     g_scan_can_use = static_cast<uint8_t>(can_use);
+}
+
+void ILCT_IxGuestScan(int32_t registry)
+{
+    guest_scan(registry);
 }
 
 void ILCT_IxFakeConsumer(uint32_t effect)

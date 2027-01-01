@@ -55,7 +55,7 @@ WR = {'NONE': 0, 'CONSUMED': 1, 'TALK': 2, 'STALE': -16, 'BLOCKED': -17, 'P1_BUS
       'OWNER_BUSY': -20, 'SOURCE_GONE': -21, 'NO_TARGET': -22, 'TARGET_STALE': -23, 'GUARDS_OFF': -24}
 TARGET_OK, TARGET_GONE, TARGET_TORN, TARGET_NO_CONTEXT = range(4)
 HOLD_KEEP, HOLD_DONE, HOLD_NEVER_OPENED, HOLD_OWNER_GONE, HOLD_WORLD_CHANGED = range(5)
-EV_RESOLVE, EV_GENERIC, EV_EXACT, EV_BUILD, EV_CONSUMER, EV_GATE, EV_AUX, EV_GATEWAY = range(1, 9)
+EV_RESOLVE, EV_GENERIC, EV_EXACT, EV_BUILD, EV_CONSUMER, EV_GATE, EV_AUX, EV_GATEWAY, EV_OBJECT, EV_ACTOR = range(1, 11)
 MOVEMENT, PARTY = 0x02, 0x04
 EPOCH = 7
 NONE32 = 0xFFFFFFFF
@@ -73,7 +73,7 @@ FRONTEND_ID, FRONTEND_ACTIVE, MENU_QUEUED = 0x2092730, 0x2092734, 0x215F1A0
 REGISTRY, STRIDE = 0x2098E10, 0x288
 FORCED_DISTANCE, RESET_DISTANCE, READY = 0x3F1999AC, 0x501502F9, 0x01010101
 GATEWAY, CONSUMER, RESOLVE, GATE_FN = 0x25B600, 0x268D00, 0x3588B0, 0x26DFB0
-EXACT_SCAN, BUILD_HANDLE, GENERIC_SCAN, AUX = 0x25B820, 0x268650, 0x25C170, 0x263990
+EXACT_SCAN, BUILD_HANDLE, AUX = 0x25B820, 0x268650, 0x263990
 WEAPON_HANDLING, EXECUTION, WEAPON_DRAWN = 1 << 24, 1 << 46, 1 << 23
 
 SIGNATURES = {
@@ -95,7 +95,7 @@ SIGNATURES = {
     'ILCT_IxSetPass': ([u32, u32, u64], None), 'ILCT_IxSetGuard': ([u32], None),
     'ILCT_IxUseFakes': ([i32], None), 'ILCT_IxFakeResolve': ([u32, u64], None), 'ILCT_IxFakeGate': ([i32], None),
     'ILCT_IxFakeAuxiliary': ([u64], None), 'ILCT_IxFakeScan': ([i32, u32, u32, u32, u32], None),
-    'ILCT_IxFakeConsumer': ([u32], None), 'ILCT_IxFakeLog': ([P(FakeEvent), u32], u32),
+    'ILCT_IxFakeConsumer': ([u32], None), 'ILCT_IxGuestScan': ([i32], None), 'ILCT_IxFakeLog': ([P(FakeEvent), u32], u32),
     'ILCT_IxFakeLogClear': ([], None), 'ILCT_IxFakePublish': ([u32, u32, u32, u32, u64, u64], None),
     'ILCT_IxFakePublishResult': ([P(u64)], i32), 'ILCT_IxSessionPublish': ([P(Record)], None),
     'ILCT_IxSessionWithdraw': ([], None), 'ILCT_IsoFakeDriver': ([i32], None),
@@ -585,6 +585,45 @@ class HandlerNativeTest(unittest.TestCase):
         self.assertEqual((p.tick, p.mark, p.state[6]), (2, 1, 2))
         d.ILCT_IxPrivate(1, ctypes.byref(p))
         self.assertEqual((p.tick, p.mark), (2, 1))
+
+    def test_a_guests_scan_leaves_touch_events_and_the_mark_of_who_is_inside_alone(self):
+        registry, table = REGISTRY + 2 * STRIDE, self.h.obj()
+        made = []
+        # state +8, scan +0x14, flags +0x1C, mark of who is inside
+        rows = ((1, 0x20, 0x0130, 1), (1, 0x20, 0x0108, 2), (1, 0x20, 0x0030, 3), (0, 0x20, 0x0100, 4), (1, 0x20, 0x2000, 5),
+                (0, 0x20, 0x2020, 6), (0, 0x00, 0x0100, 7), (0, 0x20, 0x10000, 8))
+        for k, (state, scan, flags, inside) in enumerate(rows):
+            entry, body = self.h.obj(), self.h.obj()
+            Heap.put(entry + 0x08, 'B', state)
+            Heap.put(entry + 0x14, 'B', scan)
+            Heap.put(entry + 0x1C, 'I', flags)
+            Heap.put(entry + 0xB8, 'Q', body)
+            Heap.put(body + (0x60 if k < 5 else 0x100), 'I', inside)
+            Heap.put(table + 8 + 8 * (k + 2), 'Q', entry)
+            made.append((entry, body))
+        Heap.put(table, 'I', 2 + len(rows))
+        self.m.put64(registry + 8, table)
+        self.m.put32(registry + 0x10, 1)
+        for at, value in ((0x1D2, 5), (0x1D6, 3), (0x1DA, 2), (0x1DE, 7)):
+            self.m.put32(registry + at, value)
+        self.d.ILCT_IxFakeLogClear()
+        self.d.ILCT_IxGuestScan(2)
+        self.assertEqual([(e.kind, e.target, e.arg) for e in self.log()],
+                         [(EV_OBJECT, made[0][0], 0x0100), (EV_OBJECT, made[4][0], 0x2000),
+                          (EV_ACTOR, made[5][0], 0x2000), (EV_ACTOR, made[7][0], 0x10000)],
+                         'only what can show a sign, and without its touch events')
+        own = 0x40000000
+        self.assertEqual([Heap.get(entry + 0x1C, 'I')[0] for entry, _ in made],
+                         [flags | (own if k in (0, 4, 5, 7) else 0) for k, (_, _, flags, _) in enumerate(rows)],
+                         'the events are back, and what the game changed meanwhile stays')
+        self.assertEqual([Heap.get(body + (0x60 if k < 5 else 0x100), 'I')[0] for k, (_, body) in enumerate(made)],
+                         [inside for *_, inside in rows], 'who was inside is what the stock scan left')
+        self.m.put32(registry + 0x10, 0)
+        self.d.ILCT_IxFakeLogClear()
+        self.d.ILCT_IxGuestScan(2)
+        self.d.ILCT_IxGuestScan(5)
+        self.d.ILCT_IxGuestScan(-1)
+        self.assertEqual(self.log(), [], 'a list that is off, and no such list')
 
     # ---- the gateway passes (restated: the native pass first, once per guest, the handle restored) ----
     def run_gateways(self):
