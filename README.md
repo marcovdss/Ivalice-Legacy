@@ -1,7 +1,7 @@
 # Ivalice Legacy
 
 ![Game](https://img.shields.io/badge/FINAL%20FANTASY%20XII-The%20Zodiac%20Age%20(PC)-1f4e79)
-![Version](https://img.shields.io/badge/version-0.1.115-2e7d32)
+![Version](https://img.shields.io/badge/version-0.1.116-2e7d32)
 ![Players](https://img.shields.io/badge/players-1--4%20co--op-6a1b9a)
 ![Status](https://img.shields.io/badge/status-early%20development-c77c02)
 
@@ -52,30 +52,24 @@ Expect rough balance and some bugs, and please [report them](https://github.com/
 
 ## Installing
 
-You need the Steam version of the game (1.0.4.0) and these nine mods, installed and enabled when you play:
+You need the Steam version of the game (1.0.4.0) and these six mods, installed and enabled when you play:
 
 - [FF12 External File Loader](https://www.nexusmods.com/finalfantasy12/mods/170) 1.6.1
 - [FF12 LUA Loader](https://www.nexusmods.com/finalfantasy12/mods/171?tab=files) 2.0.1, under Old files. Newer ones like 2.0.5 haven't been tested yet
 - [The Insurgent's Forge](https://www.nexusmods.com/finalfantasy12/mods/386) 1.0.4
 - [The Insurgent's Stat Lores](https://www.nexusmods.com/finalfantasy12/mods/299) 1.2.1
-- [The Insurgent's Descriptive Inventory](https://www.nexusmods.com/finalfantasy12/mods/319) 1.2.2
-- [Dynamic Description](https://www.nexusmods.com/finalfantasy12/mods/466) 1.1.14 or 1.2.0
-- [The Insurgent's Manifesto](https://www.nexusmods.com/finalfantasy12/mods/218) 1.5.2, for the status icons in descriptions
 - [Dynamic Bosses](https://www.nexusmods.com/finalfantasy12/mods/503) 1.0.2
 - [Instanced Foes](https://www.nexusmods.com/finalfantasy12/mods/528) 1.0.1
 
 With Vortex:
 
-1. Install the nine mods above with Vortex: on each mod's page open Files and press the Vortex or Mod manager
+1. Install the six mods above with Vortex: on each mod's page open Files and press the Vortex or Mod manager
    download button. Enable them.
-2. Download `IvaliceLegacy-<version>-setup.zip`, unpack it and run `IvaliceLegacySetup.exe`. It builds the mod from
-   your own game and your copy of Dynamic Description, and makes a zip.
-3. Drop that zip into Vortex, on the Mods page. Install and enable it.
-4. If Vortex reports conflicts, let Ivalice Legacy load after the other mods. Then press Deploy Mods.
-5. Start a new game.
+2. Download `IvaliceLegacy-<version>.zip` and drop it into Vortex as it is, on the Mods page. Install and enable it.
+3. If Vortex reports conflicts, let Ivalice Legacy load after the other mods. Then press Deploy Mods.
+4. Start a new game.
 
-The download has no game files in it. The [install guide](docs/INSTALL.md) also covers installing by hand, optional mods
-and mods that don't work with this one.
+The [install guide](docs/INSTALL.md) also covers installing by hand, optional mods and mods that don't work with this one.
 
 ## Credits
 
@@ -84,4 +78,5 @@ External File Loader and Lua Loader (ffgriever), FehDead's dialog system and VBF
 authors of every mod in the [install guide](docs/INSTALL.md). The co-op module statically links SDL2 and MinHook; their licences
 are in `native/coop/THIRD_PARTY_NOTICES.txt`.
 
-FINAL FANTASY XII is a trademark of Square Enix. This is an unofficial fan project and distributes no game files.
+FINAL FANTASY XII is a trademark of Square Enix. This is an unofficial fan project, and you need your own
+copy of the game to play it.

@@ -14,7 +14,7 @@ Each command writes a zip and a hash manifest to `dist/`. It stops if your game 
 if another mod already replaces the same data.
 
 These build the systems as separate packages. The enemy rework and the co-op module can't be rebuilt into one release
-from this repository yet. To play, use the [setup download](INSTALL.md).
+from this repository yet. To play, use the [download](INSTALL.md).
 
 The co-op module in `native/coop/` has its own pinned MSYS2 UCRT64 toolchain; see
 [native/coop/README.md](../native/coop/README.md).

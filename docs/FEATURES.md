@@ -914,9 +914,10 @@ makes reachable get proper names and descriptions.
 
 ## Interface and text
 
-- **Equipment descriptions.** Status and element groups (Hit, Equip, Immune, Weak, Half, Absorb, Amplify) join the
-  stats and are packed by width, so every description fits on screen even with the Proficiency lines. Notes explain
-  hidden mechanics only, never visible stats.
+- **Descriptions.** Every piece of gear, item, spell and technick shows its stats, then the elements and statuses it hits
+  with, gives or guards against (Hit, Equip, Immune, Weak, Half, Absorb, Amplify), with their pictures. They are packed by
+  width, so a description fits on screen even with the Proficiency lines. A spell shows the Power your party casts it
+  with. Notes explain hidden mechanics only, never visible stats.
 - **Help boxes** keep their position even with long text.
 - **Gambits.** Legacy ships its own list of 255 gambits in 15 pages, so Gambit Rework is not needed. More than 90 rows
   have conditions of their own, many with two parts on the same target, such as "Foe: strongest without Blind". Every
@@ -969,8 +970,7 @@ To continue a very early Legacy game saved as `FFXII_###`, copy its `FFXII_###` 
 to `LEGCY_###` in the same save folder.
 
 **Settings of other mods.** Other mods keep your own settings, except where Legacy needs its own: Stat Lores, Dynamic
-Description, Descriptive Inventory, Dynamic Bosses and Orderkeeper. The [install guide](INSTALL.md#optional-mods) lists the
-options that fit Legacy.
+Bosses and Orderkeeper. The [install guide](INSTALL.md#optional-mods) lists the options that fit Legacy.
 
 **Settings warning.** Mod Config > Ivalice Legacy shows a warning row while another mod's option breaks co-op: Vision's No
 Combat Log removes the call the co-op HUD is drawn from, and Manifesto's No Auto Pause changes the part of the game that
