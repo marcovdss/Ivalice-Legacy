@@ -61,6 +61,7 @@ bool act(scene& s, const act_record& r)
     } else if (u->acts != 0) {
         u->act.step = r.step;
         u->act.outcome = r.outcome;
+        u->act.effect = r.effect;
     }
     return true;
 }

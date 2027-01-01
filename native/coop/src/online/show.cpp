@@ -88,14 +88,9 @@ bool landed(uintptr_t caster, uintptr_t target)
 
 uint32_t row_flags(game_reader& r, uint16_t action)
 {
-    uintptr_t table = 0;
-    uint32_t count = 0;
-    uint32_t rows = 0;
-    uint16_t stride = 0;
     uint32_t flags = 0;
-    if (r.ptr(r.global(mf::ACTION_TABLE_PTR), &table) && table != 0 && r.u32(table + mf::TABLE_COUNT, &count) && action < count &&
-        r.u16(table + mf::TABLE_STRIDE, &stride) && r.u32(table + mf::TABLE_ROWS, &rows) && rows != 0) {
-        r.u32(uintptr_t{rows} + uintptr_t{action} * stride + ROW_FLAGS, &flags);
+    if (const uintptr_t row = action_row(r, action)) {
+        r.u32(row + ROW_FLAGS, &flags);
     }
     return flags;
 }

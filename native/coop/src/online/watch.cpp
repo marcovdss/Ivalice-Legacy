@@ -257,7 +257,7 @@ void tell_act(teller& t, const told_unit& u, act_step step, uint8_t outcome = 0)
 {
     record a = {};
     a.kind = REC_ACT;
-    a.act = {u.values.number, u.act.target, u.act.action, step, outcome};
+    a.act = {u.values.number, u.act.target, u.act.action, step, outcome, skill_effect(*t.r, u.act.action)};
     t.tell(t.self, a);
 }
 

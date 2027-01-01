@@ -45,7 +45,7 @@ GOOD = {
     'unit with every status': unit(7, 0xFFFFFFFF, *range(32)),
     'party': rec(PARTY, '19H', *range(9), 0, *range(9)),
     'check': rec(CHECK, 'HI', 4, 0xDEADBEEF),
-    'act': rec(ACT, 'IIHBB', 0x10400001, 0x10400002, 0x21E, 2, 7),
+    'act': rec(ACT, 'IIHBBH', 0x10400001, 0x10400002, 0x21E, 2, 7, 0),
     'hit': rec(HIT, 'IIHHBiBiB', 0x10400002, 0x10400001, 0x96, 0xF07, 2, -1234, 0, 99, 7),
     'poison': rec(HIT, 'IIHHBiB', 0x10400002, 0, 0, 0xFFFF, 1, -9, 0),
     'a fall': rec(HIT, 'IIHHBiBiB', 0x10400002, 0, 0xFFFF, 0xFFFF, 2, 90, 0, 4, 0),
@@ -84,8 +84,8 @@ class RecordTest(unittest.TestCase):
                 self.assertEqual(self.read(data[:cut])[0], 0, (name, cut))
             longer = data[:1] + struct.pack('<H', len(data) - 2) + data[3:] + b'x'
             self.assertEqual(self.read(longer)[0], 0, name)
-        bad = {'no such action': rec(ACT, 'IIHBB', 1, 2, 0x21F, 2, 0), 'hit with no such action': rec(HIT, 'IIHHBiB', 2, 1, 0x21F, 0, 1, 1, 0),
-               'a fall by somebody': rec(HIT, 'IIHHBiB', 2, 1, 0xFFFF, 0, 1, 1, 0), 'kind 0': rec(0, ''), 'kind 14': rec(14, 'I', 1), 'no step': rec(ACT, 'IIHBB', 1, 2, 3, 0, 0), 'step 4': rec(ACT, 'IIHBB', 1, 2, 3, 4, 0),
+        bad = {'no such action': rec(ACT, 'IIHBBH', 1, 2, 0x21F, 2, 0, 0), 'hit with no such action': rec(HIT, 'IIHHBiB', 2, 1, 0x21F, 0, 1, 1, 0),
+               'a fall by somebody': rec(HIT, 'IIHHBiB', 2, 1, 0xFFFF, 0, 1, 1, 0), 'kind 0': rec(0, ''), 'kind 14': rec(14, 'I', 1), 'no step': rec(ACT, 'IIHBBH', 1, 2, 3, 0, 0, 0), 'step 4': rec(ACT, 'IIHBBH', 1, 2, 3, 4, 0, 0),
                'seat 4': rec(SEAT, 'BHB', 4, 1, 0), 'half on': rec(SEAT, 'BHB', 1, 1, 2), 'wish 0': rec(WISH, 'BBHIH', 1, 0, 1, 1, 1),
                'wish 7': rec(WISH, 'BBHIH', 1, 7, 1, 1, 1), 'nowhere': rec(STEER, 'BI6f', 1, 1, 1, 2, 3, float('inf'), 0, 0),
                'five numbers': rec(HIT, 'IIHHB' + 'iB' * 5, 2, 1, 5, 0, 5, *[1, 0] * 5), 'another number': rec(HIT, 'IIHHBiB', 2, 1, 5, 0, 1, 1, 8),

@@ -163,6 +163,27 @@ bool read_place(game_reader& r, uintptr_t actor, move_entry* out)
     return isfinite(out->at[0]) && isfinite(out->at[1]) && isfinite(out->at[2]) && isfinite(turn[0]) && isfinite(turn[1]) && isfinite(out->speed);
 }
 
+uintptr_t action_row(game_reader& r, uint16_t action)
+{
+    namespace mf = menu::facts;
+    uintptr_t table = 0;
+    uint32_t count = 0;
+    uint32_t rows = 0;
+    uint16_t stride = 0;
+    const bool there = r.ptr(r.global(mf::ACTION_TABLE_PTR), &table) && table != 0 && r.u32(table + mf::TABLE_COUNT, &count) && action < count &&
+                       r.u16(table + mf::TABLE_STRIDE, &stride) && r.u32(table + mf::TABLE_ROWS, &rows) && rows != 0;
+    return there ? uintptr_t{rows} + uintptr_t{action} * stride : 0;
+}
+
+bool is_class_skill(uint16_t action) { return action >= menu::facts::QUICKENING_FIRST && action <= menu::facts::QUICKENING_LAST; }
+
+uint16_t skill_effect(game_reader& r, uint16_t action)
+{
+    uint16_t effect = 0;
+    const uintptr_t row = is_class_skill(action) ? action_row(r, action) : 0;
+    return row != 0 && r.u16(row + ROW_EFFECT, &effect) && effect <= EFFECT_LAST ? effect : uint16_t{0};
+}
+
 bool read_action(game_reader& r, uintptr_t actor, action_here* out)
 {
     return r.u16(actor + gf::ACTOR_ACTION, &out->action) && r.u8(actor + gf::ACTOR_ACTION_STATE, &out->phase) &&

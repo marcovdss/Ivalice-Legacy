@@ -256,7 +256,9 @@ struct act_record {
     uint16_t action;
     uint8_t step;
     uint8_t outcome;        // GOES: what the game rolled for the target, 0 = it hits
+    uint16_t effect;        // a class skill's: what it looks like this time, 0 = as always
 };
+constexpr uint16_t EFFECT_LAST = 396;         // NOTADDR: the last file of effect_finish/us/magic
 
 enum number_how : uint8_t { NUMBER_HEALS = 1, NUMBER_MP = 2, NUMBER_OVER_CASTER = 4, NUMBER_ALL = 7 };
 constexpr uint32_t HIT_NUMBERS = 4;

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import random
+import struct
 import unittest
 
 from coop_native_support import native_test
@@ -225,6 +226,120 @@ class ActTest(unittest.TestCase):
         self.frame()
         self.frame()
         self.assertTrue(friends[1].flags & WAITS)
+
+    def own(self, charge: float = 1.0) -> tuple[Clock, Clock]:
+        """Character 2 is this player's: its clock at the host and here."""
+        hosts, friends = self.clocks(charge)
+        self.dll.ILCT_MirrorSeat(1, 2, 0)
+        self.friend.game.leader(2)
+        self.frame()
+        self.frame()
+        return hosts[2], friends[2]
+
+    def press(self, action: int, foe: int):
+        number = lambda i: self.friend.units[i]['number']
+        self.assertEqual(self.dll.ILCT_MirrorBegin(ctypes.c_uint64(self.friend.image.base), number(2), self.named(foe), action), 1)
+
+    def hear_no(self):
+        self.dll.ILCT_MirrorRefuse()
+        self.dll.ILCT_MirrorOwn(ctypes.c_uint64(self.friend.image.base), ctypes.c_uint64(self.now), ctypes.create_string_buffer(1100))
+
+    def test_an_own_order_charges_at_once_and_strikes_with_the_host(self):
+        for late in (1, 9, 40):
+            for again in (False, True):
+                with self.subTest(late=late, again=again):
+                    self.dll.ILCT_MirrorClear()
+                    host, mine = self.own()
+                    if again:   # the same attack was the last thing the host told
+                        host.start(50, self.host.units[10]['number'])
+                        for frame in range(-400, 0):
+                            self.frame()
+                            host.tick(frame)
+                            mine.tick(frame)
+                        self.assertEqual((len(host.strikes), len(mine.strikes)), (1, 1))
+                    self.orders()
+                    self.press(50, 10)
+                    mine.tick(0)
+                    self.assertEqual((mine.action, mine.target), (50, self.named(10)))
+                    for frame in range(1, 300):
+                        if frame == late:
+                            host.start(50, self.host.units[10]['number'])
+                        self.frame()
+                        host.tick(frame)
+                        mine.tick(frame)
+                    self.assertEqual(self.orders(), (1, 0), 'ordered once')
+                    self.assertEqual((len(host.strikes), len(mine.strikes)), (1 + again, 1 + again))
+                    self.assertIn(mine.strikes[-1][0] - host.strikes[-1][0], range(0, 4))
+
+    def test_an_own_order_the_host_does_not_take(self):
+        for name, ends in (('refused', self.hear_no), ('not a word', lambda: [self.frame() for _ in range(130)])):
+            with self.subTest(name):
+                self.dll.ILCT_MirrorClear()
+                _, mine = self.own()
+                self.press(50, 10)
+                for frame in range(60):
+                    self.frame()
+                    mine.tick(frame)
+                self.assertEqual((mine.action, mine.strikes), (50, []))
+                ends()
+                self.frame()
+                self.assertEqual((mine.action, mine.strikes), (WAIT, []))
+
+    def test_an_own_order_behind_other_actions(self):
+        host, mine = self.own()
+        host.start(50, self.host.units[10]['number'])
+        for frame in range(400):
+            if frame == 20:
+                self.press(5, 11)        # while the first one charges: it is not lost and the first one still waits for the host
+            if frame == 24:
+                self.host.image.p16(host.a + 0xBA0, 5)
+                self.host.image.p16(host.a + 0xBA4, 0x8000)
+                self.host.image.p32(host.a + 0xBB8, self.host.units[11]['number'])
+                self.host.image.p64(host.a, host.flags | WAITS)
+            self.frame()
+            host.tick(frame)
+            mine.tick(frame)
+        self.assertEqual([s[1:] for s in host.strikes], [(50, self.host.units[10]['number']), (5, self.host.units[11]['number'])])
+        self.assertEqual([s[1:] for s in mine.strikes], [(50, self.named(10)), (5, self.named(11))])
+        for a, b in zip(host.strikes, mine.strikes):
+            self.assertIn(b[0] - a[0], range(-3, 8))
+
+    def test_the_hosts_unit_does_something_else_first(self):
+        host, mine = self.own()
+        self.press(50, 10)
+        for frame in range(400):
+            if frame == 3:
+                host.start(7, self.host.units[12]['number'])
+            if frame == 200:
+                host.start(50, self.host.units[10]['number'])
+            self.frame()
+            host.tick(frame)
+            mine.tick(frame)
+        self.assertEqual([s[1:] for s in mine.strikes], [(7, self.named(12)), (50, self.named(10))])
+
+    def test_a_class_skill_looks_as_it_does_at_the_host(self):
+        alloc = ctypes.windll.kernel32.VirtualAlloc
+        alloc.restype, alloc.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint32]
+        rows = {}
+        for world in (self.host, self.friend):
+            rows[world] = next(filter(None, (alloc(at, 0x10000, 0x3000, 4) for at in range(0x20000000, 0x70000000, 0x1000000))))
+            head = world.image.alloc(0x20)
+            world.image.put(head, struct.pack('<IIHHI', 0, 0x220, 0x40, 0, rows[world]))
+            world.image.put_global(0x2EBF138, struct.pack('<Q', head))
+        look = lambda world, action: ctypes.c_uint16.from_address(rows[world] + 0x40 * action + 0x24)
+        hosts, friends = self.clocks(1.0)
+        self.frame()
+        for action, told, want in ((0xD1, 138, 138), (0xD1, 31, 31), (0xD2, 0, 7), (0xD2, 5000, 7), (0x50, 138, 7)):
+            with self.subTest(hex(action), told=told):
+                look(self.friend, action).value = 7
+                look(self.host, action).value = told
+                hosts[1].start(action, self.host.units[10]['number'])
+                self.frame()
+                self.assertEqual(look(self.friend, action).value, want)
+                for frame in range(300):
+                    hosts[1].tick(frame)
+                    self.frame()
+                    friends[1].tick(frame)
 
     def test_somebody_who_comes_in_the_middle(self):
         hosts, friends = self.clocks(1.0)

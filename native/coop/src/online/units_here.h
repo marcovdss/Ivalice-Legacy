@@ -36,6 +36,13 @@ bool gambits_here(session::game_reader& r, uint16_t member, uint8_t* on);
 // Status time counts 300 a second, times the timing scale.
 uint32_t time_scale(session::game_reader& r);
 bool read_place(session::game_reader& r, uintptr_t actor, move_entry* out);
+// The row of an action in this game's table, 0 none.
+uintptr_t action_row(session::game_reader& r, uint16_t action);
+constexpr uint32_t ROW_EFFECT = 0x24;        // u16
+bool is_class_skill(uint16_t action);
+// What a class skill looks like now: the chain it would close changes it. 0 for any other action.
+uint16_t skill_effect(session::game_reader& r, uint16_t action);
+
 struct action_here {
     uint16_t action;        // above ACTION_LAST: walks, waits or nothing
     uint8_t phase;

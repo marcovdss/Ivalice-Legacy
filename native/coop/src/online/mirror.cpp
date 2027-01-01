@@ -296,6 +296,16 @@ void settle(twin& t, const scene_unit& u, const float* here, const mirror_calls&
     }
 }
 
+// Before the stroke: the game reads the row as it loads the effect.
+void look_as_told(game_reader& r, const scene_unit& u)
+{
+    const bool tells = u.acts != 0 && u.act.step != ACT_STOPS && u.act.effect != 0 && is_class_skill(u.act.action);
+    const uint16_t now = tells ? skill_effect(r, u.act.action) : uint16_t{0};
+    if (now != 0) {
+        keep(action_row(r, u.act.action) + ROW_EFFECT, now, u.act.effect);
+    }
+}
+
 // This player's own character: only put back when the host's game has it somewhere else for a while.
 // Not while the host's world stands: there it cannot follow.
 void own_way(twin& t, const scene_unit& u, const float* here, bool anew, bool stands, uint64_t now)
@@ -447,6 +457,7 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
         if (g_twins[i].theirs != 0) {
             uint32_t target = 0;
             const uintptr_t actor = mirror_actor(s.units[i].act.target, &target);
+            look_as_told(r, s.units[i]);
             perform(r, g_twins[i].act, s.units[i], g_twins[i].actor, target, actor, calls.act, now);
         }
     }

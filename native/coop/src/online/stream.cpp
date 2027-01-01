@@ -282,7 +282,8 @@ void fields(C& c, act_record& r)
     c(r.action);
     c(r.step);
     c(r.outcome);
-    c.ok = c.ok && r.step >= ACT_BEGINS && r.step <= ACT_STOPS && r.action <= skills::facts::ACTION_LAST;
+    c(r.effect);
+    c.ok = c.ok && r.effect <= EFFECT_LAST && r.step >= ACT_BEGINS && r.step <= ACT_STOPS && r.action <= skills::facts::ACTION_LAST;
 }
 
 template <typename C>
