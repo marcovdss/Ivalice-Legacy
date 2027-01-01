@@ -701,7 +701,8 @@ only ordinary foes also roll Vitality and Defense, while marks, bosses and Kings
 least as hard as 1.25x the party average, and ordinary foes of one
 species differ slightly in brightness (never in hue). A foe Dynamic Bosses crowned has its Strength, Magick and Attack
 set to 1.25x the party average, and its AI keeps its one-shot rules: a spell is never inserted in front of a rule that
-tests an AI flag. A data pass also raised foes' Strength, Magick, Speed and Attack without touching their HP or Defense.
+tests an AI flag. Their own numbers start from the original game and grow with the part of the story, more for marks and bosses. What a foe is
+already good at grows most, so a sturdy foe gets sturdier and a frail one stays frail. Each foe fears one element at most.
 The damage floor means no foe is ever unhurtable and no tank is ever untouchable.
 
 Legacy ships Dynamic Bosses' settings file so that it only crowns ordinary foes, and its layer rolls a kind only when

@@ -15,12 +15,6 @@ These have to be installed and enabled when you play:
 - [Dynamic Bosses](https://www.nexusmods.com/finalfantasy12/mods/503) 1.0.2
 - [Instanced Foes](https://www.nexusmods.com/finalfantasy12/mods/528) 1.0.1
 
-These are only read by the setup program. Keep them disabled when you play:
-
-- [Struggle for Freedom](https://www.nexusmods.com/finalfantasy12/mods/59) 1.9.2
-- [Struggle for Freedom Proud Mode](https://www.nexusmods.com/finalfantasy12/mods/219) 1.0.3
-- [The Planetary Age](https://www.nexusmods.com/finalfantasy12/mods/313) 1.1.1
-
 The versions matter. The setup program tells you when one doesn't fit.
 
 ## 2. Build the mod
@@ -28,11 +22,10 @@ The versions matter. The setup program tells you when one doesn't fit.
 1. Download `IvaliceLegacy-<version>-setup.zip` from
    [Releases](https://github.com/marcovdss/Ivalice-Legacy/releases) and unpack it anywhere.
 2. Start `IvaliceLegacySetup.exe`. The program isn't signed, so Windows may ask before it runs.
-3. It looks for the game and the mods. Choose the folder yourself where it says something was not found. Mods that come
-   as .7z have to be installed in Vortex or unpacked first.
+3. It looks for the game and Dynamic Description. Choose the folder yourself where it says something was not found.
 4. Press Create. You get `IvaliceLegacy-<version>.zip`.
 
-The program only reads the game and the mods. That zip is the one thing it makes.
+The program only reads the game and that mod. That zip is the one thing it makes.
 
 ## 3. Install it
 

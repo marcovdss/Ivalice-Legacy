@@ -5,7 +5,7 @@
 #define ILC_MODULE_NAME "Ivalice Legacy Co-op"
 
 // The mod's version, as on the README badge. Online refuses a game with another one.
-#define ILC_MOD_VERSION "0.1.114"
+#define ILC_MOD_VERSION "0.1.115"
 
 #define ILC_VERSION_MAJOR 0u
 #define ILC_VERSION_MINOR 0u
