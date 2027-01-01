@@ -28,6 +28,8 @@ Steam or a local network ("Play over" on the page).
   refused and nothing is downloaded.
 - **The same area.** Friends see the host's chests and traps, and foes that hide or wait appear for them when they do for the host.
   A door, gate, bridge or switch stands for everybody as it does for the host, also for a friend who comes in later.
+- **Speed.** Everyone plays at the same speed. Pressing the speed button (L1) asks the others, and the game speeds up when
+  more than half of them press it too. One press by anyone brings back normal speed. Each PC has one vote.
 - **Films.** When a film of the story plays for the host, friends see it too. The host decides whether it is skipped. In
   every other scene a friend waits in the field until the host is done.
 
@@ -42,5 +44,7 @@ messages are left out. Chests open without pausing the fight and the reward goes
 and more can be dropped into a folder. With co-op off you get the game's normal HUD.
 
 The main menu shows the active party standing in the area you're in, with the reserve on the right. You can swap members, open their screens and change the leader from there.
+
+L3 doesn't open the see-through map over the field, in co-op or alone. The full map works as usual.
 
 Themes are described in [THEMES-README.md](THEMES-README.md).
