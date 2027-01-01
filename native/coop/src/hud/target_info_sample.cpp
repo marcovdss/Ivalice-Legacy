@@ -3,6 +3,7 @@
 #include "control/control.h"
 #include "frontend/frontend.h"
 #include "hud/hud_internal.h"
+#include "hud/party_rows.h"
 #include "hud/target_info.h"
 #include "hud/target_info_facts.h"
 #include "hud/target_info_internal.h"
@@ -472,7 +473,7 @@ void fill(game_reader& r, const hud_snapshot& snap, uint32_t seat, const hud_uni
     v->level = u.level;
     v->weakness = u.weakness;
     v->hp = u.hp;
-    v->hp_max = u.hp_max;
+    v->hp_max = party_rows::effective_max(u.hp_max, u.status_timed | u.status_lasting);
     if (u.hp_max != 0) {
         v->head.flags |= VIEW_HP;
     }

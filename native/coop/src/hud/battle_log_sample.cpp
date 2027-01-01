@@ -5,6 +5,7 @@
 #include "hud/battle_log_internal.h"
 #include "hud/hud_internal.h"
 #include "hud/menus_draw.h"
+#include "hud/party_rows.h"
 #include "hud/snapshot.h"
 #include "hud/target_info.h"
 #include "ilc/bridge_abi.h"
@@ -893,7 +894,7 @@ uint32_t gather(game_reader& r, const hud_snapshot& snap, uint64_t now)
         o.seat = u.seat;
         o.flags = OBS_PRESENT;
         o.hp = u.hp;
-        o.hp_max = u.hp_max;
+        o.hp_max = party_rows::effective_max(u.hp_max, u.status_timed | u.status_lasting);
         o.status = u.status_timed | u.status_lasting;
         o.member = u.member;
         o.action_now = NO_ACTION;
@@ -924,7 +925,7 @@ uint32_t gather(game_reader& r, const hud_snapshot& snap, uint64_t now)
         o.flags = OBS_PRESENT;
         o.weakness = u.weakness;
         o.hp = u.hp;
-        o.hp_max = u.hp_max;
+        o.hp_max = party_rows::effective_max(u.hp_max, u.status_timed | u.status_lasting);
         o.status = u.status_timed | u.status_lasting;
         o.member = 0xFFFF;
         o.action_now = NO_ACTION;
@@ -980,7 +981,7 @@ uint32_t gather(game_reader& r, const hud_snapshot& snap, uint64_t now)
         o.flags = OBS_PRESENT;
         o.weakness = weakness;
         o.hp = hp;
-        o.hp_max = hp_max;
+        o.hp_max = party_rows::effective_max(hp_max, timed | lasting);
         o.status = timed | lasting;
         o.member = e.member;
         o.action_now = NO_ACTION;

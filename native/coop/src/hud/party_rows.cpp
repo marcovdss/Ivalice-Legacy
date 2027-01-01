@@ -566,6 +566,14 @@ bool row_anchor(uint8_t geometry, uint32_t index, uint32_t rows, anchor* out)
     return true;
 }
 
+uint32_t effective_max(uint32_t hp_max, uint32_t status)
+{
+    if ((status & STATUS_BUBBLE) == 0) {
+        return hp_max;
+    }
+    return hp_max > 0x7FFFFFFFu ? 0xFFFFFFFFu : 2u * hp_max;
+}
+
 bool low_hp(uint32_t hp, uint32_t hp_max, uint32_t status)
 {
     if (hp == 0 || (status & STATUS_KO) != 0) {
@@ -574,8 +582,7 @@ bool low_hp(uint32_t hp, uint32_t hp_max, uint32_t status)
     if ((status & STATUS_HP_CRITICAL) != 0) {
         return true;
     }
-    const uint64_t base = (status & STATUS_BUBBLE) != 0 ? 2ull * hp_max : hp_max;
-    return hp < base / 5;
+    return hp < effective_max(hp_max, status) / 5;
 }
 
 uint32_t glow_rgba(uint64_t now_ms)

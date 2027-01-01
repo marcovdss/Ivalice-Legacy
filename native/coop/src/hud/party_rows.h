@@ -56,6 +56,9 @@ constexpr uint32_t STATUS_DOOM = 6;
 constexpr uint32_t MAX_STATUS_ICONS = 2;  // room right of the native MP number
 constexpr uint32_t DIM_LAST_S = 5;        // a beneficial status dims in its last seconds
 
+// The most HP a unit with those statuses can have (0x300530).
+uint32_t effective_max(uint32_t hp_max, uint32_t status);
+
 // HP Critical (bit 29), or HP below max/5 (max doubled under Bubble). Never at 0 HP or KO.
 bool low_hp(uint32_t hp, uint32_t hp_max, uint32_t status);
 
