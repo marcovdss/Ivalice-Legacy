@@ -255,6 +255,23 @@ class HostTest(online.OnlineCase):
         net.send(0, 1, message, len(message), 0)
         time.sleep(0.3)
         self.assertLess(apart(host.do('seat', 1)['at'], place), 0.05, 'a place in another area')
+        host.do('world', 'visits')
+        host.do('world', 'nothing_loads')
+        host.do('world', 'screen', 2)
+        host.do('call', 'ILCT_OnlineForceField', 0)
+        far = [place[0] + 40, place[1], place[2]]
+        for k in range(8):
+            message = steer(told['visit'], 910000 + 50 * k, far, 0, 0)
+            net.send(0, 1, message, len(message), 0)
+            self.hear(net, told)
+            time.sleep(0.05)
+        self.assertIsNone(host.do('world', 'last_put'))
+        host.do('world', 'screen')
+        host.do('call', 'ILCT_OnlineForceField', 1)
+        self.until(host, [(net, told)], lambda: host.do('world', 'last_put'), 2)
+        _, at, *how = host.do('world', 'last_put')
+        self.assertLess(apart(at, far), 0.01, 'where they walked to meanwhile')
+        self.assertEqual(how, [0, 1])
 
     def test_somebody_silent_stands_still(self):
         host, told = self.playing(), {}

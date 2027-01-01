@@ -3345,6 +3345,23 @@
         "hits_in_text": 1
       },
       "purpose": "The speed keys, 0x239790(ecx = 1, 2 or 4). Online the press starts or joins a vote."
+    },
+    {
+      "id": "PW-01",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x3eb9a4",
+      "rva": "0x2cb9a4",
+      "length": 5,
+      "expected": "e8 f7 b1 e3 ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 83 ec 38 e8 ?? ?? ?? ?? 85 c0 0f 85 ?? ?? ?? ??",
+        "site_offset": 4,
+        "hits_in_text": 1
+      },
+      "purpose": "The eight timers 0x3eb9a0, the battle clock among them, ask 0x226ba0 here whether the game is paused (rax not 0: they stay). In a friend's game they stay while the host's world stands."
     }
   ]
 }

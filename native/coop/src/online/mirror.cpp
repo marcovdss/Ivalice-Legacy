@@ -42,6 +42,7 @@ struct local {
 };
 
 constexpr uint64_t PUT_AGAIN_MS = 500;
+constexpr uint64_t FOLLOWS_MS = 4000;    // the host has the character where this player is by then
 constexpr uint64_t BLOCKED_MS = 1500;    // far longer than the walk takes
 
 struct twin {
@@ -64,6 +65,7 @@ uint32_t g_here_count = 0;
 bool g_walking = false;     // the last step went through
 uintptr_t g_own = 0;
 trail g_trail;
+uint64_t g_follows_at = 0;   // from then on the host says where the own character is
 
 // The host's clock against this one, by the record that came fastest.
 struct {
@@ -295,10 +297,12 @@ void settle(twin& t, const scene_unit& u, const float* here, const mirror_calls&
 }
 
 // This player's own character: only put back when the host's game has it somewhere else for a while.
-void own_way(twin& t, const scene_unit& u, const float* here, bool anew, uint64_t now)
+// Not while the host's world stands: there it cannot follow.
+void own_way(twin& t, const scene_unit& u, const float* here, bool anew, bool stands, uint64_t now)
 {
-    g_trail = anew ? trail{} : g_trail;
-    t.goes = u.moved && astray(g_trail, u.move, here, now);
+    g_trail = anew || stands ? trail{} : g_trail;
+    g_follows_at = stands ? now + FOLLOWS_MS : g_follows_at;
+    t.goes = u.moved && now >= g_follows_at && astray(g_trail, u.move, here, now);
     t.way = {true, true, {u.move.at[0], u.move.at[1], u.move.at[2]}, u.move.heading, u.move.facing, 0};
     t.walk = {};
 }
@@ -311,6 +315,7 @@ void mirror_clear()
     g_walking = false;
     g_own = 0;
     g_trail = {};
+    g_follows_at = 0;
     g_clock = {};
 }
 
@@ -403,7 +408,7 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
             g_twins[i].goes = s.units[i].moved;
             if (own != NO_MEMBER && s.units[i].who.member == own) {
                 g_own = g_twins[i].actor;
-                own_way(g_twins[i], s.units[i], l->who.at, g_own != last, now);
+                own_way(g_twins[i], s.units[i], l->who.at, g_own != last, calls.stands, now);
             } else if (s.units[i].moved) {
                 const bool placed = g_twins[i].walk.placed;
                 move_entry theirs = s.units[i].move;

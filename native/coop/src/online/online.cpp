@@ -41,6 +41,7 @@
 #include "online/watch.h"
 #include "online/world_hold.h"
 #include "online/world_image.h"
+#include "online/world_runs.h"
 #include "online/world_start.h"
 #include "patch/patch_engine.h"
 #include "runtime/log.h"
@@ -66,6 +67,7 @@ constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint64_t FOES_TOLD_MS = 30000;
 constexpr uint64_t SETTLE_MS = 600;
+constexpr uint64_t CATCH_UP_MS = 1000;   // after a menu the party may be built anew first
 constexpr uint64_t BACK_MS = 1000;       // behind a menu of their own nobody sees the units of a friend's game, and none moves
 constexpr uint64_t FOES_WORSE_MS = 3000;
 constexpr uint32_t OUTBOX_BYTES = 16384;
@@ -173,7 +175,8 @@ uint8_t g_told_pace = 0;
 vote_state g_vote;                // host
 vote_record g_told_vote;
 bool g_voting = false;
-uint8_t g_still = STILL_NO;      // a friend's: why this world waits
+uint8_t g_still = STILL_NO;      // a friend's: why the host's world stands
+uint64_t g_catch_up = 0;         // the host's: until then the friends who walked on are put where they are
 uint64_t g_still_at = 0;
 bool g_still_told = false;
 bool g_stands = false;            // a friend's: this world is held
@@ -385,6 +388,8 @@ void close_session()
     g_leave = {};
     leave_clear();
     wait::hold_for_host(false);
+    clock_waits(false);
+    g_catch_up = 0;
     g_dirty = true;
 }
 
@@ -862,7 +867,7 @@ uint8_t phase_now()
 {
     const int32_t forced = __atomic_load_n(&g_forced_field, __ATOMIC_RELAXED);
     if (forced >= 0) {
-        return static_cast<uint8_t>(forced != 0 ? session::PHASE_FIELD : session::PHASE_MENU);
+        return static_cast<uint8_t>(forced == 2 ? session::PHASE_CUTSCENE : forced != 0 ? session::PHASE_FIELD : session::PHASE_MENU);
     }
     session::session_record s;
     return session::read(&s) ? s.phase : static_cast<uint8_t>(session::PHASE_STOPPED);
@@ -1039,6 +1044,13 @@ void tell_world(uint64_t now)
     }
     if (g_hosting && somebody) {
         const still_why why = why_still(r, phase_now());
+        if (why == STILL_NO && g_told_still > STILL_NO && !still_holds(static_cast<uint8_t>(g_told_still))) {
+            g_catch_up = now + CATCH_UP_MS;
+        }
+        if (now < g_catch_up && why == STILL_NO && !party_loads(r)) {
+            g_catch_up = 0;
+            friends_catch_up(r, calls_now().put_there, now);
+        }
         tell_still(why, pace_here(r));
         tell_film(r, why == STILL_TITLE);
         tell_leave(leaving());
@@ -1124,7 +1136,7 @@ void go_along(uint64_t now)
     g_dirty = g_dirty || visit_where() != before;
 }
 
-// The host's world stands still, so this one does, once everybody has had SETTLE_MS for their last steps. Who looks at it for longer reads why.
+// In a scene or a load this world stands with the host's, once everybody has had SETTLE_MS for their last steps. Otherwise only the foes do.
 void wait_with_host(bool shown, uint64_t now)
 {
     const uint8_t why = stands_with_host() ? g_scene.still : static_cast<uint8_t>(STILL_NO);
@@ -1140,8 +1152,9 @@ void wait_with_host(bool shown, uint64_t now)
         g_still_told = true;
         g_dirty = true;
     }
-    g_stands = why != STILL_NO && (g_stands || g_mirrored.astray == 0 || now - g_still_at >= SETTLE_MS);
+    g_stands = still_holds(why) && (g_stands || g_mirrored.astray == 0 || now - g_still_at >= SETTLE_MS);
     wait::hold_for_host(g_stands);
+    clock_waits(why != STILL_NO && !g_stands);
 }
 
 volatile uint32_t g_furthest = 0;   // both since the last line in the log

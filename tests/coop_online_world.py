@@ -300,6 +300,13 @@ class World:
     def puts(self, actor: int, at, home: int, always: int):
         self.put_there.append((actor, list(at.contents), home, always))
 
+    def nothing_loads(self):
+        """No party is being built."""
+        self.image.put_global(0x2EBF400, bytes(8))
+
+    def last_put(self):
+        return self.put_there[-1] if self.put_there else None
+
     def speed(self, mode: int | None = None) -> int:
         """The speed this game runs in: 0 normal, 1 x2, 2 x4."""
         if mode is not None:

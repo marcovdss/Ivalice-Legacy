@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <math.h>
 #include <string.h>
 
 #include "input/input_service.h"
@@ -16,6 +17,7 @@ namespace ilc::online {
 namespace {
 
 constexpr uint32_t SEATS = ILC_ACTIVE_SEATS_MAX;
+constexpr float TOO_LATE = 4.0f;         // metres: less is walked
 
 struct one_friend {
     uint32_t peer;          // 0 none
@@ -62,6 +64,38 @@ volatile uint32_t g_refused = 0;        // bit s
 
 place g_seen[SEATS];        // co-op thread
 walk_state g_walks[SEATS];
+
+struct late_ones {
+    session::game_reader& r;
+    place_fn put;
+    uint64_t now;
+    uint16_t layout[PARTY_LAYOUT];
+};
+
+void put_late(void* self, const unit_here& u)
+{
+    const late_ones& l = *static_cast<const late_ones*>(self);
+    unit_in_record who = {};
+    if (!who_is(l.r, u, l.layout, &who) || who.member == NO_MEMBER) {
+        return;
+    }
+    for (const one_friend& f : g_friends) {
+        if (f.peer == 0 || f.away || f.seat == NO_SEAT || !f.told || f.last.member != who.member) {
+            continue;
+        }
+        const place& p = g_places[f.seat];
+        move_entry here = {};
+        if (p.heard_ms == 0 || l.now - p.heard_ms > STEER_STALE_MS || !read_place(l.r, u.actor, &here)) {
+            continue;
+        }
+        const float x = p.at.at[0] - here.at[0];
+        const float z = p.at.at[2] - here.at[2];
+        if (sqrtf(x * x + z * z) > TOO_LATE) {
+            alignas(16) const float at[4] = {p.at.at[0], p.at.at[1], p.at.at[2], 1};
+            l.put(u.actor, at, 0, 1);
+        }
+    }
+}
 
 one_friend* find(uint32_t peer)
 {
@@ -330,6 +364,14 @@ void friend_dresses(uint32_t peer, const gear_record& r)
         refuse_wish(f->seat);
     }
     watch_gear_again(r.member);
+}
+
+void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now)
+{
+    late_ones l = {r, put, now, {}};
+    if (layout_here(r, l.layout)) {
+        each_unit(r, put_late, &l);
+    }
 }
 
 void friends_step(session::game_reader& reader, uint64_t now, tell_peer_fn tell, void* self)

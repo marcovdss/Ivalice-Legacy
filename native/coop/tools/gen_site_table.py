@@ -223,6 +223,7 @@ OPTIONAL_BY_DECISION = {
     'TM-01': "if another mod rewrote this point, the title keeps the game's own menu, and nothing else is refused",
     'MP-01': 'if another mod rewrote this point, L3 opens the map over the field as in the game, and nothing else is refused',
     **dict.fromkeys(('SP-01', 'SP-02'), 'if another mod rewrote this point, a press changes only the own speed, which the shared speed puts back, and nothing else is refused'),
+    'PW-01': "if another mod rewrote this call, a friend's statuses run on while the host is in a menu, and nothing else is refused",
     'FP-05': 'if another mod rewrote this call, two copies of the game on one PC shake the same controller, and nothing else is refused',
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '

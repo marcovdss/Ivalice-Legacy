@@ -57,6 +57,11 @@ still_why why_still(session::game_reader& r, uint8_t phase)
     }
 }
 
+bool still_holds(uint8_t why)
+{
+    return why == STILL_SCENE || why == STILL_LOADING || why == STILL_TITLE;
+}
+
 const char* about_still(uint8_t why)
 {
     switch (why) {

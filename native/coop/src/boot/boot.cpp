@@ -19,6 +19,7 @@
 #include "online/world_hold.h"
 #include "online/puppets.h"
 #include "online/vote.h"
+#include "online/world_runs.h"
 #include "online/world_start.h"
 #include "patch/patch_engine.h"
 #include "runtime/diag.h"
@@ -810,6 +811,7 @@ bool run_steps()
     online::save_lock_attach(g_host.image_base);
     online::world_hold_attach(g_host.image_base);
     online::world_start_attach(g_host.image_base);
+    online::world_runs_attach(g_host.image_base);
     online::puppets_attach(g_host.image_base);
     online::vote_attach(g_host.image_base);
     online::field_map_off();

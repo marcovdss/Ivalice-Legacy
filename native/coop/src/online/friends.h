@@ -13,6 +13,9 @@ constexpr uint64_t STEER_STALE_MS = 500;   // a friend not heard for this long s
 constexpr uint64_t SEAT_AGAIN_MS = 500;    // how often a free seat is looked for
 constexpr uint64_t WISH_KEPT_MS = 400;     // a wish the menus could not take by then is refused
 
+// Body, actor and navigation at once. `at`: four floats, aligned.
+using place_fn = void (*)(uintptr_t actor, const float* at, int32_t home, int32_t always);
+
 // False while the message cannot leave; it is told again then.
 using tell_peer_fn = bool (*)(void* self, uint32_t peer, const record& r);
 
@@ -27,6 +30,8 @@ void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t
 // Their own character's gear, and with the second right everybody's.
 void friend_dresses(uint32_t peer, const gear_record& r);
 void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now);
+// The host's world stood while they walked on: whoever is far from their character gets it at once.
+void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now);
 void friends_step(session::game_reader& r, uint64_t now, tell_peer_fn tell, void* self);
 
 // The first guest seat nobody has a pad for, else one whose pad is off, else 0. Bit s = seat s.

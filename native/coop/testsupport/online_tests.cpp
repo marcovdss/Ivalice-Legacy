@@ -39,6 +39,7 @@
 #include "online/watch.h"
 #include "online/world_hold.h"
 #include "online/world_image.h"
+#include "online/world_runs.h"
 #include "online/world_start.h"
 #include "overlay/states.h"
 #include "patch/patch_engine.h"
@@ -295,6 +296,8 @@ uint32_t ILCT_VoteTold(const online::vote_state* v, uint32_t players)
     const online::vote_record r = online::vote_told(*v, players);
     return static_cast<uint32_t>(r.pace) | static_cast<uint32_t>(r.yes) << 8 | static_cast<uint32_t>(r.needed) << 16;
 }
+int32_t ILCT_ClockWaits(void) { return online::clock_waiting() ? 1 : 0; }
+void ILCT_WorldRunsAttach(uint64_t image_base) { online::world_runs_attach(static_cast<uintptr_t>(image_base)); }
 void ILCT_VoteAttach(uint64_t image_base) { online::vote_attach(static_cast<uintptr_t>(image_base)); }
 void ILCT_VoteListen(uint32_t on) { online::vote_listen(on != 0); }
 void ILCT_FieldMapOff(void) { online::field_map_off(); }
