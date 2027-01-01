@@ -996,6 +996,10 @@ class ProficiencyWritTest(unittest.TestCase):
           assert(R3.register() and tick)
           handlers.load('C:/saves/LEGCY_000', {schema = 1, campaign = 'LEGCY_000', claimedRank = 1})
           keys[0x81F0] = true
+          local pack = bpack
+          bpack = {section13 = {}}
+          tick(); assert(#assembled == 0)                                    -- no item table yet: try again
+          bpack = pack
           tick()
           assert(#assembled == 2 and type(assembled[1]) == 'table' and assembled[2] == 0x29266C)  -- block, then site
           assert(logged('gear text hook installed (3 items)'))                                   -- dagger, body armour, helmet

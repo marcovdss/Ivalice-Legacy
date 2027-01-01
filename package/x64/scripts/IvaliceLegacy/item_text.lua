@@ -58,6 +58,12 @@ M.ICON_SITES = {
   {at = 0x002AE123, was = {0x41, 0xB9, 0x02, 0x00, 0x00, 0x00}, to = 'legacy_icon_message'},
   {at = 0x002B1815, was = {0x41, 0xB9, 0x02, 0x00, 0x00, 0x00}, to = 'legacy_icon_line'}}
 
+-- Code the loader refuses raises or comes back as 0.
+local function assembled(code, where)
+  local ok, at = pcall(memory.assemble, code, where)
+  return ok and at ~= 0
+end
+
 local function byteAt(raw, i) return type(raw) == 'string' and raw:byte(i) or type(raw) == 'table' and raw[i] or nil end
 
 function M.installIcons()
@@ -69,12 +75,11 @@ function M.installIcons()
     end
     names[i] = site.to
   end
-  local ok, err = pcall(memory.assemble, M.ICON_CODE, names)
+  local ok = assembled(M.ICON_CODE, names)
   for _, site in ipairs(M.ICON_SITES) do
-    if not ok then return false, tostring(err) end
-    ok, err = pcall(memory.assemble, ('jmp %%%s%%\nnop %d'):format(site.to, #site.was - 5), site.at)
+    ok = ok and assembled(('jmp %%%s%%\nnop %d'):format(site.to, #site.was - 5), site.at)
   end
-  return ok, not ok and tostring(err) or nil
+  return ok, not ok and 'code refused' or nil
 end
 
 -- Without `statuses` a status keeps its name and has no picture.

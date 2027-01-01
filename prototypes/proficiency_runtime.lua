@@ -632,24 +632,23 @@ local function installGear()
     log('gear text not installed: unexpected code at 0x29266C (another mod patches it?)')
     return false
   end
+  -- One stage byte per equipment row; zero keeps the original description.
+  local stages, count = {}, 0
+  if type(bpack) == 'table' then
+    for i = 0, 0x3FF do
+      local ok, category = pcall(function() local r = bpack.section13[i]; return r and r.category end)
+      if not ok or type(category) ~= 'number' then break end
+      stages[i] = R.gearStage(category)
+      count = count + (stages[i] and 1 or 0)
+    end
+  end
+  if count == 0 then return false end  -- the game's tables are not loaded yet: the next tick tries again
   local bits = memory.alloc(0x400)
   local table_ = memory.alloc(0x40 * 3 * 8)
   local buffer = memory.alloc(0x800)
   memory.writeArray(bits, {string.rep('\0', 0x400):byte(1, -1)})
   memory.writeArray(table_, {string.rep('\0', 0x40 * 3 * 8):byte(1, -1)})
-  -- One stage byte per equipment row; zero keeps the original description.
-  local count = 0
-  if type(bpack) == 'table' then
-    for i = 0, 0x3FF do
-      local ok, category = pcall(function() local r = bpack.section13[i]; return r and r.category end)
-      if not ok or type(category) ~= 'number' then break end
-      local stage = R.gearStage(category)
-      if stage then
-        memory.u8[bits + i] = stage
-        count = count + 1
-      end
-    end
-  end
+  for i, stage in pairs(stages) do memory.u8[bits + i] = stage end
   -- The site is patched only once the block and its data are in place.
   local ok, err = pcall(memory.assemble, GEAR_CODE, GEAR_SYMBOLS)
   local slots = ok and {memory.getSymbol('legacy_prof_bits'), memory.getSymbol('legacy_prof_table'),

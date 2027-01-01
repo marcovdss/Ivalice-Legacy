@@ -28,7 +28,7 @@ MEMORY = '''
     alloc = function(size) local at = ends; ends = ends + size; return at end,
     readArray = function(at, count) local t = {} for i = 1, count do t[i] = mem[at + i - 1] or 0 end return t end,
     writeArray = function(at, bytes) for i = 1, #bytes do mem[at + i - 1] = bytes[i] end end,
-    assemble = function(code, where) ASSEMBLED[#ASSEMBLED + 1] = {code, where} end}
+    assemble = function(code, where) ASSEMBLED[#ASSEMBLED + 1] = {code, where}; return REFUSED and 0 or 1 end}
   message = {convert = function(s) return s end}
   function say(s) LOG[#LOG + 1] = s end
   function text(at) local t = {} while (mem[at] or 0) ~= 0 do t[#t + 1] = string.char(mem[at]); at = at + 1 end return table.concat(t) end
@@ -112,6 +112,13 @@ class ShowingTest(unittest.TestCase):
         self.assertNotIn('{icon', self.shown(rows, 0x11FF))
         self.assertIn('Sap', self.shown(rows, 0x11FF))
         self.assertIn('{icon:10}', self.shown(rows, 0x3010))
+
+    def test_refused_code_touches_no_site(self):
+        self.globals.REFUSED = True
+        rows, _, log = self.start()
+        self.assertEqual(len(self.globals.ASSEMBLED), 1)
+        self.assertIn('no status pictures', log[0])
+        self.assertNotIn('{icon', self.shown(rows, 0x11FF))
 
     def test_every_icon_the_writer_uses_exists(self):
         icons = self.module.icons(True)
