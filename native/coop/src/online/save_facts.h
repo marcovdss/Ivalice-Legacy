@@ -66,7 +66,7 @@ constexpr uintptr_t SETTLE_IMAGE = 0x584210;   // VA
 constexpr uintptr_t START_WORLD = 0x36FCC0;    // VA
 constexpr uintptr_t END_SCRIPTS = 0x26B8E0;    // VA
 constexpr uintptr_t FROM_A_SAVE = 0x209AC10;   // VA: u32, 1 keeps the script flags (0x268320)
-constexpr uintptr_t STORE_EXPLORED = 0x3C60F0; // VA: the explored squares in use go into the image, as when the main menu opens
+constexpr uintptr_t STORE_EXPLORED = 0x3C8670; // VA: the explored squares in use go to their own area in the image, also while a jump waits
 constexpr uintptr_t MAP_IN_USE = 0x2B45A00;    // VA: u32, bit 0: the end of the area stores them too (0x3C5E50)
 // The same from the title, in the order of its load list and of its new game (0x582540, 0x280140, 0x394130).
 constexpr uintptr_t START_PARTY = 0x233C10;    // VA

@@ -21,7 +21,7 @@ struct visit_calls {
     void (*go_to_area)();
     void (*use_settings)();
     void (*to_title)();
-    void (*store_explored)();                                                // 0x3C60F0
+    void (*store_explored)();                                                // 0x3C8670
 };
 visit_calls visit_calls_at(uintptr_t image_base);
 

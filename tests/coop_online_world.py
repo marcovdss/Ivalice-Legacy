@@ -285,7 +285,7 @@ class World:
         self.image.put_global(MAP_IN_USE, struct.pack('<I', 7))
 
     def stores(self):
-        """0x3C60F0, with a fixed place for the area's squares."""
+        """0x3C8670, with a fixed place for the area's squares."""
         self.image.put_global(WORKING + EXPLORED, ctypes.string_at(self.image.va(SQUARES), 32))
 
     def area_ends(self):
