@@ -1032,6 +1032,9 @@ class WorldSampleTest(ImageCase):
         self.assertEqual(self.sample().chocobo, 1)
         self.world.control_enabled(False)
         self.assertEqual(self.sample().control_enabled, 0)
+        for n, control, runs, expected in ((2, True, True, 0), (0, True, True, 1), (1, False, True, 0), (1, False, False, 1), (4, False, True, 0)):
+            self.world.script_set(n, control, runs)
+            self.assertEqual(self.sample().control_enabled, expected, 'any running set can take it')
 
     def test_missing_or_unreadable_roots(self):
         self.world.roots(False)

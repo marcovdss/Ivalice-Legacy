@@ -63,6 +63,23 @@ bool area_is_town(game_reader& r, uint32_t location, bool* ok)
     return (entry & 1u) != 0;
 }
 
+bool control_here(game_reader& r, uint8_t* on)
+{
+    *on = 1;
+    for (uint32_t i = 0; i < SCRIPT_SET_COUNT; ++i) {
+        const uintptr_t set = r.global(SCRIPT_SETS + i * SCRIPT_SET_SIZE);
+        uint8_t flags = 0;
+        uint8_t control = 0;
+        if (!r.u8(set + SET_FLAGS, &flags) || !r.u8(set + SET_CONTROL, &control)) {
+            return false;
+        }
+        if ((flags & 1) != 0 && control == 0) {
+            *on = 0;
+        }
+    }
+    return true;
+}
+
 void clear_world(world_sample* out)
 {
     out->roots = 0;
@@ -102,9 +119,9 @@ void sample_world(game_reader& r, world_sample* out)
 
     uintptr_t battle = 0;
     uintptr_t location = 0;
-    uintptr_t control = 0;
+    uintptr_t scripts = 0;
     if (!r.ptr(r.global(BATTLE_STATE_PTR), &battle) || !r.ptr(r.global(LOCATION_PTR), &location) ||
-        !r.ptr(r.global(CONTROL_PTR), &control) || battle == 0 || location == 0 || control == 0) {
+        !r.ptr(r.global(SCRIPT_CONTEXT_PTR), &scripts) || battle == 0 || location == 0 || scripts == 0) {
         return;
     }
     uint32_t mode = 0;
@@ -114,7 +131,7 @@ void sample_world(game_reader& r, world_sample* out)
     bool ok = r.read(battle + LAYOUT_TABLE + LAYOUT_CURRENT * LAYOUT_STRIDE, s.current, sizeof(s.current)) &&
               r.read(battle + LAYOUT_TABLE + LAYOUT_UI * LAYOUT_STRIDE, s.ui, sizeof(s.ui)) &&
               r.u32(battle + LEADER_MEMBER, &s.leader) && r.u32(location + LOCATION_CURRENT, &s.location_current) &&
-              r.u32(location + LOCATION_UI, &s.location_ui) && r.u8(control + CONTROL_ENABLED, &s.control_enabled);
+              r.u32(location + LOCATION_UI, &s.location_ui) && control_here(r, &s.control_enabled);
     uint8_t flags = 0;
     ok = ok && r.u8(location + LOCATION_FLAGS, &flags);
     if (!ok) {
@@ -128,7 +145,6 @@ void sample_world(game_reader& r, world_sample* out)
         }
     }
     s.roots = 1;
-    s.control_enabled = s.control_enabled != 0 ? 1 : 0;
     s.town = town ? 1 : 0;
     s.chocobo = chocobo ? 1 : 0;
     s.location_read = 1;

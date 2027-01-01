@@ -22,9 +22,13 @@ constexpr uint32_t MEMBER_RECORDS = 0x08;            // battle state + 0x08 + id
 constexpr uint32_t MEMBER_RECORD_SIZE = 0x1C8;
 constexpr uint32_t MEMBER_IDS = 0x28;
 
-// Cutscenes and scripted dialogue clear it.
-constexpr uintptr_t CONTROL_PTR = 0x2099D70;        // VA
-constexpr uint32_t CONTROL_ENABLED = 0x14;          // u8
+constexpr uintptr_t SCRIPT_CONTEXT_PTR = 0x2099D70; // VA: the script set at work, 0 before the first area
+// The area's scripts, an event file's and the like. A scene takes the control away in its own set only (0x265720 asks all).
+constexpr uintptr_t SCRIPT_SETS = 0x2098E10;        // VA
+constexpr uint32_t SCRIPT_SET_SIZE = 0x288;
+constexpr uint32_t SCRIPT_SET_COUNT = 5;
+constexpr uint32_t SET_FLAGS = 0x10;                // u8; bit 0 = it runs
+constexpr uint32_t SET_CONTROL = 0x14;              // u8; 0 = it took the control away
 
 constexpr uintptr_t COMMAND_ACTOR = 0x2092730;      // VA: u32, non-zero while a command menu has an actor
 constexpr uintptr_t COMMAND_FLAG = 0x2092734;       // VA: u32, 1 while that menu is open

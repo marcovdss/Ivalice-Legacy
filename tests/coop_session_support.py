@@ -15,7 +15,8 @@ IMAGE_VA = 0x120000
 IMAGE_SIZE = 0x2F76000
 
 # Game structure facts (the same numbers the module reads; see the module's game facts header).
-BATTLE_PTR, CONTROL_PTR, COMMAND_ACTOR, COMMAND_FLAG = 0x2EBF190, 0x2099D70, 0x2092730, 0x2092734
+BATTLE_PTR, SCRIPT_CONTEXT_PTR, COMMAND_ACTOR, COMMAND_FLAG = 0x2EBF190, 0x2099D70, 0x2092730, 0x2092734
+SCRIPT_SETS, SCRIPT_SET_SIZE = 0x2098E10, 0x288
 LOCATION_PTR, AREA_TABLE_PTR, UI_MANAGER_PTR, ACTOR_MANAGER_PTR = 0x2092758, 0x2ADD100, 0x209BE80, 0x2098E18
 FOLLOW_LIST_PRIMARY, FOLLOW_LIST_SECONDARY = 0x1E09350, 0x1EEC3C0
 PARTY_CLASS, KO_CLASS, LEADER_CLASS = 0x00100000, 0x00200000, 0x00500000
@@ -333,7 +334,7 @@ class GameWorld:
         self.img = img
         self.battle = img.alloc(0x6000, page=True)
         self.location = img.alloc(0x2000, page=True)
-        self.control = img.alloc(PAGE, page=True)
+        self.scripts = img.alloc(PAGE, page=True)
         self.ui = img.alloc(0x12000, page=True)
         self.modal_object = img.alloc(0x2000, page=True)
         self.areas = img.alloc(0x2000, page=True)
@@ -357,7 +358,7 @@ class GameWorld:
     def roots(self, present: bool):
         self.img.put_global(BATTLE_PTR, struct.pack('<Q', self.battle if present else 0))
         self.img.put_global(LOCATION_PTR, struct.pack('<Q', self.location if present else 0))
-        self.img.put_global(CONTROL_PTR, struct.pack('<Q', self.control if present else 0))
+        self.img.put_global(SCRIPT_CONTEXT_PTR, struct.pack('<Q', self.scripts if present else 0))
 
     def layout(self, current, ui=None):
         ui = current if ui is None else ui
@@ -373,7 +374,10 @@ class GameWorld:
         self.img.p32(self.location + 0x125C, current if ui is None else ui)
 
     def control_enabled(self, on: bool):
-        self.img.p8(self.control + 0x14, 1 if on else 0)
+        self.script_set(0, control=on)
+
+    def script_set(self, n: int, control: bool, runs: bool = True):
+        self.img.put_global(SCRIPT_SETS + n * SCRIPT_SET_SIZE + 0x10, bytes((1 if runs else 0, 0, 0, 0, 1 if control else 0)))
 
     def menu(self, open_: bool):
         self.img.put_global(COMMAND_ACTOR, struct.pack('<II', 0x00200013 if open_ else 0, 1 if open_ else 0))
