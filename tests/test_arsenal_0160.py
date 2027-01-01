@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 from ivalice_legacy import equipment as eq
 
 RECIPE = json.loads((ROOT / 'patches/arsenal_0160.json').read_text(encoding='utf-8'))
-SECTION_013_0160 = '7adb8cb5528441144adbf2e16080a84de3f59cedd6b2969542a88c0c89f97155'
+SECTION_013_0160 = '04cf6200f4fc4073c5d166a5748482dd48349bb07841153a60fefdf9afa54120'
 ITEMS = {i['contentId']: i for i in RECIPE['items']}
 BLOCKS = {b['attributeIndex']: b for b in RECIPE['attributes']}
 CLAYMORE, ULTIMA_BLADE, GENJI_GLOVES, HERMES, PIXIE, ELMDORE_FANG, MIRACLE_SHOES = 4114, 4118, 4452, 4473, 4476, 4464, 4477

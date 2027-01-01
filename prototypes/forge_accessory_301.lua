@@ -1,4 +1,4 @@
--- Forge 301 (Damage Spikes): Reflect Bracers (4448) return a fifth of the damage a party wearer takes, not the native twentieth.
+-- Forge 301 (Damage Spikes): Thorned Bracers (4448) return a fifth of the damage a party wearer takes, not the native twentieth.
 -- Every other Damage Spikes holder, foes included, keeps the Forge function, and so does a unit that cannot be read.
 local N = 301
 local original = assert(loadfile('scripts/TheInsurgentsForge/functions/' .. N .. '.lua', 't', _ENV))()

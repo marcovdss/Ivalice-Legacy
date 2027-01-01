@@ -171,7 +171,7 @@ class EquipmentTest(unittest.TestCase):
 
 
 BATTLE_HARNESS, COUNTER_AUGMENT = 4471, 6
-# Zephyr Collar (native Jade Collar): Attack Boost replaces Anti-Libra, which no foe's Libra ever reads.
+# Jade Collar: Attack Boost replaces Anti-Libra, which no foe's Libra ever reads.
 ZEPHYR_COLLAR, EVASION_BOOST, ANTI_LIBRA, ATTACK_BOOST = 4458, 4, 41, 49
 
 
@@ -293,8 +293,6 @@ class ArsenalRecipeTest(unittest.TestCase):
         others = [i['set']['augment'][1] for c, i in rows.items() if 'augment' in i['set'] and c != ZEPHYR_COLLAR]
         self.assertNotIn(ATTACK_BOOST, others)
         self.assertNotIn(ANTI_LIBRA, others)
-        names = {n['contentId']: n['replacement'] for n in patch['equipmentNames']['changes']}
-        self.assertEqual(names[ZEPHYR_COLLAR], 'Zephyr Collar')
 
     def test_no_price_changes_beyond_hornito(self):
         import json

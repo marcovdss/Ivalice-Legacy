@@ -1,4 +1,4 @@
--- Forge 231 (Reflect): Rubicante Ring (4437) arms its Spellcatcher when a foe's spell bounces off a party wearer (outcome 8).
+-- Forge 231 (Reflect): Echo Ring (4437) arms its Spellcatcher when a foe's spell bounces off a party wearer (outcome 8).
 -- Forge 231 has no caster check, so an ally's heal bouncing off also sets outcome 8; the runtime arms nothing for it.
 local N = 231
 local original = assert(loadfile('scripts/TheInsurgentsForge/functions/' .. N .. '.lua', 't', _ENV))()

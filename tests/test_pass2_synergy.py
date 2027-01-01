@@ -690,7 +690,7 @@ class Pass2SynergyTests(unittest.TestCase):
         check('D3: the hybrid ailing test reads Broken (hits and reactions); two ailments still need two real ones',
               got[9] is True and got[10] is False and got[11] is False and got[12] is True and got[13] is False and got[14] is True)
 
-        # ---- Hyper Wrist reads what an ally did
+        # ---- Hunter's Armlet reads what an ally did
         got = world().execute(r'''
           PARTY_IDS = {1, 2}
           installFamily()
@@ -736,10 +736,10 @@ class Pass2SynergyTests(unittest.TestCase):
           local ail = foeAt(907, {charge = 20000, required = 30000, status = {poison = true}})
           return ctl, allyBroken, ownBroken, noBy, allyStag, ownStag, notYet
         ''')
-        check('D3 control: Hyper Wrist does nothing on a foe nobody weakened', got[0] is None)
-        check('D3: Hyper Wrist fires (10% faster) on a foe an ally Broke', got[1] is not None and abs(got[1] - 0.10) < 1e-9)
+        check('D3 control: Hunter\'s Armlet does nothing on a foe nobody weakened', got[0] is None)
+        check('D3: Hunter\'s Armlet fires (10% faster) on a foe an ally Broke', got[1] is not None and abs(got[1] - 0.10) < 1e-9)
         check('D3 control: the wearer\'s own Broken, and a Broken with nobody recorded, do not count', got[2] is None and got[3] is None)
-        check('D2: Hyper Wrist fires on a foe an ally Staggered, not on one the wearer Staggered, not on one with budget left',
+        check('D2: Hunter\'s Armlet fires on a foe an ally Staggered, not on one the wearer Staggered, not on one with budget left',
               got[4] is not None and abs(got[4] - 0.10) < 1e-9 and got[5] is None and got[6] is None)
 
         # ---- the hybrid conditions and stages

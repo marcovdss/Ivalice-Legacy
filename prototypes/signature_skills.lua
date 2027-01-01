@@ -49,7 +49,7 @@ S.GEAR = {
   [0x10D5] = {wait = 12 * SECOND},             -- Genji Shield
   [0x10B1] = {refund = true},                  -- Great Trango
   [0x108A] = {adds = {full = true}},           -- Staff of the Magi
-  [0x115F] = {adds = {staggerFoe = true}},     -- Rancor Bracelet
+  [0x115F] = {adds = {staggerFoe = true}},     -- Breaker's Armlet
   [0x1041] = {adds = {breaks = true}},         -- Whale Whisker
   [0x10D8] = {adds = {strip = true}},          -- Demon Shield
   [0x1061] = {adds = {splash = 0.5}},          -- Fomalhaut

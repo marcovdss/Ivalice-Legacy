@@ -1,4 +1,4 @@
--- Forge 94 (weather and terrain): Barbariccia Ring (4438). Forge 94 ignores weather and terrain for any Weatherproof
+-- Forge 94 (weather and terrain): Tempest Ring (4438). Forge 94 ignores weather and terrain for any Weatherproof
 -- caster or target, so a wearer's bonuses (x1.2) are applied after it, without the penalties (x0.5).
 local N = 94
 local original = assert(loadfile('scripts/TheInsurgentsForge/functions/' .. N .. '.lua', 't', _ENV))()

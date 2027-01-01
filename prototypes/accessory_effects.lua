@@ -13,11 +13,11 @@ local h = 0.5
 A.STAGES = {
   -- Hermes Sandals: a full-length Haste at the start of each fight unless already Hasted.
   [4473] = {{'fightStart', nil, {{'self', 'haste', 1, fresh = true}}}},
-  -- Elmdore Fang: once per attack; combo follow-ups and other foes of a sweep do not count.
+  -- Leech Sash: once per attack; combo follow-ups and other foes of a sweep do not count.
   [4464] = {{'hit', {'sapOrPoison', 'notComboFollow', 'oncePerSwing'}, {{'heal', 3}}}},
-  -- Hyper Wrist, Opportunist: your hit on a foe holding an ailment an ally landed, or a foe an ally Broke or Staggered.
+  -- Hunter's Armlet, Opportunist: your hit on a foe holding an ailment an ally landed, or a foe an ally Broke or Staggered.
   [4444] = {{'hit', {'allyAilment'}, {{'quick', 10}}}},
-  -- Braver Gloves, Rescue: a foe's physical hit drops an ally to critical HP.
+  -- Rescuer's Gloves, Rescue: a foe's physical hit drops an ally to critical HP.
   [4451] = {{'ally', nil, {{'quick', 25}}}},
   -- Nishijin Belt, Burst: your damage spell on the element another member hit that foe with in the last 5 s.
   [4469] = {{'magick', {'allyElement'}, {{'dmg', 20}}}},
@@ -27,7 +27,7 @@ A.STAGES = {
   [4474] = {{'hit', {'oiled', 'firstOnOil'}, {{'foe', 'slow', h}}}},
   -- Cameo Belt: shots that never roll a dodge (formula 26 crossbows, guns) leave the mark (Forge 34).
   [4468] = {{'hit', {'comboOrCrit'}, {{'mark'}}}},
-  -- Rubicante Ring, Spellcatcher: a foe's spell you bounce with Reflect powers your next damage spell within 10 s.
+  -- Echo Ring, Spellcatcher: a foe's spell you bounce with Reflect powers your next damage spell within 10 s.
   [4437] = {{'reflected', nil, {{'dmgNext', 25, 10}}}},
 }
 A.ELEMENT_WINDOW = 5000000  -- microseconds: Burst reads an ally's element hit up to 5 s old

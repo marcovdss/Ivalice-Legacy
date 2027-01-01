@@ -289,12 +289,12 @@ new item.
   Protect or Shell from a Broken foe exactly as it does from an ailing one. Broken also counts wherever a line asks
   for "a foe with an ailment": Hunter Pursuit I and its Haste on a kill, every hybrid stage that reads "a foe with an
   ailment" (its text says "a foe ailing or Broken"; it counts as one ailment, so "2+ ailments" still needs real ones)
-  and Hyper Wrist. It is not a status: Contagion's spread and Pursuit II's timer restarts ignore it, and so does the
+  and Hunter's Armlet. It is not a status: Contagion's spread and Pursuit II's timer restarts ignore it, and so does the
   "Foe: any ailment" gambit, which reads only the game's own statuses. It lives in the script only, is forgotten on
   load, new game and map change, and belongs to one foe (a later foe at the same memory address does not inherit it).
 - **Staggered.** A foe whose charge push-back budget for its current turn is used up (25%, or 12.5% for bosses, marks
   and rare game; the budget itself did not change) is Staggered until it acts. Sunder dents twice as deep on a
-  Staggered foe (the floor stays at half), Hyper Wrist fires on a foe an ally Staggered, and three hybrid stages read it
+  Staggered foe (the floor stays at half), Hunter's Armlet fires on a foe an ally Staggered, and three hybrid stages read it
   and no longer push on their own: Chaplain Last Rites II (heals the most hurt ally and adds damage), Artillerist
   Barrage II (returns MP) and Ki Gunner Hex Round III (a counter on a Staggered foe). Engineer Field Kit I does not read it
   (see "Field Kit pays on any ailment" below). A Time Mage's Detonate writes it too: on a foe Stop cannot land on, a
@@ -490,7 +490,7 @@ class skills of their wearer. The item's own text says what. Some are also sold 
 | Jade Gown | Wood Toad | The same, as Water |
 | Holy Lance | Anubys | The same, as Holy |
 | Gaia Gear | Myath | The same, as Earth |
-| Rancor Bracelet | Anchag | Staggers the foe |
+| Breaker's Armlet | Anchag | Staggers the foe |
 | Staff of the Magi | Ishteen | The skill's statuses last their full time |
 | Genji Shield | Biding Mantis | The chain waits 12 seconds for the next skill instead of 8 |
 | Demon Shield | Arioch | Removes the foe's buffs |
@@ -627,24 +627,24 @@ the reverse; light armour sits between. 103 pieces carry their side of the trade
 native and its helm magick resist 38% below; light stays a few points either side of native; mystic body defence
 sits 38% below native and its helm magick resist 20% above.
 
-**Accessory identities.** Accessories are each character's wildcard edge: offence, defence or utility. Their
-identities draw on established overhauls where that adds a new answer, and never copy a job's signature passive.
+**Accessory identities.** Accessories are each character's wildcard edge: offence, defence or utility. None
+of them copies a job's signature passive. A few ideas come from The Planetary Age; the names and numbers are our own.
 Renamed accessories rename the copies you already own. Prices and locations are unchanged.
 
 **Accessories that read the shared states.** Cameo Belt's Spotter marks a foe on a combo follow-up or a critical hit,
-not on any hit: the next attack on it by another member that rolls a dodge cannot be dodged. Hyper Wrist's
+not on any hit: the next attack on it by another member that rolls a dodge cannot be dodged. Hunter's Armlet's
 Opportunist quickens your next action by 10% when you hit a foe an ally afflicted, Broke or Staggered; the
 wearer's own cuts do not count. Nishijin Belt keeps reading the element another member just used.
 
 **House rules for accessories.** A worn status counts everywhere the game asks for it: no accessory hides
-its status from a job or hybrid (the Hermes and Pixie guards are gone). An accessory grants a status at most once per
+its status from a job or hybrid (the Hermes Sandals and Winged Boots guards are gone). An accessory grants a status at most once per
 fight, never refreshes it, and never grants Bravery. No accessory harms or debuffs its own wearer, whatever the role.
 Five items changed on those rules: **Hermes Sandals** no longer wear Haste and instead give a real, full-length Haste at the
-start of each fight (a fight is 30 seconds without touching a foe; skipped while already Hasted). **Pixie Shoes** keep
+start of each fight (a fight is 30 seconds without touching a foe; skipped while already Hasted). **Winged Boots** keep
 Float, which now counts for Highwind, and the wearer is weak to Wind. **Genji Gloves** are the vanilla Combo Boost again
-(combo chance x 1.8 instead of x 0.7); the Double Edged recoil is gone. **Elmdore Fang** loses its auto-Sap and instead
+(combo chance x 1.8 instead of x 0.7); the Double Edged recoil is gone. **Leech Sash** loses its auto-Sap and instead
 heals the wearer 3% of max HP for each attack landed on a Sapped or Poisoned foe (once per attack; combo follow-ups do not
-count); absorbing Dark and weakness to Holy stay. **Miracle Shoes** keep Protect and Shell and lose the Slow. **Ensanguined Shield** keeps evade 60 and no magick evade and loses its Equip Poison and Slow.
+count); absorbing Dark and weakness to Holy stay. **Blessed Boots** keep Protect and Shell and lose the Slow. **Ensanguined Shield** keeps evade 60 and no magick evade and loses its Equip Poison and Slow.
 
 
 **Battle Harness.** The Battle Harness gives the Counter augment again, with Strength +2, and no longer
@@ -854,7 +854,7 @@ A King's best drop is still guaranteed, and its rare steal also fills the common
 - **Bazaar.** Selling the spoils of a region's Kings (usually three) unlocks a repeatable recipe for that region's
   pieces. These recipes replace consumable bundles and one early armour recipe.
 - **Strongest pieces.** Eighteen of them are never part of a recipe, so a King gives them only on that first kill, for
-  example Hermes Sandals, Masamune and Miracle Shoes.
+  example Hermes Sandals, Masamune and Blessed Boots.
 - **Bosses.** Nineteen bosses that gave only items or loot also drop a piece of gear the first time you beat them.
 - **Class skills.** Nineteen of these pieces change the class skills of whoever wears them ([list](#class-skills-and-chains)).
 
@@ -885,20 +885,20 @@ Rift Feral Retriever. Every early slot they leave keeps a weapon of its own tier
 
 **Early elemental tools.** From the Estersand to the Tomb of Raithwall, 21 chests that only held one kind of item can also
 hold a Fang or a mote, matched to what the foes nearby fear. A few steals that gave a handful of gil give one too, and the
-Leviathan's Mastiffs can drop a Lightning Fang. Any job can throw them, so many of the first big moves can be broken without magick.
+Leviathan's Mastiffs can drop a Soleil Fang. Any job can throw them, so many of the first big moves can be broken without magick.
 
 **Gaia Fang.** A fourth Fang, for foes that fear Earth. Anyone can throw it, it hits as hard as the other three and costs
 200 gil. The Nomads of the Giza Plains, Burrogh in the Barheim Passage, Migelo's Sundries and Dyce in the Sandseas sell it.
 
 **Bazaar and finds for the fight ahead.** Six Bazaar recipes that only repeated the shops now add something for the next
-fights: Holy, Dispel and Dark Motes, Soleil Fangs, Sapping Bolts or Stink Bombs. The four with motes and Fangs can be
+fights: Holy and Dispel Motes, Soleil and Lightning Fangs, Sapping Bolts or Stink Bombs. The four with motes and Fangs can be
 bought again whenever you sell the loot again. Eight one-time chests, from the Royal Palace to the Phon Coast, hold a
 Fang or a mote for a foe nearby, and two chests on the Ozmone Plain can hold an Aero Mote for the Elder Wyrm.
 
 **Finds for the second half.** From the Tchita Uplands to the Bahamut, chests that repeated a Potion or a Knot of Rust can
 now hold what the next fight fears: Dispel Motes in Old Archades for Draklor, Aero Motes in the Feywood for Rafflesia,
-Lightning Fangs on the way to Hydro, a Gaia Fang and an Aquara Mote below Fenrir. Nine one-time chests with cheap old gear
-do the same, Judges and Mastiffs carry a Dispel Mote or a Lightning Fang, and a few steals that gave a handful of gil give a
+Holy Motes on the way to Hydro, Gaia Fangs below Fenrir. Nine one-time chests with cheap old gear
+do the same, Judges and Mastiffs carry a Dispel Mote or a Soleil Fang, and a few steals that gave a handful of gil give a
 mote. Three more Bazaar recipes prepare for a fight: War Axe comes with five Dispel Motes and Warped Blade with five Holy
 Motes, as often as you sell the loot again, and Blindflight Quarrels adds Time Bolts, which no shop sells.
 

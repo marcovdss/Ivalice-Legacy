@@ -4289,11 +4289,11 @@
       "set": {
         "defense": [
           0,
-          10
+          8
         ],
         "magickResist": [
           0,
-          10
+          8
         ]
       }
     },
@@ -6503,168 +6503,91 @@
     "subTable": 1,
     "changes": [
       {
-        "index": 340,
-        "contentId": 4436,
-        "before": "Opal Ring",
-        "replacement": "Cagnazzo Ring",
-        "beforeHex": "00002e493a45043142474000094c003a47040000"
-      },
-      {
         "index": 341,
         "contentId": 4437,
         "before": "Ruby Ring",
-        "replacement": "Rubicante Ring",
+        "replacement": "Echo Ring",
         "beforeHex": "0000314e3b52043142474000094c003a04000000"
       },
       {
         "index": 342,
         "contentId": 4438,
         "before": "Tourmaline Ring",
-        "replacement": "Barbariccia Ring",
+        "replacement": "Tempest Ring",
         "beforeHex": "000033484e4b463a4542473e043142474000094c003a040000000000"
-      },
-      {
-        "index": 343,
-        "contentId": 4439,
-        "before": "Sage's Ring",
-        "replacement": "Scarmiglione Ring",
-        "beforeHex": "0000323a403eac4c043142474000094c003a040000000000"
       },
       {
         "index": 344,
         "contentId": 4440,
         "before": "Ring of Renewal",
-        "replacement": "Mistflow Ring",
+        "replacement": "Wellspring Ring",
         "beforeHex": "00003142474004483f04313e473e503a45000804804c04483f04313e473e503a45003a0400000000"
       },
       {
         "index": 345,
         "contentId": 4441,
         "before": "Agate Ring",
-        "replacement": "Dampening Ring",
+        "replacement": "Bulwark Ring",
         "beforeHex": "000020403a4d3e043142474000094c003a47040000000000"
-      },
-      {
-        "index": 346,
-        "contentId": 4442,
-        "before": "Bangle",
-        "replacement": "Scholar Bangle",
-        "beforeHex": "0000213a4740453e00094c003a040000"
-      },
-      {
-        "index": 347,
-        "contentId": 4443,
-        "before": "Orrachea Armlet",
-        "replacement": "Cachusha",
-        "beforeHex": "00002e4b4b3a3c413e3a04204b46453e4d00094c003a470400000000"
       },
       {
         "index": 348,
         "contentId": 4444,
         "before": "Power Armlet",
-        "replacement": "Hyper Wrist",
+        "replacement": "Hunter's Armlet",
         "beforeHex": "00002f48503e4b04204b46453e4d00094c003a0400000000"
       },
       {
         "index": 351,
         "contentId": 4447,
         "before": "Amber Armlet",
-        "replacement": "Rancor Bracelet",
+        "replacement": "Breaker's Armlet",
         "beforeHex": "000020463b3e4b04204b46453e4d00094c003a4704000000"
       },
       {
         "index": 352,
         "contentId": 4448,
         "before": "Berserker Bracers",
-        "replacement": "Reflect Bracers",
+        "replacement": "Thorned Bracers",
         "beforeHex": "0000213e4b4c3e4b443e4b04214b3a3c3e4b4c00493a424b4c04483f0409003a04493a424b04483f04000000"
-      },
-      {
-        "index": 353,
-        "contentId": 4449,
-        "before": "Magick Gloves",
-        "replacement": "Magnus Gloves",
-        "beforeHex": "00002c3a40423c44042645484f3e4c00493a424b4c04483f0409003a04493a424b04483f04000000"
       },
       {
         "index": 355,
         "contentId": 4451,
         "before": "Blazer Gloves",
-        "replacement": "Braver Gloves",
+        "replacement": "Rescuer's Gloves",
         "beforeHex": "000021453a533e4b042645484f3e4c00493a424b4c04483f0409003a04493a424b04483f04000000"
       },
       {
         "index": 357,
         "contentId": 4453,
         "before": "Gauntlets",
-        "replacement": "Hale Gauntlets",
+        "replacement": "Warding Gauntlets",
         "beforeHex": "0000263a4e474d453e4d4c00493a424b4c04483f0409003a04493a424b04483f04000000"
-      },
-      {
-        "index": 361,
-        "contentId": 4457,
-        "before": "Leather Gorget",
-        "replacement": "Shell Gorget",
-        "beforeHex": "00002b3e3a4d413e4b0426484b403e4d00094c003a040000"
-      },
-      {
-        "index": 362,
-        "contentId": 4458,
-        "before": "Jade Collar",
-        "replacement": "Zephyr Collar",
-        "beforeHex": "0000293a3d3e04224845453a4b00094c003a040000000000"
-      },
-      {
-        "index": 363,
-        "contentId": 4459,
-        "before": "Steel Gorget",
-        "replacement": "Protect Gorget",
-        "beforeHex": "0000324d3e3e450426484b403e4d00094c003a0400000000"
-      },
-      {
-        "index": 364,
-        "contentId": 4460,
-        "before": "Rose Corsage",
-        "replacement": "Moonsilver Amulet",
-        "beforeHex": "000031484c3e0422484b4c3a403e00094c003a0400000000"
       },
       {
         "index": 368,
         "contentId": 4464,
         "before": "Bowline Sash",
-        "replacement": "Elmdore Fang",
+        "replacement": "Leech Sash",
         "beforeHex": "00002148504542473e04323a4c4100093e4c003a04000000"
       },
       {
         "index": 376,
         "contentId": 4472,
         "before": "Germinas Boots",
-        "replacement": "Shinobi Tabi",
+        "replacement": "Shadow Boots",
         "beforeHex": "0000263e4b4642473a4c042148484d4c00493a424b4c04483f0409003a04493a424b04483f040000"
-      },
-      {
-        "index": 380,
-        "contentId": 4476,
-        "before": "Winged Boots",
-        "replacement": "Pixie Shoes",
-        "beforeHex": "0000364247403e3d042148484d4c00493a424b4c04483f0409003a04493a424b04483f0400000000"
       },
       {
         "index": 381,
         "contentId": 4477,
         "before": "Quasimodo Boots",
-        "replacement": "Miracle Shoes",
+        "replacement": "Blessed Boots",
         "beforeHex": "0000304e3a4c4246483d48042148484d4c00493a424b4c04483f0409003a04493a424b04483f040000000000"
-      },
-      {
-        "index": 384,
-        "contentId": 4480,
-        "before": "Fuzzy Miter",
-        "replacement": "Iron Duke",
-        "beforeHex": "0000254e535352042c424d3e4b00094c003a040000000000"
       }
     ],
-    "resultSha256": "defcb6bcd59e3d538a5146e8f8c2a2bfa8f9d021a0450ba48faabba8eea6394e"
+    "resultSha256": "300b80657c1bf32844ff52d12a8d5e7c5fd92023fcf684082a1a4f4e31b376dc"
   },
-  "resultSectionSha256": "fadae1eda0e79cc60c6f92d2983314170251ebfc669cb770dfb6b929f53ea9b5"
+  "resultSectionSha256": "588954ab7d87b79b9ac02b0bb283a0c56190c066c414325c5939872ed90ec1f0"
 }

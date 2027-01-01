@@ -1,3 +1,7 @@
+# 0.7.3 candidate
+
+- Accessories have our own names, or keep the original ones. Fuzzy Miter gives +8 Defence and +8 Magick Resist.
+
 # 0.6.0 candidate
 
 - Armour and shields rework: 105 of 140 pieces gain one strategic property. Defence and magick resist never change.

@@ -23,7 +23,7 @@ class DescriptionFixesTests(unittest.TestCase):
           base.database.equipment[4443] = existing
           local returned = fixes.decorate(base, corrections)
           assert(returned == base and base.database.equipment[4443] == existing)
-          assert(existing.name == 'Cachusha' and existing.notes == '')
+          assert(existing.name == 'Orrachea Armlet' and existing.notes == '')
           assert(existing.license == 'Accessories 1' and existing.custom == 17)
           assert(base.database.items[45].notes == 'Water damage.')
           local count = 0
@@ -39,7 +39,7 @@ class DescriptionFixesTests(unittest.TestCase):
           assert(base.database.equipment[4471].name == 'Battle Harness')
           assert(base.database.equipment[4471].notes == 'While your gauge fills, you may counter melee hits. More Speed, more counters.')
           assert(base.database.equipment[4483].notes == 'Max MP becomes 0.')
-          assert(base.database.equipment[4458].name == 'Zephyr Collar')
+          assert(base.database.equipment[4458].name == 'Jade Collar')
           assert(base.database.equipment[4458].notes == 'You dodge far more often.')
           for _, row in pairs(base.database.equipment) do
             assert(not row.notes:find('Libra information', 1, true))

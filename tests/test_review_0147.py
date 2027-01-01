@@ -220,7 +220,7 @@ class Review0147Tests(unittest.TestCase):
         """)
         check('A1 world: ten axe hits reach the floor (50); the ally\'s Expose is heard by alliedHold (the instrument)',
               got[0] == 50 and got[1] is True)
-        check('A1 world: after an axe hit at the floor, R.alliedHold is still true for the axe user (Hyper Wrist\'s ally-Broke branch)',
+        check('A1 world: after an axe hit at the floor, R.alliedHold is still true for the axe user (Hunter\'s Armlet\'s ally-Broke branch)',
               got[2] == -1 and got[3] is True)
         check('A1 world: after a fresh dent on a foe the ally Broke, R.alliedHold is true for the axe user', got[4] == 95 and got[5] is True)
         check('A1 world control: the axe user\'s own fresh dent is not an ally\'s Break', got[6] == 95 and got[7] is False)

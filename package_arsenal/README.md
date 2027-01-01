@@ -72,17 +72,17 @@ Item descriptions that list weapon stats may show the new values only after one 
 
 ## Accessories (0.4.0)
 
-Accessories are each character's wildcard edge: offence, defence or utility. They take their identity from The
-Planetary Age where it adds a new answer, and never copy a job's signature passive. Renamed (owned copies rename
-too): Cagnazzo Ring (Magicks ignore Reflect; boosts Ice, Water), Rubicante Ring (Auto-Reflect; boosts Fire, Holy),
-Barbariccia Ring (Weatherproof; Poison and Sap ward; boosts Lightning, Wind), Scarmiglione Ring (halves MP costs;
-absorbs Holy; boosts Earth, Dark), Mistflow Ring (Regen; Silence ward), Dampening Ring (30% less damage; half
-Fire), Scholar Bangle (Libra; half Dark), Cachusha (Sleep and Confuse ward), Hyper Wrist (Stop and Slow ward),
-Rancor Bracelet (Berserk, no knockback; half Ice), Reflect Bracers (Reflect, returns some damage), Magnus Gloves
-(Faith), Braver Gloves (Weatherproof), Hale Gauntlets (instant-KO and Disease ward), Shell Gorget (Shell; Silence
-ward), Zephyr Collar (physical attacks +20%; half Wind), Protect Gorget (Protect), Moonsilver Amulet (double EXP;
-Silence ward), Elmdore Fang (Sap, absorbs Dark, weak to Holy; Confuse ward), Shinobi Tabi (Invisible, Libra;
-Immobilize ward), Pixie Shoes (Float; Confuse ward), Miracle Shoes (Protect, Shell; Sap ward), Iron Duke (Petrify
+Accessories are each character's wildcard edge: offence, defence or utility. None of them copies a job's
+signature passive. A few ideas come from The Planetary Age; the names and numbers are our own. Renamed (owned copies rename
+too): Opal Ring (Magicks ignore Reflect; boosts Ice, Water), Echo Ring (Auto-Reflect; boosts Fire, Holy),
+Tempest Ring (Weatherproof; Poison and Sap ward; boosts Lightning, Wind), Sage's Ring (halves MP costs;
+absorbs Holy; boosts Earth, Dark), Wellspring Ring (Regen; Silence ward), Bulwark Ring (30% less damage; half
+Fire), Bangle (Libra; half Dark), Orrachea Armlet (Sleep and Confuse ward), Hunter's Armlet (Stop and Slow ward),
+Breaker's Armlet (Berserk, no knockback; half Ice), Thorned Bracers (Reflect, returns some damage), Magick Gloves
+(Faith), Rescuer's Gloves (Weatherproof), Warding Gauntlets (instant-KO and Disease ward), Leather Gorget (Shell; Silence
+ward), Jade Collar (physical attacks +20%; half Wind), Steel Gorget (Protect), Rose Corsage (double EXP;
+Silence ward), Leech Sash (Sap, absorbs Dark, weak to Holy; Confuse ward), Shadow Boots (Invisible, Libra;
+Immobilize ward), Winged Boots (Float; Confuse ward), Blessed Boots (Protect, Shell; Sap ward), Fuzzy Miter (Petrify
 ward; half Fire, Ice, Lightning). Reworked under their names: Genji Gloves, Turtleshell Choker, Bubble Belt, Black Belt,
 Battle Harness, Hermes Sandals, Ribbon (every status and instant KO). Prices and where they are found are unchanged.
 

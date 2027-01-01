@@ -272,7 +272,7 @@ class AccessoryEffectsTest(unittest.TestCase):
             for needle in ('casterHeldHaste', 'wearsHermes', 'guardTarget', 'HERMES_SANDALS', 'PIXIE_SHOES'):
                 self.assertNotIn(needle, text, (name, needle))
 
-    # ---------- Elmdore Fang: Drinker ----------
+    # ---------- Leech Sash: Drinker ----------
 
     DRINKER = '''
       PARTY_IDS = {1}

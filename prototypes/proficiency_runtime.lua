@@ -1635,7 +1635,7 @@ function R.channel(formula, caster, target)
   local ok, noted = pcall(family.channel, formula, caster, target)
   if ok and noted == true then log(string.format('channel actor=%s foe=%s broken', tostring(caster.identifier), tostring(target.address))) end
 end
--- Whether an ally (not `caster`) Broke or Staggered this foe: what Hyper Wrist reads.
+-- Whether an ally (not `caster`) Broke or Staggered this foe: what Hunter's Armlet reads.
 function R.alliedHold(caster, target, now, work)
   local by = R.brokenBy(target, now)
   local okS, staggered, staggeredBy = pcall(R.isStaggered, target.address, work, target)
@@ -2107,7 +2107,7 @@ function R.accessory170(formula, caster, target, classes, helpers)
   if type(damage) == 'number' and damage > 0 then Accessory.noteElement(target.address, caster.address, mask, now) end
 end
 
--- 110 / 127: healing that overflows a Mistflow Ring wearer's max HP spills to the most hurt other ally.
+-- 110 / 127: healing that overflows a Wellspring Ring wearer's max HP spills to the most hurt other ally.
 function R.accessory110(formula, caster, target, classes, helpers)
   if not Accessory or target.type ~= 0 or not R.inCampaign() then return end
   local healed = formula.target.addedHp
@@ -2204,7 +2204,7 @@ function R.reflect231(formula, caster, target, classes, helpers)
   if a then accessoryReport('reflected', s, a) end
 end
 
--- Forge 94 (Barbariccia Ring, Stormcaller): the wearer's magick keeps the weather and terrain bonuses.
+-- Forge 94 (Tempest Ring, Stormcaller): the wearer's magick keeps the weather and terrain bonuses.
 local WEATHER, WIND = 0x02099DA8, 0x02099DAC
 function R.weather94(formula, caster, target, classes, helpers)
   if not Accessory or caster.type ~= 0 or not R.inCampaign() then return end

@@ -257,7 +257,7 @@ class Review0148Tests(unittest.TestCase):
         check("A1: past the ally's 10 s the axe user's renewal is the axe user's own Break (by = wielder, byAt = now): a second axe "
               'user renewing 2 s later keeps the first axe user as breaker, not the ally', got[22] is True)
 
-        # ---- synthetic battle: R.alliedHold (Hyper Wrist's ally-Broke branch) for the axe user lasts at most 10 s from the ally's Break
+        # ---- synthetic battle: R.alliedHold (Hunter's Armlet's ally-Broke branch) for the axe user lasts at most 10 s from the ally's Break
         got = world().execute(r"""
           PARTY_IDS = {1, 2, 3}
           installFamily()

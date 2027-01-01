@@ -18,15 +18,15 @@ def raw(name, plural, article):
 class RenameTest(unittest.TestCase):
     def test_article_follows_the_new_name(self):
         old = raw('Opal Ring', b'\x09' + encode_label('s')[:-1], encode_label('an')[:-1] + b'\x04')
-        new = rename(old, 'Cagnazzo Ring')
-        self.assertTrue(new.startswith(b'\0\0' + encode_label('Cagnazzo Ring')))
+        new = rename(old, 'Tempest Ring')
+        self.assertTrue(new.startswith(b'\0\0' + encode_label('Tempest Ring')))
         self.assertIn(b'\0' + encode_label('a')[:-1] + b'\x04\0', new)
         self.assertEqual(len(new) % 4, 0)
 
     def test_pair_items_keep_their_pair_form(self):
         pair = encode_label('pairs of')[:-1] + b'\x04\x09'
         old = raw('Winged Boots', pair, encode_label('a pair of')[:-1] + b'\x04')
-        new = rename(old, 'Pixie Shoes')
+        new = rename(old, 'Blessed Boots')
         self.assertIn(pair, new)
         self.assertIn(encode_label('a pair of')[:-1], new)
 
