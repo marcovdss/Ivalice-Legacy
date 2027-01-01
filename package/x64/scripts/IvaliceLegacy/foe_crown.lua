@@ -283,6 +283,9 @@ function C.writeOffence(foe, party)
   end
 end
 
+-- EXP of an ordinary foe of a level: a curve through the medians of our own enemy files.
+function C.expAt(level) return 3.4 * level ^ 1.8 end
+
 -- Stats, EXP, LP and gil grow by level minus base level, so both rise together and only the level itself changes.
 function C.raiseLevel(foe, level)
   local record = memory.u64[foe.buw + C.RECORD]

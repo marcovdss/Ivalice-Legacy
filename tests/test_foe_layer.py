@@ -229,6 +229,36 @@ class Layer(unittest.TestCase):
                 rt.globals().spawn(foe, 2)
                 settle(rt)
                 self.assertEqual(read(), want)
+                rt.globals().foeList[1] = None
+                rt.globals().spawn(foe, 2)                                     # gone before the check
+                settle(rt)
+                self.assertNotIn('left as it was', '\n'.join(rt.globals().printed.values()))
+
+    def test_level_holds_when_the_area_script_sets_it_late(self):
+        rt = runtime()
+        foe = common(rt)
+        crown(rt, foe, None)
+        record, mem = 0x51000000, rt.globals().memory
+        mem.u64[foe.buw + 0x698] = record
+        mem.u8[record + 0x1C2], mem.u8[record + 0x88] = 1, 1
+        rt.globals().spawn(foe, 1)
+        for _ in range(4):
+            if foe.defaultStats.strength != 10:
+                break
+            rt.execute('runTimers()')
+        self.assertEqual(mem.u8[record + 0x1C2], 30)
+        mem.u8[record + 0x1C2], mem.u8[record + 0x88] = 14, 12
+        settle(rt)
+        self.assertEqual((mem.u8[record + 0x1C2], mem.u8[record + 0x88]), (30, 28))
+
+    def test_crowned_common_gives_the_exp_of_its_new_level(self):
+        for own, want in ((9, round(3.4 * 30 ** 1.8 * 3)), (90000, 90000)):
+            rt = runtime()
+            foe = common(rt, stats={'maxHp': 900, 'maxMp': 50, 'strength': 10, 'magickPower': 5, 'vitality': 10, 'speed': 10,
+                                    'defense': 10, 'magickResist': 10, 'attackPower': 9, 'licensePoints': 10, 'experience': own})
+            crown(rt, foe, None)
+            spawn_and_settle(rt, foe)
+            self.assertEqual(foe.defaultStats.experience, want)
 
     def test_crowned_offence_caps_at_99(self):
         rt = runtime(party=dict(PARTY, strength=90, magickPower=90, attackPower=90))
@@ -1104,7 +1134,7 @@ class Layer(unittest.TestCase):
             self.assertEqual(rt.eval('next(claimed)'), None, label)       # not claimed either
             self.assertEqual(len(g.timers), 1, label)                      # a second pass is queued
             rt.execute('runTimers()')
-            self.assertEqual(len(g.timers), 0, label)                      # and it is the last one
+            self.assertFalse(rt.eval('L.scheduled'), label)                      # and it is the last one
             if len(statuses) == 4:
                 self.assertEqual(foe.defaultStats.strength, round(30 * 1.25), label)   # then acted on as a crowned common
             else:
@@ -1134,9 +1164,9 @@ class Layer(unittest.TestCase):
         rt.execute('runTimers()')
         self.assertEqual(complete.defaultStats.strength, round(30 * 1.25))   # done at once
         self.assertEqual(plain.defaultStats.maxHp, 1000)                       # a late Dynamic Bosses crown is awaited
-        self.assertEqual((rt.eval('L.counts.drawn'), len(g.timers)), (0, 1))
+        self.assertEqual((rt.eval('L.counts.drawn'), rt.eval('L.scheduled')), (0, True))
         rt.execute('runTimers()')
-        self.assertEqual((rt.eval('L.counts.drawn'), len(g.timers)), (1, 0))   # then it rolls, and nothing waits again
+        self.assertEqual((rt.eval('L.counts.drawn'), rt.eval('L.scheduled')), (1, False))   # then it rolls, and nothing waits again
 
     def test_a_late_crown_on_a_common_is_seen(self):
         rt = runtime()

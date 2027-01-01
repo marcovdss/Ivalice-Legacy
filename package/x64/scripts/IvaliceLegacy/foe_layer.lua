@@ -112,6 +112,7 @@ function L.readDynamic()
     ignoreMarks = integerIn(data.ignoreMarks, 0, 1),
     ignoreRareGames = integerIn(data.ignoreRareGames, 0, 1),
     ignoreAllies = integerIn(data.ignoreAllies, 0, 1),
+    superExp = integerIn(data.superExp, 0, 100, 3),
   }
   for _, key in ipairs({'randomizeCommons', 'ignoreBosses', 'ignoreMarks', 'ignoreRareGames'}) do
     if read[key] == nil then return nil end
@@ -330,6 +331,15 @@ function L.shareExp(foe)
   return true
 end
 
+-- A crowned common gives at least what an ordinary foe of its new level gives, times Dynamic Bosses' EXP option.
+function L.raiseExp(foe, level)
+  if type(foe.defaultStats.experience) ~= 'number' then return end
+  local factor = L.settings.expShare == 1 and L.expFactor(L.expInputs()) or 1
+  local times = L.dynamic and L.dynamic.superExp or 3
+  local want = L.crown.round(L.crown.expAt(level) * times * factor)
+  if want > foe.defaultStats.experience then foe.defaultStats.experience = want end
+end
+
 function L.process(foe, context)
   if not foe.keep or foe.keep.isFoe ~= 1 then return 'ally' end
   if context.town then return 'town' end
@@ -365,6 +375,8 @@ function L.shape(foe, context)
     local party = L.foes.party()
     if not party then return 'no party' end
     local made = L.crown.fixCrowned(foe, party)
+    L.raiseExp(foe, party.level)
+    L.keepLevel(foe.lifeId)
     L.counts.crowned = L.counts.crowned + 1
     note(string.format('crowned common: unit %d, level %s, offence %.2f x party, spell %s, %d AI slot(s)', nameId,
       tostring(made.level), L.crown.STAT_FLOOR, tostring(made.spell), made.slots))
@@ -391,7 +403,6 @@ function L.shape(foe, context)
 end
 
 L.pending, L.done, L.scheduled = {}, {}, false
-L.returned = {}                    -- crowned commons back on the map: the game gave them their own level again
 
 function L.enqueue(lifeId)
   if L.done[lifeId] then return false end
@@ -453,22 +464,30 @@ local function handle(lifeId, byLife, context)
   return result
 end
 
-local function raiseReturned(returned, byLife, context)
-  if context.town or context.trial ~= false then return end
-  local party = L.foes.party()
-  for _, lifeId in ipairs(returned) do
-    local foe = byLife[lifeId]
-    if party and foe and L.foes.isPresent(lifeId) and L.crown.crownedByDynamic(foe) then
-      L.crown.raiseLevel(foe, party.level)
-    end
+-- The area's script gives a foe its level after it has entered, so the level is looked at again for a while.
+L.LEVEL_CHECKS = {1, 100, 500, 2000}   -- ms
+
+function L.checkLevel(lifeId)
+  local context = L.currentContext()
+  if context.town or context.trial ~= false or not L.foes.isPresent(lifeId) then return end
+  local foe, party = foeMap(L.foes)[lifeId], L.foes.party()
+  if foe and party and L.crown.crownedByDynamic(foe) then L.crown.raiseLevel(foe, party.level) end
+end
+
+function L.keepLevel(lifeId)
+  for _, ms in ipairs(L.LEVEL_CHECKS) do
+    event.executeAfterMs(ms, function()
+      local ok, failure = pcall(L.checkLevel, lifeId)
+      if not ok then log('level of foe ' .. tostring(lifeId) .. ' left as it was: ' .. tostring(failure)) end
+    end)
   end
 end
 
 function L.settle()
   L.scheduled = false
-  local queue, returned = L.pending, L.returned
-  L.pending, L.returned = {}, {}
-  if #queue == 0 and #returned == 0 then return end
+  local queue = L.pending
+  L.pending = {}
+  if #queue == 0 then return end
   L.refreshDynamic()                 -- the player may have changed it
   local context = L.currentContext()
   if context.story and context.story < L.QUIET_BELOW_STORY then return end
@@ -486,8 +505,6 @@ function L.settle()
     if not ok then log('foe ' .. tostring(lifeId) .. ' skipped: ' .. tostring(result)) end
     if ok and requeued then again = true end
   end
-  local ok, failure = pcall(raiseReturned, returned, byLife, context)
-  if not ok then log('level of a returning foe left as it was: ' .. tostring(failure)) end
   foes.autoRefresh = refresh
   if again then L.schedule() end
 end
@@ -501,8 +518,7 @@ end
 function L.onSpawn(foe, reason)
   if reason == L.foes.RESPAWN then
     if L.kinds and L.kinds[foe.unit.name] == 'common' and L.crown.crownedByDynamic(foe) then
-      L.returned[#L.returned + 1] = foe.lifeId
-      L.schedule()
+      L.keepLevel(foe.lifeId)
     end
     return
   end
