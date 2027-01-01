@@ -247,7 +247,8 @@ void sample_party(game_reader& r, const session_record& rec, hud_snapshot* s)
                     continue;
                 }
                 known = true;
-                if (((u.status_timed | u.status_lasting) & sf::STATUS_LIBRA) != 0) {
+                const uint32_t status = u.status_timed | u.status_lasting;
+                if ((status & sf::STATUS_LIBRA) != 0 && (status & sf::STATUS_FALLEN) == 0) {
                     s->head.flags |= SNAP_LIBRA;
                 }
             }

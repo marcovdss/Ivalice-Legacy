@@ -33,6 +33,7 @@ constexpr uint32_t REC_LEVEL = 0x1C2;              // u8
 constexpr uint32_t ANTI_LIBRA_BYTE = 5;            // augment byte 5, mask 0x02: Anti-Libra (the native test reads it)
 constexpr uint8_t ANTI_LIBRA_MASK = 0x02;
 constexpr uint32_t STATUS_LIBRA = 1u << 30;        // the Libra status (a party member with it reveals foe details)
+constexpr uint32_t STATUS_FALLEN = 0x80000003;     // NOTADDR: KO, Stone and X-Zone: no Libra from that member (0x30C300)
 constexpr uint32_t STATUS_IDS = 32;
 constexpr uint32_t SAMPLE_TRIES = 3;               // a record whose masks or HP move under the read is read again
 

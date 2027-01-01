@@ -797,6 +797,8 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(self.sample().flags & (SNAP_LIBRA_KNOWN | SNAP_LIBRA), SNAP_LIBRA_KNOWN | SNAP_LIBRA)
         self.set_record(1, lasting=0, timed=LIBRA)
         self.assertTrue(self.sample().flags & SNAP_LIBRA, 'timed Libra counts too')
+        self.set_record(1, lasting=LIBRA, timed=1)
+        self.assertFalse(self.sample().flags & SNAP_LIBRA, 'not from a fallen member')
 
     def test_targets_seat_targets_first_then_the_partys_deduplicated(self):
         foe_rec = self.foe.battle
