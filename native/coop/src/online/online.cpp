@@ -805,6 +805,8 @@ bool world_stands()
     return session::read(&s) && (s.head.flags & session::GATE_WORLD) != 0;
 }
 
+visit_calls calls_now() { return g_test_calls != nullptr ? *g_test_calls : visit_calls_at(g_image); }
+
 uint8_t phase_now()
 {
     const int32_t forced = __atomic_load_n(&g_forced_field, __ATOMIC_RELAXED);
@@ -836,6 +838,7 @@ void send_worlds(session::game_reader& r, uint64_t now)
     g_owed_at = now + WORLD_AGAIN_MS;
     const uint8_t* bytes = nullptr;
     uint32_t len = 0;
+    keep_explored(r, calls_now());
     if (pack_world(r, location, world, &bytes, &len) != WORLD_OK) {
         return;
     }
@@ -1011,7 +1014,7 @@ void go_along(uint64_t now)
     w.from_title = title::screen::waits_for_world();
     w.at_title = title::screen::up();
     w.now = now;
-    const visit_event end = visit_step(r, w, g_test_calls != nullptr ? *g_test_calls : visit_calls_at(g_image));
+    const visit_event end = visit_step(r, w, calls_now());
     if (end == VISIT_BEGAN) {
         clear_text();
     } else if (end == VISIT_CANNOT) {

@@ -13,6 +13,7 @@ FOE_CLASS = 0x00300000
 ACTIVE, HIDDEN = 1, 2
 WORKING, IMAGE_BYTES, PARTY_BYTES, PARTY_MAGIC, SECOND_SET = 0x2164280, 0x56690, 0x8000, 0x05071901, 1 << 12
 KEEP_WEATHER = 0x1261
+SQUARES, MAP_IN_USE, EXPLORED = 0x2B45978, 0x2B45A00, 0x84C4   # the explored squares in use, and one area's place in the image
 U16, U32, F = ctypes.c_uint16, ctypes.c_uint32, ctypes.c_float
 
 
@@ -238,21 +239,21 @@ class World:
     def visits(self):
         """This game can go into other worlds: the hook rows find it, and a small copy of the game's start of a world runs on it."""
         img, d = self.image, self.dll
-        for at, value in ((NEXT_AREA, -1), (FILE_TASK, 0), (FROM_A_SAVE, 0)):
+        for at, value in ((NEXT_AREA, -1), (FILE_TASK, 0), (FROM_A_SAVE, 0), (MAP_IN_USE, 0)):
             img.put_global(at, struct.pack('<i', value))
         img.put_global(JUMP_LOCK, b'\0')
         img.put_global(0x305CB4, b'\xC3')
         for at in SHOWN:
             img.put_global(at, b'\x31\xC0\xC3')
             img.protect(img.va(at), 3, 0x40)
-        for attach in (d.ILCT_OnlineSaveAttach, d.ILCT_OnlineHoldAttach):
+        for attach in (d.ILCT_OnlineSaveAttach, d.ILCT_OnlineHoldAttach, d.ILCT_OnlineStartAttach):
             attach(ctypes.c_uint64(img.base))
-        d.ILCT_OnlineStartAttach()
         self.calls, self.begun, self.put_there, self.told = [], [], [], []
         note = lambda name: lambda *args: self.calls.append((name, *args))
         self.fakes = (ctypes.CFUNCTYPE(None)(note('scripts')), ctypes.CFUNCTYPE(None)(note('settle')), ctypes.CFUNCTYPE(None)(self.begins),
                       ctypes.CFUNCTYPE(None, ctypes.c_int32)(note('end')),
-                      ctypes.CFUNCTYPE(None, ctypes.c_uint64, ctypes.POINTER(F * 3), ctypes.c_int32, ctypes.c_int32)(self.puts))
+                      ctypes.CFUNCTYPE(None, ctypes.c_uint64, ctypes.POINTER(F * 3), ctypes.c_int32, ctypes.c_int32)(self.puts),
+                      ctypes.CFUNCTYPE(None)(self.stores))
         d.ILCT_VisitCalls(*self.fakes)
         self.title_fakes = [ctypes.CFUNCTYPE(None)(note(n)) for n in ('party', 'menus', 'close', 'ready')]
         self.title_fakes += [ctypes.CFUNCTYPE(None)(f) for f in (self.goes, note('settings'), note('title'))]
@@ -277,6 +278,24 @@ class World:
         self.begun.append(self.working())
         self.told.append((self.dll.ILCT_VisitWord(0), self.dll.ILCT_VisitWord(1)))
         self.game.place(struct.unpack_from('<I', self.begun[-1], 0x1244)[0])
+
+    def explore(self, squares: bytes):
+        """What the player uncovers stays outside the image until the game stores it."""
+        self.image.put_global(SQUARES, squares)
+        self.image.put_global(MAP_IN_USE, struct.pack('<I', 7))
+
+    def stores(self):
+        """0x3C60F0, with a fixed place for the area's squares."""
+        self.image.put_global(WORKING + EXPLORED, ctypes.string_at(self.image.va(SQUARES), 32))
+
+    def area_ends(self):
+        """What 0x3C5E50 does to the image when the field leaves its area."""
+        if self.word(MAP_IN_USE) & 1:
+            self.stores()
+        self.image.put_global(MAP_IN_USE, struct.pack('<I', self.word(MAP_IN_USE) & ~1))
+
+    def squares(self) -> bytes:
+        return self.working()[EXPLORED:EXPLORED + 32]
 
     def puts(self, actor: int, at, home: int, always: int):
         self.put_there.append((actor, list(at.contents), home, always))

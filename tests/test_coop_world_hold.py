@@ -421,7 +421,7 @@ class WorldHoldTest(unittest.TestCase):
         """0x36FCC0 is reached from two script calls only, so a change of area never gets here."""
         call, party = 0x36FCF2, 0x233C10
         self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
-        self.d.ILCT_OnlineStartAttach()
+        self.d.ILCT_OnlineStartAttach(ctypes.c_uint64(pe.TWIN_BASE))
         before = self.d.ILCT_OnlineWorldStarts()
         for watching in (0, 1):
             self.d.ILCT_OnlineStartWatch(watching)

@@ -80,8 +80,9 @@ void to_its_place(void* self, const unit_here& u)
     }
 }
 
-bool keep_own(game_reader& r)
+bool keep_own(game_reader& r, const visit_calls& calls)
 {
+    keep_explored(r, calls);
     if (!area_here(r, &g_own_location) || gather_world(r, g_own) != WORLD_OK) {
         return false;
     }
@@ -165,7 +166,7 @@ visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
     }
     if (w.from_title) {
         g_place_count = 0;
-    } else if (w.now < g_keep_at || !keep_own(r)) {
+    } else if (w.now < g_keep_at || !keep_own(r, calls)) {
         g_waits = VISIT_WAITS_FOR_OWN;
         g_keep_at = w.now < g_keep_at ? g_keep_at : w.now + KEEP_AGAIN_MS;
         return VISIT_NOTHING;
@@ -204,7 +205,15 @@ visit_calls visit_calls_at(uintptr_t image_base)
     c.go_to_area = reinterpret_cast<decltype(c.go_to_area)>(sf::GO_TO_AREA + slide);
     c.use_settings = reinterpret_cast<decltype(c.use_settings)>(sf::USE_SETTINGS + slide);
     c.to_title = reinterpret_cast<decltype(c.to_title)>(sf::TO_TITLE + slide);
+    c.store_explored = reinterpret_cast<decltype(c.store_explored)>(sf::STORE_EXPLORED + slide);
     return c;
+}
+
+void keep_explored(game_reader& r, const visit_calls& calls)
+{
+    if ((word(r, sf::MAP_IN_USE, 0) & 1) != 0) {
+        calls.store_explored();
+    }
 }
 
 visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& calls)

@@ -21,8 +21,12 @@ struct visit_calls {
     void (*go_to_area)();
     void (*use_settings)();
     void (*to_title)();
+    void (*store_explored)();                                                // 0x3C60F0
 };
 visit_calls visit_calls_at(uintptr_t image_base);
+
+// The squares of the map this player has uncovered in the area go into the image in use. Before a copy of it is taken.
+void keep_explored(session::game_reader& r, const visit_calls& calls);
 
 struct visit_wish {
     bool stay;              // false: back home

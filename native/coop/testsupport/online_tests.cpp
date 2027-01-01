@@ -271,20 +271,21 @@ void ILCT_Walk(online::walk_state* state, const online::move_entry* host, const 
     *out = online::walk(*state, *host, here);
 }
 
-void ILCT_OnlineStartAttach(void) { online::world_start_attach(); }
+void ILCT_OnlineStartAttach(uint64_t image_base) { online::world_start_attach(static_cast<uintptr_t>(image_base)); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
 // The game's start of a world as the test's own functions; null = the game's.
 static online::visit_calls g_visit_calls;
-void ILCT_VisitCalls(void (*scripts)(), void (*settle)(), void (*start)(), void (*end)(int32_t), void (*put)(uintptr_t, const float*, int32_t, int32_t))
+void ILCT_VisitCalls(void (*scripts)(), void (*settle)(), void (*start)(), void (*end)(int32_t), void (*put)(uintptr_t, const float*, int32_t, int32_t),
+                     void (*store)())
 {
-    g_visit_calls = {scripts, settle, start, end, put, {}, {}, {}, {}, {}, {}, {}};
+    g_visit_calls = {scripts, settle, start, end, put, {}, {}, {}, {}, {}, {}, {}, store};
     online::test_visit_calls(start != nullptr ? &g_visit_calls : nullptr);
 }
 
 void ILCT_VisitTitleCalls(void (*party)(), void (*menus)(), void (*close)(), void (*ready)(), void (*area)(), void (*settings)(), void (*title)())
 {
     online::visit_calls& c = g_visit_calls;
-    c = {c.scripts_from_image, c.settle_image, c.start_world, c.end_scripts, c.put_there, party, menus, close, ready, area, settings, title};
+    c = {c.scripts_from_image, c.settle_image, c.start_world, c.end_scripts, c.put_there, party, menus, close, ready, area, settings, title, c.store_explored};
 }
 static uint32_t g_visit_title;   // bit 0: the title waits for the world, bit 1: it is up
 void ILCT_VisitTitle(uint32_t bits) { g_visit_title = bits; }

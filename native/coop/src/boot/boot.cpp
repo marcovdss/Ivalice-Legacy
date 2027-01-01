@@ -808,7 +808,7 @@ bool run_steps()
     skills::attach_use();
     online::save_lock_attach(g_host.image_base);
     online::world_hold_attach(g_host.image_base);
-    online::world_start_attach();
+    online::world_start_attach(g_host.image_base);
     online::puppets_attach(g_host.image_base);
     title::screen::attach(g_host.image_base, g_host.x64_dir[0] != 0 ? g_host.x64_dir : nullptr);
     gtq::seal();

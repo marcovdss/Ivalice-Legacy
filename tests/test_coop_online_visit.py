@@ -11,7 +11,7 @@ import coop_online_support as support
 import test_coop_online as online
 import test_coop_patch_engine as pe
 from coop_native_support import native_test
-from coop_online_world import FILE_TASK, IMAGE_BYTES, JUMP_LOCK, NEXT_AREA, SETTINGS, WORKING, World, save_state
+from coop_online_world import EXPLORED, FILE_TASK, IMAGE_BYTES, JUMP_LOCK, NEXT_AREA, SETTINGS, WORKING, World, save_state
 
 NOTHING, CANNOT, BEGAN, OVER, LEFT = range(5)
 HOME, ON_THE_WAY, THERE, GOING_HOME = range(4)
@@ -41,7 +41,7 @@ class VisitTest(unittest.TestCase):
         for row in owned:
             self.twin.poke(pe.TWIN_BASE + self.twin.rows[self.twin.index[row]]['rva'], b'\xE9\x01\x02\x03\x00')
         self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
-        self.addCleanup(self.d.ILCT_VisitCalls, *[None] * 5)
+        self.addCleanup(self.d.ILCT_VisitCalls, *[None] * 6)
         self.addCleanup(self.d.ILCT_VisitClear)
         self.new_world()
 
@@ -245,6 +245,33 @@ class VisitTest(unittest.TestCase):
         self.put(FILE_TASK, 0)
         self.step(stay=0)
         self.assertEqual((self.state(), self.d.ILCT_VisitBusy(), len(self.world.begun)), ((HOME, 0, 0), 0, 1))
+
+    def test_explored_squares_stay_in_the_world_they_belong_to(self):
+        w, before, there = self.world, bytes(range(1, 33)), bytes(range(101, 133))
+        w.explore(before)
+        self.assertEqual(self.step(), BEGAN)
+        w.area_ends()
+        self.assertEqual(w.squares(), self.wish['world'][EXPLORED:EXPLORED + 32], "the host's, as they came")
+        w.arrives()
+        self.step()
+        w.explore(there)
+        self.step(stay=0)
+        w.area_ends()
+        self.assertEqual(w.squares(), before, 'the own ones, with the last steps before the visit')
+
+    def test_explored_squares_and_a_save_loaded_by_the_player(self):
+        w = self.world
+        for away in (1, 0):
+            with self.subTest(away=away):
+                self.new_world()
+                w = self.world
+                if away:
+                    self.go_in()
+                w.explore(bytes(range(101, 133)))
+                w.image.put_global(WORKING + EXPLORED, b'\7' * 32)
+                self.d.ILCT_OnlineStartWorld()
+                w.area_ends()
+                self.assertEqual(w.squares() == b'\7' * 32, away == 1, 'without a visit the game does as always')
 
     def test_any_order_ends_at_home_with_the_own_world(self):
         for seed in range(60):

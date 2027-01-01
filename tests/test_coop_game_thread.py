@@ -935,7 +935,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
         # The save lock, the world hold, WS-01, WK-01 and TM-01 as boot leaves them: prepared and off.
         d.ILCT_OnlineSaveAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_OnlineHoldAttach(ctypes.c_uint64(TWIN_BASE))
-        d.ILCT_OnlineStartAttach()
+        d.ILCT_OnlineStartAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_OnlineWalkAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_TitleMenuAttach(ctypes.c_uint64(TWIN_BASE))
         cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 18)), 'WS-01', 'WK-01', 'TM-01')}
