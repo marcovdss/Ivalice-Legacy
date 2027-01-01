@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -829,9 +830,9 @@ class GearTest(SkillWorld):
         self.assertEqual(got, 19 * 132)
 
     def test_each_piece_says_what_it_does(self):
-        text = prototype('../package/x64/scripts/IvaliceLegacy/description_data')
+        notes = json.loads((Path(__file__).resolve().parents[1] / 'patches/item_notes.json').read_text(encoding='utf-8'))['notes']
         for piece in self.run_lua('local out = {} for id in pairs(S.GEAR) do out[#out + 1] = id end return table.unpack(out)'):
-            self.assertRegex(text, r'\[%d\] ?= ?\{[^\n]*notes="[^"\n]*(class skill|chain)' % piece)
+            self.assertRegex(notes[str(piece)], 'class skill|chain')
 
 
 class AnswerTest(SkillWorld):

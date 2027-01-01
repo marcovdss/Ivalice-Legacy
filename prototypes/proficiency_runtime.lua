@@ -422,19 +422,38 @@ local function remind()
   speak({P.REMINDER})
 end
 
--- Gear descriptions: the Equipment menu appends stage I/II/III (weapon, body, helmet) for the selected member.
--- The help-window updater stores the text pointer at 0x29266C (mov [rdi+0x18], rbx; Descriptive Inventory swaps rbx at 0x292667).
--- Selected member: [0x209AC30]+0xDE0 -> 0x282EA0 -> 0x31C4C0. Help text arrives via 0x293110/0x293100 -> 0x293170;
--- r14 is the opener's buffer at its rsp+0x60, so [r14-0x68] is the opener's return and [r14+0x228] the menu's.
--- Only Equipment's calls pass: 0x3FE2D5 (gear list, ret 0x3FE2DA) and 0x3FF973 (equipped slots, ret 0x3FF978).
+-- The help window stores its text pointer (rbx) here: the item's own description goes in, and the Equipment menu adds the member's stage.
+-- Descriptive Inventory swaps rbx just before, at 0x292667, so the text set here wins with or without it.
 local GEAR_SITE = 0x0029266C
 local GEAR_ORIGINAL = {0x33, 0xC9, 0x48, 0x89, 0x5F, 0x18}  -- xor ecx,ecx ; mov [rdi+0x18],rbx
 local GEAR_PATCH = [[
   jmp %legacy_prof_code%
   nop
 ]]
+-- r14 is the opener's buffer: [-0x10] kind, [-0x0A] content id, [-0x68] the opener's return, [+0x228] the menu's (gear list 0x3FE2DA,
+-- equipped slots 0x3FF978). The selected member is [0x209AC30]+0xDE0 -> 0x282EA0 -> 0x31C4C0.
 local GEAR_CODE = [[
 legacy_prof_code:
+  mov rax,[legacy_prof_rows]
+  test rax,rax
+  je legacy_prof_base
+  cmp dword ptr [r14-0x10],0x0E
+  je legacy_prof_base
+  movzx ecx,word ptr [r14-0x0A]
+  mov edx,ecx
+  shr edx,0x0C
+  cmp edx,0x08
+  jae legacy_prof_base
+  and ecx,0x00000FFF
+  cmp ecx,0x00000200
+  jae legacy_prof_base
+  shl edx,0x09
+  add ecx,edx
+  mov rax,[rax+rcx*8]
+  test rax,rax
+  je legacy_prof_base
+  mov rbx,rax
+legacy_prof_base:
   push r12
   push r13
   sub rsp,0x20
@@ -538,6 +557,8 @@ legacy_prof_done:
   jmp 0x00292672
 
   .align 0x10
+legacy_prof_rows:
+  .dq 0x00
 legacy_prof_bits:
   .dq 0x00
 legacy_prof_table:
@@ -547,7 +568,7 @@ legacy_prof_buffer:
 legacy_prof_probe:
   .dq 0x00
 ]]
-local GEAR_SYMBOLS = {'legacy_prof_code', 'legacy_prof_bits', 'legacy_prof_table', 'legacy_prof_buffer', 'legacy_prof_probe'}
+local GEAR_SYMBOLS = {'legacy_prof_code', 'legacy_prof_bits', 'legacy_prof_table', 'legacy_prof_buffer', 'legacy_prof_probe', 'legacy_prof_rows'}
 local MEMBERS, SUFFIX_SIZE, GEAR_POLL_MS = 16, 0x200, 500
 local MEMBER_KEEP, KEEP_JOB1, KEEP_JOB2 = 0x320A40, 0x1C3, 0x1C4
 local gear = {installed = false, failed = false, keys = {}, slots = {}, flip = {}}
@@ -587,6 +608,13 @@ function R.installWidthFix()
   local ok, err = pcall(memory.assemble, 'xor eax,eax', WIDTH_SITE)
   log(ok and 'Help box width fix applied' or ('Help box width fix rejected (' .. tostring(err) .. ')'))
   return ok
+end
+
+-- Puts the mod's own descriptions behind the hook; `slot` is where it reads the table.
+function R.describe(slot)
+  assert(slot and slot ~= 0, 'no table in the hook')
+  local function script(name) return assert(loadfile('scripts/IvaliceLegacy/' .. name .. '.lua', 't', _ENV))() end
+  return script('item_text').start(slot, script('item_texts'), log)
 end
 
 local function installGear()
@@ -644,6 +672,8 @@ local function installGear()
   end
   gear.installed = true
   log(string.format('gear text hook installed (%d items)', count))
+  local done, texts = pcall(R.describe, memory.getSymbol('legacy_prof_rows'))
+  log(done and string.format('descriptions: %d texts', texts) or 'descriptions: the game\'s own texts stay (' .. tostring(texts) .. ')')
   return true
 end
 
@@ -877,6 +907,7 @@ function R.register()
     if R.espersDue and campaign and not World.away() and legacyMode() then R.refreshEspers() end
   end
   ok = event.registerEventAsync('onMapJump', arrive) == true and ok
+  event.registerEventAsync('onInitDone', function() R.run('descriptions', installGear) end)
   World.watch(function() arrive(memory.u32[LOCATION]) end)
   if type(event.executeAfterMs) == 'function' then event.executeAfterMs(GEAR_POLL_MS, function() R.tick('gearText', GEAR_POLL_MS, gearTick) end) end
   if R.Resist then

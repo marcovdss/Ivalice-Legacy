@@ -7,11 +7,6 @@ from pathlib import Path
 from ivalice_legacy import actions, items
 from ivalice_legacy.technicks import help_strings, replace_help
 
-try:
-    from lupa import LuaRuntime
-except ImportError:
-    LuaRuntime = None
-
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = json.loads((ROOT / 'patches/foe_skills.json').read_text(encoding='utf-8'))
 ACTIONS = RECIPE['actionSection']['actions']
@@ -111,12 +106,10 @@ class RecipeRuleTests(unittest.TestCase):
                 self.assertLessEqual(len(text), 60)
         self.assertEqual(notes['9'], 'Remove Poison and Sap from one ally.')
 
-    @unittest.skipIf(LuaRuntime is None, 'requires lupa')
-    def test_description_data_carries_the_item_notes(self):
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        data = lua.execute((ROOT / 'package/x64/scripts/IvaliceLegacy/description_data.lua').read_text())
+    def test_the_descriptions_carry_the_item_notes(self):
+        notes = json.loads((ROOT / 'patches/item_notes.json').read_text(encoding='utf-8'))['notes']
         for key, text in RECIPE['itemNotes'].items():
-            self.assertEqual(data['items'][int(key)]['notes'], text)
+            self.assertEqual(notes[key], text)
 
 
 class HelpWriterTests(unittest.TestCase):

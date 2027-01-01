@@ -24,7 +24,7 @@ def gear_code():
 @unittest.skipIf(keystone is None, 'requires keystone-engine and unicorn')
 class GearHookTest(unittest.TestCase):
     def run_hook(self, item_id, slot=1, member_of_index=3, suffix=b'\x20\x21', text=b'\x30\x31\x32',
-                 frame=(0x247549, 0x2932A4, 0x3FF978), on_stack=True):
+                 frame=(0x247549, 0x2932A4, 0x3FF978), on_stack=True, own=None, kind=0x2B):
         ks = keystone.Ks(keystone.KS_ARCH_X86, keystone.KS_MODE_64)
         code, _ = ks.asm(gear_code(), CODE_AT)
         code = bytes(code)
@@ -33,15 +33,19 @@ class GearHookTest(unittest.TestCase):
                            (0x02090000, 0x20000), (0x00280000, 0x10000), (0x00310000, 0x10000), (0x00290000, 0x10000)):
             uc.mem_map(base, size)
         uc.mem_write(CODE_AT, code)
-        # Symbol slots are the last four quads of the assembled block (bits, table, buffer, probe).
-        slots = CODE_AT + len(code) - 32
+        # Symbol slots are the last five quads of the assembled block (rows, bits, table, buffer, probe).
+        slots = CODE_AT + len(code) - 40
         bits, table, buffer, suffix_at, text_at, entry, probe = (DATA_AT + o for o in
                                                                 (0, 0x1000, 0x2000, 0x3000, 0x4000, 0x5010, 0x7000))
         rsp = STACK_AT + 0x8000
         if on_stack:
             entry = rsp + 0x130                            # the opener's text buffer (opener rsp+0x60)
-        uc.mem_write(slots, struct.pack('<QQQQ', bits, table, buffer, probe))
-        uc.mem_write(entry - 0x10, struct.pack('<I', 0x2B))
+        rows = DATA_AT + 0x10000
+        uc.mem_write(slots, struct.pack('<QQQQQ', rows if own is not None else 0, bits, table, buffer, probe))
+        for number, (slot_at, body) in enumerate((own or {}).items()):
+            uc.mem_write(rows + 8 * slot_at, struct.pack('<Q', DATA_AT + 0x20000 + number * 0x1000))
+            uc.mem_write(DATA_AT + 0x20000 + number * 0x1000, body + b'\0')
+        uc.mem_write(entry - 0x10, struct.pack('<I', kind))
         stages = bytearray(0x400)
         stages[0], stages[2], stages[3] = 1, 2, 3            # weapon, body armour, helmet; others excluded
         uc.mem_write(bits, bytes(stages))
@@ -117,6 +121,22 @@ class GearHookTest(unittest.TestCase):
             self.assertEqual((shown, text), (original, b'\x30\x31\x32'))
         shown, text, _, original = self.run_hook(0x1000, on_stack=False)          # text not in a stack frame
         self.assertEqual((shown, text), (original, b'\x30\x31\x32'))
+
+    def test_the_mods_own_description_replaces_the_text(self):
+        for item, slot in ((0x0005, 5), (0x11FF, 0x3FF), (0x3010, 0x610), (0x71FF, 0xFFF)):
+            shown, text, _, original = self.run_hook(item, frame=(0x247549, 0x2932A4, 0x563E47), own={slot: b'\x40\x41'})
+            self.assertNotEqual(shown, original)
+            self.assertEqual(text, b'\x40\x41')
+
+    def test_an_item_without_an_own_description_keeps_its_text(self):
+        # No entry, a number past the span, a group past the table, and the window kind that is no item.
+        for item, kind in ((0x0006, 0x2B), (0x1205, 0x2B), (0x8005, 0x2B), (0xFFFF, 0x2B), (0x0005, 0x0E)):
+            shown, text, _, original = self.run_hook(item, own={5: b'\x40\x41'}, kind=kind)
+            self.assertEqual((shown, text), (original, b'\x30\x31\x32'))
+
+    def test_the_suffix_follows_the_own_description(self):
+        shown, text, buffer, _ = self.run_hook(0x1000, own={0x200: b'\x40\x41'})
+        self.assertEqual((shown, text), (buffer, b'\x40\x41\x20\x21'))
 
     def test_no_character_or_no_suffix(self):
         for kwargs in ({'slot': 0xFFFF}, {'slot': 9}, {'member_of_index': 7}):
