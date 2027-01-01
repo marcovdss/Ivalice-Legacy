@@ -510,7 +510,7 @@ function S.leave(skill, a, x)
   end
   if skill.drain then a.healHp = math.floor(x.dealt * skill.drain) end
   if skill.pay then
-    push(a, {op = 'hp', unit = caster.address, amount = -math.min(math.floor(caster.maxHp * skill.pay), caster.currentHp - 1)})
+    push(a, {op = 'hp', unit = caster.address, amount = -math.min(math.floor(R.maxHp(caster) * skill.pay), caster.currentHp - 1)})
   end
   if skill.again then a.casterCharge = 1 end
   local work = x.formula.target.battleUnitWork.address
@@ -527,11 +527,11 @@ function S.share(skill, x)
   local broken = R.isBroken(target, x.now)
   if skill.staggered and x.staggered then share = skill.staggered end
   if skill.broken and broken then share = skill.broken end
-  if skill.finish and target.currentHp <= target.maxHp * skill.under then share = skill.finish end
+  if skill.finish and target.currentHp <= R.maxHp(target) * skill.under then share = skill.finish end
   if skill.held and (status[STATUS.stop] == 1 or status[STATUS.sleep] == 1 or status[STATUS.disable] == 1
      or status[STATUS.immobilize] == 1) then share = skill.held end
   if skill.perState then share = share + skill.perState * math.min(skill.states, statesOn(status, broken, x.staggered)) end
-  if skill.missing then share = share + skill.missing * (1 - math.min(1, caster.currentHp / math.max(1, caster.maxHp))) end
+  if skill.missing then share = share + skill.missing * (1 - math.min(1, caster.currentHp / math.max(1, R.maxHp(caster)))) end
   if skill.perFallen then share = share + skill.perFallen * #S.fallen(x.classes, x.helpers) end
   if skill.perFoe then share = share + skill.perFoe * math.min(skill.foes, #x.near()) end
   if skill.perLink then
@@ -595,7 +595,7 @@ function S.hit(formula, caster, target, functions, classes, helpers)
                                      strike = plain, tough = x.tough}) or {kind = 'none', bonus = 0, step = 0}
   S.handles[target.address] = formula.target.battleUnitWork.focusIdentifier
   x.dealt = math.floor(damage + link.bonus)
-  if skill.fell and not x.tough and target.currentHp <= target.maxHp * skill.fell
+  if skill.fell and not x.tough and target.currentHp <= R.maxHp(target) * skill.fell
      and target.permanentStatusEffectImmunities[R.Proficiency.STATUS.ko] ~= 1 then
     -- Forge 302 takes 30% off a hit on a foe with Stoneskin.
     local stone = formula.target.augments and formula.target.augments.stoneskin == 1
