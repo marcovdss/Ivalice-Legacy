@@ -43,11 +43,13 @@ local function expected(address, text, wide)
   return true
 end
 
+local legacy = false
 local function legacyMode()
-  return expected(0x120000, 'MZ', false)
+  legacy = legacy or (expected(0x120000, 'MZ', false)
     and expected(0x120180, 'PE\0\0\x64\x86', false)
     and expected(0xD113D4, 'LEGCY_\0', false)
-    and expected(0xD12200, '%sLEGCY_%03d\0', true)
+    and expected(0xD12200, '%sLEGCY_%03d\0', true))
+  return legacy
 end
 
 local campaign, claimed, location, logged, rankLogged = nil, 0, nil, 0, false
