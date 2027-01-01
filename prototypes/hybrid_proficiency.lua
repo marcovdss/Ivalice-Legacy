@@ -1196,7 +1196,7 @@ local function apply(fx, ev, s, m, a, L, add, push, other)
     if f and (s.healAmount or 0) > 0 then other(a, {op = 'hp', unit = f.address, amount = -math.max(1, s.healAmount * v // 100)}) end
   elseif op == 'otherAlly' then
     for _, p in ipairs(s.party or {}) do
-      if p.address ~= s.self and p.address ~= s.target and not p.status[fx[2]] then
+      if p.address ~= s.self and p.address ~= s.target and not p.status[fx[2]] and s.canLand(p.address, S[fx[2]]) then
         other(a, {op = 'add', unit = p.address, id = S[fx[2]], scale = at(fx[3], L) or 1}); break
       end
     end

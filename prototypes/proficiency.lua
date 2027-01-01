@@ -150,7 +150,9 @@ rules[M.JOB.warrior] = {hit = function(s, a)
     if L[2] >= 2 then a.breakFoe = true end
     if L[2] >= 4 then
       for _, p in ipairs(s.party) do
-        if p.address ~= s.self and not p.status.bravery then other(a, {op = 'add', unit = p.address, id = M.STATUS.bravery, scale = 0.5}) break end
+        if p.address ~= s.self and not p.status.bravery and s.canLand(p.address, M.STATUS.bravery) then
+          other(a, {op = 'add', unit = p.address, id = M.STATUS.bravery, scale = 0.5}) break
+        end
       end
     end
   end
@@ -252,7 +254,9 @@ rules[M.JOB.gunner] = {hit = function(s, a)
       add(a, 'targetAdd', M.STATUS.silence, 0.5)
       if L[2] >= 4 and s.canLand(s.target, M.STATUS.silence) then
         for _, p in ipairs(s.party) do
-          if p.address ~= s.self and not p.status.faith then other(a, {op = 'add', unit = p.address, id = M.STATUS.faith, scale = 0.5}) break end
+          if p.address ~= s.self and not p.status.faith and s.canLand(p.address, M.STATUS.faith) then
+            other(a, {op = 'add', unit = p.address, id = M.STATUS.faith, scale = 0.5}) break
+          end
         end
       end
     end
