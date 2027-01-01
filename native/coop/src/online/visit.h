@@ -33,10 +33,12 @@ struct visit_wish {
     const uint8_t* image;   // the host's world, null while none is ready
     uint32_t location;
     uint32_t number;        // another one for every world to go into
+    bool early;             // the host is on the way there: the area loads here and waits for the final image of the same number
     bool in_field;          // this game stands in a field, no menu or scene
     bool party_down;        // everybody is down: no way in, but a way out
     bool from_title;        // the title waits for this world: there is no own one to keep, and the way home ends at the title
     bool at_title;          // the title is up, so no world runs
+    bool passed_by;         // the host went on from the last world that came
     uint64_t now;
 };
 

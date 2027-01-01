@@ -932,7 +932,7 @@ class DryArmEquivalenceTest(unittest.TestCase):
         d.ILCT_SkAttach.argtypes, d.ILCT_SkAttach.restype = [ctypes.c_uint64], ctypes.c_int32
         if d.ILCT_SkAttach(TWIN_BASE) != 1:
             raise AssertionError('the SK-01 and SK-02 handlers did not register')
-        # The save lock, the world hold, WS-01, WK-01, TM-01 and the vote rows as boot leaves them: prepared and off.
+        # The save lock, the world hold, WS-01, WK-01, TM-01, the vote rows and the area start rows as boot leaves them: prepared and off.
         d.ILCT_OnlineSaveAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_OnlineHoldAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_OnlineStartAttach(ctypes.c_uint64(TWIN_BASE))
@@ -941,7 +941,9 @@ class DryArmEquivalenceTest(unittest.TestCase):
         d.ILCT_VoteAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_WorldRunsAttach(ctypes.c_uint64(TWIN_BASE))
         d.ILCT_PageAttach(ctypes.c_uint64(TWIN_BASE))
-        cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 18)), 'WS-01', 'WK-01', 'TM-01', *pe.VOTE_ROWS, *pe.PAUSE_ROWS)}
+        d.ILCT_TalkAttach(ctypes.c_uint64(TWIN_BASE))
+        d.ILCT_OnlineAreaAttach(ctypes.c_uint64(TWIN_BASE))
+        cls.online = {cls.twin.index[k] for k in (*(f'SV-0{n}' for n in range(1, 5)), *(f'WH-{n:02}' for n in range(1, 18)), 'WS-01', 'WK-01', 'TM-01', *pe.VOTE_ROWS, *pe.PAUSE_ROWS, *pe.AREA_START_ROWS)}
         for row in set(cls.twin.patch) - cls.online:
             if row != w.ut01 and row not in cls.background | cls.growth | cls.skills:
                 d.ILCT_PatchSetClobber(row)

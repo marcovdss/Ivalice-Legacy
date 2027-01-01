@@ -33,6 +33,7 @@ class HostInAPage(unittest.TestCase):
         self.d.ILCT_PageAttach(u64(self.base))
         self.d.ILCT_WorldRunsAttach(u64(self.base))
         self.d.ILCT_TalkAttach(u64(self.base))
+        self.d.ILCT_TalkPin()
         self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
         for at, value in ((PAGE_ID, 2), (PAGE_UP, 1), (REASONS, 1 << 13), (LOGIC, 1), (AT_60, 1), (TICKS, 1), (REBUILD, 0), (RELOAD, 0), (SAVE, 0), (NEXT_AREA, -1),
                           (PRESENTATION, 0), (REQUESTS, 0), (PARTY_TASK, 0), (PARTY_TASK + 4, 0), (0x22C8008, 0), (0x22C25A0, 1)):
@@ -285,12 +286,14 @@ class TalkTest(HostInAPage):
         self.put(PAGE_ID, 3)
         self.put(PAGE_UP, 1)
         self.calls.clear()
-        self.d.ILCT_PageFrame(1)
+        self.d.ILCT_BattleMenusFrame(1)
         self.put(HELD, 1 << 2)   # a frame after the menu
-        self.d.ILCT_PageFrame(1)
+        self.d.ILCT_BattleMenusFrame(0)
+        self.assertEqual(self.calls, [], 'alone')
+        self.d.ILCT_BattleMenusFrame(1)
         self.assertEqual(self.calls, ['let_go'])
         self.put(HELD, 1 << 2)
-        self.d.ILCT_PageFrame(1)
+        self.d.ILCT_BattleMenusFrame(1)
         self.assertEqual(self.calls, ['let_go'], 'once an opening')
 
 

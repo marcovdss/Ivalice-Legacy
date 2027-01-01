@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "online/area_start.h"
 #include "online/save_facts.h"
 #include "online/save_lock.h"
 #include "online/unit_facts.h"
@@ -35,8 +36,14 @@ uint32_t g_place_count = 0;
 
 state g_state = AT_HOME;
 bool g_unlock = false;       // the memory is the player's own again, the files not yet
+constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu;     // NOTADDR
+constexpr uint32_t ANY_LOCATION = 0xFFFFFFFFu;  // NOTADDR
+
 uint32_t g_number = 0;
 uint32_t g_location = 0;
+uint32_t g_entrance = 0;
+bool g_holds = false;        // the area loads from an early image
+uint32_t g_tried_early = NO_NUMBER;   // once for a number
 uint32_t g_starts = 0;
 bool g_there = false;
 bool g_from_title = false;
@@ -99,8 +106,58 @@ void put_image(game_reader& r, const uint8_t* image)
     memcpy(world, image, sf::IMAGE_BYTES);
     memcpy(world + sf::AT_SETTINGS, settings, sizeof(settings));
     world[sf::AT_KEEP_WEATHER] = 1;
+    start_with_weather(static_cast<int8_t>(image[sf::AT_WEATHER]));
     *reinterpret_cast<volatile uint32_t*>(r.global(sf::FROM_A_SAVE)) = 1;
     __atomic_add_fetch(&g_words[1], 1u, __ATOMIC_RELEASE);
+}
+
+uint32_t entrance_of(const uint8_t* image)
+{
+    uint32_t entrance = 0;
+    memcpy(&entrance, image + sf::AT_ENTRANCE, sizeof(entrance));
+    return entrance;
+}
+
+// What the host's area changed while it started there. The scripts read both blocks where they are.
+void settle(game_reader& r, const uint8_t* image)
+{
+    uint8_t* const world = reinterpret_cast<uint8_t*>(r.global(sf::WORKING));
+    const uint8_t queued = world[sf::AT_JUMP_BITS] & sf::JUMP_FROM_LOAD;
+    constexpr uint32_t REST = sf::AT_SETTINGS + sf::SETTINGS_BYTES;
+    memcpy(world, image, sf::AT_SETTINGS);
+    memcpy(world + REST, image + REST, sf::IMAGE_HEAD - REST);
+    world[sf::AT_JUMP_BITS] = static_cast<uint8_t>((world[sf::AT_JUMP_BITS] & ~sf::JUMP_FROM_LOAD) | queued);
+    world[sf::AT_KEEP_WEATHER] = 1;
+    memcpy(reinterpret_cast<void*>(r.global(sf::FLAGS)), image + sf::AT_FLAGS, sf::FLAGS_BYTES);
+    start_with_weather(static_cast<int8_t>(image[sf::AT_WEATHER]));
+}
+
+void stop_holding()
+{
+    g_holds = false;
+    let_start_go();
+}
+
+// True while the area waits.
+bool holds(game_reader& r, const visit_wish& w, bool free)
+{
+    uint32_t location = 0;
+    const bool same = w.stay && !w.passed_by && (w.image == nullptr || (w.number == g_number && entrance_of(w.image) == g_entrance));
+    const bool passed = start_held() != START_WAITS && free && area_here(r, &location) && location == g_location;
+    if (keep_start_held() && same && !passed) {
+        if (w.image == nullptr || w.early || start_held() != START_WAITS) {
+            return true;
+        }
+        settle(r, w.image);
+        stop_holding();
+        return true;
+    }
+    // The area starts as the host found it. The next world is put in place as soon as this player can move.
+    stop_holding();
+    exits_free(!same);
+    g_number = NO_NUMBER;
+    g_location = same ? g_location : ANY_LOCATION;
+    return false;
 }
 
 void started(uint32_t location)
@@ -141,8 +198,10 @@ void go_from_title(game_reader& r, const uint8_t* image, uint32_t location, cons
 void arrive_home(bool own_world)
 {
     g_state = AT_HOME;
+    stop_holding();
     __atomic_store_n(&g_words[WORD_OWN_WORLD], own_world ? 1u : 0u, __ATOMIC_RELEASE);
     say_away(false);
+    start_with_weather(ANY_WEATHER);
     release_world();
     g_unlock = true;
 }
@@ -157,7 +216,7 @@ bool title_quiet(game_reader& r)
 visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
 {
     g_waits = VISIT_WAITS_FOR_NOTHING;
-    if (!w.stay || w.image == nullptr || g_unlock) {
+    if (!w.stay || w.image == nullptr || w.early || g_unlock) {
         return VISIT_NOTHING;
     }
     if (w.from_title ? !title_quiet(r) : !w.in_field || w.party_down || !quiet(r)) {
@@ -181,6 +240,7 @@ visit_event begin(game_reader& r, const visit_wish& w, const visit_calls& calls)
     g_state = AWAY;
     say_away(true);
     g_number = w.number;
+    g_tried_early = NO_NUMBER;
     g_from_title = w.from_title;
     g_title_gone = false;
     (w.from_title ? go_from_title : go)(r, w.image, w.location, calls);
@@ -236,7 +296,10 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     // A menu or a scene can open later; it does not end the visit, but no other world starts under it.
     uint32_t location = 0;
     const bool free = (w.in_field || w.party_down) && quiet(r);
-    g_there = g_there || (free && area_here(r, &location) && location == g_location);
+    if (g_holds && holds(r, w, free)) {
+        return VISIT_NOTHING;
+    }
+    g_there = g_there || (free && area_here(r, &location) && (location == g_location || g_location == ANY_LOCATION));
     if (!g_there || !free) {
         return VISIT_NOTHING;
     }
@@ -249,12 +312,25 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     if (!w.stay) {
         g_state = GOING_HOME;
         foes_free(true);   // the player's own area makes its own foes
+        exits_free(false);
         if (g_from_title) {
             calls.to_title();
         } else {
             go(r, g_own, g_own_location, calls);
         }
     } else if (w.image != nullptr && w.number != g_number) {
+        if (w.early) {
+            if (w.number == g_tried_early) {
+                return VISIT_NOTHING;
+            }
+            g_tried_early = w.number;
+            if (!hold_start()) {
+                return VISIT_NOTHING;
+            }
+            g_holds = true;
+            g_entrance = entrance_of(w.image);
+        }
+        exits_free(false);
         g_number = w.number;
         go(r, w.image, w.location, calls);
     }
@@ -289,6 +365,8 @@ void test_visit_away(bool away) { say_away(away); }
 
 void test_visit_clear()
 {
+    stop_holding();
+    start_with_weather(ANY_WEATHER);
     release_world();
     save_unlock();
     g_state = AT_HOME;

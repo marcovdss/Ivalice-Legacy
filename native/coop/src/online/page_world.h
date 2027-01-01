@@ -14,6 +14,9 @@ constexpr uint64_t PAGE_FRESH_MS = 250;
 // Any thread: the game's mode byte without the 2 it holds during such a step.
 uint8_t mode_shown(uint8_t mode);
 
+// Every frame. `shared`: several players are in this world, here or in the host's game. Then no battle menu stops it.
+void battle_menus_frame(bool shared);
+
 // A talk of the host's: every command of a script is told to talk_runs_command, and actions with a scene of their own wait.
 void watch_commands(bool on);
 bool commands_watched();

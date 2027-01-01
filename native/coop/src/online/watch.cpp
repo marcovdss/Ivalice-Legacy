@@ -479,10 +479,14 @@ void watch_new_world()
     watch_restart();
 }
 
-void watch_jumps(game_reader& r)
+bool watch_jumps(game_reader& r)
 {
-    g_jumped = g_jumped || area_loads(r);
+    const bool loads = area_loads(r);
+    g_jumped = g_jumped || loads;
+    return loads;
 }
+
+uint8_t watch_next_world() { return static_cast<uint8_t>(g_world + 1); }
 
 bool watch_area(uint32_t* location, uint32_t* world)
 {

@@ -229,7 +229,7 @@ int32_t ready(ctx* c, uint32_t)
 // Before the first frame of a talk is over, so the counter is asked and not the state.
 int32_t suspends(ctx* c, uint32_t)
 {
-    if (state() == SCENE || !somebody_talks()) {
+    if (!g_suspend_armed || state() == SCENE || !somebody_talks()) {
         return patch::RUN_ORIGINAL;
     }
     g_hold_owed = true;

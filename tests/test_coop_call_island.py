@@ -166,6 +166,8 @@ class CallRowStaticTest(unittest.TestCase):
                 if insn.mnemonic == 'call':
                     found[r['id']] = (insn.address - site, int(insn.op_str, 16))
         island = {self.twin.rows[row]['id']: self.twin.island(row) for row in self.twin.patch}
+        for sid in ('MP-01', 'SP-01', 'PW-08'):   # at a function's start, where MinHook moves the call
+            self.assertEqual((self.twin.rows[self.twin.index[sid]]['kind'], found.pop(sid)[0] > 0), ('DETOUR', True), sid)
         self.assertEqual(len(found), CALL_ROWS)
         self.assertEqual({sid for sid, i in island.items() if i.is_call_row}, set(found))
         self.assertEqual({self.twin.rows[r]['id'] for r in self.twin.calls}, set(found))
@@ -178,7 +180,7 @@ class CallRowStaticTest(unittest.TestCase):
                                       'CM-04', 'CM-05', 'IN-02', 'IN-03', 'IN-05', 'FW-05', 'IX-20', 'LT-01',
                                       'HD-01', 'TI-01', 'HD-02', 'HD-03', 'WM-01', 'RG-01', 'IX-21', 'OV-01',
                                       'TL-02', 'LM-12', 'IN-G', 'IN-G2', 'HN-1', 'RI-01', 'RI-02', 'RI-03', 'MC-08',
-                                      'SV-01', 'SV-03', 'SV-04', *(f'WH-{k:02}' for k in range(6, 12)), 'WH-17', 'WS-01', 'FP-05'})
+                                      'SV-01', 'SV-03', 'SV-04', *(f'WH-{k:02}' for k in range(6, 12)), 'WH-17', 'WS-01', 'FP-05', *pe.PAUSE_ROWS[:4], 'PW-07', *pe.AREA_START_ROWS})
 
     def test_stub_unwind_data_is_static_pdata(self):
         self.twin.dll.ILCT_IslandCalleeRva.restype = ctypes.c_uint64

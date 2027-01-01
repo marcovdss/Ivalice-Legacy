@@ -181,6 +181,11 @@ class WorldHoldTest(unittest.TestCase):
                     self.assertTrue(AREA_CHANGE + 5 <= out['exit'] < AREA_CHANGE + 16)
                 else:
                     self.assertEqual((out['exit'], out['gpr']['RAX']), (BACK, 1))
+        self.addCleanup(self.d.ILCT_OnlineExitsFree, 0)
+        self.d.ILCT_OnlineExitsFree(1)
+        self.emulator(True)
+        out = self.play(AREA_CHANGE, (AREA_CHANGE, AREA_CHANGE + 5), (0x305CB4, 0x305CB5), RCX=0x200)
+        self.assertTrue(AREA_CHANGE + 5 <= out['exit'] < AREA_CHANGE + 16, 'an area on the way out')
 
     def test_released_it_is_the_game(self):
         self.install()

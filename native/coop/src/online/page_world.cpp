@@ -443,33 +443,6 @@ int32_t command(ctx* c, uintptr_t object, uintptr_t stack, uint32_t word, uintpt
     return starts(object, word);
 }
 
-// Each reason once an opening: a pause that is taken again is the player's own.
-void battle_menus_go_on()
-{
-    session::game_reader r(g_base);
-    uint32_t up = 0;
-    uint32_t id = 0;
-    uint32_t held = 0;
-    if (!r.u32(r.global(wf::FRONTEND_FLAG), &up) || !r.u32(r.global(wf::FRONTEND_ID), &id) || !r.u32(r.global(wf::REASONS_HELD), &held)) {
-        return;
-    }
-    id &= wf::FRONTEND_ID_MASK;
-    if (up != 1 || id > 4 || (BATTLE_MENUS >> id & 1) == 0) {
-        g_menu = 0;
-        return;
-    }
-    if (g_menu != id) {
-        g_menu = id;
-        g_menu_let = 0;
-    }
-    for (const int32_t reason : BATTLE_MENU_REASONS) {
-        if ((held & ~g_menu_let & 1u << reason) != 0) {
-            g_menu_let |= 1u << reason;
-            calls_now().let_go(reason, -1);
-        }
-    }
-}
-
 bool page_steps()
 {
     const uint64_t last = __atomic_load_n(&g_step_at, __ATOMIC_ACQUIRE);
@@ -532,9 +505,6 @@ void page_world_frame(bool wanted)
         g_refused = false;
         patch::set_site_armed(TICK_ROW, wanted);
     }
-    if (wanted) {
-        battle_menus_go_on();
-    }
     if (!g_page && g_held_count == 0) {
         return;
     }
@@ -545,6 +515,33 @@ void page_world_frame(bool wanted)
     for (held_command& h : g_held) {
         if (g_held_count != 0 && h.state != 0 && h.location != here) {
             drop(&h);   // its script went with the area
+        }
+    }
+}
+
+// Each reason once an opening: a pause that is taken again is the player's own.
+void battle_menus_frame(bool shared)
+{
+    session::game_reader r(g_base);
+    uint32_t up = 0;
+    uint32_t id = 0;
+    uint32_t held = 0;
+    if (!r.u32(r.global(wf::FRONTEND_FLAG), &up) || !r.u32(r.global(wf::FRONTEND_ID), &id) || !r.u32(r.global(wf::REASONS_HELD), &held)) {
+        return;
+    }
+    id &= wf::FRONTEND_ID_MASK;
+    if (!shared || up != 1 || id > 4 || (BATTLE_MENUS >> id & 1) == 0) {
+        g_menu = 0;
+        return;
+    }
+    if (g_menu != id) {
+        g_menu = id;
+        g_menu_let = 0;
+    }
+    for (const int32_t reason : BATTLE_MENU_REASONS) {
+        if ((held & ~g_menu_let & 1u << reason) != 0) {
+            g_menu_let |= 1u << reason;
+            calls_now().let_go(reason, -1);
         }
     }
 }

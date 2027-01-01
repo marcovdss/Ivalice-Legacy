@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "online/area_start.h"
 #include "online/chests.h"
 #include "online/doors.h"
 #include "online/bag.h"
@@ -234,6 +235,8 @@ int32_t ILCT_OnlineReleaseWorld(void)
     return 0;
 }
 int32_t ILCT_OnlineWorldHeld(void) { return online::world_held() ? 1 : 0; }
+void ILCT_OnlineExitsFree(int32_t on) { online::exits_free(on != 0); }
+int32_t ILCT_OnlineExitsAreFree(void) { return online::exits_are_free() ? 1 : 0; }
 int32_t ILCT_OnlineFoesHeld(void) { return online::foes_held() ? 1 : 0; }
 int32_t ILCT_OnlineRowOpen(uint32_t row) { return patch::row_open(row) ? 1 : 0; }
 
@@ -243,16 +246,48 @@ uint32_t ILCT_OnlineGather(uint64_t image, uint8_t* out)
     return online::gather_world(r, out);
 }
 
+static uint32_t packed(uint32_t result, const online::packed_world& p, uint8_t* out, uint32_t* len)
+{
+    *len = result == online::WORLD_OK ? p.len : 0;
+    memcpy(out, p.bytes, *len);
+    return result;
+}
+
 uint32_t ILCT_OnlinePackWorld(uint64_t image, uint32_t location, uint32_t world, uint8_t* out, uint32_t* len)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
-    const uint8_t* bytes = nullptr;
-    const uint32_t result = online::pack_world(r, location, world, &bytes, len);
-    if (result == online::WORLD_OK) {
-        memcpy(out, bytes, *len);
-    }
-    return result;
+    const uint32_t result = online::read_world(r, location, world);
+    return packed(result, online::pack_whole(), out, len);
 }
+
+// After ILCT_OnlinePackWorld. 0 bytes: that was another world.
+uint32_t ILCT_OnlinePackChange(uint8_t* out)
+{
+    uint32_t len = 0;
+    packed(online::WORLD_OK, online::pack_change(), out, &len);
+    return len;
+}
+
+uint32_t ILCT_OnlinePackEarly(uint64_t image, uint32_t location, uint32_t world, uint8_t* out, uint32_t* len)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    const uint32_t result = online::read_early(r, location, world);
+    return packed(result, online::pack_early(), out, len);
+}
+
+static uint32_t g_exit_seen;
+void ILCT_OnlineWatchExits(int32_t on)
+{
+    online::watch_exits(on != 0 ? +[](uint32_t location) { g_exit_seen = location; } : nullptr);
+}
+uint32_t* ILCT_OnlineExitSeen(void) { return &g_exit_seen; }
+void ILCT_OnlineHostExit(uint32_t location) { online::test_exit(location); }
+int32_t ILCT_OnlineStartHold(void) { return online::hold_start() ? 1 : 0; }
+int32_t ILCT_OnlineStartKeep(void) { return online::keep_start_held() ? 1 : 0; }
+void ILCT_OnlineStartGo(void) { online::let_start_go(); }
+uint32_t ILCT_OnlineStartHeld(void) { return online::start_held(); }
+uint32_t ILCT_OnlineFilesLeft(uint32_t left) { return online::test_files_left(left); }
+int32_t ILCT_OnlineLeaveWait(int32_t waits, int32_t down, uint64_t now) { return online::test_leave_from_wait(waits != 0, down != 0, now) ? 1 : 0; }
 
 int32_t ILCT_OnlineTakeWorld(const uint8_t* bytes, uint32_t len) { return online::take_world(bytes, len) ? 1 : 0; }
 
@@ -298,16 +333,18 @@ uint32_t ILCT_VoteTold(const online::vote_state* v, uint32_t players)
     const online::vote_record r = online::vote_told(*v, players);
     return static_cast<uint32_t>(r.pace) | static_cast<uint32_t>(r.yes) << 8 | static_cast<uint32_t>(r.needed) << 16;
 }
-void ILCT_TalkAttach(uint64_t image_base)
+void ILCT_TalkAttach(uint64_t image_base) { online::talk_world_attach(static_cast<uintptr_t>(image_base)); }
+// The twin is never armed, so only a pinned row counts as open.
+void ILCT_TalkPin(void)
 {
-    online::talk_world_attach(static_cast<uintptr_t>(image_base));
     for (uint32_t row = 0; row < patch::SITE_COUNT; ++row) {
         const char* id = patch::SITES[row].id;
         if (id[0] == 'P' && id[1] == 'W' && (id[4] == '1' || id[4] == '7' || id[4] == '8')) {
-            patch::set_pinned(row, true);   // the twin is never armed
+            patch::set_pinned(row, true);
         }
     }
 }
+void ILCT_BattleMenusFrame(int32_t shared) { online::battle_menus_frame(shared != 0); }
 void ILCT_TalkFrame(int32_t wanted) { online::talk_world_frame(wanted != 0); }
 int32_t ILCT_TalkGoesOn(void) { return online::talk_goes_on() ? 1 : 0; }
 void ILCT_TalkStops(void (*hold)(), void (*idle)()) { online::test_talk_stops(hold, idle); }
@@ -351,6 +388,8 @@ uint32_t ILCT_VoteShown(void)
 uint32_t ILCT_VotePace(online::vote_state* v, uint32_t here) { return online::vote_pace(*v, static_cast<uint8_t>(here)); }
 
 void ILCT_OnlineStartAttach(uint64_t image_base) { online::world_start_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_OnlineAreaAttach(uint64_t image_base) { online::area_start_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_OnlineAreaWeather(int32_t slot) { online::start_with_weather(static_cast<int8_t>(slot)); }
 void ILCT_OnlineStartWatch(int32_t on) { online::world_start_watch(on != 0); }
 // The game's start of a world as the test's own functions; null = the game's.
 static online::visit_calls g_visit_calls;
@@ -366,6 +405,8 @@ void ILCT_VisitTitleCalls(void (*party)(), void (*menus)(), void (*close)(), voi
     online::visit_calls& c = g_visit_calls;
     c = {c.scripts_from_image, c.settle_image, c.start_world, c.end_scripts, c.put_there, party, menus, close, ready, area, settings, title, c.store_explored};
 }
+static uint32_t g_visit_early;   // bit 0: the host is still on the way, bit 1: the host went on
+void ILCT_VisitEarly(uint32_t bits) { g_visit_early = bits; }
 static uint32_t g_visit_title;   // bit 0: the title waits for the world, bit 1: it is up
 void ILCT_VisitTitle(uint32_t bits) { g_visit_title = bits; }
 
@@ -377,6 +418,8 @@ uint32_t ILCT_VisitStep(uint64_t image_base, const uint8_t* world, uint32_t loca
     w.image = world;
     w.location = location;
     w.number = number;
+    w.early = (g_visit_early & 1) != 0;
+    w.passed_by = (g_visit_early & 2) != 0;
     w.in_field = field != 0;
     w.party_down = down != 0;
     w.now = now;

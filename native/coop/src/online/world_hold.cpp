@@ -38,6 +38,7 @@ press_taker g_pressed = nullptr;
 foe_watcher g_foes = nullptr;
 chest_taker g_chests = nullptr;
 volatile uint32_t g_scene_runs = 0;
+volatile uint32_t g_exits = 0;
 
 uintptr_t at(uintptr_t va)
 {
@@ -183,7 +184,8 @@ int32_t no_leader_event(ctx* c, uint32_t epoch)
 int32_t no_area_change(ctx* c, uint32_t epoch)
 {
     const uint32_t location = static_cast<uint32_t>(c->rcx);
-    return location == 0 || location == hf::TITLE ? static_cast<int32_t>(patch::RUN_ORIGINAL) : answer<1>(c, epoch);
+    const bool goes = location == 0 || location == hf::TITLE || exits_are_free();
+    return goes ? static_cast<int32_t>(patch::RUN_ORIGINAL) : answer<1>(c, epoch);
 }
 
 struct hold_row {
@@ -296,6 +298,7 @@ void release_world()
     }
     patch::set_site_armed(ENTRY.row, false);
     patch::set_site_armed(CHEST.row, false);
+    exits_free(false);
     __atomic_store_n(&g_held, 0u, __ATOMIC_RELEASE);
 }
 
@@ -313,5 +316,12 @@ void foes_free(bool scene)
 {
     __atomic_store_n(&g_scene_runs, scene ? 1u : 0u, __ATOMIC_RELEASE);
 }
+
+void exits_free(bool on)
+{
+    __atomic_store_n(&g_exits, on ? 1u : 0u, __ATOMIC_RELEASE);
+}
+
+bool exits_are_free() { return __atomic_load_n(&g_exits, __ATOMIC_ACQUIRE) != 0; }
 
 }

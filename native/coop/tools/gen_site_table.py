@@ -228,6 +228,8 @@ OPTIONAL_BY_DECISION = {
                     "if another mod rewrote this point, the host's world stands while the main menu is open, as in the game, and nothing else is refused"),
     **dict.fromkeys(('PW-07', 'PW-08'),
                     "if another mod rewrote this point, the host's world stands while the host talks, as in the game, and nothing else is refused"),
+    'MT-01': "if another mod rewrote this call, a friend's weather can differ from the host's, and nothing else is refused",
+    'MT-02': "if another mod rewrote this call, a friend goes into the next area once the host stands in it, and nothing else is refused",
     'FP-05': 'if another mod rewrote this call, two copies of the game on one PC shake the same controller, and nothing else is refused',
     'SV-04': 'if another mod rewrote the autosave test, a locked game still goes through an autosave that writes nothing',
     'MC-08': 'per-seat target circles are cosmetic: if another mod rewrote the draw call or a circle function, the '

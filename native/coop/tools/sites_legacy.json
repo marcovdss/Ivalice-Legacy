@@ -3481,6 +3481,40 @@
         "hits_in_text": 1
       },
       "purpose": "The script command suspendbattle. A talk of the host's that is no scene, a crystal above all, leaves the battle of everybody else alone."
+    },
+    {
+      "id": "MT-01",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x262109",
+      "rva": "0x142109",
+      "length": 5,
+      "expected": "e8 92 8b ff ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "f6 41 10 04 0f 85 ?? ?? ?? ?? e8 ?? ?? ?? ?? 33 c9 e8 ?? ?? ?? ?? e8 ?? ?? ?? ??",
+        "site_offset": 22,
+        "hits_in_text": 1
+      },
+      "purpose": "The roll of the weather when an area starts, 0x25aca0(). On a friend the image gets the host's weather and the order to keep it first, which a map script may have used up."
+    },
+    {
+      "id": "MT-02",
+      "group": "online",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x25dafb",
+      "rva": "0x13dafb",
+      "length": 5,
+      "expected": "e8 c0 1b 0d 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "80 4b 10 08 e9 ?? ?? ?? ?? e8 ?? ?? ?? ?? 85 c0 0f 85 ?? ?? ?? ??",
+        "site_offset": 9,
+        "hits_in_text": 1
+      },
+      "purpose": "The start of an area asks 0x32f6c0(ecx = 1) which files are still on the way; any but 0 is asked again in the next step. Everything big is loaded and no script of the area has run. A friend who is there before the host gets 1."
     }
   ]
 }

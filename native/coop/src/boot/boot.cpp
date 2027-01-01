@@ -12,6 +12,7 @@
 #include "input/input_service.h"
 #include "movement/movement.h"
 #include "online/online.h"
+#include "online/area_start.h"
 #include "online/join_prompt.h"
 #include "online/mod_check.h"
 #include "online/password_file.h"
@@ -816,6 +817,7 @@ bool run_steps()
     online::world_runs_attach(g_host.image_base);
     online::page_world_attach(g_host.image_base);
     online::talk_world_attach(g_host.image_base);
+    online::area_start_attach(g_host.image_base);
     online::puppets_attach(g_host.image_base);
     online::vote_attach(g_host.image_base);
     online::field_map_off();
@@ -995,6 +997,7 @@ DWORD WINAPI init_main(void*)
             online::log_changes();
             online::tell_questions(now);
             online::ask_on_screen(now);
+            online::leave_from_wait(now);
             online::vote_looks_for_pad();
             log_beat(watch);
             diag::beat_end(beat_started);

@@ -267,6 +267,7 @@ class WorldTest(online.OnlineCase):
         host = self.open()
         host.do('world', foes=2)
         host.do('world', 'save', 9)
+        host.do('world', 'screen')
         host.do('call', 'ILCT_OnlineForceField', 0)
         friend, _ = self.join(host)
         self.same(host, friend)

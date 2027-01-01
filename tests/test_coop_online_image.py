@@ -88,8 +88,40 @@ class ImageTest(unittest.TestCase):
         self.assertEqual(result, 0)
         result, data = self.packed()
         self.assertEqual((result, self.dll.ILCT_OnlineTakeWorld(data, len(data))), (0, 1))
-        self.assertEqual(self.taken(), (image, LOCATION, 3, len(data) - 20))
+        self.assertEqual(self.taken(), (image, LOCATION, 3, len(data) - 24))
         self.assertLess(len(data), IMAGE_BYTES // 4)
+
+    def early(self, world: int = 3) -> bytes:
+        out, n = ctypes.create_string_buffer(IMAGE_BYTES + 256), ctypes.c_uint32()
+        self.assertEqual(self.dll.ILCT_OnlinePackEarly(ctypes.c_uint64(self.image.base), LOCATION, world, out, ctypes.byref(n)), 0)
+        return out.raw[:n.value]
+
+    def change(self) -> bytes:
+        out = ctypes.create_string_buffer(IMAGE_BYTES + 256)
+        n = self.dll.ILCT_OnlinePackChange(out)
+        return out.raw[:n]
+
+    def test_what_differs_from_the_early_one(self):
+        native(save_state(11, LOCATION), self.image)
+        take = lambda data: self.dll.ILCT_OnlineTakeWorld(data, len(data))
+        self.image.put_global(JUMP_LOCK, b'\1')
+        early = self.early()
+        self.image.put_global(JUMP_LOCK, b'\0')
+        self.image.put_global(WORKING + 0x900, b'a door is open')
+        self.image.put_global(0x2099FF0, b'\x55' * 9)
+        image, whole, change = self.gather()[1], self.packed()[1], self.change()
+        self.assertLess(len(change), 200)
+        for before in ((), (whole,), (early, whole)):
+            self.assertEqual([take(data) for data in before], [1] * len(before))
+            self.assertEqual((take(change), self.taken()), (0, None), 'only on top of the early one')
+        bad = bytearray(change)
+        bad[-5] ^= 1
+        self.assertEqual((take(early), take(bytes(bad)), self.taken()), (1, 0, None))
+        self.assertEqual((take(early), take(change), self.taken()), (1, 1, (image, LOCATION, 3, len(change) - 24)))
+        self.assertEqual(take(change), 0, 'once')
+        self.early(4)
+        self.packed(3)
+        self.assertEqual(self.change(), b'', 'another world')
 
     def test_what_it_costs(self):
         native(save_state(14, LOCATION), self.image)
@@ -137,7 +169,7 @@ class ImageTest(unittest.TestCase):
                 at = r.randrange(16)   # all but the world's number
                 bad[at] ^= 1 << r.randrange(8)
             else:
-                at = r.randrange(20, len(bad))
+                at = r.randrange(24, len(bad))
                 bad[at] ^= 1 << r.randrange(8)
             self.assertEqual(self.dll.ILCT_OnlineTakeWorld(bytes(bad), len(bad)), 0)
             self.assertIsNone(self.taken())
@@ -151,7 +183,7 @@ class ImageTest(unittest.TestCase):
             struct.pack_into('<I', forged, PARTY_AT + 0x7370 + 4 * member, sheet)
             out = ctypes.create_string_buffer(IMAGE_BYTES + 256)
             n = self.dll.ILCT_OnlinePackZeros(bytes(forged), IMAGE_BYTES, out, IMAGE_BYTES + 256)
-            data = struct.pack('<5I', IMAGE_BYTES, n, check_sum(forged), LOCATION, 1) + out.raw[:n]
+            data = struct.pack('<6I', IMAGE_BYTES, n, check_sum(forged), LOCATION, 1, 0) + out.raw[:n]
             self.assertEqual(self.dll.ILCT_OnlineTakeWorld(data, len(data)), int(sheet == 2), (member, sheet))
 
     def test_packing(self):
