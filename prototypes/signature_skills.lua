@@ -2,6 +2,7 @@
 local S = {version = '0.1.0'}
 local Chain = assert(loadfile('scripts/IvaliceLegacy/signature_chain.lua', 't', _ENV))()
 S.Chain = Chain
+local R, Family  -- the shared runtimes, bound by S.attach
 
 local FIRE, LIGHTNING, ICE, EARTH, WATER, WIND, HOLY, DARK = 1, 2, 4, 8, 16, 32, 64, 128
 local SECOND = 1000000
@@ -97,7 +98,6 @@ S.FINISH_HEAL, S.FINISH_BURN, S.FINISH_BURN_TOUGH, S.FINISH_SLOW = 0.1, 0.1, 0.0
 local POWER = {[20] = 65, [21] = 66, [22] = 67, [23] = 68, [24] = 69, [25] = 66, [26] = 65, [27] = 70, [28] = 71,
                [29] = 72, [64] = 65, [103] = 78, [104] = 79}
 
-local R, Family  -- the shared runtimes, bound by S.attach
 local env        -- Forge's classes and helpers, from the last formula
 local logged = 0
 local function log(text)

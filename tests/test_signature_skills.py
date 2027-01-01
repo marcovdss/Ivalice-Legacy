@@ -124,7 +124,11 @@ memory.registerGlobalSymbol = function() return true end
 memory.writeArray = function() end
 memory.u32 = setmetatable({}, {__index=function(_, at) return BLOCK[at] or battleTicks(_, at) end, __newindex=function(_, at, v) BLOCK[at] = v end})
 
-S = load(SKILLS, '@skills', 't', _ENV)()
+-- The game has no global R or Family: the script may only use the ones S.attach hands over.
+S = load(SKILLS, '@skills', 't', setmetatable({}, {__newindex=_ENV, __index=function(_, k)
+  if k == 'R' or k == 'Family' then return nil end
+  return _ENV[k]
+end}))()
 Chain = S.Chain
 assert(S.attach(R, Family))
 rawset(_G, 'IvaliceLegacySignature', S)
