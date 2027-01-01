@@ -1363,7 +1363,7 @@ class WorldTest(unittest.TestCase):
         img.p8(unit + 0x0E, unit_type)
         if name is not None:
             img.p64(unit + 0xF8, self.text_at(name))
-            img.p32(unit + 0x100, letter)
+            img.p32(unit + 0x100, 0xFFFF0000 | letter)
         img.p64(self.manager + 8 + 8 * (handle & 0xFFFF), entry)
         return record
 
