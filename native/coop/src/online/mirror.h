@@ -18,12 +18,18 @@ using status_fn = void (*)(void* record, void* source, uint8_t id, int32_t ticks
 
 using motion_fn = void (*)(uintptr_t actor, uint32_t motion, uint32_t from);
 
+// Body, actor and navigation at once, also while no unit moves. `at`: four floats, aligned.
+using put_fn = void (*)(uintptr_t actor, const float* at, int32_t home, int32_t always);
+
 // The game's own functions the mirror uses.
 struct mirror_calls {
     status_fn status;
     motion_fn motion;
     perform_calls act;
     uint32_t late_ms;       // how long the host's word takes to get here
+    put_fn put = nullptr;
+    bool stands = false;    // the host's world does
+    bool held = false;      // and this one too: nobody walks
 };
 
 struct mirror_counts {
@@ -31,10 +37,13 @@ struct mirror_counts {
     uint32_t missing;       // told by the host, not found here
     uint32_t extra;         // here, never told by the host
     uint32_t foes;          // of `matched`, without the party
-    uint32_t foes_missing;
+    uint32_t foes_missing;  // without the fallen
     uint32_t foes_extra;
     uint32_t furthest;      // centimetres between a foe here and the host's, before this step moves it
+    uint32_t furthest_who;  // the host's number
+    uint32_t furthest_what; // its action, 0xFFFF while it walks
     uint32_t jumps;         // foes put there because they were too far away to walk
+    uint32_t astray;        // units not yet where they stand in a host's world that stands still
 };
 
 void mirror_clear();

@@ -133,6 +133,49 @@ class RuleTest(unittest.TestCase):
         self.assertGreater(ways.index(3), 50)
 
 
+    def test_the_hosts_world_stops_while_units_are_on_their_way(self):
+        host, friend = World(self.dll, foes=2), World(self.dll, foes=2, seed=2)
+        self.addCleanup(host.image.close)
+        self.addCleanup(friend.image.close)
+        self.addCleanup(self.dll.ILCT_MirrorStands, 0, 0)
+        self.dll.ILCT_MirrorHear.argtypes = [ctypes.c_uint64] * 2
+        self.dll.ILCT_MirrorStep.argtypes = [ctypes.c_uint64, ctypes.c_void_p]
+        self.dll.ILCT_MirrorWay.argtypes = [ctypes.c_uint64]
+        self.dll.ILCT_MirrorClear()
+        self.dll.ILCT_MirrorStands(0, 0)
+        foe = 10
+        now = 1000
+
+        def frames(n: int):
+            nonlocal now
+            for _ in range(n):
+                now += 16
+                self.assertTrue(self.dll.ILCT_MirrorHear(host.image.base, now))
+                self.assertTrue(self.dll.ILCT_MirrorStep(friend.image.base, (ctypes.c_uint32 * 11)()))
+        at = [20.0, 1.0, 9.0]
+        host.set(foe, at=at, turn=[RUN, 0, 0])
+        friend.set(foe, at=at)
+        frames(10)
+        host.set(foe, at=[20.0, 1.0, 11.5])
+        actor = friend.names[foe].actor
+        place = lambda: [round(v, 3) for v in struct.unpack('<3f', ctypes.string_at(actor + 0xD0, 12))]
+        host.set(foe, turn=[0, 0, 0])
+        ways = []
+        for _ in range(110):
+            frames(1)
+            ways.append(self.dll.ILCT_MirrorWay(actor))
+        self.assertEqual((ways[:90].count(2), ways.count(2)), (0, 1), 'something is in its way here')
+        self.dll.ILCT_MirrorStands(1, 0)
+        frames(20)
+        self.assertEqual((self.dll.ILCT_MirrorWay(actor), self.dll.ILCT_MirrorStands(1, 1)), (1, 0), 'first it may walk there')
+        frames(20)
+        self.assertEqual(place(), [20.0, 1.0, 11.5])
+        puts = self.dll.ILCT_MirrorStands(1, 1)
+        self.assertGreater(puts, 0)
+        frames(60)
+        self.assertEqual(self.dll.ILCT_MirrorStands(0, 0), 0, 'and stays')
+
+
 @native_test
 class HostTest(online.OnlineCase):
     def setUp(self):

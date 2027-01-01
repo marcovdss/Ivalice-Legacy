@@ -5,6 +5,8 @@
 
 namespace ilc::online {
 
+constexpr float START_AT = 0.5f;         // metres: a unit that stands is corrected from here
+
 struct walk_state {
     bool placed;            // it has stood where the host's unit stands
     bool coming;            // it still walks to the place of a unit that stands

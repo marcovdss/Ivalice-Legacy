@@ -42,6 +42,7 @@
 #include "online/world_start.h"
 #include "overlay/states.h"
 #include "patch/patch_engine.h"
+#include "targets/targets_facts.h"
 #include "session/reader.h"
 #include "session/session.h"
 
@@ -416,7 +417,22 @@ static int32_t fake_start(uintptr_t actor, uintptr_t command, uint32_t action, u
     return 1;
 }
 
-static constexpr online::mirror_calls FAKE_CALLS = {fake_status, fake_motion, {fake_order, fake_start, 0x1234}, 0};   // NOTADDR
+static uint32_t g_fake_puts = 0;
+static void fake_put(uintptr_t actor, const float* at, int32_t, int32_t)
+{
+    ++g_fake_puts;
+    memcpy(reinterpret_cast<void*>(actor + targets::facts::ACTOR_POSITION), at, 3 * sizeof(float));
+}
+static online::mirror_calls FAKE_CALLS = {fake_status, fake_motion, {fake_order, fake_start, 0x1234}, 0, fake_put};   // NOTADDR
+// The next mirror steps: the host's world stands, and this one is held. Returns how often a unit was put somewhere before.
+uint32_t ILCT_MirrorStands(int32_t stands, int32_t held)
+{
+    FAKE_CALLS.stands = stands != 0;
+    FAKE_CALLS.held = held != 0;
+    const uint32_t n = g_fake_puts;
+    g_fake_puts = 0;
+    return n;
+}
 
 // Out: orders and starts since the last call.
 void ILCT_MirrorOrders(uint32_t out[2])

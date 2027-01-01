@@ -41,6 +41,9 @@ struct local {
     bool taken;
 };
 
+constexpr uint64_t PUT_AGAIN_MS = 500;
+constexpr uint64_t BLOCKED_MS = 1500;    // far longer than the walk takes
+
 struct twin {
     uint32_t theirs;        // the host's number, 0 none
     uint32_t ours;
@@ -51,6 +54,8 @@ struct twin {
     bool goes;
     perform_state act;
     uint64_t held_at;       // since when its values wait for a blow, 0 = they do not
+    uint64_t put_at;
+    uint64_t coming_at;     // since when it walks to a unit that stands, 0 = it does not
 };
 
 twin g_twins[UNITS_MAX];    // the same places as scene::units
@@ -163,7 +168,7 @@ void pair_up(const scene& s, bool by_slot)
         }
         local& mate = *offers[best].mate;
         mate.taken = true;
-        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false, {}, 0};
+        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false, {}, 0, 0, 0};
         offers[best] = {};
     }
 }
@@ -253,8 +258,40 @@ void count_way(const twin& t, const scene_unit& u, const float* here, mirror_cou
     const float x = u.move.at[0] - here[0];
     const float z = u.move.at[2] - here[2];
     const uint32_t off = static_cast<uint32_t>(sqrtf(x * x + z * z) * 100);
-    out->furthest = off > out->furthest ? off : out->furthest;
+    if (off > out->furthest) {
+        out->furthest = off;
+        out->furthest_who = u.who.number;
+        out->furthest_what = u.move.speed > 0 ? 0xFFFF : u.act.action;
+    }
     out->jumps += t.way.jump ? 1 : 0;
+}
+
+// Something stands in the way here, and not in the host's game.
+void unblock(twin& t, uint64_t now)
+{
+    t.coming_at = !t.walk.coming ? 0 : t.coming_at != 0 ? t.coming_at : now;
+    if (t.coming_at != 0 && now - t.coming_at >= BLOCKED_MS) {
+        t.coming_at = 0;
+        t.walk.coming = false;
+        t.way.jump = true;
+        t.way.speed = 0;
+    }
+}
+
+// The units of a held world do not walk, so the way there ends here.
+void settle(twin& t, const scene_unit& u, const float* here, const mirror_calls& calls, uint64_t now, mirror_counts* out)
+{
+    const float x = u.move.at[0] - here[0];
+    const float z = u.move.at[2] - here[2];
+    if (sqrtf(x * x + z * z) <= START_AT) {
+        return;
+    }
+    ++out->astray;
+    if (calls.held && calls.put != nullptr && (t.put_at == 0 || now - t.put_at >= PUT_AGAIN_MS)) {
+        alignas(16) const float at[4] = {u.move.at[0], u.move.at[1], u.move.at[2], 1};
+        calls.put(t.actor, at, 0, 1);
+        t.put_at = now;
+    }
 }
 
 // This player's own character: only put back when the host's game has it somewhere else for a while.
@@ -369,7 +406,13 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
                 own_way(g_twins[i], s.units[i], l->who.at, g_own != last, now);
             } else if (s.units[i].moved) {
                 const bool placed = g_twins[i].walk.placed;
-                g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at, gone_since(s.units[i].move, age_of(s.units[i], calls.late_ms, now), rate), rate);
+                move_entry theirs = s.units[i].move;
+                theirs.speed = calls.stands ? 0 : theirs.speed;
+                g_twins[i].way = walk(g_twins[i].walk, theirs, l->who.at, gone_since(theirs, age_of(s.units[i], calls.late_ms, now), rate), rate);
+                unblock(g_twins[i], now);
+                if (calls.stands && s.units[i].values.hp != 0) {
+                    settle(g_twins[i], s.units[i], l->who.at, calls, now, out);
+                }
                 if (placed && s.units[i].who.member == NO_MEMBER && s.units[i].values.hp != 0) {
                     count_way(g_twins[i], s.units[i], l->who.at, out);
                 }
@@ -387,12 +430,12 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
     out->missing = s.count - out->matched;
     out->extra = g_here_count - out->matched;
     for (uint32_t i = 0; i < UNITS_MAX; ++i) {
-        out->foes_missing += s.units[i].taken && s.units[i].who.member == NO_MEMBER ? 1 : 0;
+        const bool here = g_twins[i].theirs != 0 && find_here(g_twins[i].ours) != nullptr;
+        out->foes_missing += s.units[i].taken && s.units[i].who.member == NO_MEMBER && !here && (s.units[i].told == 0 || s.units[i].values.hp != 0) ? 1 : 0;
     }
     for (uint32_t k = 0; k < g_here_count; ++k) {
         out->foes_extra += g_here[k].who.member == NO_MEMBER ? 1 : 0;
     }
-    out->foes_missing -= out->foes;
     out->foes_extra -= out->foes;
     g_walking = true;
     return true;

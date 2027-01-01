@@ -15,7 +15,6 @@ constexpr float FOLLOW_HASTE = 1.6f;
 constexpr int64_t GUESSED_MOST_MS = 150; // further ahead a turn or a stop costs more than the guess gains
 constexpr int64_t GUESSED_LESS_MS = 30;
 constexpr float STEPS_PER_MS = 0.06f;
-constexpr float START_AT = 0.5f;         // a unit that stands is corrected from here
 constexpr float STOP_AT = 0.15f;
 constexpr float JUMP_STANDING = 3.0f;
 constexpr float JUMP_MOVING = 6.0f;      // one second of running

@@ -65,6 +65,8 @@ constexpr uint64_t WORLD_SETTLE_MS = 1000;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint64_t FOES_TOLD_MS = 30000;
+constexpr uint64_t SETTLE_MS = 600;
+constexpr uint64_t BACK_MS = 1000;       // behind a menu of their own nobody sees the units of a friend's game, and none moves
 constexpr uint64_t FOES_WORSE_MS = 3000;
 constexpr uint32_t OUTBOX_BYTES = 16384;
 constexpr uint32_t ALL_RIGHTS = ILC_ONLINE_RIGHT_PLAY | ILC_ONLINE_RIGHT_EXTRA;
@@ -174,6 +176,7 @@ bool g_voting = false;
 uint8_t g_still = STILL_NO;      // a friend's: why this world waits
 uint64_t g_still_at = 0;
 bool g_still_told = false;
+bool g_stands = false;            // a friend's: this world is held
 
 leave_record g_leave;            // both sides: what the players read about it
 
@@ -378,6 +381,7 @@ void close_session()
     g_told_vote = {};
     g_still = STILL_NO;
     g_still_told = false;
+    g_stands = false;
     g_leave = {};
     leave_clear();
     wait::hold_for_host(false);
@@ -1114,12 +1118,11 @@ void go_along(uint64_t now)
     g_dirty = g_dirty || visit_where() != before;
 }
 
-// The host's world stands still, so this one does. Who looks at it for longer reads why.
+// The host's world stands still, so this one does, once everybody has had SETTLE_MS for their last steps. Who looks at it for longer reads why.
 void wait_with_host(bool shown, uint64_t now)
 {
     const uint8_t why = stands_with_host() ? g_scene.still : static_cast<uint8_t>(STILL_NO);
     const leave_record leave = shown ? g_scene.leave : leave_record{};
-    wait::hold_for_host(why != STILL_NO);
     g_dirty = g_dirty || !same(g_leave, leave);
     g_leave = leave;
     if (why != g_still) {
@@ -1131,10 +1134,15 @@ void wait_with_host(bool shown, uint64_t now)
         g_still_told = true;
         g_dirty = true;
     }
+    g_stands = why != STILL_NO && (g_stands || g_mirrored.astray == 0 || now - g_still_at >= SETTLE_MS);
+    wait::hold_for_host(g_stands);
 }
 
 volatile uint32_t g_furthest = 0;   // both since the last line in the log
 volatile uint32_t g_jumps = 0;
+volatile uint32_t g_furthest_pace = 0;
+volatile uint32_t g_furthest_who = 0;
+volatile uint32_t g_furthest_what = 0;
 
 bool area_is_shown(session::game_reader& r)
 {
@@ -1154,16 +1162,24 @@ void show_world(uint64_t now)
         const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide), reinterpret_cast<motion_fn>(PLAY_MOTION + slide),
                                     {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
                                      unit_facts::WAIT_COMMAND + slide},
-                                    one_way_ms(ILN_PEER_HOST)};
+                                    one_way_ms(ILN_PEER_HOST), reinterpret_cast<put_fn>(unit_facts::PUT_THERE + slide),
+                                    stands_with_host() && g_scene.still != STILL_NO, g_stands};
         const bool follow = foes_held();
         if (area_is_shown(r)) {
             member_follow(r, g_scene, member_calls_at(g_image));
         }
         shown = mirror_step(r, g_scene, calls, now, follow, &g_mirrored);
-        if (g_mirrored.furthest > __atomic_load_n(&g_furthest, __ATOMIC_RELAXED)) {
-            __atomic_store_n(&g_furthest, g_mirrored.furthest, __ATOMIC_RELAXED);
+        static uint64_t away_at = 0;
+        away_at = phase_now() == session::PHASE_FIELD ? away_at : now;
+        if (now - away_at >= BACK_MS) {
+            if (g_mirrored.furthest > __atomic_load_n(&g_furthest, __ATOMIC_RELAXED)) {
+                __atomic_store_n(&g_furthest, g_mirrored.furthest, __ATOMIC_RELAXED);
+                __atomic_store_n(&g_furthest_pace, g_scene.pace, __ATOMIC_RELAXED);
+                __atomic_store_n(&g_furthest_who, g_mirrored.furthest_who, __ATOMIC_RELAXED);
+                __atomic_store_n(&g_furthest_what, g_mirrored.furthest_what, __ATOMIC_RELAXED);
+            }
+            __atomic_add_fetch(&g_jumps, g_mirrored.jumps, __ATOMIC_RELAXED);
         }
-        __atomic_add_fetch(&g_jumps, g_mirrored.jumps, __ATOMIC_RELAXED);
         if (shown) {
             if (follow) {
                 foes_step(r, g_scene, foe_calls_at(g_image), now);
@@ -1475,7 +1491,8 @@ void log_foes(const picture& p, uint64_t now)
     extra = p.here.foes_extra;
     log::line l;
     log::post(worse ? log::WARNING : log::INFO, l.s("online: the host's foes in area ").u(p.location).s(": here ").u(p.here.foes).s(", missing ").u(missing)
-                  .s(", extra ").u(extra).s(", up to ").u(__atomic_exchange_n(&g_furthest, 0u, __ATOMIC_RELAXED)).s(" cm off, jumps ")
+                  .s(", extra ").u(extra).s(", up to ").u(__atomic_exchange_n(&g_furthest, 0u, __ATOMIC_RELAXED)).s(" cm off at speed x")
+                  .u(pace_rate(static_cast<uint8_t>(__atomic_exchange_n(&g_furthest_pace, 0u, __ATOMIC_RELAXED)))).s(" (unit ").x(__atomic_load_n(&g_furthest_who, __ATOMIC_RELAXED)).s(" in ").x(__atomic_load_n(&g_furthest_what, __ATOMIC_RELAXED)).s("), jumps ")
                   .u(__atomic_exchange_n(&g_jumps, 0u, __ATOMIC_RELAXED)).s(p.follows ? "" : ", this game's spawners could not be stopped"));
 }
 
