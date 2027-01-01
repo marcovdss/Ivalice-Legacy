@@ -89,6 +89,24 @@ class ShownTest(HitsCase):
         self.assertEqual(self.frame(), [f'effect {me} {foe} 5', f'flinch {me} {foe} 96', f'number {foe} -123 0 0'])
         self.assertEqual(self.frame(), [], 'once')
 
+    def test_a_foe_falls_with_the_blow_that_does_it(self):
+        fell = lambda: self.dll.ILCT_MirrorFalls()
+        fell()
+        self.hits(ME, FOE, numbers=[(FOE, -900)])
+        self.host.set(FOE, hp=0, timed=1, left=[0] * 32)
+        for _ in range(8):
+            self.frame()
+        self.assertEqual(fell(), 0, 'its blow has not landed here')
+        self.blow(ME, FOE)
+        self.frame()
+        self.frame()
+        self.assertEqual(fell(), 1)
+        self.hits(ME, FOE2, numbers=[(FOE2, -900)])
+        self.host.set(FOE2, hp=0, timed=1, left=[0] * 32)
+        for _ in range(30):
+            self.frame()
+        self.assertEqual(fell(), 1, 'a blow that never lands does not keep it up')
+
     def test_a_blow_waits_for_the_host_and_a_hit_not_for_ever(self):
         self.blow(ME, FOE)
         for _ in range(20):

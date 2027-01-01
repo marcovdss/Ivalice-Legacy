@@ -256,6 +256,21 @@ void show_skip(const scene& s)
     g_blow_count = 0;
 }
 
+bool show_waits_for(const scene& s, uint32_t target)
+{
+    for (uint32_t i = 0; i < g_count; ++i) {
+        if (g_waiting[i].hit.target == target && g_waiting[i].hit.result != NO_RESULT) {
+            return true;
+        }
+    }
+    for (uint32_t n = s.hit_count - g_heard > HITS_KEPT ? s.hit_count - HITS_KEPT : g_heard; n != s.hit_count; ++n) {
+        if (s.hits[n % HITS_KEPT].target == target && s.hits[n % HITS_KEPT].result != NO_RESULT) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void show_blow(uintptr_t caster, uintptr_t target, uint64_t now)
 {
     if (g_blow_count == BLOWS) {

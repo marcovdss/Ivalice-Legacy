@@ -25,6 +25,7 @@
 #include "online/member.h"
 #include "online/mod_check.h"
 #include "online/own.h"
+#include "online/pace.h"
 #include "online/roster.h"
 #include "online/puppets.h"
 #include "online/save_lock.h"
@@ -165,6 +166,7 @@ bool g_listens = false;          // to what the host's game shows
 bool g_damaged = false;          // the host sent bytes that make no sense
 uint32_t g_nonsense_from = 0;    // the friend who did, until the module says they are out
 int32_t g_told_still = -1;       // host: still_why the friends know, -1 = tell them
+uint8_t g_told_pace = 0;
 uint8_t g_still = STILL_NO;      // a friend's: why this world waits
 uint64_t g_still_at = 0;
 bool g_still_told = false;
@@ -615,6 +617,16 @@ void on_records(const iln_event& e)
     g_dirty = g_dirty || e.stream == STREAM_WORLD;
 }
 
+uint32_t one_way_ms(uint32_t peer)
+{
+    for (uint32_t i = 0; i < g_view.peer_count; ++i) {
+        if (g_view.peers[i].peer == peer) {
+            return g_view.peers[i].round_trip_ms / 2;
+        }
+    }
+    return 0;
+}
+
 void remove_for_nonsense(uint32_t peer)
 {
     g_nonsense_from = peer;
@@ -627,7 +639,8 @@ void on_friend_record(const iln_event& e, uint64_t now)
     static record r;
     const bool whole = read_record(e.data, e.len, &r) == e.len;
     if (whole && r.kind == REC_STEER && e.stream == STREAM_MOVE) {
-        friend_steers(e.peer, r.steer, watch_visit(), now);
+        session::game_reader here(g_image);
+        friend_steers(e.peer, r.steer, watch_visit(), one_way_ms(e.peer), pace_rate(pace_here(here)), now);
     } else if (whole && r.kind == REC_WISH && e.stream == STREAM_WORLD) {
         friend_wishes(e.peer, r.wish, watch_visit(), now);
     } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
@@ -898,15 +911,17 @@ bool somebody_here()
     return false;
 }
 
-void tell_still(still_why why)
+void tell_still(still_why why, uint8_t pace)
 {
     static record out;
-    if (g_told_still != why) {
+    if (g_told_still != why || g_told_pace != pace) {
         out.kind = REC_STILL;
         out.still.why = why;
+        out.still.pace = pace;
         tell_friends(nullptr, out);
         send_outbox();
         g_told_still = why;
+        g_told_pace = pace;
     }
 }
 
@@ -946,7 +961,7 @@ void tell_world(uint64_t now)
     }
     if (g_hosting && somebody) {
         const still_why why = why_still(r, phase_now());
-        tell_still(why);
+        tell_still(why, pace_here(r));
         tell_film(r, why == STILL_TITLE);
         tell_leave(leaving());
     } else if (g_hosting && g_leave.of != 0) {
@@ -1070,7 +1085,8 @@ void show_world(uint64_t now)
         const uintptr_t slide = g_image - session::facts::IMAGE_VA;
         const mirror_calls calls = {reinterpret_cast<status_fn>(STATUS_CHANGE + slide), reinterpret_cast<motion_fn>(PLAY_MOTION + slide),
                                     {reinterpret_cast<order_fn>(unit_facts::GIVE_ORDER + slide), reinterpret_cast<start_fn>(unit_facts::START_ACTION + slide),
-                                     unit_facts::WAIT_COMMAND + slide}};
+                                     unit_facts::WAIT_COMMAND + slide},
+                                    one_way_ms(ILN_PEER_HOST)};
         const bool follow = foes_held();
         if (area_is_shown(r)) {
             member_follow(r, g_scene, member_calls_at(g_image));
@@ -1234,6 +1250,8 @@ void step_awake(source from)
             show_world(now);
             compare_mods();
         }
+        session::game_reader here(g_image);
+        pace_follow(here, g_scene.pace, g_open && !g_hosting && g_showing);
         const uint8_t phase = phase_now();
         film_step(g_scene, stands_with_host(), phase == session::PHASE_LOADING || phase == session::PHASE_NO_WORLD, film_calls_at(g_image), now);
         __atomic_store_n(&g_shared, visit_away() ? IS_AWAY : g_open && g_hosting && somebody_here() ? HOSTS_FRIENDS : SHARES_NOTHING, __ATOMIC_RELEASE);

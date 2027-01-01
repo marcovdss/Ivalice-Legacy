@@ -43,16 +43,18 @@ class WalkRuleTest(unittest.TestCase):
     def setUp(self):
         self.dll = ctypes.WinDLL(str(coop_dll()))
 
-    def order(self, state, host, here) -> Order:
+    def order(self, state, host, here, age: float = 0, rate: int = 1) -> Order:
         out = Order()
-        self.dll.ILCT_Walk(ctypes.byref(state), ctypes.byref(host), (F * 3)(*here), ctypes.byref(out))
+        self.dll.ILCT_GoneSince.restype = F
+        ahead = F(self.dll.ILCT_GoneSince(ctypes.byref(host), int(age), rate))
+        self.dll.ILCT_Walk(ctypes.byref(state), ctypes.byref(host), (F * 3)(*here), ctypes.byref(out), ahead, rate)
         return out
 
     @staticmethod
     def host(at=(0, 0, 0), heading=0.0, facing=None, speed=0.0) -> Host:
         return Host(1, (F * 3)(*at), heading, heading if facing is None else facing, speed)
 
-    def drive(self, seed: int, delay_ms: float, jitter_ms: float, loss: float, seconds: int = 120, wall: bool = False) -> dict:
+    def drive(self, seed: int, delay_ms: float, jitter_ms: float, loss: float, seconds: int = 120, wall: bool = False, rate: int = 1) -> dict:
         """The host's unit runs, turns and stands at will. The friend hears of it late, sometimes not at all, and starts elsewhere."""
         r = random.Random(seed)
         true, turn, speed = [0.0, 0.0, 0.0], 0.0, 0.0
@@ -64,21 +66,21 @@ class WalkRuleTest(unittest.TestCase):
                 until = frame + r.randrange(20, 240)
                 speed = r.choice([0, 0, RUN, RUN, RUN / 3])
                 turn = r.uniform(-math.pi, math.pi)
-            true[0] += speed * math.sin(turn)
-            true[2] += speed * math.cos(turn)
-            if frame % 6 == 0 and (r.random() >= loss or speed == 0):
-                road.append((now + delay_ms + r.uniform(0, jitter_ms), self.host(true, turn, speed=speed)))
+            true[0] += rate * speed * math.sin(turn)
+            true[2] += rate * speed * math.cos(turn)
+            if frame % 3 == 0 and (r.random() >= loss or speed == 0):
+                road.append((now + delay_ms + r.uniform(0, jitter_ms), now, self.host(true, turn, speed=speed)))
             while road and road[0][0] <= now:
-                heard = road.pop(0)[1]
+                _, told, heard = road.pop(0)
             if heard is None:
                 continue
-            go = self.order(state, heard, here)
+            go = self.order(state, heard, here, now - told, rate)
             if go.jump:
                 jumps += 1
                 here = list(heard.at)
             blocked = wall and 600 <= frame < 1200
-            here[0] += 0 if blocked else go.speed * math.sin(go.heading)
-            here[2] += 0 if blocked else go.speed * math.cos(go.heading)
+            here[0] += 0 if blocked else rate * go.speed * math.sin(go.heading)
+            here[2] += 0 if blocked else rate * go.speed * math.cos(go.heading)
             if not blocked:
                 off.append(apart(here, true))
             if speed == 0 and frame > until - 5 and now > 3000:
@@ -86,7 +88,7 @@ class WalkRuleTest(unittest.TestCase):
         return {'jumps': jumps, 'mean': sum(off) / len(off), 'worst': max(off[60:]), 'still': still}
 
     def test_over_a_connection(self):
-        for name, delay, jitter, loss, mean, worst in (('at home', 5, 5, 0, 0.35, 1.5), ('usual', 60, 30, 0.02, 0.7, 2.5), ('poor', 150, 80, 0.10, 1.1, 3.5)):
+        for name, delay, jitter, loss, mean, worst in (('at home', 5, 5, 0, 0.15, 1.0), ('usual', 60, 30, 0.02, 0.25, 2.0), ('poor', 150, 80, 0.10, 0.45, 3.5)):
             for seed in range(6):
                 with self.subTest(name, seed=seed):
                     out = self.drive(seed, delay, jitter, loss)
@@ -94,6 +96,28 @@ class WalkRuleTest(unittest.TestCase):
                     self.assertLess(out['mean'], mean)
                     self.assertLess(out['worst'], worst)
             print(f"\n{name}: mean {out['mean']:.2f} m, worst {out['worst']:.2f} m off")
+
+    def test_with_speed_mode_on(self):
+        for name, delay, jitter, loss, mean in (('at home', 5, 5, 0, 0.3), ('usual', 60, 30, 0.02, 0.45), ('poor', 150, 80, 0.10, 1.2)):
+            for rate in (2, 4):
+                out = self.drive(1, delay, jitter, loss, rate=rate)
+                print(f"\n{name} x{rate}: mean {out['mean']:.2f} m, worst {out['worst']:.2f} m off")
+                with self.subTest(name, rate=rate):
+                    self.assertEqual(out['jumps'], 1)
+                    self.assertLess(out['mean'], mean)
+
+    def test_a_friends_game_runs_at_the_hosts_speed(self):
+        world = World(self.dll, foes=0)
+        self.addCleanup(world.image.close)
+        image, follow = world.image, self.dll.ILCT_PaceFollow
+        on = lambda: struct.unpack('<I', ctypes.string_at(image.va(0x208E6B4), 4))[0]
+        base = ctypes.c_uint64(image.base)
+        for va in (0x1FD4A98, 0x208E6B4):
+            image.put_global(va, struct.pack('<I', 1))
+        self.assertEqual(follow(base, 0, 0), 1, 'the own game keeps its own speed')
+        for mode in (2, 0, 1):
+            self.assertEqual((follow(base, mode, 1), on()), (mode, int(mode != 0)))
+        self.assertEqual((follow(base, 1, 0), on()), (0, 0), 'back home at normal speed')
 
     def test_who_stands_stands_still(self):
         for seed in range(6):

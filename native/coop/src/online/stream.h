@@ -282,6 +282,7 @@ enum still_why : uint8_t {
 
 struct still_record {
     uint8_t why;            // still_why
+    uint8_t pace;           // 0 normal, 1 x2, 2 x4
 };
 
 constexpr uint8_t PLAYERS_MOST = 4;

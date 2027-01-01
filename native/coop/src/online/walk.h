@@ -20,10 +20,14 @@ struct walk_order {
     float speed;
 };
 
-walk_order walk(walk_state& w, const move_entry& host, const float* here);
+// Metres a unit has gone on since its place was read `age_ms` ago. `rate`: game steps per frame.
+float gone_since(const move_entry& host, int64_t age_ms, uint32_t rate);
+
+// `ahead`: how far the unit has gone on since. `rate` as above.
+walk_order walk(walk_state& w, const move_entry& host, const float* here, float ahead, uint32_t rate);
 
 // A friend's character in the host's game: the same way, but on foot whatever the friend says.
-walk_order follow(walk_state& w, const move_entry& theirs, const float* here);
+walk_order follow(walk_state& w, const move_entry& theirs, const float* here, float ahead, uint32_t rate);
 
 constexpr uint32_t TRAIL = 32;
 constexpr uint64_t TRAIL_MS = 100;

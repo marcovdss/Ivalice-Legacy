@@ -7,6 +7,8 @@
 #include "hud/snapshot_facts.h"
 #include "online/member.h"
 #include "online/own.h"
+#include "online/pace.h"
+#include "online/show.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
 #include "runtime/probe.h"
@@ -48,6 +50,7 @@ struct twin {
     walk_order way;
     bool goes;
     perform_state act;
+    uint64_t held_at;       // since when its values wait for a blow, 0 = they do not
 };
 
 twin g_twins[UNITS_MAX];    // the same places as scene::units
@@ -56,6 +59,14 @@ uint32_t g_here_count = 0;
 bool g_walking = false;     // the last step went through
 uintptr_t g_own = 0;
 trail g_trail;
+
+// The host's clock against this one, by the record that came fastest.
+struct {
+    bool known;
+    uint32_t apart;
+    uint64_t moved_at;
+} g_clock;
+constexpr uint64_t CLOCK_MS = 250;           // one step back each: the two clocks drift, and a line gets slower
 
 struct gatherer {
     game_reader& r;
@@ -152,7 +163,7 @@ void pair_up(const scene& s, bool by_slot)
         }
         local& mate = *offers[best].mate;
         mate.taken = true;
-        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false, {}};
+        g_twins[best] = {s.units[best].who.number, mate.here.number, 0, mate.here.actor, {}, {}, false, {}, 0};
         offers[best] = {};
     }
 }
@@ -192,13 +203,18 @@ void statuses(uintptr_t battle, const unit_record& now, const unit_record& want,
 
 // A fall is told by the status, so the HP must be 0 before it; somebody who gets up has HP after it.
 // The status alone leaves the body standing: the game starts the motion where it takes the HP.
-void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint32_t scale, const mirror_calls& calls)
+void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint32_t scale, bool hit_waits, uint64_t time, const mirror_calls& calls)
 {
     unit_record now = {};
     const unit_record& want = u.values;
     if (u.told == 0 || !read_values(r, battle, scale, &now)) {
         return;
     }
+    if (t.told != 0 && want.hp < now.hp && hit_waits && (t.held_at == 0 || time - t.held_at < HIT_WAITS_MS)) {
+        t.held_at = t.held_at != 0 ? t.held_at : time;
+        return;   // the blow that does it is still on its way here
+    }
+    t.held_at = 0;
     if (member_record_at(r, u.who.member) == 0) {
         keep(battle + sf::REC_LEVEL, now.level, want.level);   // a member's comes with MEMBER
     }
@@ -221,6 +237,15 @@ void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint
     if (!falls && r.u32(battle + sf::REC_HP, &now.hp)) {
         keep(battle + sf::REC_HP, now.hp, want.hp);
     }
+}
+
+int64_t age_of(const scene_unit& u, uint32_t late_ms, uint64_t now)
+{
+    const uint32_t apart = static_cast<uint32_t>(now) - u.move_ms;
+    if (!g_clock.known || static_cast<int32_t>(apart - g_clock.apart) < 0) {
+        g_clock = {true, apart, now};
+    }
+    return int64_t{static_cast<int32_t>(apart - g_clock.apart)} + late_ms;
 }
 
 void count_way(const twin& t, const scene_unit& u, const float* here, mirror_counts* out)
@@ -249,6 +274,7 @@ void mirror_clear()
     g_walking = false;
     g_own = 0;
     g_trail = {};
+    g_clock = {};
 }
 
 const scene_unit* mirror_of(const scene& s, uintptr_t actor)
@@ -325,20 +351,25 @@ bool mirror_step(game_reader& r, const scene& s, const mirror_calls& calls, uint
     pair_up(s, by_slot);
     const uint16_t own = own_member(r, s);
     const uintptr_t last = g_own;
+    const uint32_t rate = pace_rate(s.pace);
+    if (g_clock.known && now - g_clock.moved_at >= CLOCK_MS) {
+        ++g_clock.apart;
+        g_clock.moved_at = now;
+    }
     g_own = 0;
     for (uint32_t i = 0; i < UNITS_MAX; ++i) {
         const local* const l = g_twins[i].theirs != 0 ? find_here(g_twins[i].ours) : nullptr;
         if (l != nullptr) {
             ++out->matched;
             out->foes += s.units[i].who.member == NO_MEMBER ? 1 : 0;
-            values(r, g_twins[i], s.units[i], l->here.battle, scale, calls);
+            values(r, g_twins[i], s.units[i], l->here.battle, scale, show_waits_for(s, s.units[i].who.number), now, calls);
             g_twins[i].goes = s.units[i].moved;
             if (own != NO_MEMBER && s.units[i].who.member == own) {
                 g_own = g_twins[i].actor;
                 own_way(g_twins[i], s.units[i], l->who.at, g_own != last, now);
             } else if (s.units[i].moved) {
                 const bool placed = g_twins[i].walk.placed;
-                g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at);
+                g_twins[i].way = walk(g_twins[i].walk, s.units[i].move, l->who.at, gone_since(s.units[i].move, age_of(s.units[i], calls.late_ms, now), rate), rate);
                 if (placed && s.units[i].who.member == NO_MEMBER && s.units[i].values.hp != 0) {
                     count_way(g_twins[i], s.units[i], l->who.at, out);
                 }

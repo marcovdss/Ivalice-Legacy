@@ -21,6 +21,7 @@ constexpr uint64_t LOOK_MS = 250;
 constexpr uint64_t GONE_MS = 1000;           // the host's game may hide a foe for a moment
 constexpr uint64_t AGAIN_MS = 10000;         // a model loads within this time
 constexpr uint32_t AT_ONCE = 4;              // each one loads a model
+constexpr uint64_t LATER_MS = 60000;         // after TRIES or LEAVES in a row
 constexpr uint8_t TRIES = 5;
 constexpr uint8_t LEAVES = 3;
 constexpr uint32_t KO = 1;
@@ -28,6 +29,7 @@ constexpr uint32_t KO = 1;
 struct slot_state {
     uint64_t gone_at;       // since when the host has nothing here, 0 = it has
     uint64_t again_at;
+    uint64_t left_at;
     uint8_t tries;
     uint8_t left;
 };
@@ -136,6 +138,8 @@ void look_at_foe(game_reader& r, uintptr_t actor, uintptr_t battle, const scene_
         }
     } else if (s.gone_at == 0) {
         s.gone_at = now;
+    } else if (s.left >= LEAVES && now - s.left_at >= LATER_MS) {
+        s.left = 0;
     } else if (now - s.gone_at >= GONE_MS && s.left < LEAVES && can_leave(r, actor, battle)) {
         g.leaves[g.leaving++] = {actor, n};
     }
@@ -156,12 +160,12 @@ bool look_at_empty(game_reader& r, uintptr_t actor, uint64_t flags, uintptr_t li
         }
         slot_state& s = g.slots[n];
         const scene_unit& u = *theirs[n];
-        if (now < s.again_at || s.tries >= TRIES || !enter(r, actor, flags, group, slots + n * ff::SLOT_BYTES, u.moved ? u.move.at : u.who.at, calls)) {
+        if (now < s.again_at || !enter(r, actor, flags, group, slots + n * ff::SLOT_BYTES, u.moved ? u.move.at : u.who.at, calls)) {
             return false;
         }
         s.gone_at = 0;
-        s.again_at = now + AGAIN_MS;
-        ++s.tries;
+        s.tries = s.tries < TRIES ? s.tries + 1 : TRIES;
+        s.again_at = now + (s.tries < TRIES ? AGAIN_MS : LATER_MS);
         return true;
     }
     return false;
@@ -253,6 +257,7 @@ void foe_updated(uintptr_t thread)
             r.ptr(actor + tf::ACTOR_BATTLE_EXT, &slot) && slot != 0 && r.u32(slot, &flags)) {
             put(slot, flags | ff::SLOT_LEFT);
             ++g.slots[l.slot].left;
+            g.slots[l.slot].left_at = g.look_at;
             g.slots[l.slot].gone_at = 0;
             g.calls.removed(actor, 1);
             g.calls.despawn(actor, 0);

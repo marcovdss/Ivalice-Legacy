@@ -5,6 +5,7 @@
 
 #include "hud/battle_log_facts.h"
 #include "ilc/bridge_abi.h"
+#include "online/pace.h"
 #include "skills/skills_facts.h"
 
 namespace ilc::online {
@@ -338,7 +339,8 @@ template <typename C>
 void fields(C& c, still_record& r)
 {
     c(r.why);
-    c.ok = c.ok && r.why <= STILL_TITLE;
+    c(r.pace);
+    c.ok = c.ok && r.why <= STILL_TITLE && r.pace < PACE_MODES;
 }
 
 template <typename C>

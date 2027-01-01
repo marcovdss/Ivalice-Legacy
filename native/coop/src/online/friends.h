@@ -22,7 +22,8 @@ void friend_in(uint32_t peer);             // a returning friend finds the same 
 void friend_away(uint32_t peer);           // the character goes to its gambits, the seat is kept
 void friend_out(uint32_t peer);
 void friend_may(uint32_t peer, bool talk);  // else chests only
-void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t now);
+// `late_ms`: how old the record was when it came. `rate`: game steps per frame.
+void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t late_ms, uint32_t rate, uint64_t now);
 // Their own character's gear, and with the second right everybody's.
 void friend_dresses(uint32_t peer, const gear_record& r);
 void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint64_t now);

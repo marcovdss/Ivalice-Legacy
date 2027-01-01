@@ -31,6 +31,8 @@ struct place {
     uint32_t who;
     uint64_t heard_ms;
     uint32_t ms;
+    uint32_t late_ms;       // how old it was when it came
+    uint32_t rate;          // game steps per frame
     move_entry at;
 };
 
@@ -283,7 +285,7 @@ void friend_may(uint32_t peer, bool talk)
     }
 }
 
-void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t now)
+void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t late_ms, uint32_t rate, uint64_t now)
 {
     const one_friend* const f = find(peer);
     if (f == nullptr || f->away || f->seat == NO_SEAT || r.visit != visit) {
@@ -295,6 +297,8 @@ void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint64_t
     }
     p.heard_ms = now;
     p.ms = r.ms;
+    p.late_ms = late_ms;
+    p.rate = rate;
     p.at = {0, {r.at[0], r.at[1], r.at[2]}, r.heading, r.facing, r.speed};
     g_places_changed = true;
 }
@@ -390,7 +394,7 @@ bool friend_way(uint32_t seat, const float* here, uint64_t now, walk_order* out)
     if (now > p.heard_ms + STEER_STALE_MS) {
         at.speed = 0;
     }
-    *out = follow(g_walks[seat], at, here);
+    *out = follow(g_walks[seat], at, here, gone_since(at, static_cast<int64_t>(now - p.heard_ms) + p.late_ms, p.rate), p.rate);
     return true;
 }
 

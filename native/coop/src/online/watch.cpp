@@ -241,12 +241,12 @@ void scan(game_reader& r, teller& t)
     }
 }
 
-void party_places(game_reader& r, teller& t)
+void places(game_reader& r, teller& t)
 {
     for (told_unit& u : g_watch.units) {
         move_entry place = {};
         uint32_t number = 0;
-        if (u.taken && u.party && r.u32(u.actor + tf::ACTOR_HANDLE, &number) && number == u.values.number && read_place(r, u.actor, &place)) {
+        if (u.taken && r.u32(u.actor + tf::ACTOR_HANDLE, &number) && number == u.values.number && read_place(r, u.actor, &place)) {
             place.number = number;
             tell_place(t, u, place);
         }
@@ -539,9 +539,9 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
             tell_bag(r, t);
             scan(r, t);
         }
-    } else if (now - g_watch.party_at >= WATCH_PARTY_MS) {
+    } else if (now - g_watch.party_at >= WATCH_PLACES_MS) {
         g_watch.party_at = now;
-        party_places(r, t);
+        places(r, t);
     }
     t.flush();
     actions(r, t, entered);

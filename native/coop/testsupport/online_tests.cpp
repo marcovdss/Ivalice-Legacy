@@ -27,6 +27,7 @@
 #include "online/password_file.h"
 #include "online/scene.h"
 #include "online/show.h"
+#include "online/pace.h"
 #include "online/still.h"
 #include "online/stream.h"
 #include "online/text.h"
@@ -266,9 +267,19 @@ int32_t ILCT_OnlineUnpackZeros(const uint8_t* from, uint32_t len, uint8_t* out, 
 void ILCT_OnlineWalkAttach(uint64_t image_base) { online::puppets_attach(static_cast<uintptr_t>(image_base)); }
 void ILCT_OnlineWalkOn(int32_t on) { online::puppets_walk(on != 0); }
 
-void ILCT_Walk(online::walk_state* state, const online::move_entry* host, const float* here, online::walk_order* out)
+void ILCT_Walk(online::walk_state* state, const online::move_entry* host, const float* here, online::walk_order* out, float ahead, uint32_t rate)
 {
-    *out = online::walk(*state, *host, here);
+    *out = online::walk(*state, *host, here, ahead, rate);
+}
+
+float ILCT_GoneSince(const online::move_entry* host, int32_t age_ms, uint32_t rate) { return online::gone_since(*host, age_ms, rate); }
+
+// Out: mode and on-word of Speed Mode after one step of a friend's game.
+uint32_t ILCT_PaceFollow(uint64_t image, uint32_t mode, int32_t held)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::pace_follow(r, static_cast<uint8_t>(mode), held != 0);
+    return online::pace_here(r);
 }
 
 void ILCT_OnlineStartAttach(uint64_t image_base) { online::world_start_attach(static_cast<uintptr_t>(image_base)); }
@@ -379,7 +390,7 @@ static int32_t fake_start(uintptr_t actor, uintptr_t command, uint32_t action, u
     return 1;
 }
 
-static constexpr online::mirror_calls FAKE_CALLS = {fake_status, fake_motion, {fake_order, fake_start, 0x1234}};   // NOTADDR
+static constexpr online::mirror_calls FAKE_CALLS = {fake_status, fake_motion, {fake_order, fake_start, 0x1234}, 0};   // NOTADDR
 
 // Out: orders and starts since the last call.
 void ILCT_MirrorOrders(uint32_t out[2])
@@ -785,7 +796,7 @@ uint32_t ILCT_MirrorWay(uint64_t actor)
 uint32_t ILCT_FreeSeat(uint32_t taken, uint32_t with_pad, uint32_t in_use) { return online::free_seat(taken, with_pad, in_use); }
 void ILCT_Follow(online::walk_state* w, const online::move_entry* theirs, const float* here, online::walk_order* out)
 {
-    *out = online::follow(*w, *theirs, here);
+    *out = online::follow(*w, *theirs, here, 0, 1);
 }
 int32_t ILCT_Astray(online::trail* t, const online::move_entry* host, const float* here, uint64_t now)
 {

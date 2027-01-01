@@ -23,6 +23,7 @@ struct mirror_calls {
     status_fn status;
     motion_fn motion;
     perform_calls act;
+    uint32_t late_ms;       // how long the host's word takes to get here
 };
 
 struct mirror_counts {

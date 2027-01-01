@@ -8,8 +8,8 @@
 
 namespace ilc::online {
 
-constexpr uint64_t WATCH_SCAN_MS = 100;    // everybody
-constexpr uint64_t WATCH_PARTY_MS = 50;    // where the party stands
+constexpr uint64_t WATCH_SCAN_MS = 100;    // everything
+constexpr uint64_t WATCH_PLACES_MS = 50;   // where everybody stands
 constexpr uint64_t WATCH_AGAIN_MS = 1000;  // unchanged units too: a lost last step heals
 constexpr uint64_t WATCH_CHECK_MS = 5000;
 

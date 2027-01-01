@@ -138,6 +138,7 @@ bool scene_apply(scene& s, const record& r)
     }
     if (r.kind == REC_STILL) {
         s.still = r.still.why;
+        s.pace = r.still.pace;
         return true;
     }
     if (r.kind == REC_FILM) {

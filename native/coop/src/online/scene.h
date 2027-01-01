@@ -68,6 +68,7 @@ struct scene {
     uint32_t seats;         // another number for every SEAT
     uint32_t refused;       // how many wishes the host refused
     uint8_t still;          // still_why
+    uint8_t pace;           // still_record
     leave_record leave;
     scene_unit units[UNITS_MAX];
     uint32_t count;

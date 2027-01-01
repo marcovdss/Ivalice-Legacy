@@ -26,6 +26,8 @@ show_calls show_calls_at(uintptr_t image_base);
 
 // Nothing of the host's world is on the screen: what it showed until now stays unshown.
 void show_skip(const scene& s);
+// A hit on this unit, by the host's number, is told but not on the screen yet.
+bool show_waits_for(const scene& s, uint32_t target);
 // A blow landed here.
 void show_blow(uintptr_t caster, uintptr_t target, uint64_t now);
 // After mirror_step.
