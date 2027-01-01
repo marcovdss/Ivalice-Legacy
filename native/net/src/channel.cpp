@@ -389,6 +389,12 @@ bool channel_loose_waiting(const Channel& c)
     return c.loose_head != nullptr;
 }
 
+bool channel_bulk_waiting(const Channel& c)
+{
+    const TxStream& s = c.tx[ILN_STREAM_BULK];
+    return s.next != s.end && s.next - s.base < WINDOW && c.in_flight < c.window;
+}
+
 bool channel_fresh(const Channel& c, uint64_t number)
 {
     if (number > c.seen_top)

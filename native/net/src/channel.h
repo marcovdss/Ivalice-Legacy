@@ -144,5 +144,7 @@ int64_t channel_stuck(const Channel& c);
 // Fills one packet body and returns its length, 0 when nothing is due.
 uint32_t channel_build(Channel& c, uint8_t* body, bool ping, int64_t now, uint64_t& number);
 bool channel_loose_waiting(const Channel& c);
+// Something on the bulk stream was never sent, and the line has room for it.
+bool channel_bulk_waiting(const Channel& c);
 
 }  // namespace iln

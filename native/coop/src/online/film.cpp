@@ -95,6 +95,8 @@ bool film_here(session::game_reader& r, bool at_title, film_record* out)
     return true;
 }
 
+bool film_told() { return g_told.how == FILM_PLAYS; }
+
 void film_step(const scene& s, bool shown, bool loads, const film_calls& calls, uint64_t now)
 {
     const bool other = s.film.number != g.number;

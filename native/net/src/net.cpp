@@ -1025,7 +1025,8 @@ void send_all()
         channel_tick(c.channel, g->now - c.heard < TALKING, g->now);
         bool ping = g->now - c.spoke >= PING_TIME;
         for (uint32_t n = 0;; ++n) {
-            if (!channel_loose_waiting(c.channel) && (n >= SEND_PACKETS || (n >= SEND_FIRST && real_time() - start > SEND_TIME)))
+            const bool more = channel_loose_waiting(c.channel) || channel_bulk_waiting(c.channel);
+            if (!more && (n >= SEND_PACKETS || (n >= SEND_FIRST && real_time() - start > SEND_TIME)))
                 break;
             bool sent;
             send_one(c, ping, sent);

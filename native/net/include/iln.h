@@ -14,6 +14,7 @@ extern "C" {
 #define ILN_MESSAGE_MAX 1048576u      // reliable message
 #define ILN_UNRELIABLE_MAX 1100u
 #define ILN_STREAMS 8u                // stream numbers 0 to 7
+#define ILN_STREAM_BULK 2u            // whatever is sent on it leaves with the next poll, as far as the line allows
 #define ILN_FRIENDS 3u
 #define ILN_TOKEN_SIZE 32u
 #define ILN_PEER_HOST 0u              // the host, as a friend addresses it

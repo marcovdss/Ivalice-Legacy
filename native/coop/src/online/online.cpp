@@ -61,7 +61,8 @@ constexpr uint32_t REQUESTS = 4;
 constexpr uint32_t EVENTS = 128;
 constexpr uint64_t LOOP_FRESH_MS = 100;   // UT-01 stays out while FP-01 ran this recently
 constexpr uint64_t PEERS_MS = 250;
-constexpr uint64_t WORLD_AGAIN_MS = 500;   // a world that could not be read now
+constexpr uint64_t WORLD_AGAIN_MS = 500;   // a friend could not be given the world
+constexpr uint64_t WORLD_READ_MS = 50;      // it could not be read now
 constexpr uint64_t WORLD_SETTLE_MS = 1000;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
@@ -94,6 +95,7 @@ static_assert(static_cast<uint32_t>(ILC_ONLINE_REASON_LEFT) == ILN_LEFT && stati
                   static_cast<uint32_t>(ILC_ONLINE_REASON_NOT_FOUND) == ILN_NOT_FOUND && static_cast<uint32_t>(ILC_ONLINE_REASON_CRYPTO) == ILN_CRYPTO,
               "reasons up to 16 are the network module's");
 static_assert(ILC_ONLINE_FRIENDS == ILN_FRIENDS);
+static_assert(static_cast<uint32_t>(STREAM_IMAGE) == ILN_STREAM_BULK);
 
 struct build_text {
     char text[ILN_NAME_MAX];
@@ -877,6 +879,14 @@ bool in_the_field()
     return phase_now() == session::PHASE_FIELD;
 }
 
+// The game itself saves from a menu. A shop and a talk are part of a script that is halfway.
+bool world_can_be_read(session::game_reader& r)
+{
+    const uint8_t phase = phase_now();
+    const still_why why = phase == session::PHASE_MENU && !film_told() ? why_still(r, phase) : STILL_TALK;
+    return phase == session::PHASE_FIELD || why == STILL_NO || why == STILL_MENU;
+}
+
 // After the watch, so the AREA the world belongs to is already on its way.
 void send_worlds(session::game_reader& r, uint64_t now)
 {
@@ -886,16 +896,17 @@ void send_worlds(session::game_reader& r, uint64_t now)
     for (const uint32_t peer : g_owed) {
         owed = owed || peer != 0;
     }
-    if (!owed || now < g_owed_at || now < g_settled_at || !in_the_field() || !watch_area(&location, &world)) {
+    if (!owed || now < g_owed_at || now < g_settled_at || !world_can_be_read(r) || !watch_area(&location, &world)) {
         return;
     }
-    g_owed_at = now + WORLD_AGAIN_MS;
     const uint8_t* bytes = nullptr;
     uint32_t len = 0;
     keep_explored(r, calls_now());
     if (pack_world(r, location, world, &bytes, &len) != WORLD_OK) {
+        g_owed_at = now + WORLD_READ_MS;
         return;
     }
+    g_owed_at = now + WORLD_AGAIN_MS;
     for (uint32_t& peer : g_owed) {
         if (peer != 0 && g_net->send(peer, STREAM_IMAGE, bytes, len, 1) != ILN_E_BUSY) {
             peer = 0;
