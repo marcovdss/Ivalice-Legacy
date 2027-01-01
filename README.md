@@ -48,9 +48,8 @@ Expect rough balance and some bugs, and please [report them](https://github.com/
 
 ## Installing
 
-The download has no game files in it. A small setup program builds the mod from your own game and your own copies of
-the mods it borrows data from, and gives you a zip for Vortex. The
-[install guide](docs/INSTALL.md) has the steps and the list of mods you need.
+The download has no game files in it. A small setup program builds the mod from your own game and gives you a zip for
+Vortex. The [install guide](docs/INSTALL.md) has the steps and the list of mods you need.
 
 ## Credits
 

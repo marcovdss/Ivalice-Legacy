@@ -29,7 +29,7 @@ The program only reads the game and that mod. That zip is the one thing it makes
 
 ## 3. Install it
 
-**With Vortex:** make a new profile, drop the zip into Vortex and enable it with the mods from the first list. Let
+**With Vortex:** make a new profile, drop the zip into Vortex and enable it with the mods listed above. Let
 Ivalice Legacy win every conflict, then deploy.
 
 **By hand:** copy the `mods` and `x64` folders from the zip into the game folder and merge them. Do this after the other
