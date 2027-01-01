@@ -235,9 +235,11 @@ class RowTest(SkillWorld):
           hero(1, 4, {job2=2}); sit()
           BYTES[1008 + 0x1C8 + 0x4E], BLOCK[1008 + 0x1C8 + 0x48] = 3, 500
           local function count(a, b, c) licences(1, a, b, c); local list = S.ready(1); return list and #list or 0 end
-          return count(0, 0, 0), count(0, 0, 0xFC), count(1, 0, 0), count(1, 0, 2), count(3, 1, 0)
+          local none, other, one, two, three = count(0, 0, 0), count(0, 0, 0xFC), count(1, 0, 0), count(1, 0, 2), count(3, 1, 0)
+          BLOCK[1008 + 0x1C8 + 0x3C] = 1 << 27             -- gear that keeps its wearer Berserk
+          return none, other, one, two, three, count(3, 1, 0)
         ''')
-        self.assertEqual(got, (0, 0, 1, 2, 3))
+        self.assertEqual(got, (0, 0, 1, 2, 3, 0))
 
     def test_the_rows_return_exactly_when_switched_off(self):
         same = self.run_lua('''
