@@ -12,6 +12,7 @@ constexpr uintptr_t RETURN = 0x305CB4;         // VA: a `ret`
 constexpr uintptr_t LOGO = 0x2AEE4C0;          // VA: pointer; the game opens no menu while it is null
 constexpr uintptr_t LOCATION_ID = 0x21654C4;   // VA: u32 current location id
 constexpr uint32_t TITLE = 12;                 // NOTADDR
+constexpr uint32_t TITLE_AGAIN = 0;            // the way back to the title wipes the save image after the jump
 constexpr uintptr_t MENU = 0x2AEE4C8;          // VA: pointer to the open menu; the script goes on when it is null
 constexpr uintptr_t RESULT = 0x1EFAC12;        // VA: u8, what was chosen
 constexpr uintptr_t SAVES = 0x1EFAC10;         // VA: u8, the script's look at the save files: 1 there are some

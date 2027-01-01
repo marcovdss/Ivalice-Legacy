@@ -82,7 +82,11 @@ T global(uintptr_t va)
 
 bool at_title()
 {
-    return g_base != 0 && global<uint64_t>(facts::LOGO) != 0 && global<uint32_t>(facts::LOCATION_ID) == facts::TITLE;
+    if (g_base == 0 || global<uint64_t>(facts::LOGO) == 0) {
+        return false;
+    }
+    const uint32_t location = global<uint32_t>(facts::LOCATION_ID);
+    return location == facts::TITLE || location == facts::TITLE_AGAIN;
 }
 
 bool pictures_up()

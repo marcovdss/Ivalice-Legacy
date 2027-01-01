@@ -153,6 +153,16 @@ class TitleScreenTest(to.HookTest):
         self.script_opens(1)
         self.assertEqual(self.d.ILCT_TitleOpen(), 1)
 
+    def test_our_list_opens_on_the_way_back_from_a_game(self):
+        self.put(LOCATION, '<I', 0)         # the game wipes its save image on the way
+        self.title_up()
+        self.script_opens(1)
+        self.assertEqual(self.d.ILCT_TitleOpen(), 1)
+        self.step()
+        self.put(LOCATION, '<I', 385)
+        self.step()
+        self.assertEqual(self.d.ILCT_TitleOpen(), 0)
+
     def test_without_saves_load_game_is_passed_over(self):
         self.put(SAVES, '<B', 0)
         self.title_up()
