@@ -123,6 +123,26 @@ class TitleScreenTest(to.HookTest):
         self.step()
         self.assertEqual(self.d.ILCT_TitleWish(), 0)
 
+    def test_our_list_comes_back_from_the_load_page(self):
+        for still in (0, 20000):
+            with self.subTest(still):
+                self.title_up()
+                self.script_opens(1)
+                self.step()
+                self.step(act_pressed=1 << CONFIRM)
+                self.assertEqual(self.get(MENU, '<Q'), 0)
+                for _ in range(200):
+                    self.step(draw=False)
+                self.step(ms=16 + still, draw=False)
+                self.script_opens(1)
+                self.assertEqual(self.d.ILCT_TitleOpen(), 1)
+                for _ in range(5):
+                    self.step()
+                self.assertEqual(self.d.ILCT_TitleOpen(), 1)
+                self.put(LOGO, '<Q', 0)
+                self.put(MENU, '<Q', 0)
+                self.step()
+
     def test_joining_keeps_our_list_open_until_it_is_stopped(self):
         self.title_up()
         self.script_opens(1)

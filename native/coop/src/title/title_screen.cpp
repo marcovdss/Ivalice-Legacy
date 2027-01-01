@@ -257,7 +257,8 @@ void step(uint64_t now)
     }
     g_step_ms = now;
     const bool woke = recent(g_woke_ms, now, DRAWN_MS);
-    const bool shown = recent(__atomic_load_n(&g_drawn_ms, __ATOMIC_ACQUIRE), now, DRAWN_MS) || (woke && menu_open());
+    const bool comes_back = g_s.first_list != 0 && (!g_s.list || recent(g_s.list_since, now, DRAWN_MS));   // from a page, where nothing of ours is drawn
+    const bool shown = recent(__atomic_load_n(&g_drawn_ms, __ATOMIC_ACQUIRE), now, DRAWN_MS) || (woke && menu_open()) || comes_back;
     const bool hears = woke || !menu_open() || di::player_connected(now) || focus::running_unfocused();
     g_s.heard_ms = hears ? now : g_s.heard_ms;
     const bool deaf = menu_open() && g_s.list && !recent(g_s.heard_ms, now, DEAF_MS);
