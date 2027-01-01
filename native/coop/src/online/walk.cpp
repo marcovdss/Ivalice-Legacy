@@ -10,14 +10,15 @@ namespace ilc::online {
 namespace {
 
 constexpr float AHEAD = 1.0f;            // metres in front of a moving unit's last known place
-constexpr float HASTE_MOST = 1.6f;       // times the host's speed
+constexpr float HASTE_MOST = 2.5f;       // times the host's speed: also keeps up with a host at double speed
+constexpr float FOLLOW_HASTE = 1.6f;
 constexpr float START_AT = 0.5f;         // a unit that stands is corrected from here
 constexpr float STOP_AT = 0.15f;
 constexpr float JUMP_STANDING = 3.0f;
 constexpr float JUMP_MOVING = 6.0f;      // one second of running
 constexpr float OTHER_FLOOR = 4.0f;      // height is only compared, walking follows the ground
 constexpr double SAME_WAY = 0.35;        // radians: the body looks where it walks
-constexpr float FOLLOW_MOST = static_cast<float>(movement::RUN_STEP) * HASTE_MOST;
+constexpr float FOLLOW_MOST = static_cast<float>(movement::RUN_STEP) * FOLLOW_HASTE;
 constexpr float ASTRAY = 3.0f;
 constexpr uint64_t ASTRAY_MS = 1000;
 
