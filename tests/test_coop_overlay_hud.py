@@ -82,7 +82,7 @@ SIG = {
     'ILCT_HideForceLive': ([i32], None), 'ILCT_HideForceElements': ([i32], None), 'ILCT_HideSetForced': ([i32], None),
     'ILCT_HideForcePresent': ([i32], None), 'ILCT_HideForceHudUp': ([i32], None),
     'ILCT_HidePresented': ([u32], u64), 'ILCT_HideUnserved': ([u32], i32),
-    'ILCT_HideTick': ([i32], None), 'ILCT_HideStale': ([], None), 'ILCT_HideExit': ([], None),
+    'ILCT_HideTick': ([i32], None), 'ILCT_HideEsper': ([i32], i32), 'ILCT_HideStale': ([], None), 'ILCT_HideExit': ([], None),
     'ILCT_HideSample': ([u64], None), 'ILCT_HideStatus': ([P(HideStatus)], None),
     'ILCT_HideWatch': ([u64], None), 'ILCT_HideSetTickMs': ([u64], None),
     'ILCT_HideSetSignals': ([i32, u64, u64], None), 'ILCT_OvLastFrameMs': ([], u64),
@@ -1168,6 +1168,16 @@ class HideTickTest(unittest.TestCase):
         d.ILCT_HideForceP1(1)
         d.ILCT_HideTick(1)
         self.assertEqual(self.mode(self.addr(self.mgr, self.HUD + 0x0C0)), ND_SUBTREE)
+
+    def test_with_an_esper_out_the_games_party_list_shows(self):
+        d = self.d
+        self.present(ELEM_PARTY, ELEM_LOG)
+        self.assertEqual(d.ILCT_HideEsper(0), 0)
+        self.assertEqual(self.mode(self.addr(self.panel)), ND_SUBTREE)
+        self.assertEqual(d.ILCT_HideEsper(1), 1, 'our own list stays away')
+        self.assertEqual(self.mode(self.addr(self.panel)), ND_NONE)
+        self.assertEqual(d.ILCT_HideEsper(0), 0)
+        self.assertEqual(self.mode(self.addr(self.panel)), ND_SUBTREE)
 
     def test_the_main_menu_gives_everything_back(self):
         d = self.d

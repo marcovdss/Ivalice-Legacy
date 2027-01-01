@@ -12,6 +12,7 @@
 #include "overlay/overlay.h"
 #include "overlay/states.h"
 #include "runtime/guard.h"
+#include "session/session.h"
 #include "wait/wait.h"
 
 using namespace ilc;
@@ -192,6 +193,14 @@ void ILCT_HideForcePresent(int32_t s) { hide::test_force_present(s); }
 void ILCT_HideForceElements(int32_t mask) { hide::test_force_elements(mask); }
 void ILCT_HideNote(uint32_t element, uint64_t now) { hide::note_presented(element, now); }
 void ILCT_HideTick(int32_t live) { hide::tick(live != 0); }
+int32_t ILCT_HideEsper(int32_t out)
+{
+    session::session_record r = {};
+    r.facts = out != 0 ? uint32_t{session::FACT_SUMMON} : 0u;
+    session::slot().publish(r);
+    hide::tick(true);
+    return hide::esper_out() ? 1 : 0;
+}
 void ILCT_HideStale(void) { hide::stale(); }
 void ILCT_HideExit(void) { hide::restore_at_exit(); }
 // The UI tick stopped with pieces hidden. The fault guard is installed first, as the overlay's attach does.
