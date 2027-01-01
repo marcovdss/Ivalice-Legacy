@@ -366,8 +366,8 @@ function L.shape(foe, context)
     if not party then return 'no party' end
     local made = L.crown.fixCrowned(foe, party)
     L.counts.crowned = L.counts.crowned + 1
-    note(string.format('crowned common: unit %d, offence %.2f x party, spell %s, %d AI slot(s)', nameId,
-      L.crown.STAT_FLOOR, tostring(made.spell), made.slots))
+    note(string.format('crowned common: unit %d, level %s, offence %.2f x party, spell %s, %d AI slot(s)', nameId,
+      tostring(made.level), L.crown.STAT_FLOOR, tostring(made.spell), made.slots))
     return 'crowned'
   end
 
@@ -391,6 +391,7 @@ function L.shape(foe, context)
 end
 
 L.pending, L.done, L.scheduled = {}, {}, false
+L.returned = {}                    -- crowned commons back on the map: the game gave them their own level again
 
 function L.enqueue(lifeId)
   if L.done[lifeId] then return false end
@@ -452,11 +453,22 @@ local function handle(lifeId, byLife, context)
   return result
 end
 
+local function raiseReturned(returned, byLife, context)
+  if context.town or context.trial ~= false then return end
+  local party = L.foes.party()
+  for _, lifeId in ipairs(returned) do
+    local foe = byLife[lifeId]
+    if party and foe and L.foes.isPresent(lifeId) and L.crown.crownedByDynamic(foe) then
+      L.crown.raiseLevel(foe, party.level)
+    end
+  end
+end
+
 function L.settle()
   L.scheduled = false
-  local queue = L.pending
-  L.pending = {}
-  if #queue == 0 then return end
+  local queue, returned = L.pending, L.returned
+  L.pending, L.returned = {}, {}
+  if #queue == 0 and #returned == 0 then return end
   L.refreshDynamic()                 -- the player may have changed it
   local context = L.currentContext()
   if context.story and context.story < L.QUIET_BELOW_STORY then return end
@@ -474,6 +486,8 @@ function L.settle()
     if not ok then log('foe ' .. tostring(lifeId) .. ' skipped: ' .. tostring(result)) end
     if ok and requeued then again = true end
   end
+  local ok, failure = pcall(raiseReturned, returned, byLife, context)
+  if not ok then log('level of a returning foe left as it was: ' .. tostring(failure)) end
   foes.autoRefresh = refresh
   if again then L.schedule() end
 end
@@ -485,6 +499,13 @@ function L.schedule()
 end
 
 function L.onSpawn(foe, reason)
+  if reason == L.foes.RESPAWN then
+    if L.kinds and L.kinds[foe.unit.name] == 'common' and L.crown.crownedByDynamic(foe) then
+      L.returned[#L.returned + 1] = foe.lifeId
+      L.schedule()
+    end
+    return
+  end
   if reason ~= L.foes.SPAWN and reason ~= L.foes.RESPAWN_NEW_UNIT then return end
   if L.enqueue(foe.lifeId) then L.schedule() end
 end

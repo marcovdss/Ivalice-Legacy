@@ -213,6 +213,23 @@ class Layer(unittest.TestCase):
         self.assertEqual(foe.unit.sizeX, 100)
         self.assertEqual(foe.color.r, 1)             # and it is never tinted
 
+    def test_crowned_common_takes_the_party_level_and_nothing_else_grows(self):
+        for own, base, want in ((1, 1, (30, 30)), (12, 10, (30, 28)), (45, 40, (45, 40))):
+            with self.subTest(own=own):
+                rt = runtime()
+                foe = common(rt)
+                crown(rt, foe, None)
+                record, mem = 0x51000000, rt.globals().memory
+                mem.u64[foe.buw + 0x698] = record
+                read = lambda: (mem.u8[record + 0x1C2], mem.u8[record + 0x88])
+                mem.u8[record + 0x1C2], mem.u8[record + 0x88] = own, base
+                spawn_and_settle(rt, foe)
+                self.assertEqual(read(), want)
+                mem.u8[record + 0x1C2], mem.u8[record + 0x88] = own, base      # the game resets both when it returns
+                rt.globals().spawn(foe, 2)
+                settle(rt)
+                self.assertEqual(read(), want)
+
     def test_crowned_offence_caps_at_99(self):
         rt = runtime(party=dict(PARTY, strength=90, magickPower=90, attackPower=90))
         foe = common(rt)

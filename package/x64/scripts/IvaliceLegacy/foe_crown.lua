@@ -13,6 +13,8 @@ C.log = log
 C.BANK_PTR = 0x02EBF168      -- u64: pointer to the current area's Battle Logic bank
 C.RESOURCE_BASE = 0x01F83530 -- u64: added to a bank offset (0 in practice)
 C.ACTIVE_SCRIPT = 0x6E0      -- battle unit +: the script the AI is running (u64)
+C.RECORD = 0x698              -- battle unit +: its record (u64)
+C.LEVEL, C.BASE_LEVEL = 0x1C2, 0x88   -- record +: u8 each
 C.HEADER, C.RULE = 32, 24
 C.MAX_RULES = 400            -- sanity bound on one script
 C.MAX_BUILDS = 400           -- allocated copies kept for the session (they must outlive away/cached foes)
@@ -281,14 +283,27 @@ function C.writeOffence(foe, party)
   end
 end
 
+-- Stats, EXP, LP and gil grow by level minus base level, so both rise together and only the level itself changes.
+function C.raiseLevel(foe, level)
+  local record = memory.u64[foe.buw + C.RECORD]
+  if type(record) ~= 'number' or record == 0 then return nil end
+  local now, base = memory.u8[record + C.LEVEL], memory.u8[record + C.BASE_LEVEL]
+  level = clamp(math.floor(tonumber(level) or 0), 0, 99)
+  if level <= now or base > now then return now end
+  memory.u8[record + C.LEVEL] = level
+  memory.u8[record + C.BASE_LEVEL] = base + level - now
+  return level
+end
+
 -- Crowned common: offence to 1.25 x party and a guarded script whose spell follows its absorbed element; no element
 -- returns it to its native script.
 function C.fixCrowned(foe, party)
   C.writeOffence(foe, party)
+  local level = C.raiseLevel(foe, party.level)
   local kind = kindOfAbsorb(foe)
   local spell = kind and C.spellFor(kind, party.level) or nil
   local changed, why = C.pointSlots(foe, spell, true)
-  return {kind = kind, spell = spell, slots = changed, why = why}
+  return {kind = kind, spell = spell, slots = changed, why = why, level = level}
 end
 
 C.STORY = {
