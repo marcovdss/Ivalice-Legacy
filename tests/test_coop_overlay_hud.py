@@ -1356,7 +1356,7 @@ class HideTickTest(unittest.TestCase):
                     for t in range(0, 660, 33):
                         d.ILCT_OvSetHeartbeat(NOW + t if beat else 0, 0x80)
                         held += self.ticks((t,), ())
-                    self.assertEqual(held[-1] == 0b110, gone, f'{held[-1]:#x}')
+                    self.assertEqual(held[-1] == 0b110 | 1 << PIECE_MINIMAP, gone, f'{held[-1]:#x}')
                     self.assertEqual(held[7], HELD_LIVE)
         finally:
             d.ILCT_IxSessionWithdraw()

@@ -40,7 +40,7 @@ SITE_TABLE = os.environ.get('ILC_SITE_TABLE')
 SITES_INC = COOP / 'src' / 'patch' / 'sites.inc'
 TWIN_BASE, TWIN_SIZE, TIMESTAMP = 0x120000, 0x2F76000, 0x5DCA7FD7
 # PATCH rows in the site table, and those of them that are call-type rows hooked through call islands (the rest by MinHook).
-PATCH_ROWS, CALL_ROWS = 133, 53
+PATCH_ROWS, CALL_ROWS = 134, 53
 STAGE_ROWS = ['LM-12', 'LM-V1', 'LM-V2', 'LM-V3']
 INPUT_ROWS = ['IN-G', 'IN-G2', 'HN-1', *[f'IG-V{k}' for k in range(1, 12)], 'HN-V1', 'HN-V2']
 CHR_GATE_ROWS = ['LM-V9', 'LM-V10', 'LM-V11']
@@ -206,7 +206,7 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_camera_clamp_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-70:-63], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
+        self.assertEqual(ids[-71:-64], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
         self.assertEqual(ids.index('KH-13') + 1, ids.index('SC-01'))
         expect = {'SC-01': (0x262A5C, 41, '488d0d'), 'SC-02': (0x262B01, 20, '89b9d4000000c781d000000001000000'),
                   'SC-03': (0x26222D, 25, '0f1006488d1d'), 'SC-04': (0x2ABD60, 42, '4c8bdc564881ecd0000000'),
@@ -238,7 +238,7 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_ko_end_pose_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-63:-50], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
+        self.assertEqual(ids[-64:-51], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
         self.assertEqual(ids[-51:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS + OVERHEAD_ROWS, 'appended after the KO end rows: no earlier row number moves')
         expect = {'KH-14': (0x2F924B, 56, '410fb74518'), 'KH-15': (0x2FA3AF, 31, '410fb74516'),
                   'KH-16': (0x2F87CB, 32, '410fb74018'), 'KH-17': (0x30A93F, 42, '488bcbe8'),
