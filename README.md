@@ -46,7 +46,7 @@ This is an early version. The first hours have been played, but most of the late
 Expect rough balance and some bugs, and please [report them](https://github.com/marcovdss/Ivalice-Legacy/issues).
 
 - Start a new game. Legacy keeps its saves apart from your normal ones.
-- Online play has only been tried with two copies on one PC.
+- Online has been played by two people on a local network. Steam, and three or four players, haven't been tried.
 - The game language has to be English.
 
 ## Installing
