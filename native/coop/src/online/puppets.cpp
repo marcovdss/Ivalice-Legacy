@@ -39,6 +39,10 @@ static_assert(PUSH < patch::SITE_COUNT && patch::SITES[PUSH].subsystem == ILC_SI
 using put_fn = void (*)(uintptr_t actor, const float* at, int32_t home, int32_t always);
 
 uintptr_t g_base = session::facts::IMAGE_VA;
+bool g_walks = false;
+uintptr_t g_stands = 0;
+bool g_looks_known = false;
+float g_looks[2];           // heading and facing of g_stands
 
 template <typename T>
 volatile T& field(uintptr_t actor, uint32_t offset)
@@ -46,11 +50,28 @@ volatile T& field(uintptr_t actor, uint32_t offset)
     return *reinterpret_cast<volatile T*>(actor + offset);
 }
 
+void stand(uintptr_t actor)
+{
+    if (!g_looks_known) {
+        g_looks[0] = field<float>(actor, ACTOR_HEADING);
+        g_looks[1] = field<float>(actor, ACTOR_FACING);
+        g_looks_known = true;
+    }
+    field<float>(actor, ACTOR_HEADING) = g_looks[0];
+    field<float>(actor, ACTOR_FACING) = g_looks[1];
+    field<float>(actor, ACTOR_SPEED) = 0;
+    field<uint64_t>(actor, targets::facts::ACTOR_FLAGS) = field<uint64_t>(actor, targets::facts::ACTOR_FLAGS) & ~ACTOR_KEEPS_SPEED;
+}
+
 // The unit's tick has chosen its direction and speed; the body takes them after this.
 int32_t on_push(patch::ctx* c, uint32_t)
 {
     const uintptr_t actor = c->rcx;
-    const walk_order* const way = actor != 0 ? mirror_walk(actor) : nullptr;
+    if (actor != 0 && actor == g_stands) {
+        stand(actor);
+        return patch::RUN_ORIGINAL;
+    }
+    const walk_order* const way = actor != 0 && g_walks ? mirror_walk(actor) : nullptr;
     if (way == nullptr) {
         return patch::RUN_ORIGINAL;
     }
@@ -82,7 +103,18 @@ void puppets_attach(uintptr_t image_base)
 
 void puppets_walk(bool on)
 {
-    patch::set_site_armed(PUSH, on);
+    g_walks = on;
+    patch::set_site_armed(PUSH, g_walks || g_stands != 0);
+}
+
+void puppets_stand(uintptr_t actor)
+{
+    if (actor == g_stands) {
+        return;
+    }
+    g_looks_known = false;
+    g_stands = actor;
+    patch::set_site_armed(PUSH, g_walks || g_stands != 0);
 }
 
 }

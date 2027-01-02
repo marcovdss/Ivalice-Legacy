@@ -310,6 +310,7 @@ uint32_t ILCT_OnlinePackZeros(const uint8_t* from, uint32_t n, uint8_t* out, uin
 int32_t ILCT_OnlineUnpackZeros(const uint8_t* from, uint32_t len, uint8_t* out, uint32_t n) { return online::unpack_zeros(from, len, out, n) ? 1 : 0; }
 
 void ILCT_OnlineWalkAttach(uint64_t image_base) { online::puppets_attach(static_cast<uintptr_t>(image_base)); }
+void ILCT_OnlineStand(uint64_t actor) { online::puppets_stand(static_cast<uintptr_t>(actor)); }
 void ILCT_OnlineWalkOn(int32_t on) { online::puppets_walk(on != 0); }
 
 void ILCT_Walk(online::walk_state* state, const online::move_entry* host, const float* here, online::walk_order* out, float ahead, uint32_t rate)

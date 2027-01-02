@@ -1498,6 +1498,29 @@ void show_world(uint64_t now)
     }
 }
 
+struct leader_find {
+    uint16_t member;
+    uint16_t layout[PARTY_LAYOUT];
+    uintptr_t actor;
+};
+
+void find_leader(void* self, const unit_here& u)
+{
+    auto& f = *static_cast<leader_find*>(self);
+    f.actor = u.slot < 4 && f.layout[u.slot] == f.member ? u.actor : f.actor;
+}
+
+// Between two worlds nothing of the host's moves the one the pad would move. A scene may still walk them.
+void hold_leader()
+{
+    leader_find f = {};
+    session::game_reader r(g_image);
+    if (only_watches() && !g_showing && phase_now() == session::PHASE_FIELD && leader_here(r, &f.member) && layout_here(r, f.layout)) {
+        each_unit(r, find_leader, &f);
+    }
+    puppets_stand(f.actor);
+}
+
 void look_for_a_character(uint64_t now)
 {
     const bool none = g_open && !g_hosting && visit_away() && g_scene.seats != 0 && g_scene.seat.member == NO_MEMBER;
@@ -1646,6 +1669,7 @@ void step_awake(source from)
             compare_mods();
         }
         look_for_a_character(now);
+        hold_leader();
         session::game_reader here(g_image);
         const bool in_hosts = g_open && !g_hosting && g_showing;
         const uint8_t pace = pace_here(here);

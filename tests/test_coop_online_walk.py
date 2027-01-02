@@ -169,6 +169,7 @@ class PushTest(unittest.TestCase):
         self.d = self.twin.dll
         self.addCleanup(self.d.ILCT_MirrorClear)
         self.addCleanup(self.d.ILCT_OnlineWalkOn, 0)
+        self.addCleanup(self.d.ILCT_OnlineStand, 0)
         self.assertEqual(self.twin.call('ILCT_PatchInstall').result, pe.OK)
         self.d.ILCT_OnlineWalkAttach(ctypes.c_uint64(pe.TWIN_BASE))
         self.d.ILCT_MirrorClear()
@@ -186,7 +187,7 @@ class PushTest(unittest.TestCase):
             img.p64(actor.phys + 0xF0, actor.phys + 0x800)
         self.now = 1000
 
-    def play(self, index: int, at, on: bool = True, flags: int = 0) -> dict:
+    def play(self, index: int, at, on: bool = True, flags: int = 0, stand: bool = False) -> dict:
         """One push of the friend's unit that stands at `at`, after the host's records came in."""
         self.now += 100
         self.friend.set(index, at=at)
@@ -194,6 +195,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(self.d.ILCT_MirrorHear(ctypes.c_uint64(self.host.image.base), ctypes.c_uint64(self.now)), 1)
         self.assertEqual(self.d.ILCT_MirrorStep(ctypes.c_uint64(self.friend.image.base), (ctypes.c_uint32 * 11)()), 1)
         self.d.ILCT_OnlineWalkOn(int(on))
+        self.d.ILCT_OnlineStand(ctypes.c_uint64(actor.actor if stand else 0))
         with quiet_faulthandler():
             emu = pe.Emulator(self.twin)
         uc, heap = emu.uc, self.friend.image.heap
@@ -250,6 +252,14 @@ class PushTest(unittest.TestCase):
         self.play(1, [0, 0, 0])
         self.assertAlmostEqual(self.play(1, [0, 0, 0], on=False, flags=RUNS_ALONE)['speed'], 0.05, 4)
         self.assertEqual(self.play(1, [0, 0, 0], flags=RUNS_ALONE)['speed'], 0)
+
+    def test_nobodys_leader_stands_whatever_the_pad_says(self):
+        self.host.set(1, at=[0, 0, 0], turn=(RUN, 0.5, 0.5))
+        out = self.play(1, [0, 0, 0], on=False, flags=RUNS_ALONE, stand=True)
+        self.assertEqual((out['speed'], out['at']), (0, (0, 0, 0)))
+        self.assertAlmostEqual(out['heading'], 9 - 2 * math.pi, 4)
+        self.assertAlmostEqual(out['facing'], 9 - 2 * math.pi, 4, 'as it looked')
+        self.assertAlmostEqual(self.play(40, [5, 1, 5], on=False, flags=RUNS_ALONE)['speed'], 0.05, 4, 'nobody stands now')
 
     def test_too_far_away_it_is_put_there(self):
         self.host.set(10, at=[50, 1, 50], turn=(RUN, 0.25, 0.25))
