@@ -651,7 +651,7 @@ class BootLiveTest(Instrument):
         self.assertEqual((d.ILCT_PatchMode(), d.ILCT_PatchSubsystems()), (0, 0))
         gates = self.gates(d)
         self.assertEqual({k for k, (g, _) in gates.items() if g}, {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06', 'GA-01',
-                                                                       'GA-02', 'SK-01', 'SK-02'},
+                                                                       'GA-02', 'SK-01', 'SK-02', 'MP-01'},
                          'the tick, the background rows, job growth and class skills run dry-armed')
         live = Liveness()
         self.assertEqual(d.ILCT_LivenessSample(ctypes.byref(live)), 1)
@@ -692,7 +692,7 @@ class BootLiveTest(Instrument):
         self.assertEqual(d.ILCT_LivenessSample(ctypes.byref(live)), 0)
         self.assertEqual(live.armed, 0)
         self.assertEqual(d.ILCT_PatchState(), STATE_INSTALLED, 'hooks are never removed at exit')
-        self.assertEqual({k for k, (g, _) in self.gates(d).items() if g}, set(), 'disarmed: every gate closed')
+        self.assertEqual({k for k, (g, _) in self.gates(d).items() if g}, {'MP-01'}, 'disarmed: every gate but the pinned one closed')
         seats = S.decode('ilc_seats_reply', Bridge(d).call(S.e('op', 'GET_SEATS'))[1])
         self.assertEqual(seats['session_state'], S.e('session_state', 'NOT_RUNNING'), 'the session record was withdrawn')
         view = ControlView()
@@ -884,7 +884,7 @@ class BootLiveTest(Instrument):
 
     def test_live_switch_reason_and_kill_switch_after_live(self):
         d = self.booted_ready()
-        core = {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06', 'GA-01', 'GA-02', 'SK-01', 'SK-02'}
+        core = {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06', 'GA-01', 'GA-02', 'SK-01', 'SK-02', 'MP-01'}
         self.assert_status(d, 'READY', 'DRY_ARMED', 0)
         k = self.counters(d)
         tid = threading.get_native_id()
