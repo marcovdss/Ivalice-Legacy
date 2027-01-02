@@ -227,6 +227,10 @@ bool scene_apply(scene& s, const record& r)
         s.music = r.music.track;
         ++s.musics;
         return true;
+    case REC_RULES:
+        s.rules = r.rules;
+        s.rules_told = true;
+        return true;
     case REC_BAG:
         bag(s, r.bag);
         return true;

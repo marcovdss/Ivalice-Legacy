@@ -20,6 +20,7 @@
 #include "online/member.h"
 #include "online/looks.h"
 #include "online/music.h"
+#include "online/rules.h"
 #include "online/sheets.h"
 #include "online/mirror.h"
 #include "online/marks.h"
@@ -91,6 +92,7 @@ void ILCT_OnlineModFolder(const wchar_t* x64_dir)
     online::attach_mod_list(x64_dir);
     online::attach_mod_check(x64_dir);
 }
+const char* ILCT_OnlineModSettings(void) { return online::mods_settings(); }
 void ILCT_OnlineReadMods(void) { online::read_mods(); }
 // Bytes, 0 = not read.
 uint32_t ILCT_OnlinePackMods(uint8_t* out)
@@ -1007,6 +1009,8 @@ uint32_t ILCT_LooksShow(void* out)
     memcpy(out, const_cast<const uint32_t*>(&words[online::WORD_LOOKS + online::LOOK_WORDS / 2]), online::LOOKS * sizeof(online::look_record));
     return words[online::WORD_LOOKS_TOLD];
 }
+uint32_t ILCT_RuleOn(uint32_t slot, int32_t own) { return online::rule_on(slot, own != 0) ? 1 : 0; }
+void ILCT_RulesShow(void) { online::rules_show(g_mirror_scene); }
 uint64_t ILCT_LookWords(void) { return reinterpret_cast<uint64_t>(online::visit_words()); }
 
 // 0 nothing, 1 it walks, 2 it is put there, 3 the player walks it and it is put there.

@@ -28,6 +28,7 @@
 #include "online/mod_check.h"
 #include "online/moments.h"
 #include "online/music.h"
+#include "online/rules.h"
 #include "online/own.h"
 #include "online/pace.h"
 #include "online/page_world.h"
@@ -94,6 +95,7 @@ constexpr char WAIT_FOR_OWN[] = "Your own game cannot be left here. Go to anothe
 constexpr char LOADED_OWN[] = "You loaded another save, so you left the host's game.";
 constexpr char WENT_TO_TITLE[] = "You went back to the title, so you left the host's game.";
 constexpr char OTHER_MODS[] = " has other mods: read " ILC_MODS_FILE " in the game folder.";
+constexpr char OTHER_MOD_SETTINGS[] = " has other mod settings: ";
 constexpr char OTHER_VERSION[] = " has another version.";   // the network module's own words after the name
 
 static_assert(static_cast<uint32_t>(ILC_ONLINE_ROUTE_LAN) == ILN_ROUTE_LAN && static_cast<uint32_t>(ILC_ONLINE_ROUTE_STEAM) == ILN_ROUTE_STEAM &&
@@ -447,6 +449,10 @@ void close_session()
     licences_clear();
     looks_want(false);
     looks_skip();
+    rules_want(false);
+    if (!visit_busy()) {
+        rules_skip();
+    }
     music_skip();
     member_skip();
     bag_skip();
@@ -1211,6 +1217,7 @@ void tell_world(uint64_t now)
     const bool watched = g_hosting && somebody && world_stands();
     listen(watched);
     looks_want(watched);
+    rules_want(watched);
     if (watched) {
         gear_grant(r, gear_calls_at(g_image));
         sheets_grant(r, set_sheet_at(g_image));
@@ -1324,6 +1331,11 @@ void go_along(uint64_t now)
     w.now = now;
     const uint32_t worlds = visit_worlds();
     const visit_event end = visit_step(r, w, calls_now());
+    if (visit_away()) {
+        rules_show(g_scene);
+    } else {
+        rules_skip();
+    }
     if (w.stay && visit_worlds() != worlds) {
         note_moment(FRIEND_STARTS, w.location, g_came.world, 0, now);
     }
@@ -1354,7 +1366,8 @@ void go_along(uint64_t now)
 // In a scene or a load this world stands with the host's, once everybody has had SETTLE_MS for their last steps. Otherwise only the foes do.
 void wait_with_host(bool shown, uint64_t now)
 {
-    const uint8_t why = stands_with_host() ? g_scene.still : static_cast<uint8_t>(STILL_NO);
+    const uint8_t stop = stands_with_host() ? g_scene.still : static_cast<uint8_t>(STILL_NO);
+    const uint8_t why = (stop == STILL_TALK || stop == STILL_SCENE) && !world_fits() ? static_cast<uint8_t>(STILL_AHEAD) : stop;
     const leave_record leave = shown ? g_scene.leave : leave_record{};
     g_dirty = g_dirty || !same(g_leave, leave);
     g_leave = leave;
@@ -1367,7 +1380,7 @@ void wait_with_host(bool shown, uint64_t now)
         g_still_told = true;
         g_dirty = true;
     }
-    g_stands = still_holds(why) && (g_stands || g_mirrored.astray == 0 || now - g_still_at >= SETTLE_MS);
+    g_stands = still_holds(stop) && (g_stands || g_mirrored.astray == 0 || now - g_still_at >= SETTLE_MS);
     wait::hold_for_host(g_stands);
     clock_waits(why != STILL_NO && !g_stands);
 }
@@ -1496,7 +1509,10 @@ void compare_mods()
             g_dirty = true;
         }
         if (differ > 0) {
-            say_about(ILC_ONLINE_REASON_NONE, name, OTHER_MODS);
+            char what[ILC_ONLINE_TEXT_MAX] = {};
+            const char* const settings = mods_settings();
+            set_text(reinterpret_cast<uint8_t(&)[ILC_ONLINE_TEXT_MAX]>(what), OTHER_MOD_SETTINGS, settings);
+            say_about(ILC_ONLINE_REASON_NONE, name, settings[0] != '\0' ? what : OTHER_MODS);
         }
     }
 }

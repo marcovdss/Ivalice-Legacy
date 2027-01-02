@@ -200,12 +200,14 @@ end
 
 local function luaValueText(v) return type(v) == 'boolean' and tostring(v) or tostring(math.tointeger(v) or v) end
 
-function M.lua_get(text, key)
+-- kind: 'boolean' or 'number' passes over values of another kind.
+function M.lua_get(text, key, kind)
   local found
   luaLines(text, function(line)
     if found ~= nil then return nil end
     local v = line:match('%f[%w_]' .. key .. '%s*=%s*([%w_]+)')
     if v == 'true' then found = true elseif v == 'false' then found = false elseif v and v:match('^%d+$') then found = tonumber(v) end
+    if kind and type(found) ~= kind then found = nil end
     return nil
   end)
   return found
@@ -299,7 +301,7 @@ M.ONLINE_JOINED = 'Connected to %s.'
 M.ONLINE_ERRORS = {NOT_READY = 'Online needs co-op to be on.', BUSY = 'The game is busy. Try again in a moment.'}
 
 -- deps: modmenu, store, bridge, codec, views, flows, dialogs, statusview; optional: after(ms, fn), log(text), logPath,
--- vision() -> Insurgent's Vision settings table or nil (read only)
+-- vision() -> Insurgent's Vision settings table or nil (read only), world (world_share.lua), settings (host_settings.lua)
 function M.create(deps)
   local modmenu, store, bridge, C = deps.modmenu, deps.store, deps.bridge, deps.codec
   local V, F, D, S = deps.views, deps.flows, deps.dialogs, deps.statusview
@@ -333,6 +335,24 @@ function M.create(deps)
     list[#list + 1] = row
     P.rows[row.id] = {row = row, get = get, set = set, apply = apply}
     P.order[#P.order + 1] = row.id
+    return row
+  end
+
+  -- A friend's game goes by the host's rules while it shows their world.
+  local function hosts(slot)
+    local w = deps.world
+    return w and w.rule and w.rule(w.RULE[slot]) or nil
+  end
+  local function ruled(row, slot)
+    local e = P.rows[row.id]
+    local own, set, apply = e.get, e.set, e.apply
+    e.hosts = function() return hosts(slot) end
+    e.get = function(st) return hosts(slot) or own(st) end
+    e.apply = function(v)
+      if hosts(slot) then return false, 'The host decides this while you play in their game.' end
+      if apply then return apply(v) end
+      return store.change(function(st) return set(st, v) end, bridge)
+    end
     return row
   end
 
@@ -471,13 +491,16 @@ function M.create(deps)
     return n.text ~= '' and n.text or M.ONLINE_STATE_TEXT[n.state] or M.ONLINE_STATE_TEXT.OFF
   end
 
+  P.sync = {}
+  local function syncArmed(row) return P.sync.row == row and (P.now or 0) - P.sync.at <= M.ONLINE_CONFIRM_MS end
+
   -- Changes with everything the rows show.
   function P.onlinePrint()
     local n = P.net
     if not n then return '' end
     local r = P.removing
     local asking = r and (P.now or 0) - r.at <= M.ONLINE_CONFIRM_MS and r.peer or 0
-    local parts = {n.state, n.notice, n.text, n.ready and 1 or 0, n.asks and n.asks.peer or 0, asking}
+    local parts = {P.sync.row and syncArmed(P.sync.row) and P.sync.row or '', n.state, n.notice, n.text, n.ready and 1 or 0, n.asks and n.asks.peer or 0, asking}
     for _, p in ipairs(n.peers) do parts[#parts + 1] = p.peer .. (p.present and '+' or '-') .. (p.extra and '+' or '-') end
     return table.concat(parts, ',')
   end
@@ -514,6 +537,30 @@ function M.create(deps)
       local peer, b = p and p.peer or nil, P.behind[row]
       if not b or b.peer ~= peer then P.behind[row] = {peer = peer, at = P.now or 0} end
     end
+  end
+
+  -- The settings of other mods: two rows, each pressed twice, and once more to take it back before the restart.
+  local function syncText(row, plan, ask, done, idle)
+    if deps.settings and deps.settings.planned() == plan then return done end
+    return syncArmed(row) and ask or idle()
+  end
+  local function syncPress(row, plan, act)
+    return function()
+      local X = deps.settings
+      if X.planned() == plan then
+        P.sync = {}
+        if not X.cancel() then notify('The choice could not be saved.') end
+      elseif not syncArmed(row) then
+        P.sync = {row = row, at = P.now or 0}
+      else
+        P.sync = {}
+        if not X[act]() then notify('The choice could not be saved.') end
+      end
+    end
+  end
+  function P.readSettings()
+    local X = deps.settings
+    P.otherMods = X and P.net and P.net.state == 'JOINED' and X.differ() or {}
   end
 
   local function hosting(n) return n.state == 'OPENING' or n.state == 'HOSTING' end
@@ -575,6 +622,17 @@ function M.create(deps)
         if not ok then notify(why) end
       end, 'Press twice. The friend can only come back after you stop hosting and host again.'), there)
     end
+    when(statusRow(list, 'onlineTheirs', "Use the host's settings", function()
+      return syncText('theirs', 'host', 'Press again to use them', 'Restart the game. Press to undo',
+                      function() return table.concat(P.otherMods or {}, ', ') end)
+    end, syncPress('theirs', 'host', 'take'),
+      "These mods have other settings in the host's game. Press twice, then restart the game to play with the host's. Your own are kept for later."),
+      function() return deps.settings ~= nil and (#(P.otherMods or {}) > 0 or deps.settings.planned() == 'host') end)
+    when(statusRow(list, 'onlineOwn', 'Back to your own settings', function()
+      return syncText('own', 'own', 'Press again to go back', 'Restart the game. Press to undo', function() return "You use a host's" end)
+    end, syncPress('own', 'own', 'giveBack'),
+      "Your mods run with a host's settings. Press twice, then restart the game to get your own back."),
+      function() return deps.settings ~= nil and deps.settings.keeps() end)
     when(carousel(list, 'onlineRoute', 'Play over', {'Steam', 'This network'}, sameNetwork,
                   function(st, v) st.play.sameNetwork = v == 1 end,
                   'Steam: friends anywhere. This network: PCs in your home.'), offline)
@@ -679,18 +737,20 @@ function M.create(deps)
            function(st, v) st.play.guestPause = v == 1 end,
            "Yes: a guest can press Pause and open the Party menu. No: a guest's Pause and Party do nothing, even inside " ..
            'a screen the guest is driving (a shop, a dialog). Player 1 can always pause.')
-    toggle(rules, 'jobGrowth', 'Job growth', {'Off', 'On'},
+    statusRow(rules, 'rulesHost', 'Set by the host', function() return 'Yours come back when you leave' end, nil,
+              "While you play in a friend's game, their choice counts for the rules on this page.").visible = false
+    ruled(toggle(rules, 'jobGrowth', 'Job growth', {'Off', 'On'},
            function(st) return st.play.jobGrowth and 1 or 0 end,
            function(st, v) st.play.jobGrowth = v == 1 end,
            "On: each level Vaan, Ashe, Fran, Balthier, Basch and Penelo gain grows by the jobs they hold at that " ..
            "moment (one job's row, or the pair row for two). What a level gave stays while the save's growth file " ..
            'is kept: changing jobs later changes only the levels still to come. Off: future level-ups grow ' ..
            'natively; earlier gains stay. Works with co-op off, but needs Start co-op with the game on. Guests and ' ..
-           'Espers always grow natively.')
+           'Espers always grow natively.'), 'jobGrowth')
     M.skillsCreate()
     local function skillRow(id, label, key, help)
-      add(rules, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.skillsValue(key), help = help,
-                 callback = P.onChange}, function() return M.skillsValue(key) end, nil, function(v) return M.skillsSet(key, v) end)
+      ruled(add(rules, {id = id, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.skillsValue(key), help = help,
+                 callback = P.onChange}, function() return M.skillsValue(key) end, nil, function(v) return M.skillsSet(key, v) end), key == 'enabled' and 'classSkills' or key)
     end
     skillRow('classSkills', 'Class skills', 'enabled',
              "On: a character's Quickenings become the skill of each job they hold. A skill costs one Mist Charge, the " ..
@@ -703,8 +763,8 @@ function M.create(deps)
 
     M.rulesCreate()
     local function ruleRow(key, label, help)
-      add(rules, {id = key, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.ruleValue(key), help = help,
-                  callback = P.onChange}, function() return M.ruleValue(key) end, nil, function(v) return M.ruleSet(key, v) end)
+      ruled(add(rules, {id = key, label = label, type = 'toggle', options = {'Off', 'On'}, default = M.ruleValue(key), help = help,
+                  callback = P.onChange}, function() return M.ruleValue(key) end, nil, function(v) return M.ruleSet(key, v) end), key)
     end
     ruleRow('foeVariation', 'Foe variation',
             'On: each foe rolls its own HP, MP and size, and ordinary foes also roll Vitality and Defence. Marks, bosses and ' ..
@@ -1082,9 +1142,10 @@ function M.create(deps)
         local want = e.get(store.state)
         if modmenu.getValue(M.MOD_ID, id) ~= want then modmenu.setValue(M.MOD_ID, id, want) end
         -- the Mod Menu refuses setActive on status and button rows
-        if not ALWAYS_ACTIVE[id] then
+        if not ALWAYS_ACTIVE[id] or e.hosts then
           local key = id .. '#active'
-          local on = NEEDS_MODULE_ONLY[id] and ready or active
+          local on = ALWAYS_ACTIVE[id] or (NEEDS_MODULE_ONLY[id] and ready or active)
+          if e.hosts and e.hosts() then on = false end
           if P.cache[key] ~= on then
             P.cache[key] = on
             modmenu.setActive(M.MOD_ID, id, on)
@@ -1121,6 +1182,7 @@ function M.create(deps)
       end
     end
     shows('online', net ~= nil)
+    shows('rulesHost', hosts('jobGrowth') ~= nil)
     shows('status', P.view.kind ~= 'ok' or store.lastRejection ~= nil or store.readOnly == true)
     for _, r in ipairs(P.issueIds) do shows(r.id, ready and F.seat_issue(r.seat) ~= nil) end
     for _, r in ipairs(P.onlineRows) do shows(r.id, net ~= nil and r.shown(net)) end
@@ -1171,6 +1233,7 @@ function M.create(deps)
     P.view = S.classify(bridge.status, P.native, C)
     store.flush(P.now)
     P.sinceRefresh = (P.sinceRefresh or M.REFRESH_EVERY) + 1
+    if P.sinceRefresh >= M.REFRESH_EVERY then P.readSettings() end
     local v = P.view
     local fp = table.concat({tostring(v.kind), tostring(v.text), tostring(v.detail), tostring(v.advice),
                              tostring(F.player_count and F.player_count()), tostring(store.status_text()),

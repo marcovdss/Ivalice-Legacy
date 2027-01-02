@@ -97,6 +97,8 @@ struct scene {
     uint32_t sheets_told;
     uint32_t musics;        // another number for every MUSIC, 0 none yet
     int16_t music;
+    bool rules_told;
+    rules_record rules;
     scene_bag bag;
     uint32_t bags_told;
     bool chests_told;

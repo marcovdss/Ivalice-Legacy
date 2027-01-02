@@ -3,6 +3,9 @@
 -- is written, so any failure leaves statuses native.
 local S = {version = '0.1.1'}
 
+local okWorld, World = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
+if not okWorld or type(World) ~= 'table' or not World.rule then World = nil end
+
 S.STEPS = {1, 0.75, 0.5, 0.25}
 S.IMMUNE_US = 30000000
 S.FADE_US = 60000000
@@ -74,7 +77,8 @@ end
 function S.mode()
   if S.broken then return 'off' end
   if S.settings.observe == 1 then return 'observe' end
-  if S.settings.enabled == 1 then return 'live' end
+  local hosts = World and World.rule(World.RULE.statusResist)   -- in a visit the host's choice counts
+  if (hosts or S.settings.enabled) == 1 then return 'live' end
   return 'off'
 end
 
@@ -545,8 +549,12 @@ function S.set(key, value)
   log('mode ' .. S.mode())
 end
 
+local lastMode
 local function tick()
   S.listen()
+  local mode = S.mode()
+  if lastMode and mode ~= lastMode and not S.broken then S.reset() S.publish() end
+  lastMode = mode
   S.poll()
   event.executeAfterMs(S.POLL_MS, tick)
 end

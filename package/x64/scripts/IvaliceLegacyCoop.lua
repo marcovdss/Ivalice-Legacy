@@ -36,7 +36,13 @@ local ok, why = pcall(function()
   local dialogs = load('dialogs').create({dialog = rawget(_G, 'dialog'), log = print})
   local flows = load('flows').create({store = store, bridge = bridge, codec = codec, views = views, dialogs = dialogs,
                                       log = print})
-  local page = load('page').create({
+  local shared, world = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
+  if not shared then world = nil end
+  local pages, others = load('page'), load('host_settings')
+  local settings = world and others.create({config = config, read = store.read_text, write = store.write_text, text = pages, log = print,
+                                            rule = world.rule, live = others.live(loadfile, memory)})
+  local page = pages.create({
+    world = world, settings = settings,
     modmenu = modmenu, store = store, bridge = bridge, codec = codec, views = views, flows = flows, dialogs = dialogs,
     statusview = load('statusview'), after = event.executeAfterMs, log = print,
     -- Insurgent's Vision's settings, read only: its No Combat Log breaks the co-op HUD
@@ -55,12 +61,9 @@ local ok, why = pcall(function()
     bridge = bridge, codec = codec, after = event.executeAfterMs, log = print, clock = clock,
     view = hudModule.share_reader({memory = memory, clock = clock, codec = codec}),
   })
-  local shared, world = pcall(function() return assert(loadfile('scripts/IvaliceLegacy/world_share.lua', 't', _ENV))() end)
   local keep
-  if shared then
+  if world then
     keep = load('visit_keep').create({memory = memory, world = world, log = print, after = event.executeAfterMs})
-  else
-    world = nil
   end
   local skills = load('class_skills').create({
     bridge = bridge, codec = codec, memory = memory, event = event, after = event.executeAfterMs, clock = clock, log = print,
@@ -84,6 +87,19 @@ local ok, why = pcall(function()
     if world then
       world.offer(bridge)
       keep.share()
+      -- While friends are here, their games hear this one's settings once a second.
+      local function tell()
+        pcall(function()
+          if not world.rulesWanted() then return end
+          local all, own = settings.here(), {jobGrowth = store.state.play.jobGrowth and 1 or 0}
+          for key in pairs(pages.RULES) do own[key] = pages.ruleValue(key) end
+          own.classSkills, own.allies = pages.skillsValue('enabled'), pages.skillsValue('allies')
+          for key, v in pairs(own) do all[world.RULE[key]] = v end
+          world.tellRules(all)
+        end)
+        event.executeAfterMs(1000, tell)
+      end
+      tell()
     end
   end)
   event.registerEventAsync('exit', function()

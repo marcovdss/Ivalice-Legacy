@@ -71,6 +71,7 @@ const char* about_still(uint8_t why)
     case STILL_SCENE: return " is in a scene";
     case STILL_PAUSED: return " has paused";
     case STILL_TITLE: return " is at the title";
+    case STILL_AHEAD: return " is in a scene, you follow after it";
     default: return nullptr;
     }
 }

@@ -746,7 +746,7 @@ end
 
 -- The answers allies could give to a player's chain, for the co-op module to pick from.
 function S.answers(now)
-  local c = S.settings.allies == 1 and newest(now, true)
+  local c = S.chosen('allies') == 1 and newest(now, true)
   if not c then return {} end
   local state, out = Chain.state(c.foe, c.hp, c.level, now), {}
   for _, member in ipairs(activeMembers()) do
@@ -862,10 +862,16 @@ function S.loadSettings()
   end
 end
 
+-- In a visit the host's choice counts.
+function S.chosen(key)
+  local W = R and R.World
+  return W and W.rule and W.rule(key == 'allies' and W.RULE.allies or W.RULE.classSkills) or S.settings[key]
+end
+
 -- 'on', 'off' (switched off), 'waiting' (no entry fix yet) or 'refused' (the rows are not the game's own).
 function S.mode()
   if S.refused then return 'refused' end
-  if S.settings.enabled ~= 1 then return 'off' end
+  if S.chosen('enabled') ~= 1 then return 'off' end
   return flag(S.SITE) == 1 and 'on' or 'waiting'
 end
 

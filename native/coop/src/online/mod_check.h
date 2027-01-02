@@ -26,6 +26,9 @@ constexpr int32_t NOT_COMPARED = -1;
 // Once for every list that came: how many mods do not match. The players read which ones in ILC_MODS_FILE.
 int32_t mods_compare(uint32_t peer, const char* name);
 
+// The mods of the last comparison when they differ by their settings only, "A, B and 2 more.", else empty.
+const char* mods_settings();
+
 // How many mods do not match.
 uint32_t describe_mods(const mod_list& mine, const mod_list& theirs, const char* name, char* out, uint32_t room);
 

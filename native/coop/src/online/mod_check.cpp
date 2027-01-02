@@ -26,6 +26,7 @@ struct companion {
 wchar_t g_path[640];   // "" = unknown
 companion g_with[ILC_ONLINE_FRIENDS];
 bool g_begun = false;  // the file holds this session's first report
+char g_settings[72] = {};   // with a name before it, all of it fits the sentence of the Mod Menu
 
 companion* find(uint32_t peer)
 {
@@ -129,7 +130,45 @@ bool write_file(const char* text, uint32_t n, bool more)
     return done;
 }
 
+const char* plain_name(const entry& e)
+{
+    constexpr char AUTHOR[] = "The Insurgent's ";
+    const char* const name = (e.mine != nullptr ? e.mine : e.theirs)->name;
+    return strncmp(name, AUTHOR, sizeof(AUTHOR) - 1) == 0 ? name + sizeof(AUTHOR) - 1 : name;
 }
+
+void name_settings(const entry* all, uint32_t count, uint32_t differ)
+{
+    constexpr uint32_t ROOM_TO_COUNT = 16;   // " and 99 more."
+    g_settings[0] = '\0';
+    writer w = {g_settings, sizeof(g_settings), 0};
+    uint32_t named = 0;
+    uint32_t others = 0;
+    for (uint32_t n = 0; n < count; ++n) {
+        const verdict v = judge(all[n]);
+        if (v == SAME) {
+            continue;
+        }
+        if (v != OTHER_SETTINGS) {
+            g_settings[0] = '\0';
+            return;
+        }
+        const char* const name = plain_name(all[n]);
+        if (others != 0 || w.used + strlen(name) + 2 + ROOM_TO_COUNT > sizeof(g_settings)) {
+            ++others;
+            continue;
+        }
+        w.s(named++ != 0 ? ", " : "").s(name);
+    }
+    if (others != 0) {
+        w.s(" and ").u(others).s(" more");
+    }
+    w.s(differ != 0 ? "." : "");
+}
+
+}
+
+const char* mods_settings() { return g_settings; }
 
 uint32_t describe_mods(const mod_list& mine, const mod_list& theirs, const char* name, char* out, uint32_t room)
 {
@@ -184,6 +223,7 @@ uint32_t describe_mods(const mod_list& mine, const mod_list& theirs, const char*
     for (uint32_t n = 0; n < count; ++n) {
         differ += judge(all[n]) != SAME ? 1 : 0;
     }
+    name_settings(all, count, differ);
     writer w = {out, room, 0};
     if (differ == 0) {
         w.s("Your mods and ").s(name).s("'s are the same.\r\n");

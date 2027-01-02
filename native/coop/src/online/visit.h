@@ -82,7 +82,12 @@ constexpr uint32_t WORD_LOOKS_HERE = 7;
 constexpr uint32_t WORD_LOOKS_TOLD = 8;
 constexpr uint32_t WORD_LOOKS = 10;        // two tables of look_record: here, told
 constexpr uint32_t LOOK_WORDS = 1920;
-constexpr uint32_t WORLD_WORDS = WORD_LOOKS + LOOK_WORDS;
+constexpr uint32_t WORD_RULES_WANTED = WORD_LOOKS + LOOK_WORDS;   // rules.h
+constexpr uint32_t WORD_RULES_HERE = WORD_RULES_WANTED + 1;
+constexpr uint32_t WORD_RULES_TOLD = WORD_RULES_WANTED + 2;
+constexpr uint32_t WORD_RULES = WORD_RULES_WANTED + 4;            // two tables: here, told
+constexpr uint32_t RULE_WORDS = 128;
+constexpr uint32_t WORLD_WORDS = WORD_RULES + RULE_WORDS;
 const volatile uint32_t* visit_words();
 uint32_t visit_worlds();   // counts every world that was put in place
 bool visit_away();

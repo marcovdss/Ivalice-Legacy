@@ -207,6 +207,14 @@ void fields(C& c, music_record& r)
 }
 
 template <typename C>
+void fields(C& c, rules_record& r)
+{
+    for (uint32_t& v : r.value) {
+        c(v);
+    }
+}
+
+template <typename C>
 void fields(C& c, bag_record& r)
 {
     c(r.gil);
@@ -447,6 +455,8 @@ void body(C& c, record& r)
         return fields(c, r.look);
     case REC_MUSIC:
         return fields(c, r.music);
+    case REC_RULES:
+        return fields(c, r.rules);
     case REC_GEAR:
         return fields(c, r.gear);
     case REC_MEMBER:

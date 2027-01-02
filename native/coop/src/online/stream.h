@@ -37,6 +37,7 @@ enum record_kind : uint8_t {
     REC_SHEET = 26,     // from a friend too: what they chose
     REC_LOOK = 27,
     REC_MUSIC = 28,
+    REC_RULES = 29,     // the host's game settings
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -181,6 +182,14 @@ constexpr int16_t MUSIC_LAST = 255;
 
 struct music_record {
     int16_t track;
+};
+
+constexpr uint32_t RULES = 64;
+constexpr uint32_t NO_RULE = 0;       // the host's game has no such setting
+constexpr uint32_t RULE_ZERO = 1;     // a value is told as 1 + 1000 times itself
+
+struct rules_record {
+    uint32_t value[RULES];
 };
 
 struct bag_entry {
@@ -418,6 +427,7 @@ struct record {
         sheet_record sheet;
         look_record look;
         music_record music;
+        rules_record rules;
     };
 };
 

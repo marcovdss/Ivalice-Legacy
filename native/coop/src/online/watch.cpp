@@ -13,6 +13,7 @@
 #include "online/marks.h"
 #include "online/member.h"
 #include "online/music.h"
+#include "online/rules.h"
 #include "online/scene.h"
 #include "online/sheets.h"
 #include "online/traps.h"
@@ -63,6 +64,8 @@ struct watch {
     bool sheet_told[GEAR_MEMBERS];
     sheet_record sheets[GEAR_MEMBERS];
     music_told music;
+    bool rules_told;
+    rules_record rules;
     bool bag_told;
     bag_block bag;
     bool chests_told;
@@ -439,6 +442,17 @@ void tell_music(game_reader& r, teller& t)
     }
 }
 
+void tell_rules(teller& t)
+{
+    record out = {};
+    out.kind = REC_RULES;
+    if (rules_here(&out.rules) && (!g_watch.rules_told || memcmp(&g_watch.rules, &out.rules, sizeof(out.rules)) != 0)) {
+        g_watch.rules = out.rules;
+        g_watch.rules_told = true;
+        t.tell(t.self, out);
+    }
+}
+
 void tell_bag(game_reader& r, teller& t)
 {
     bag_block here;
@@ -600,6 +614,7 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         tell_doors(r, t);
         tell_traps(r, t);
         tell_music(r, t);
+        tell_rules(t);
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);

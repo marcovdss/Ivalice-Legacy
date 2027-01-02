@@ -2,6 +2,7 @@
 #include "growth/growth.h"
 
 #include "growth/growth_facts.h"
+#include "online/rules.h"
 #include "online/visit.h"
 #include "patch/call_island.h"
 #include "runtime/log.h"
@@ -762,7 +763,7 @@ int32_t ga02(ctx* c, uint32_t epoch)
         settle_logged(member, h, t - 1u);
     }
     uint8_t kind = STEP_UNTRACKED;
-    const int32_t row = decide(h, live, t, lj[1], lj[2], load(g_setting) != 0, &kind);
+    const int32_t row = decide(h, live, t, lj[1], lj[2], online::rule_on(online::RULE_JOB_GROWTH, load(g_setting) != 0), &kind);
     if (!live) {
         bump(g_counters.replays);
     }
