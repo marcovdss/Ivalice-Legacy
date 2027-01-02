@@ -276,10 +276,10 @@ end
 
 C.OFFENCE = {'strength', 'magickPower', 'attackPower'}
 
-function C.writeOffence(foe, party)
+function C.writeOffence(foe, party, times)
   local stats = foe.defaultStats
   for _, name in ipairs(C.OFFENCE) do
-    stats[name] = clamp(C.round(party[name] * C.STAT_FLOOR), 0, 99)
+    stats[name] = clamp(C.round(party[name] * times), 0, 99)
   end
 end
 
@@ -299,14 +299,16 @@ function C.raiseLevel(foe, level)
 end
 
 -- Crowned common: offence to 1.25 x party and a guarded script whose spell follows its absorbed element; no element
--- returns it to its native script.
-function C.fixCrowned(foe, party)
-  C.writeOffence(foe, party)
+-- returns it to its native script. one (hp, offence): for a party of one, whom a single spell can KO, so no spell.
+function C.fixCrowned(foe, party, one)
+  local offence = one and one.offence or C.STAT_FLOOR
+  C.writeOffence(foe, party, offence)
+  if one then foe.defaultStats.maxHp = math.max(1, C.round(foe.defaultStats.maxHp * one.hp)) end
   local level = C.raiseLevel(foe, party.level)
   local kind = kindOfAbsorb(foe)
-  local spell = kind and C.spellFor(kind, party.level) or nil
+  local spell = kind and not one and C.spellFor(kind, party.level) or nil
   local changed, why = C.pointSlots(foe, spell, true)
-  return {kind = kind, spell = spell, slots = changed, why = why, level = level}
+  return {kind = kind, spell = spell, slots = changed, why = why, level = level, offence = offence}
 end
 
 C.STORY = {

@@ -563,6 +563,51 @@ class Layer(unittest.TestCase):
             self.assertGreater(highs[0], 1400)
             self.assertEqual((lows[4], highs[4]), (95, 110))
 
+    def test_a_party_of_one_meets_lighter_commons(self):
+        E = 0xFFFF
+        alone = [0] + [E] * 8
+        cases = (('alone', alone, {}, True), ('alone without FPES', alone, {'fpes': False}, True),
+                 ('reserve member', [0, E, E, E, 5, E, E, E, E], {}, False),
+                 ('guest', [0, E, E, 8, E, E, E, E, E], {}, False),
+                 ('two KO', [0, 1, 2] + [E] * 6, {'statuses': {1: 1, 2: 1}}, False),
+                 ('no block', alone, {'block': False}, False), ('bad record', [3] + [E] * 8, {'real': False}, False),
+                 ('zeroed block', [0] * 9, {'real': False}, False), ('guest only', [8] + [E] * 8, {}, False))
+        for label, slots, kw, solo in cases:
+            with self.subTest(label):
+                rt = runtime()
+                self.party_memory(rt, slots, **kw)
+                foe = common(rt)
+                spawn_and_settle(rt, foe)
+                s, a = foe.defaultStats, foe.additiveStats
+                if solo:
+                    self.assertTrue(400 <= s.maxHp <= 500 and 40 <= a.maxHp <= 50, s.maxHp)
+                    self.assertEqual((s.strength, s.attackPower, s.vitality, s.defense, s.maxMp), (5, 10, 10, 10, 50))
+                else:
+                    self.assertTrue(1000 <= s.maxHp <= 1500, s.maxHp)
+                    self.assertEqual(s.strength, 10)
+
+    def test_a_party_of_one_leaves_marks_bosses_and_kings_their_hp(self):
+        for name, rolls in ((16448, False), (16449, True), (16450, True)):
+            rt = runtime()
+            self.party_memory(rt, [0] + [0xFFFF] * 8)
+            rt.execute('L.rng.uniform = function(low, high) return high end')
+            foe = new_foe(rt, name=name)
+            spawn_and_settle(rt, foe)
+            self.assertEqual(foe.defaultStats.maxHp, 1500 if rolls else 1000, name)
+
+    def test_a_party_of_one_can_beat_a_crowned_common(self):
+        for slots, want in (([0] + [0xFFFF] * 8, (270, 23, 21, 30, None)), ([0, 1] + [0xFFFF] * 7, (900, 38, 35, 50, 23))):
+            rt = runtime()
+            self.party_memory(rt, slots)
+            rt.execute('''local fix = L.crown.fixCrowned
+              L.crown.fixCrowned = function(...) made = fix(...) return made end''')
+            foe = common(rt, stats={'maxHp': 900, 'maxMp': 50, 'strength': 10, 'magickPower': 5, 'vitality': 10, 'speed': 10,
+                                    'defense': 10, 'magickResist': 10, 'attackPower': 9, 'licensePoints': 10})
+            crown(rt, foe)
+            spawn_and_settle(rt, foe)
+            s = foe.defaultStats
+            self.assertEqual((s.maxHp, s.strength, s.magickPower, s.attackPower, rt.globals().made.spell), want)
+
     def test_d1_marks_bosses_and_kings_roll_hp_and_mp_but_never_vitality_or_defence(self):
         kinds = {16448: 'mark', 16449: 'boss', 16450: 'rare'}
         for name, label in kinds.items():

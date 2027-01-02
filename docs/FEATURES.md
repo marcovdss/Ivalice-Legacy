@@ -708,6 +708,10 @@ The damage floor means no foe is ever unhurtable and no tank is ever untouchable
 Legacy ships Dynamic Bosses' settings file so that it only crowns ordinary foes, and its layer rolls a kind only when
 Dynamic Bosses does not, so nothing is rolled twice. If you change those settings, Legacy follows them.
 
+While your party is a single character, with no guest and nobody in reserve, ordinary foes have about half their HP and
+Strength, and marks do not roll extra HP. A foe Dynamic Bosses crowned then has less HP, hits lighter and casts no crown
+magick, so one character can beat it.
+
 **Story-boss crown.** All 29 main-story bosses are crowned every time. They get twice their own HP, and their Strength, Magick and Attack rise to 1.25x the
 party's average where that is higher. They also get permanent Bravery and Faith, and their kind's tiered spell in their
 AI. The crown's element never matches a native weakness. Reward: the boss's rarest steal always drops, and LP x3.

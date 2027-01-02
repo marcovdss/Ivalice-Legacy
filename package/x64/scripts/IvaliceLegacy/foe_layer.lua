@@ -32,6 +32,8 @@ L.OWNER = 'IvaliceLegacy.Foes'
 L.MP_CAP = 999                           -- the stat builder at 0x2FEF30 clamps keep max MP to 0..999 (VA 0x2FF817)
 L.HP_CAP = 1000000000                    -- foe HP cap of the same builder (VA 0x2FF7C3)
 L.VARIATION = {low = 1, high = 1.5}      -- HP and MP of every kind; Vitality and Defence of commons only
+-- A party of one. Ordinary foes have about twice the original Strength and up to twice the HP in the enemy files.
+L.SOLO = {hpLow = 0.4, hpHigh = 0.5, strength = 0.5, crown = {hp = 0.3, offence = 0.75}}
 L.SIZE = {low = 0.95, high = 1.10}
 L.KING_FLOOR = {offence = 1.25, other = 1}
 
@@ -182,6 +184,18 @@ local function draw(foe, kind)
   end
 end
 
+-- Replaces draw() for a common met by a party of one; no stat that was there falls to 0.
+local function fitOne(foe)
+  local O = L.SOLO
+  local hp = L.rng.uniform(O.hpLow, O.hpHigh)
+  for _, stats in pairs({foe.defaultStats, foe.additiveStats}) do
+    for name, times in pairs({maxHp = hp, strength = O.strength}) do
+      local value = stats[name]
+      stats[name] = L.crown.clamp(L.crown.round(value * times), math.min(value, 1), value)
+    end
+  end
+end
+
 local function resize(foe)
   local times = L.rng.uniform(L.SIZE.low, L.SIZE.high)
   local unit = foe.unit
@@ -273,6 +287,31 @@ function L.readParty()
   local members = eligible - guests
   if eligible < 1 or members < 1 then return nil end
   return eligible, guests, members
+end
+
+-- One main member in the whole party, KO or not, no reserve and no guest. An unreadable or doubtful layout is not solo.
+function L.isSolo()
+  local block = memory.u64[L.PARTY_BLOCK]
+  if type(block) ~= 'number' or block == 0 then return false end
+  local only
+  for slot = 0, L.LAYOUT_SLOTS - 1 do
+    local raw = memory.u16[block + L.LAYOUT0 + 2 * slot]
+    if type(raw) ~= 'number' then return false end
+    if raw ~= 0xFFFF then
+      local id = raw & 0xFF
+      -- A zeroed block reads as member 0 in every slot.
+      if only or id >= L.GUEST_FIRST then return false end
+      local record = block + L.MEMBER_FIRST + id * L.MEMBER_STRIDE
+      if memory.u8[record + L.MEMBER_ID] ~= id or memory.u8[record + L.MEMBER_KIND] ~= 0 then return false end
+      only = id
+    end
+  end
+  return only ~= nil
+end
+
+local function solo()
+  local ok, one = pcall(L.isSolo)
+  return ok and one
 end
 
 function L.readEligible() return (L.readParty()) end
@@ -374,19 +413,24 @@ function L.shape(foe, context)
   if kind == 'common' and L.crown.crownedByDynamic(foe) then
     local party = L.foes.party()
     if not party then return 'no party' end
-    local made = L.crown.fixCrowned(foe, party)
+    local made = L.crown.fixCrowned(foe, party, solo() and L.SOLO.crown or nil)
     L.raiseExp(foe, party.level)
     L.keepLevel(foe.lifeId)
     L.counts.crowned = L.counts.crowned + 1
     note(string.format('crowned common: unit %d, level %s, offence %.2f x party, spell %s, %d AI slot(s)', nameId,
-      tostring(made.level), L.crown.STAT_FLOOR, tostring(made.spell), made.slots))
+      tostring(made.level), made.offence, tostring(made.spell), made.slots))
     return 'crowned'
   end
 
   if not kind or kind == 'ally' or L.dynamicRolls(kind) then return 'left to Dynamic Bosses or unlisted' end
   local did = {}
+  local one = (kind == 'common' or kind == 'mark') and solo()
+  if one and kind == 'common' then
+    fitOne(foe)
+    did[#did + 1] = 'fitted to one'
+  end
   if settings.foeVariation == 1 then
-    draw(foe, kind)
+    if not one then draw(foe, kind) end
     resize(foe)
     L.counts.drawn = L.counts.drawn + 1
     did[#did + 1] = 'rolled'
