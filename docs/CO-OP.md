@@ -11,7 +11,7 @@ co-op and can put them right. Solo play works as before.
 
 ## Playing online
 
-Online play is still early and has only been tried with two copies on one PC. Up to three friends join one host, over
+Online play is still early and has only been played by two people on a local network. Up to three friends join one host, over
 Steam or a local network ("Play over" on the page).
 
 - **Host Game and Join Game** are on the title screen, and in Mod Config > Ivalice Legacy > Online.
