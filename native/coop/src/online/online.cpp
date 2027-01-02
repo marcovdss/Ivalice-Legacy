@@ -79,6 +79,8 @@ constexpr uint32_t TITLE_LOCATION = 12;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
 constexpr uint64_t NO_CHARACTER_MS = 2000;   // an area change of the host leaves the seats empty for a moment
+constexpr uint64_t MISSING_MS = 10000;   // foes that wait for their bodies are here by then
+constexpr uint32_t MISSING_TOLD = 12;
 constexpr uint64_t FOES_TOLD_MS = 30000;
 constexpr uint64_t SETTLE_MS = 600;
 constexpr uint64_t LATE_LOOK_MS = 200;
@@ -1436,6 +1438,41 @@ void log_orders(uint64_t now)
     }
 }
 
+// Once in an area: each unit of the host's that this game does not have.
+void log_missing(bool shown, uint64_t now)
+{
+    static uint32_t told = 0;
+    static uint32_t world = 0;
+    static uint64_t since = 0;
+    if (!shown || g_mirrored.missing == 0 || visit_worlds() != world) {
+        world = visit_worlds();
+        since = now;
+        return;
+    }
+    if (told == world || now - since < MISSING_MS) {
+        return;
+    }
+    since = now;
+    uint32_t lines = 0;
+    for (const scene_unit& u : g_scene.units) {
+        uint32_t ours = 0;
+        const bool fallen = u.who.member == NO_MEMBER && u.told != 0 && u.values.hp == 0;
+        if (!u.taken || fallen || mirror_actor(u.who.number, &ours) != 0 || ++lines > MISSING_TOLD) {
+            continue;
+        }
+        log::line l;
+        l.s("online: not here: unit ").x(u.who.number).s(", slot ").u(u.who.slot).s(", bestiary ").u(u.who.foe).s(", type ").u(u.who.type)
+         .s(", copy ").u(u.who.copy).s(", member ").u(u.who.member).s(", HP ").u(u.values.hp).s(" of ").u(u.values.hp_max)
+         .s(", at ").i(static_cast<int64_t>(u.who.at[0])).s(" ").i(static_cast<int64_t>(u.who.at[1])).s(" ").i(static_cast<int64_t>(u.who.at[2]));
+        log::post(log::INFO, l);
+    }
+    told = lines != 0 ? world : told;
+    if (lines > MISSING_TOLD) {
+        log::line l;
+        log::post(log::INFO, l.s("online: not here: ").u(lines - MISSING_TOLD).s(" more"));
+    }
+}
+
 // A friend's game takes the host's values only while it decides nothing itself and cannot save.
 void show_world(uint64_t now)
 {
@@ -1504,6 +1541,7 @@ void show_world(uint64_t now)
     }
     g_showing = shown;
     g_dirty = g_dirty || !same(before, g_mirrored);
+    log_missing(shown, now);
     puppets_walk(shown);
     if (!g_hosting) {
         wait_with_host(shown, now);
