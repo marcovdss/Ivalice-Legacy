@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "online/online.h"
 #include "patch/call_island.h"
 #include "patch/site_table.h"
 #include "runtime/probe.h"
@@ -483,6 +484,11 @@ bool anim_step(anim& a, uint32_t actor, uint32_t object, uint32_t level, bool la
 
 int32_t prompt_call(patch::ctx* c, uint32_t epoch)
 {
+    if (online::only_watches()) {
+        g_pending.armed = 0;
+        c->resume = at(SITE_PROMPT_CALL + 5);
+        return patch::RESUME;
+    }
     return patch::fail_open<prompt_record, g_record, prompt_body>(c, epoch);
 }
 

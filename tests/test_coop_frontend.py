@@ -473,6 +473,22 @@ class P1MenuAndGateTest(LayerCase):
         self.assertEqual((v.mode, v.page, v.opens), (LIST, 0, 1))
         self.assertEqual((self.state().report.p1_open, self.state().report.guests_open), (1, 0))
 
+    def test_without_a_character_nothing_opens_until_one_is_there(self):
+        self.addCleanup(self.d.ILCT_TestWatches, 0)
+        self.press(1, A_CONFIRM)
+        self.assertEqual(self.seat(0).mode, LIST)
+        self.d.ILCT_TestWatches(1)
+        self.beat()
+        for action in (A_CONFIRM, A_DOWN):
+            self.press(1, action)
+            self.assertEqual((self.seat(0).mode, self.seat(0).selector_kind), (CLOSED, SEL_NONE))
+        self.assertTrue(self.fw().head.flags & tf.F_GATE, "the game's own battle menu stays shut too")
+        self.d.ILCT_TestWatches(0)
+        for _ in range(60):
+            self.beat()
+        self.press(1, A_CONFIRM)
+        self.assertEqual(self.seat(0).mode, LIST)
+
     def test_the_gate_expires_when_the_layer_stops_posting(self):
         self.assertTrue(self.fw().head.flags & tf.F_GATE)
         self.d.ILCT_FeStop()   # posts an empty report and stops

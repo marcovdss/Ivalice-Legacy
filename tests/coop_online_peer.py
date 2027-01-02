@@ -174,11 +174,15 @@ class Game:
         lines = (log.Line * log.HISTORY)()
         return [log.text(d, lines[k]) for k in range(d.ILCT_BlModelLines(lines, log.HISTORY))]
 
-    def phase(self, phase: int) -> None:
+    def phase(self, phase: int, friend: int | None = None) -> None:
         """A session record of its own instead of the forced answers."""
         from coop_session_support import Record
         record = Record()
         record.phase = phase
+        for seat in record.seat:
+            seat.member = 0xFFFF
+        if friend is not None:
+            record.seat[1].member, record.seat[1].flags = friend, 0x1000
         self.dll.ILCT_IxSessionPublish(ctypes.byref(record))
 
     def bench(self, passes: int) -> float:

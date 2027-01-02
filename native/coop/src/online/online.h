@@ -44,6 +44,9 @@ bool hosts_friends();
 // In a friend's game: bit n for each member who has a body in the host's. 0 everywhere else.
 uint64_t hosts_bodies();
 
+// Any thread: this player is in a host's world and no character is theirs. No command window, no button prompts.
+bool only_watches();
+
 void wipe(void* bytes, uint32_t n);
 const char* build_id();
 
@@ -57,6 +60,7 @@ uint32_t test_steps();
 uint32_t test_polls();
 void test_share(uint32_t sharing);       // 1 = hosts friends
 void test_bodies(uint64_t bodies);
+void test_watches(bool on);
 void test_force_field(int32_t forced);   // < 0 = the session's phase
 void test_hold();   // as if a step never returned
 

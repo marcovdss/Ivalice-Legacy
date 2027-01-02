@@ -78,6 +78,7 @@ constexpr uint64_t WORLD_SETTLE_MS = 1000;
 constexpr uint32_t TITLE_LOCATION = 12;
 constexpr uint32_t NO_NUMBER = 0xFFFFFFFFu; // NOTADDR
 constexpr uint64_t WAIT_TOLD_MS = 1000;
+constexpr uint64_t NO_CHARACTER_MS = 2000;   // an area change of the host leaves the seats empty for a moment
 constexpr uint64_t FOES_TOLD_MS = 30000;
 constexpr uint64_t SETTLE_MS = 600;
 constexpr uint64_t LATE_LOOK_MS = 200;
@@ -208,6 +209,8 @@ struct state_lines {
     uint8_t why;                 // STILL_NO = no line
     leave_record leave;
     bool lost;
+    bool watches;
+    bool seated;                 // a seat is theirs, only no character yet
 };
 state_lines g_lines;             // under g_lock
 
@@ -225,6 +228,8 @@ uint32_t g_news_shown_count = 0;
 enum sharing : uint32_t { SHARES_NOTHING = 0, HOSTS_FRIENDS = 1, IS_AWAY = 2 };
 volatile uint32_t g_shared = SHARES_NOTHING;
 volatile uint64_t g_bodies = 0;
+volatile uint32_t g_watches = 0;
+uint64_t g_idle_since = 0;       // 0 = a character is theirs, or nobody can tell now
 
 // Reliable records of one step, sent together.
 struct outbox {
@@ -1493,6 +1498,23 @@ void show_world(uint64_t now)
     }
 }
 
+void look_for_a_character(uint64_t now)
+{
+    const bool none = g_open && !g_hosting && visit_away() && g_scene.seats != 0 && g_scene.seat.member == NO_MEMBER;
+    const bool settled = g_showing && g_scene.still == STILL_NO;
+    const bool before = only_watches();
+    if (!none || (!before && !settled)) {
+        g_idle_since = 0;
+    } else if (g_idle_since == 0) {
+        g_idle_since = now;
+    }
+    const bool watches = none && (before || (g_idle_since != 0 && now - g_idle_since >= NO_CHARACTER_MS));
+    if (watches != before) {
+        __atomic_store_n(&g_watches, watches ? 1u : 0u, __ATOMIC_RELEASE);
+        g_dirty = true;
+    }
+}
+
 // A friend reads about it in the host's world, where the battle log is.
 void compare_mods()
 {
@@ -1567,6 +1589,8 @@ void publish()
     g_lines.why = g_still_told ? g_still : static_cast<uint8_t>(STILL_NO);
     g_lines.leave = g_leave;
     g_lines.lost = g_view.returning != 0;
+    g_lines.watches = only_watches();
+    g_lines.seated = g_scene.seat.seat != NO_SEAT;
     memcpy(g_news_shown, g_news, sizeof(g_news));
     g_news_shown_count = g_news_count;
     g_dirty = false;
@@ -1621,6 +1645,7 @@ void step_awake(source from)
             log_orders(now);
             compare_mods();
         }
+        look_for_a_character(now);
         session::game_reader here(g_image);
         const bool in_hosts = g_open && !g_hosting && g_showing;
         const uint8_t pace = pace_here(here);
@@ -1684,6 +1709,11 @@ bool shared_world()
 uint64_t hosts_bodies()
 {
     return __atomic_load_n(&g_bodies, __ATOMIC_ACQUIRE);
+}
+
+bool only_watches()
+{
+    return __atomic_load_n(&g_watches, __ATOMIC_ACQUIRE) != 0;
 }
 
 bool hosts_friends()
@@ -1862,7 +1892,7 @@ namespace {
 
 namespace {
 
-enum state_key : uint32_t { KEY_STILL = 1, KEY_LEAVE = 2, KEY_LOST = 3, KEY_NEWS = 16 };   // KEY_NEWS and up: one each
+enum state_key : uint32_t { KEY_STILL = 1, KEY_LEAVE = 2, KEY_LOST = 3, KEY_WATCHES = 4, KEY_NEWS = 16 };   // KEY_NEWS and up: one each
 
 void tell_states(const state_lines& lines, uint64_t now)
 {
@@ -1883,7 +1913,8 @@ void tell_states(const state_lines& lines, uint64_t now)
         const char* what;
     } states[] = {{KEY_STILL, reinterpret_cast<const char*>(lines.name), why != nullptr ? why : ""},
                   {KEY_LEAVE, "Leaving", lines.leave.of != 0 ? leave : ""},
-                  {KEY_LOST, "Connection lost", lines.lost ? ", trying again" : ""}};
+                  {KEY_LOST, "Connection lost", lines.lost ? ", trying again" : ""},
+                  {KEY_WATCHES, "You play", !lines.watches ? "" : lines.seated ? " once somebody joins" : " once a seat is free"}};
     for (const auto& s : states) {
         const bool stands = s.what[0] != '\0';
         if (stands || (shown >> s.key & 1) != 0) {
@@ -2007,6 +2038,11 @@ void test_hold()
 void test_bodies(uint64_t bodies)
 {
     __atomic_store_n(&g_bodies, bodies, __ATOMIC_RELEASE);
+}
+
+void test_watches(bool on)
+{
+    __atomic_store_n(&g_watches, on ? 1u : 0u, __ATOMIC_RELEASE);
 }
 
 void test_share(uint32_t sharing)

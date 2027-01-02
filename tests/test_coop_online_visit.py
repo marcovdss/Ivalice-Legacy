@@ -650,6 +650,23 @@ class BetweenGamesTest(online.OnlineCase):
         friend.wait(lambda s: s['state'] == 'OFF')
         self.assertEqual(waits()[1], 0, 'nobody left to wait for')
 
+    def test_a_friend_without_a_character_is_told_and_gets_one(self):
+        host = self.hosts()
+        host.do('phase', IN_FIELD)
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        self.shows(host, friend, 511)
+        watches = lambda: friend.do('call', 'ILCT_Watches')
+        self.assertEqual((watches(), friend.do('log_lines', 1000)), (0, []), 'the seats of the host may still change')
+        self.until(lambda: watches() == 1)
+        self.until(lambda: friend.do('log_lines', 1100) == ['You play once somebody joins'])
+        host.do('phase', IN_FIELD, 2)
+        self.until(lambda: watches() == 0)
+        host.do('phase', IN_FIELD)
+        self.until(lambda: watches() == 1)
+        friend.do('command', 'CLOSE')
+        self.until(lambda: watches() == 0)
+
     def test_more_speed_is_voted_on(self):
         host = self.hosts()
         host.do('world', 'speed', 2)

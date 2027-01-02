@@ -488,6 +488,16 @@ class HandlerTest(unittest.TestCase):
         self.d.ILCT_PatchApplySubsystems(0xFF)
         self.assertEqual(self.frame(), CALL_AROUND)
 
+    def test_a_player_without_a_character_gets_no_prompt(self):
+        self.addCleanup(self.d.ILCT_TestWatches, 0)
+        self.publish({0: (self.P2, 0x10004, 1)})
+        self.d.ILCT_TestWatches(1)
+        c = self.ctx()
+        self.assertEqual(self.d.ILCT_IxPromptCall(ctypes.byref(c), EPOCH), RESUME)
+        self.assertEqual(c.resume, self.img.base + 0x2C6357 - TWIN_BASE, 'the instruction after the call')
+        self.d.ILCT_TestWatches(0)
+        self.assertEqual(self.frame(), CALL_AROUND)
+
     def test_the_game_registers_are_left_alone(self):
         self.publish({0: (self.P2, 0x10004, 1)})
         before = self.ctx()

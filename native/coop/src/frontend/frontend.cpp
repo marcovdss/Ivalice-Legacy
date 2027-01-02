@@ -691,7 +691,7 @@ uint8_t run_seat(uint32_t s, const session_record& rec, const seat_edges& edges,
     st.last_commands = cmds;
     menu::menu_model* m = &st.sm.model;
     if (mode == menu::MODE_CLOSED) {
-        const bool may_open = st.eligible != 0 && now >= st.reopen_at && !(s == 0 && g.p1_down);
+        const bool may_open = st.eligible != 0 && now >= st.reopen_at && !(s == 0 && (g.p1_down || online::only_watches()));
         if (guest_press && st.eligible != 0 && now < st.reopen_at) {
             note_refused(s, "the reopen delay after a close");
         }
@@ -1129,7 +1129,7 @@ void step(uint64_t now)
     track_field(rec.phase == session::PHASE_FIELD && control_ok && !modal && !paused &&
                     ((rec.facts & session::FACT_MENU) == 0 || qk.p1_battle != 0),
                 now);
-    qk.vanilla_block = block_now(now) ? 1 : 0;
+    qk.vanilla_block = block_now(now) || online::only_watches() ? 1 : 0;
     const latch_in li = latch_inputs(edges[0], native_open || modal || (rec.facts & session::FACT_MENU) != 0);
     // Menus suspended for a native screen keep their place, owning nothing, until it closes.
     g.presenter_live = presenter::live(now);
@@ -1286,7 +1286,8 @@ void step(uint64_t now)
         g.p1_out_ms = 0;
     }
     const bool p1_out = g.p1_out_ms != 0 || p1_native();
-    if (g.p1_down && is_open(0)) {
+    const bool watches = online::only_watches();
+    if ((g.p1_down || watches) && is_open(0)) {
         menu::model_close(&p1s.sm.model);
         bump(g_counters.hard_closes);
     }
@@ -1312,7 +1313,7 @@ void step(uint64_t now)
             l.s(")");
             log::post(log::INFO, l);
         }
-        if (p1s.sel.kind == SEL_KO || (g.p1_down && p1s.sel.kind != SEL_NONE)) {
+        if (p1s.sel.kind == SEL_KO || ((g.p1_down || watches) && p1s.sel.kind != SEL_NONE)) {
             selector_close(&p1s.sel);
         }
     }
@@ -1320,7 +1321,7 @@ void step(uint64_t now)
     {
         latch_in l0 = li;
         l0.owned = !hidden && !p1_out && p1_owned_last ? 1 : 0;
-        l0.closed = !is_open(0) && p1s.sel.kind == SEL_NONE && !g.p1_down && control_ok &&
+        l0.closed = !is_open(0) && p1s.sel.kind == SEL_NONE && !g.p1_down && !watches && control_ok &&
                             (p1e.flags & session::SEATF_MENU) != 0 && now >= p1s.reopen_at &&
                             !firewall::p1_prompt_near()
                         ? 1

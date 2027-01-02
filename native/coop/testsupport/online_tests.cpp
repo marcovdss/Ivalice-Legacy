@@ -835,6 +835,8 @@ uint32_t ILCT_MirrorOwn(uint64_t image, uint64_t now, uint8_t* out)
     return t.len;
 }
 
+int32_t ILCT_Watches(void) { return online::only_watches() ? 1 : 0; }
+void ILCT_TestWatches(int32_t on) { online::test_watches(on != 0); }
 void ILCT_TestBodies(uint64_t bodies) { online::test_bodies(bodies); }
 uint64_t ILCT_MirrorBodies(void) { return online::roster_bodies(g_mirror_scene); }
 void ILCT_MirrorStill(uint32_t why) { g_mirror_scene.still = static_cast<uint8_t>(why); }
