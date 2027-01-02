@@ -32,6 +32,7 @@
 #include "overlay/hud_scene.h"
 #include "overlay/join_scene.h"
 #include "overlay/icons.h"
+#include "overlay/look.h"
 #include "overlay/menu_aa.h"
 #include "overlay/scene.h"
 #include "overlay/states.h"
@@ -788,6 +789,7 @@ bool test_attach(uintptr_t image_base)
     g_base = image_base;
     backdrop::attach(image_base);
     menu_aa::attach(image_base);
+    look::attach(image_base);
     LARGE_INTEGER hz;
     g_qpc_hz = QueryPerformanceFrequency(&hz) ? hz.QuadPart : 0;
     // The theme's default atlas: made by theme::attach at the boot (host tests: by prepare_atlas, without a themes folder).
@@ -813,6 +815,7 @@ void configure_from_settings(const ilc_settings& s)
     diorama::configure_from_settings(s);
     backdrop::configure_from_settings(s);
     menu_aa::configure_from_settings(s);
+    look::configure_from_settings(s);
     hide::set_forced(s.vanilla_hud == ILC_VANILLA_HUD_FORCED_OFF);
     icons::configure_from_settings(s);   // the set is loaded in step()
     // Generation 0 is the native defaults record: the test card stays off until the player's settings say otherwise.

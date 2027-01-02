@@ -720,6 +720,11 @@ function M.create(deps)
              function(st) return P.presetIndex(st) end, nil, M.HUD_PRESET_HELP, P.applyPreset)
     statusRow(screen, 'hudTheme', 'HUD theme', function() return P.themeText() end, function() P.nextTheme() end,
               M.THEME_HELP)
+    carousel(screen, 'picture', 'Picture', {'Original', 'Ivalice'},
+             function(st) return st.picture == 'IVALICE' and 1 or 0 end,
+             function(st, v) st.picture = v == 1 and 'IVALICE' or 'ORIGINAL' end,
+             "Original: the game's own picture. Ivalice: warm light, cool shade, softer greens, a little glow and sharper " ..
+             'textures. Menus and text keep their colours. Applies at once and works with co-op off.')
     carousel(devScreen, 'hudStatusIcons', 'Status icons', M.STATUS_ICON_LABELS,
              function(st) return indexOf(M.STATUS_ICONS, st.battleHud.statusIcons or 'IMPROVED') end,
              function(st, v) st.battleHud.statusIcons = M.STATUS_ICONS[v + 1] or 'IMPROVED' end,

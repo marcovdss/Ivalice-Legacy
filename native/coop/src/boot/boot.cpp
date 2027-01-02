@@ -58,6 +58,7 @@
 #include "overlay/backdrop.h"
 #include "overlay/backdrop_pack.h"
 #include "overlay/backdrop_scene.h"
+#include "overlay/look.h"
 #include "overlay/menu_aa.h"
 #include "growth/growth.h"
 #include "overlay/diorama_input.h"
@@ -441,6 +442,12 @@ void hud_lines(log_watch& w, uint64_t now)
             .u(overlay::menu_aa::status().pins).s("; enqueued ").u(u(ac->enqueued)).s(", refused pins ")
             .u(u(ac->refused_pins)).s(" gates ").u(u(ac->refused_gates)).s(", opens ").u(u(ac->opens));
         log::post(log::INFO, aa);
+        const overlay::look::counters* lc = overlay::look::stats();
+        log::line lk;
+        lk.s("picture: ").s(overlay::look::choice() == ILC_PICTURE_IVALICE ? "ivalice" : "original").s(", recorded ").u(u(lc->recorded))
+            .s(", drawn ").u(u(lc->drawn)).s(", missed ").u(u(lc->missed)).s(" (last ").u(lc->last).s("); scene ").u(lc->w).s(" x ")
+            .u(lc->h).s(" format ").u(lc->format).s(" samples ").u(lc->samples);
+        log::post(log::INFO, lk);
     }
     probe_site sites[5];
     const uint32_t n = probe_sites(sites, 5);

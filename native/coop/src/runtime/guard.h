@@ -19,6 +19,8 @@ int32_t call(fn f, void* arg);
 int32_t call_filtered(fn f, void* arg);
 // Third slot, the input service thread's: the same filter.
 int32_t call_service(fn f, void* arg);
+// Fourth slot, for the picture on the render thread: any fault site, and never BUSY because the game thread draws its HUD.
+int32_t call_picture(fn f, void* arg);
 
 struct fault_view {
     uint64_t faults;   // since start

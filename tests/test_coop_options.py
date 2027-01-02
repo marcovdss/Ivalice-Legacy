@@ -114,6 +114,8 @@ class SchemaTest(unittest.TestCase):
                          "Menu anti-aliasing: the game's own pass by default")
         self.assertEqual((f['job_growth']['min'], f['job_growth']['max'], d['job_growth']), (0, 1, 1),
                          'Job growth: on by default')
+        self.assertEqual(S.enums['picture'], {'ORIGINAL': 0, 'IVALICE': 1})
+        self.assertEqual((f['picture']['min'], f['picture']['max'], d['picture']), (0, 1, 0), 'Picture: the game\'s own by default')
 
     def test_dead_fields_are_gone_and_positions_hold(self):
         names = [f['name'] for f in S.json['structs']['ilc_settings']['fields']]
@@ -124,7 +126,7 @@ class SchemaTest(unittest.TestCase):
         self.assertEqual(names[22:], ['shared_camera', 'guest_interactions', 'town_view', 'wait_pause', 'guest_pause',
                                       'log_lines_compact', 'log_lines_expanded', 'log_fade_s', 'hud_theme',
                                       'hud_status_icons', 'main_menu', 'vanilla_hud', 'menu_backdrop',
-                                      'menu_backdrop_focus', 'menu_aa', 'job_growth', 'reserved_growth'],
+                                      'menu_backdrop_focus', 'menu_aa', 'job_growth', 'picture'],
                          'appended at the end')
 
     def test_hud_element_bits(self):

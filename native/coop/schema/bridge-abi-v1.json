@@ -1553,6 +1553,22 @@
         }
       ]
     },
+    "picture": {
+      "type": "ilc_picture",
+      "underlying": "uint8_t",
+      "items": [
+        {
+          "name": "ORIGINAL",
+          "value": 0,
+          "doc": "the game's own picture: nothing is added"
+        },
+        {
+          "name": "IVALICE",
+          "value": 1,
+          "doc": "warm light, cool shade, muted greens, a little glow and sharpening over the 3D scene"
+        }
+      ]
+    },
     "hud_report": {
       "type": "ilc_hud_report_bit",
       "underlying": "uint8_t",
@@ -3349,17 +3365,17 @@
           "doc": "job-tied stat growth (GA-01/GA-02); 0 = future level-ups grow natively. Acts with co-op off"
         },
         {
-          "name": "reserved_growth",
-          "kind": "PAD",
+          "name": "picture",
+          "kind": "VAL",
           "type": "uint8_t",
           "count": 1,
           "offset": 3579,
           "size": 1,
           "elemSize": 1,
           "min": 0,
-          "max": 0,
+          "max": 1,
           "fieldId": 2086,
-          "doc": ""
+          "doc": "the 3D scene's picture (LK-01), ilc_picture. Acts with co-op off"
         }
       ]
     },

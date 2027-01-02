@@ -54,6 +54,7 @@ void attach(uintptr_t image_base);
 void attach_files(const wchar_t* x64_dir);             // the boot: where the scene packs live
 void configure_from_settings(const ilc_settings& s);   // co-op thread and the boot
 uint8_t choice();                                      // ilc_menu_backdrop
+bool is_d3d11_object(uint64_t p);                      // render thread: its vtable is d3d11.dll's
 uint8_t focus();                                       // ilc_menu_focus (the scene only)
 
 // ---- game thread (the stage's handlers) ----

@@ -55,7 +55,7 @@ local SET = {moduleEnabled = 1, sameNetwork = 2, keyboardSeat = 3, colourMode = 
              logFilterSeat = 20, hudElements = 21, sharedCamera = 22, guestInteractions = 23, townView = 24, waitPause = 25,
              guestPause = 26, logLinesCompact = 27, logLinesExpanded = 28, logFadeSeconds = 29, hudTheme = 30,
              hudStatusIcons = 31, mainMenu = 32, vanillaHud = 33, menuBackdrop = 34, menuFocus = 35, menuAa = 36,
-             jobGrowth = 37}
+             jobGrowth = 37, picture = 38}
 local SEAT = {character = 0, colour = 1, uiSounds = 2, parked = 3, device = 5, bindings = 6}
 local ECO = {present = 0, major = 1, minor = 2, patch = 3, divisor = 4, cap = 5}
 local DEV = {kind = 0, slot = 1, sdl = 3}
@@ -248,6 +248,7 @@ function M.create(opts)
                jobGrowth = rec[N.settings('jobGrowth')] == 1,
                sameNetwork = rec[N.settings('sameNetwork')] == 1}
     local hud = rec[N.settings('hudElements')]
+    st.picture = enumName('picture', rec[N.settings('picture')])
     st.battleHud = {enabled = rec[N.settings('hudEnabled')] == 1, elements = {}, log = {
       expandButton = rec[N.settings('logExpand')] == 0 and 'NONE' or enumName('pad_control', rec[N.settings('logExpand')]),
       filter = enumName('log_filter', rec[N.settings('logFilter')]), filterSeat = rec[N.settings('logFilterSeat')],
@@ -286,6 +287,7 @@ function M.create(opts)
     rec[N.settings('jobGrowth')] = st.play.jobGrowth and 1 or 0
     rec[N.settings('sameNetwork')] = st.play.sameNetwork and 1 or 0
     rec[N.settings('hudTestDraw')] = 0
+    rec[N.settings('picture')] = enumVal('picture', st.picture) or E.picture.ORIGINAL
     rec[N.settings('developer')] = st.diagnostics.developer and 1 or 0
     local hud = 0
     for _, k in ipairs(M.HUD_ELEMENTS) do
@@ -511,6 +513,9 @@ function M.create(opts)
     if type(loaded.diagnostics) == 'table' and present(loaded.diagnostics.developer) then
       local v = loaded.diagnostics.developer
       take(isBool(v), function() st.diagnostics.developer = v end)
+    end
+    if present(loaded.picture) then
+      take(type(loaded.picture) == 'string' and E.picture[loaded.picture] ~= nil, function() st.picture = loaded.picture end)
     end
     if type(loaded.battleHud) == 'table' then
       local h, d = loaded.battleHud, st.battleHud

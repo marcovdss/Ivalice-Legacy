@@ -9,6 +9,8 @@
 
 #include "overlay/batch.h"
 
+struct ID3D11DeviceContext;
+
 namespace ilc::overlay::gpu {
 
 enum result : int32_t {
@@ -61,6 +63,9 @@ bool picture_ready();              // the last frame() held it
 int32_t frame(uint64_t renderer, const batch& b, frame_info* info);
 // After a fault inside frame(): put back the state frame() saved, if it saved any and has not restored it.
 void restore_after_fault();
+// Render thread: the pipeline state frame() keeps (every slot of test_saved_states), for the overlay's other draws.
+void save_state(ID3D11DeviceContext* c);
+void restore_state();
 
 struct target_info {
     uint32_t w, h;

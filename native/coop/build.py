@@ -141,6 +141,8 @@ SOURCES += ['src/overlay/map_inflate.cpp', 'src/overlay/map_reader.cpp', 'src/ov
             'src/overlay/map_scene.cpp', 'src/overlay/map_build.cpp']
 # The 3D layer through the game's post-AA pass.
 SOURCES += ['src/overlay/menu_aa.cpp']
+# The Ivalice picture over the 3D scene (LK-01).
+SOURCES += ['src/overlay/look.cpp']
 # Job-tied stat growth (GA-01, GA-02) and its per-save history.
 SOURCES += ['src/growth/growth.cpp']
 # The title screen's menu (TM-01).
@@ -211,7 +213,7 @@ TEST_SOURCES += ['testsupport/diorama_stage_tests.cpp']
 TEST_SOURCES += ['testsupport/diorama_input_tests.cpp']
 TEST_SOURCES += ['testsupport/backdrop_tests.cpp']
 TEST_SOURCES += ['testsupport/map_build_tests.cpp']
-TEST_SOURCES += ['testsupport/menu_aa_tests.cpp']
+TEST_SOURCES += ['testsupport/menu_aa_tests.cpp', 'testsupport/look_tests.cpp']
 TEST_SOURCES += ['testsupport/growth_tests.cpp']
 TEST_SOURCES += ['testsupport/skills_tests.cpp']
 TEST_SOURCES += ['testsupport/online_tests.cpp']
@@ -406,7 +408,7 @@ def check_overlay_inputs() -> dict:
     """Generated overlay inputs must match their sources: shaders, backdrop zones and built-in themes (the gen_* tools
     regenerate them; none runs here)."""
     shas = {}
-    for source, inc in (('overlay.hlsl', 'shaders.inc'), ('backdrop.hlsl', 'backdrop_shaders.inc')):
+    for source, inc in (('overlay.hlsl', 'shaders.inc'), ('backdrop.hlsl', 'backdrop_shaders.inc'), ('look.hlsl', 'look_shaders.inc')):
         hlsl = (HERE / 'src' / 'overlay' / source).read_bytes().replace(b'\r\n', b'\n')
         shas[source] = hashlib.sha256(hlsl).hexdigest()
         shaders = (HERE / 'src' / 'overlay' / inc).read_bytes().decode('utf-8')
@@ -434,7 +436,8 @@ def check_overlay_inputs() -> dict:
         if f'// atlas-digest: {entry["atlasDigest"]}' not in font_inc:
             raise RuntimeError(f'theme pin: src/overlay/themes/{theme_id}/font.inc atlas digest differs from the lock')
         digests[theme_id] = entry['atlasDigest']
-    return {'hlslSha256': hlsl_sha, 'backdropHlslSha256': shas['backdrop.hlsl'], 'backdropZonesSha256': zones_sha,
+    return {'hlslSha256': hlsl_sha, 'backdropHlslSha256': shas['backdrop.hlsl'], 'lookHlslSha256': shas['look.hlsl'],
+            'backdropZonesSha256': zones_sha,
             'themeAtlasDigests': digests}
 
 

@@ -3515,6 +3515,23 @@
         "hits_in_text": 1
       },
       "purpose": "The start of an area asks 0x32f6c0(ecx = 1) which files are still on the way; any but 0 is asked again in the next step. Everything big is loaded and no script of the area has run. A friend who is there before the host gets 1."
+    },
+    {
+      "id": "LK-01",
+      "group": "picture",
+      "kind": "call-redirect",
+      "legacy": "port",
+      "va": "0x1f31d9",
+      "rva": "0xd31d9",
+      "length": 5,
+      "expected": "e8 52 55 f9 ff",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "e8 ?? ?? ?? ?? 48 8b c8 e8 ?? ?? ?? ?? 48 8b 5c 24 50 40 84 ed 48 8b 6c 24 58 74 0f 33 d2 48 8b ce",
+        "site_offset": 8,
+        "hits_in_text": 1
+      },
+      "purpose": "The last call of the post-AA pass, 0x188730(scene): the scene colour is finished and the UI is not drawn yet. A callback recorded here runs on the render thread in this order."
     }
   ]
 }

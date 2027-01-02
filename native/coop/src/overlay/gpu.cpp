@@ -768,6 +768,10 @@ void restore_after_fault()
     restore();
 }
 
+void save_state(ID3D11DeviceContext* c) { save(c); }
+
+void restore_state() { restore(); }
+
 status_view status()
 {
     return g_status;

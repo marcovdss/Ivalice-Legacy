@@ -1,10 +1,9 @@
-"""Compile the overlay's HLSL (src/overlay/overlay.hlsl, src/overlay/backdrop.hlsl) to DXBC into
-src/overlay/shaders.inc and src/overlay/backdrop_shaders.inc (host tool, not part of the DLL).
+"""Compile the overlay's HLSL (the .hlsl files of src/overlay) to DXBC into the .inc files beside them (host tool, not part of the DLL).
 
 Uses System32\\d3dcompiler_47.dll through ctypes: MSYS2 has no fxc and the DLL must not import d3dcompiler. The output
 records the HLSL's and the compiler's sha256; build.py fails when the HLSL no longer matches.
 
-  python gen_overlay_shaders.py            rewrite both .inc files
+  python gen_overlay_shaders.py            rewrite the .inc files
   python gen_overlay_shaders.py --check    exit 1 if an HLSL file changed since its .inc was generated
 """
 from __future__ import annotations
@@ -26,10 +25,13 @@ ENTRIES = [('vs_main', 'vs_4_0', 'VS'), ('ps_main', 'ps_4_0', 'PS')]
 BACKDROP_ENTRIES = ENTRIES + [('vs_resolve', 'vs_4_0', 'RESOLVE_VS'), ('ps_resolve', 'ps_4_0', 'RESOLVE_PS'),
                               ('ps_compose', 'ps_4_0', 'COMPOSE_PS'), ('vs_oval', 'vs_4_0', 'OVAL_VS'),
                               ('ps_oval', 'ps_4_0', 'OVAL_PS')]
+LOOK_ENTRIES = [('vs_main', 'vs_4_0', 'VS')] + [(f'ps_{n}', 'ps_4_0', n.upper()) for n in (
+    'bright', 'copy', 'near_x', 'near_y', 'mid_x', 'mid_y', 'far_x', 'far_y', 'look')]
 # (source, output, define prefix, entry points)
 TARGETS = [(HLSL, OUTPUT, 'ILC_OVERLAY', ENTRIES),
            (COOP / 'src' / 'overlay' / 'backdrop.hlsl', COOP / 'src' / 'overlay' / 'backdrop_shaders.inc', 'ILC_BACKDROP',
-            BACKDROP_ENTRIES)]
+            BACKDROP_ENTRIES),
+           (COOP / 'src' / 'overlay' / 'look.hlsl', COOP / 'src' / 'overlay' / 'look_shaders.inc', 'ILC_LOOK', LOOK_ENTRIES)]
 D3DCOMPILE_OPTIMIZATION_LEVEL3 = 1 << 15
 D3DCOMPILE_WARNINGS_ARE_ERRORS = 1 << 18
 

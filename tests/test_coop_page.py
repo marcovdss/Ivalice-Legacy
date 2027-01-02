@@ -36,7 +36,7 @@ TREE = [
     ('players', 'submenu', [('opCancelPlayers', 'button'), player_page(1), player_page(2), player_page(3), player_page(4),
                             ('keyboardSeat', 'carousel')]),
     ('controls', 'submenu', [('opCancelControls', 'button')] + [controls_page(i) for i in range(1, 5)]),
-    ('screen', 'submenu', [('hudPreset', 'carousel'), ('hudTheme', 'statusButton')]),
+    ('screen', 'submenu', [('hudPreset', 'carousel'), ('hudTheme', 'statusButton'), ('picture', 'carousel')]),
     ('sharedCamera', 'toggle'),
     ('guestInteractions', 'toggle'),
     ('dev', 'submenu', [
@@ -78,6 +78,7 @@ VALUE_ROWS = {
     'classSkills': ('Class skills', ['Off', 'On'], 1),
     'allyAnswers': ('Allies answer chains', ['Off', 'On'], 1),
     'hudPreset': ('Battle HUD', ['Off', 'Light', 'Standard', 'Full', 'Custom'], 2),
+    'picture': ('Picture', ['Original', 'Ivalice'], 0),
     'hudStatusIcons': ('Status icons', ['Our icons', 'Vanilla', 'Improved vanilla'], 2),
     'hud_partyTimers': ('Party timers', ['Off', 'On'], 0),
     'hud_guestCursors': ('Guest cursors', ['Off', 'On'], 1),

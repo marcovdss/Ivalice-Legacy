@@ -370,6 +370,10 @@
     X(ILC_MENU_AA_, OFF, 0, "the copies and the backdrop as the menu draws them")                           \
     X(ILC_MENU_AA_, GAME, 1, "the game's own post-AA pass (the player's PostAA, with the area's colour correction)")
 
+#define ILC_PICTURES(X)                                                                                     \
+    X(ILC_PICTURE_, ORIGINAL, 0, "the game's own picture: nothing is added")                                \
+    X(ILC_PICTURE_, IVALICE, 1, "warm light, cool shade, muted greens, a little glow and sharpening over the 3D scene")
+
 #define ILC_LOG_FILTERS(X)                                                                                  \
     X(ILC_LOG_FILTER_, ALL, 0, "every line")                                                                \
     X(ILC_LOG_FILTER_, PARTY, 1, "party and gambit allies")                                                 \
@@ -591,6 +595,7 @@
     E(menu_backdrop, ilc_menu_backdrop, uint8_t, ILC_MENU_BACKDROPS)                                        \
     E(menu_focus, ilc_menu_focus, uint8_t, ILC_MENU_FOCI)                                                   \
     E(menu_aa, ilc_menu_aa, uint8_t, ILC_MENU_AAS)                                                          \
+    E(picture, ilc_picture, uint8_t, ILC_PICTURES)                                                          \
     E(hud_report, ilc_hud_report_bit, uint8_t, ILC_HUD_REPORTS)                                             \
     E(pairing_outcome, ilc_pairing_outcome, uint8_t, ILC_PAIRING_OUTCOMES)                                  \
     E(capture_outcome, ilc_capture_outcome, uint8_t, ILC_CAPTURE_OUTCOMES)                               \
@@ -697,7 +702,7 @@
     X(VAL, uint8_t, menu_backdrop_focus, 1, 0, ILC_ENUM_MAX(ILC_MENU_FOCI), "3D menu backdrop focus, ilc_menu_focus; SHARP: no blur") \
     X(VAL, uint8_t, menu_aa, 1, 0, ILC_ENUM_MAX(ILC_MENU_AAS), "main menu anti-aliasing, ilc_menu_aa; OFF: no pass") \
     X(VAL, uint8_t, job_growth, 1, 0, 1, "job-tied stat growth (GA-01/GA-02); 0 = future level-ups grow natively. Acts with co-op off") \
-    X(PAD, uint8_t, reserved_growth, 1, 0, 0, "")
+    X(VAL, uint8_t, picture, 1, 0, ILC_ENUM_MAX(ILC_PICTURES), "the 3D scene's picture (LK-01), ilc_picture. Acts with co-op off")
 
 #define ILC_SETTINGS_ACK_FIELDS(X)                                                                          \
     X(REC, ilc_header, header, 1, 0, 0, "generation = the generation sent")                                 \
@@ -1207,6 +1212,8 @@ static_assert(ILC_ENUM_MIN(ILC_MENU_FOCI) == 0 && ILC_ENUM_MAX(ILC_MENU_FOCI) + 
               "menu backdrop focus choices are dense from 0");
 static_assert(ILC_ENUM_MIN(ILC_MENU_AAS) == 0 && ILC_ENUM_MAX(ILC_MENU_AAS) + 1 == ILC_ENUM_COUNT(ILC_MENU_AAS),
               "menu anti-aliasing choices are dense from 0");
+static_assert(ILC_ENUM_MIN(ILC_PICTURES) == 0 && ILC_ENUM_MAX(ILC_PICTURES) + 1 == ILC_ENUM_COUNT(ILC_PICTURES),
+              "picture choices are dense from 0");
 static_assert(ILC_ACTIVE_SEATS_MAX >= 2 && ILC_ACTIVE_SEATS_MAX <= ILC_SEATS, "active seats fit the seat arrays");
 
 #define ILC_DECL_VAL(type, name, count) type name;

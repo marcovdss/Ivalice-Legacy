@@ -616,6 +616,12 @@ void configure_from_settings(const ilc_settings& s)
     }
 }
 
+bool is_d3d11_object(uint64_t p)
+{
+    uint64_t vtable = 0;
+    return p != 0 && load_at(p, &vtable) && in_d3d11(vtable);
+}
+
 uint8_t choice()
 {
     return static_cast<uint8_t>(__atomic_load_n(&g_choice, __ATOMIC_ACQUIRE));

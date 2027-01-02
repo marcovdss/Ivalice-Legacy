@@ -40,7 +40,7 @@ SITE_TABLE = os.environ.get('ILC_SITE_TABLE')
 SITES_INC = COOP / 'src' / 'patch' / 'sites.inc'
 TWIN_BASE, TWIN_SIZE, TIMESTAMP = 0x120000, 0x2F76000, 0x5DCA7FD7
 # PATCH rows in the site table, and those of them that are call-type rows hooked through call islands (the rest by MinHook).
-PATCH_ROWS, CALL_ROWS = 132, 52
+PATCH_ROWS, CALL_ROWS = 133, 53
 STAGE_ROWS = ['LM-12', 'LM-V1', 'LM-V2', 'LM-V3']
 INPUT_ROWS = ['IN-G', 'IN-G2', 'HN-1', *[f'IG-V{k}' for k in range(1, 12)], 'HN-V1', 'HN-V2']
 CHR_GATE_ROWS = ['LM-V9', 'LM-V10', 'LM-V11']
@@ -63,6 +63,7 @@ VIBRATION_ROWS = ['FP-05']
 VOTE_ROWS = ['MP-01', 'SP-01', 'SP-02']
 PAUSE_ROWS = ['PW-01', 'PW-02', 'PW-03', 'PW-04', 'PW-05', 'PW-06', 'PW-07', 'PW-08']
 AREA_START_ROWS = ['MT-01', 'MT-02']
+PICTURE_ROWS = ['LK-01']
 
 # patch::result
 OK, BAD_BASE, BAD_TIMESTAMP, BAD_SIZE, SITE_MISMATCH = 0, 1, 4, 5, 7
@@ -110,8 +111,8 @@ class PatchStaticTest(unittest.TestCase):
         cls.rows = site_rows()
 
     def test_rows_parse(self):
-        self.assertEqual(len(self.rows), 369)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
-        self.assertIn('#define ILC_SITE_COUNT 369', SITES_INC.read_text(encoding='utf-8'))
+        self.assertEqual(len(self.rows), 370)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
+        self.assertIn('#define ILC_SITE_COUNT 370', SITES_INC.read_text(encoding='utf-8'))
 
     def test_the_first_log_windows_own_draw_pin(self):
         rows = [r for r in self.rows if r['id'] == 'HH-V8']
@@ -138,7 +139,7 @@ class PatchStaticTest(unittest.TestCase):
         appended = (STAGE_ROWS + INPUT_ROWS + CHR_GATE_ROWS + ['IG-V12'] + PARTY_STAGE_ROWS +
                     ['MC-08', *[f'MC-V{k}' for k in range(1, 18)]] + BACKDROP_ROWS + MENU_AA_ROWS + ['RI-V31'] +
                     KO_HOLD_ROWS + CAMERA_CLAMP_ROWS + KO_END_ROWS + GROWTH_ROWS +
-                    SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS)
+                    SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS)
         self.assertEqual(ids[ids.index('DN-01') + 1:], appended,
                          'appended: no earlier row number moves')
 
@@ -196,7 +197,7 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_camera_clamp_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-69:-62], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
+        self.assertEqual(ids[-70:-63], CAMERA_CLAMP_ROWS, 'appended after the KH rows: no earlier row number moves')
         self.assertEqual(ids.index('KH-13') + 1, ids.index('SC-01'))
         expect = {'SC-01': (0x262A5C, 41, '488d0d'), 'SC-02': (0x262B01, 20, '89b9d4000000c781d000000001000000'),
                   'SC-03': (0x26222D, 25, '0f1006488d1d'), 'SC-04': (0x2ABD60, 42, '4c8bdc564881ecd0000000'),
@@ -228,8 +229,8 @@ class PatchStaticTest(unittest.TestCase):
     def test_the_ko_end_pose_rows(self):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
-        self.assertEqual(ids[-62:-49], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
-        self.assertEqual(ids[-49:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS, 'appended after the KO end rows: no earlier row number moves')
+        self.assertEqual(ids[-63:-50], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
+        self.assertEqual(ids[-50:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS, 'appended after the KO end rows: no earlier row number moves')
         expect = {'KH-14': (0x2F924B, 56, '410fb74518'), 'KH-15': (0x2FA3AF, 31, '410fb74516'),
                   'KH-16': (0x2F87CB, 32, '410fb74018'), 'KH-17': (0x30A93F, 42, '488bcbe8'),
                   'KH-18': (0x303A10, 74, '4053'), 'KH-19': (0x3082F5, 30, 'f7839402000000000100'),
@@ -801,7 +802,7 @@ class PatchTwinTest(unittest.TestCase):
         d.ILCT_PatchApplySubsystems(0)
         self.assertEqual(gates(), {rows[r]['id'] for r in self.twin.patch if rows[r]['subsystem'] == 'CORE'})
         self.assertEqual(gates(), {'UT-01', 'FP-01', 'FP-03', 'FP-04', 'FP-05', 'IN-06', 'GA-01', 'GA-02', 'SK-01', 'SK-02',
-                                   *SAVE_LOCK_ROWS, *WORLD_HOLD_ROWS, *WORLD_START_ROWS, *WALK_ROWS, *TITLE_ROWS, *VOTE_ROWS, *PAUSE_ROWS, *AREA_START_ROWS})
+                                   *SAVE_LOCK_ROWS, *WORLD_HOLD_ROWS, *WORLD_START_ROWS, *WALK_ROWS, *TITLE_ROWS, *VOTE_ROWS, *PAUSE_ROWS, *AREA_START_ROWS, *PICTURE_ROWS})
         d.ILCT_PatchApplySubsystems(0xFF)
         d.ILCT_PatchSetSiteArmed(self.twin.index['FW-01'], 0)
         d.ILCT_PatchSetPassthrough(self.twin.index['CM-01'], 0)

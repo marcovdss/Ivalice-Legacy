@@ -21,7 +21,7 @@ from test_coop_patch_engine import GAME
 ROOT = Path(__file__).resolve().parents[1]
 COOP = ROOT / 'native' / 'coop'
 OV_SRC = COOP / 'src' / 'overlay'
-D3D_FILES = ('gpu.cpp', 'backdrop_scene.cpp')   # the only files that talk to the game's D3D11 device
+D3D_FILES = ('gpu.cpp', 'backdrop_scene.cpp', 'look.cpp')   # the only files that talk to the game's D3D11 device
 PREVIEW = os.environ.get('ILC_OVERLAY_PREVIEW')   # a folder: the WARP tests also write their frames there as PNG
 
 u8, u16, u32, u64, i16, i32, f32 = (ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int16,

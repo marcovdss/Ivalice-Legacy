@@ -936,6 +936,8 @@ makes reachable get proper names and descriptions.
     character's gambits after loading an older save.
 - **Cure items'** battle help lists their new cures.
 - The native **TARGET INFO** window is drawn at 75% size.
+- **Picture** (Mod Menu, Screen): Original is the game's own. Ivalice gives the 3D scene warm light, cool shade, softer
+  greens, a little glow and sharper textures. Menus and text keep their colours. It starts on Original.
 - **Legacy's own HUD** (with co-op on) draws the command windows, the party list, Target Info and the battle log
   over the game's. **Target Info** shows only when a player asks: D-pad Left shows that player's current target and
   hides it again (it also goes when the target falls or leaves), and choosing a target for any action shows the foe

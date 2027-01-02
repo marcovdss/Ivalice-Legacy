@@ -102,13 +102,13 @@ long g_state = NOT_INSTALLED;
 void* g_handler = nullptr;
 
 // Slot 0: call(), any fault site. Slot 1: call_filtered(), slot 2: call_service(): faults in our module, the game image
-// or the CRT only.
+// or the CRT only. Slot 3: call_picture(), any fault site.
 struct slot {
     volatile uint32_t active;
     volatile uint64_t owner;    // TEB ClientId.UniqueThread
     volatile uint64_t frame;    // RSP of its guard frame
 };
-constexpr int32_t SLOTS = 3;
+constexpr int32_t SLOTS = 4;
 slot g_slots[SLOTS] = {};
 
 struct range {
@@ -194,7 +194,7 @@ LONG CALLBACK guard_handler(EXCEPTION_POINTERS* info)
     if (s == nullptr || probe_fault_site(c->Rip)) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    if (s != &g_slots[0] && !in_modules(c->Rip)) {
+    if (s != &g_slots[0] && s != &g_slots[3] && !in_modules(c->Rip)) {
         return EXCEPTION_CONTINUE_SEARCH;   // another module's own fault
     }
     const uint64_t frame = __atomic_load_n(&s->frame, __ATOMIC_RELAXED);
@@ -279,6 +279,8 @@ int32_t call(fn f, void* arg) { return call_in(g_slots[0], f, arg); }
 int32_t call_filtered(fn f, void* arg) { return call_in(g_slots[1], f, arg); }
 
 int32_t call_service(fn f, void* arg) { return call_in(g_slots[2], f, arg); }
+
+int32_t call_picture(fn f, void* arg) { return call_in(g_slots[3], f, arg); }
 
 bool test_filter_takes(uint64_t rip) { return in_modules(rip); }
 
