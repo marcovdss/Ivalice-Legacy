@@ -284,6 +284,7 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     if (g_state == AT_HOME) {
         return begin(r, w, calls);
     }
+    g_waits = VISIT_WAITS_FOR_NOTHING;
     g_title_gone = g_title_gone || !w.at_title;
     if (world_starts() != g_starts || (w.at_title && g_title_gone)) {
         const visit_event end = w.at_title && g_state == GOING_HOME ? VISIT_OVER : VISIT_LEFT;
@@ -301,6 +302,8 @@ visit_event visit_step(game_reader& r, const visit_wish& w, const visit_calls& c
     }
     g_there = g_there || (free && area_here(r, &location) && (location == g_location || g_location == ANY_LOCATION));
     if (!g_there || !free) {
+        const bool next = g_state == AWAY && g_there && w.stay && w.image != nullptr && w.number != g_number;
+        g_waits = next ? VISIT_WAITS_FOR_FIELD : VISIT_WAITS_FOR_NOTHING;
         return VISIT_NOTHING;
     }
     if (g_state == GOING_HOME) {

@@ -92,6 +92,7 @@ constexpr char LET_IN[] = "Waiting for the host to let you in.";
 constexpr char OPENING_AGAIN[] = "The way in for new friends is being opened again.";
 constexpr char WAIT_FOR_HOST[] = "Waiting for the host's world.";
 constexpr char WAIT_FOR_FIELD[] = "You go in as soon as no menu or scene is open.";
+constexpr char WAIT_LEFT_BEHIND[] = "The host went on. Close the menu.";
 constexpr char WAIT_FOR_OWN[] = "Your own game cannot be left here. Go to another area or load another save.";
 constexpr char LOADED_OWN[] = "You loaded another save, so you left the host's game.";
 constexpr char WENT_TO_TITLE[] = "You went back to the title, so you left the host's game.";
@@ -1289,11 +1290,22 @@ const char* what_waits()
     }
 }
 
-// Tells once what keeps the way in closed.
+// Something this player opened keeps the next world from starting. A scene or a load ends by itself.
+bool left_behind()
+{
+    session::game_reader r(g_image);
+    const still_why own = visit_where() == VISIT_THERE && visit_waits() == VISIT_WAITS_FOR_FIELD ? why_still(r, phase_now()) : STILL_NO;
+    return own == STILL_MENU || own == STILL_SHOP || own == STILL_PAUSED;
+}
+
+// Tells once what keeps the way in closed, or the way on.
 void tell_wait(bool joined, uint64_t now)
 {
-    const char* const why = joined && visit_where() == VISIT_HOME ? what_waits() : nullptr;
+    const char* const why = !joined ? nullptr : visit_where() == VISIT_HOME ? what_waits() : left_behind() ? WAIT_LEFT_BEHIND : nullptr;
     if (why != g_wait) {
+        if (g_wait == WAIT_LEFT_BEHIND && strcmp(reinterpret_cast<const char*>(g_view.text), WAIT_LEFT_BEHIND) == 0) {
+            clear_text();
+        }
         g_wait = why;
         g_wait_at = now;
         g_wait_told = false;

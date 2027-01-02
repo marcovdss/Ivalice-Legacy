@@ -667,6 +667,25 @@ class BetweenGamesTest(online.OnlineCase):
         friend.do('command', 'CLOSE')
         self.until(lambda: watches() == 0)
 
+    def test_a_menu_that_stays_open_while_the_host_goes_on(self):
+        host = self.hosts()
+        friend = self.visitor(host)
+        self.comes(friend, 1)
+        self.shows(host, friend, 511)
+        friend.do('world', 'screen', 2)
+        friend.do('call', 'ILCT_OnlineForceField', 0)
+        time.sleep(1.5)
+        self.assertEqual(friend.status()['text'], '', 'the host is still here')
+        host.do('world', 'jumps', 940)
+        host.do('world', 'arrives')
+        self.assertTrue(friend.wait(lambda s: s['text'] == 'The host went on. Close the menu.'))
+        self.assertEqual(len(friend.do('world', 'went')), 1)
+        friend.do('world', 'screen')
+        friend.do('call', 'ILCT_OnlineForceField', 1)
+        self.assertEqual(self.comes(friend, 2)[0], 940)
+        self.assertEqual(friend.status()['text'], '')
+        self.shows(host, friend, 512)
+
     def test_more_speed_is_voted_on(self):
         host = self.hosts()
         host.do('world', 'speed', 2)

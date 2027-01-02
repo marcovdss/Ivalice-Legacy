@@ -61,7 +61,7 @@ visit_place visit_where();
 // Not at home, or the files are still locked.
 bool visit_busy();
 
-// Why the way in is not open yet.
+// Why the way in, or on to the next world, is not open yet.
 enum visit_wait : uint32_t {
     VISIT_WAITS_FOR_NOTHING = 0,
     VISIT_WAITS_FOR_FIELD = 1,
