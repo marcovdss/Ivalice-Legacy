@@ -96,7 +96,7 @@ class HostSettingsTest(unittest.TestCase):
         """The host runs the same settings as this player began with, but for these."""
         self.rules.clear()
         base = {k: 0 for k in self.slots} | {k: 1 for k in ('noAntiLibra', 'lpMultiplier', 'expMultiplier value', 'partyInTowns value')}
-        base |= {k: 1 for k in ('smartStealingGambits', 'trueInvisibility', 'thirtySixGambitsAndOneSet', 'noChainLootPickupPunishment',
+        base |= {k: 1 for k in ('smartStealingGambits', 'trueInvisibility', 'noChainLootPickupPunishment',
                                 'partyInTowns', 'esperWithFullParty', 'collectGuestEquipment')}
         base |= {'lpMultiplier value': 1.25, 'partyMovementSpeedMultiplier value': 1.5}
         for k, v in (base | {k.replace('__', ' '): v for k, v in values.items()}).items():

@@ -39,7 +39,6 @@ H.LIST = {
   {slot = 28, mod = BOUNTIFUL, key = 'partyMovementSpeedMultiplier', number = true, of = 27, low = 1, high = 10},
   {slot = 29, mod = MANIFESTO, key = 'smartStealingGambits'},
   {slot = 30, mod = MANIFESTO, key = 'trueInvisibility'},
-  {slot = 31, mod = MANIFESTO, key = 'thirtySixGambitsAndOneSet'},
   {slot = 32, mod = MANIFESTO, key = 'noChainLootPickupPunishment'},
   {slot = 33, mod = COMPANIONS, key = 'partyInTowns'},
   {slot = 34, mod = COMPANIONS, key = 'partyInTowns', number = true, of = 33, low = 0, high = 1, whole = true},
