@@ -1,7 +1,7 @@
 # Ivalice Legacy
 
 ![Game](https://img.shields.io/badge/FINAL%20FANTASY%20XII-The%20Zodiac%20Age%20(PC)-1f4e79)
-![Version](https://img.shields.io/badge/version-0.1.117-2e7d32)
+![Version](https://img.shields.io/badge/version-0.1.118-2e7d32)
 ![Players](https://img.shields.io/badge/players-1--4%20co--op-6a1b9a)
 ![Status](https://img.shields.io/badge/status-early%20development-c77c02)
 
@@ -37,6 +37,7 @@ The title screen isn't in the download yet.
   its own move and its own spoils.
 - **Espers.** Each one helps in its own way and saves its great attack for the end.
 - **World.** New shop stock, chests, Bazaar recipes and Clan rewards along the whole story.
+- **Picture.** An optional look with warmer light and sharper textures. It starts off: Mod Menu, Screen, Picture.
 - **Co-op.** Up to four players on one PC, over Steam or on a local network.
 
 The [feature guide](docs/FEATURES.md) has every system in detail.
