@@ -63,9 +63,11 @@ constexpr bool fixed_list_member(uint32_t member)
 }
 constexpr bool licence_member(uint32_t member) { return member <= 6; }
 
-constexpr uintptr_t LOCATION_PTR = 0x2092758;          // VA: the block that also holds the menu flags and the gil
+constexpr uintptr_t LOCATION_PTR = 0x2092758;          // VA: the block that also holds the gil
 constexpr uint32_t PARTY_GIL = 0x08;                   // u32 the party's gil (0x253690 reads it)
-constexpr uint32_t MENU_FLAGS = 0x2204;                // u32: bit 0 Magicks & Technicks, bits 7/8 Mist
+constexpr uint32_t COMMAND_FLAGS = 0x04;               // u32 in the party block: what the party has learned of (0x318CD0)
+constexpr uint32_t COMMAND_MAGICKS_TECHNICKS = 0x41;   // bit 0 a magick, bit 6 a technick
+constexpr uint32_t COMMAND_MIST = 0x180;
 constexpr uintptr_t BATTLE_STATE_PTR = 0x2EBF190;      // VA: party block (member records, inventory, ownership)
 constexpr uint32_t ITEM_COUNTS = 0x4748;               // 64 u16 counters (see below)
 // Item counter word w: owned = w & 0x3FF; available = owned - (w >> 10). Game readers: 0x30AE30 owned, 0x309EC0

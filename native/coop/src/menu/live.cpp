@@ -121,7 +121,7 @@ int32_t read_shared(session::game_reader& r, shared_state* out)
         return SAMPLE_NO_STATE;
     }
     uint32_t gil = 0;
-    if (!r.u32(location + facts::MENU_FLAGS, &out->menu_flags) || !r.u32(location + facts::PARTY_GIL, &gil) ||
+    if (!r.u32(party + facts::COMMAND_FLAGS, &out->menu_flags) || !r.u32(location + facts::PARTY_GIL, &gil) ||
         !r.read(party + facts::ITEM_COUNTS, out->item_counts, sizeof(out->item_counts)) ||
         !r.read(party + facts::MAGICK_OWNED, out->magick_owned, sizeof(out->magick_owned)) ||
         !r.read(party + facts::TECHNICK_OWNED, out->technick_owned, sizeof(out->technick_owned)) ||

@@ -94,8 +94,8 @@ KNOWN_GLOBALS = {T_ACTIONS: ACTION_TABLE_PTR, T_LICENCES: LICENCE_TABLE_PTR, T_M
                  T_AUGMENTS: AUGMENT_TABLE_PTR}
 LOCATION_PTR, BATTLE_STATE_PTR, COMMAND_SEALS = 0x2092758, 0x2EBF190, 0x22C314C
 ITEM_ORDER_OWNER_PTR, ITEM_ORDER_OFFSET = 0x20927C0, 0x2092764
-MENU_FLAGS, ITEM_COUNTS, MAGICK_OWNED, TECHNICK_OWNED, MIST_OWNED, ITEM_ORDER_COUNT = (
-    0x2204, 0x4748, 0x4F10, 0x4F1C, 0x4F80, 0x47B8)
+COMMAND_FLAGS, ITEM_COUNTS, MAGICK_OWNED, TECHNICK_OWNED, MIST_OWNED, ITEM_ORDER_COUNT = (
+    0x04, 0x4748, 0x4F10, 0x4F1C, 0x4F80, 0x47B8)
 MEMBER_RECORDS, MEMBER_RECORD_SIZE = 0x08, 0x1C8
 PARTY_GIL, REC_MAGICK, ACTOR_GIL_RESERVED = 0x08, 0x2B, 0xE58
 SEAL_ATTACK, SEAL_MAGICK, SEAL_TECHNICK, SEAL_ITEM = 0x04, 0x08, 0x10, 0x20
@@ -650,6 +650,9 @@ class LicenceStateTest(FixtureCase):
     def test_menu_flags_decide_the_magicks_and_mist_rows(self):
         c = self.build(shared(menu_flags=0), seat())
         self.assertEqual(root_roles(c), [ROLE_ATTACK, ROLE_GAMBITS, ROLE_ITEMS])
+        for flag in (1 << 0, 1 << 6):
+            with self.subTest('the first magick, or the first technick before any magick', flag=flag):
+                self.assertEqual(root_roles(self.build(shared(menu_flags=flag), seat())), [ROLE_ATTACK, ROLE_MAGICKS, ROLE_GAMBITS, ROLE_ITEMS])
         for flag in (1 << 7, 1 << 8):
             c = self.build(shared(menu_flags=flag), seat())
             self.assertEqual(root_roles(c), [ROLE_ATTACK, ROLE_MIST, ROLE_GAMBITS, ROLE_ITEMS])
@@ -1459,7 +1462,7 @@ class LiveSampleTest(NativeCase):
         self.img.put_global(LOCATION_PTR, struct.pack('<Q', self.location))
         self.img.put_global(BATTLE_STATE_PTR, struct.pack('<Q', self.block))
         self.img.put_global(COMMAND_SEALS, bytes([SEAL_ITEM]))
-        self.img.p32(self.location + MENU_FLAGS, 0x181)
+        self.img.p32(self.block + COMMAND_FLAGS, 0x181)
         self.img.p32(self.location + PARTY_GIL, 0x80000005)   # read as the game compares it: signed
         self.img.p16(self.block + ITEM_COUNTS + 2 * 3, 0x400 | 9)
         self.img.put(self.block + MAGICK_OWNED, bits(12, 0, 95))

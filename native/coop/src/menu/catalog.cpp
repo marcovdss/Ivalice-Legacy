@@ -467,7 +467,7 @@ int32_t build_catalog(const catalog_tables& t, const shared_state& sh, const sea
         }
     }
     const bool mist_rows = quickening_count || esper_count;
-    const bool mist_open = mist_rows || (sh.menu_flags & ((1u << 7) | (1u << 8)));
+    const bool mist_open = mist_rows || (sh.menu_flags & facts::COMMAND_MIST) != 0;
     if (mist_open) {
         b.begin(PG_MIST);
         if (quickening_count) {
@@ -490,7 +490,7 @@ int32_t build_catalog(const catalog_tables& t, const shared_state& sh, const sea
                         (kind == facts::CONTENT_TECHNICK && index < t.technick_count);
         }
     }
-    if ((sh.menu_flags & 0x01) || any_fixed) {
+    if ((sh.menu_flags & facts::COMMAND_MAGICKS_TECHNICKS) || any_fixed) {
         b.add_page_row(ROLE_MAGICKS, PG_MAGICKS, true);
     }
     if (s.esper_owner) {
