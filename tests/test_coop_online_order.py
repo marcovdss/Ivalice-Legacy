@@ -184,12 +184,12 @@ class HostTest(fe.LayerCase):
     def test_whose_gear_a_friend_may_change(self):
         between_frames(self.img, self.gw.battle)
         gear = Gear(self.img, self.gw.battle, {}, {CAP: 3})
-        for m in range(3):
+        for m in range(4):
             gear.wears(m, FISTS, *[NOBODY] * 4)
         self.d.ILCT_GearClear()
         self.addCleanup(self.d.ILCT_GearClear)
         self.d.ILCT_GearGrant.argtypes = [ctypes.c_uint64, ctypes.c_void_p]
-        for member, right, peer, want in ((1, 0, PEER, CAP), (0, 0, PEER, NOBODY), (0, 0, OTHER, NOBODY), (0, 1, PEER, CAP)):
+        for member, right, peer, want in ((1, 0, PEER, CAP), (0, 0, PEER, NOBODY), (0, 0, OTHER, NOBODY), (0, 1, PEER, NOBODY), (3, 1, PEER, CAP)):
             with self.subTest(member=member, right=right, peer=peer):
                 self.d.ILCT_FriendMay(PEER, right)
                 bytes_ = rec(GEAR, '7H', member, FISTS, NOBODY, CAP, NOBODY, NOBODY, NOBODY)
