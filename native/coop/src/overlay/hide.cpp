@@ -82,7 +82,8 @@ static_assert(pins_are_info_rows(), "HH-V1..HH-V8: verify-only INFO rows (a mism
 static_assert(hf::PIN_ROWS <= PIN_COUNT, "the header's count is a floor");
 
 constexpr uint64_t HANDLER_OF[PIECE_COUNT] = {hf::PARTY_HANDLER, hf::HELP_HANDLER,   hf::HELP_HANDLER, hf::TARGET_HANDLER,
-                                              hf::LOG_B_HANDLER, hf::LOG_A_HANDLER, hf::CHAIN_HANDLER};
+                                              hf::LOG_B_HANDLER, hf::LOG_A_HANDLER, hf::CHAIN_HANDLER,
+                                              hf::MINIMAP_HANDLER};
 static_assert(PIECE_COUNT <= never_draw::SLOTS_PER_OWNER, "every piece has a never-draw slot");
 static_assert(hf::FLAG_DYING == never_draw::facts::FLAG_DYING && hf::WINDOW_FLAGS == never_draw::facts::WINDOW_FLAGS,
               "the destroyed bit and the flags word are the never-draw switch's");
@@ -104,6 +105,7 @@ volatile int32_t g_force_present = -1;
 constexpr uint64_t PRESENT_FLOOR_MS = frontend::presenter::PRESENT_FLOOR_MS;
 volatile uint32_t g_held_mask = 0;
 volatile uint32_t g_wanted_mask = 0;
+volatile uint32_t g_overhead_off = 0;  // OH-01 skips the HP bars and status icons over heads
 volatile int32_t g_force_pins = -1;
 volatile int32_t g_force_gate = -1;
 volatile int32_t g_force_p1 = -1;
@@ -266,6 +268,11 @@ uint64_t window_of(uint32_t piece, bool* readable)
     if (ui == 0) {
         return 0;
     }
+    if (piece == PIECE_MINIMAP) {
+        uint64_t map = 0;
+        *readable = load(game(hf::MINIMAP_PTR), &map);
+        return map;
+    }
     if (piece == PIECE_CHAIN) {
         // The chain counter is an embedded window at ui+0x57e0 (lazy HUD sibling); its +0 handler stays 0 until the game
         // creates it.
@@ -336,10 +343,27 @@ void give_back(uint32_t piece)
 
 void give_back_all()
 {
+    __atomic_store_n(&g_overhead_off, 0u, __ATOMIC_RELEASE);
     for (uint32_t p = 0; p < PIECE_COUNT; ++p) {
         give_back(p);
     }
     publish();
+}
+
+constexpr int32_t ROW_OH = find_row("OH-01");
+static_assert(ROW_OH >= 0 && patch::SITES[ROW_OH].kind == ILC_SITE_KIND_DETOUR &&
+                  patch::SITES[ROW_OH].policy == ILC_SITE_POLICY_PATCH &&
+                  patch::SITES[ROW_OH].subsystem == ILC_SUBSYS_RENDER &&
+                  patch::SITES[ROW_OH].rva == hf::OVERHEAD_SITE - hf::PINNED_BASE,
+              "OH-01: HP bars and status icons over heads");
+
+int32_t oh01(patch::ctx* c, uint32_t)
+{
+    if (__atomic_load_n(&g_overhead_off, __ATOMIC_ACQUIRE) == 0) {
+        return patch::RUN_ORIGINAL;
+    }
+    c->resume = game(hf::OVERHEAD_NONE);
+    return patch::RESUME;
 }
 
 bool own_try()
@@ -417,7 +441,7 @@ bool may_hide(uint64_t handler, uint64_t expected, uint32_t flags)
 
 uint32_t mode_of(uint32_t piece)
 {
-    return piece == PIECE_LOGA ? never_draw::MODE_OWN : (piece < PIECE_COUNT ? never_draw::MODE_SUBTREE : 0u);
+    return piece == PIECE_LOGA || piece == PIECE_MINIMAP ? never_draw::MODE_OWN : (piece < PIECE_COUNT ? never_draw::MODE_SUBTREE : 0u);
 }
 
 bool field_ui(uint32_t command_flag, uint32_t command_actor)
@@ -440,7 +464,7 @@ uint32_t wanted(const want_in& in)
     if (in.forced == 0 && (in.pins_ok == 0 || !live)) {
         return 0;   // AUTO's fail-safe: a pin row off, or not live for longer than LIVE_HOLD_MS, gives everything back
     }
-    uint32_t mask = 0;
+    uint32_t mask = in.own_ok != 0 || in.forced != 0 ? 1u << PIECE_MINIMAP : 0u;
     const auto ours = [&in](uint32_t element) { return (in.unserved & (1u << element)) == 0; };
     if (in.party_on != 0 && in.leader_vanilla == 0 && in.summon == 0 && ours(ELEM_PARTY)) {
         mask |= 1u << PIECE_PARTY;   // not while the stock picker's cursor shows only on its own panel, nor an Esper
@@ -491,6 +515,10 @@ uint32_t serve_step(serve_state& s, bool hud_up, uint64_t now, const uint64_t (&
 void attach(uintptr_t image_base)
 {
     g_base = image_base;
+    const uint32_t row = static_cast<uint32_t>(ROW_OH);
+    if (!patch::set_handler(row, oh01) || !patch::set_site_armed(row, true)) {
+        patch::set_site_armed(row, false);
+    }
 }
 
 void set_forced(bool on)
@@ -572,6 +600,7 @@ void tick(bool live)
     if (!gate || (!held_live && in.forced == 0)) {
         serve_reset();
         __atomic_store_n(&g_wanted_mask, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_overhead_off, 0u, __ATOMIC_RELEASE);
         if (__atomic_load_n(&g_held_mask, __ATOMIC_ACQUIRE) != 0) {
             give_back_all();
         }
@@ -622,6 +651,7 @@ void tick(bool live)
         want &= ~(1u << PIECE_TARGET);
     }
     __atomic_store_n(&g_wanted_mask, want, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_overhead_off, want != 0 ? 1u : 0u, __ATOMIC_RELEASE);
     for (uint32_t p = 0; p < PIECE_COUNT; ++p) {
         if ((want & (1u << p)) != 0) {
             hold(p);
@@ -646,6 +676,7 @@ void stale()
 void restore_at_exit()
 {
     __atomic_store_n(&g_exiting, 1u, __ATOMIC_RELEASE);   // no tick starts from here on
+    __atomic_store_n(&g_overhead_off, 0u, __ATOMIC_RELEASE);
     // Wait for a tick in flight first: the mask read before the wait could miss a piece it was hiding.
     if (!own_wait(200)) {
         return;
@@ -730,10 +761,17 @@ status_view status()
     v.pin_row = __atomic_load_n(&g_pin_row, __ATOMIC_RELAXED);
     v.own = static_cast<uint8_t>(__atomic_load_n(&g_own_pin, __ATOMIC_ACQUIRE));
     v.unserved = static_cast<uint8_t>(__atomic_load_n(&g_unserved, __ATOMIC_ACQUIRE));
+    v.overhead = __atomic_load_n(&g_overhead_off, __ATOMIC_ACQUIRE);
     return v;
 }
 
 // ---- host tests ----
+uint64_t test_overhead()
+{
+    patch::ctx c = {};
+    return oh01(&c, 0) == patch::RESUME ? c.resume - game(0) : 0;
+}
+
 void test_reset()
 {
     g_picker_since = 0;
@@ -754,6 +792,7 @@ void test_reset()
     g_force_present = -1;
     g_held_mask = 0;
     g_wanted_mask = 0;
+    g_overhead_off = 0;
     g_force_pins = -1;
     g_force_gate = -1;
     g_force_p1 = -1;

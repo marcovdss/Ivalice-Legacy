@@ -64,6 +64,7 @@ VOTE_ROWS = ['MP-01', 'SP-01', 'SP-02']
 PAUSE_ROWS = ['PW-01', 'PW-02', 'PW-03', 'PW-04', 'PW-05', 'PW-06', 'PW-07', 'PW-08']
 AREA_START_ROWS = ['MT-01', 'MT-02']
 PICTURE_ROWS = ['LK-01']
+OVERHEAD_ROWS = ['OH-01']
 
 # patch::result
 OK, BAD_BASE, BAD_TIMESTAMP, BAD_SIZE, SITE_MISMATCH = 0, 1, 4, 5, 7
@@ -111,8 +112,8 @@ class PatchStaticTest(unittest.TestCase):
         cls.rows = site_rows()
 
     def test_rows_parse(self):
-        self.assertEqual(len(self.rows), 370)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
-        self.assertIn('#define ILC_SITE_COUNT 370', SITES_INC.read_text(encoding='utf-8'))
+        self.assertEqual(len(self.rows), 371)   # HH-V1..HH-V8, PH-V1..PH-V4, the BD, AA, KH and SC rows are verify-only INFO rows
+        self.assertIn('#define ILC_SITE_COUNT 371', SITES_INC.read_text(encoding='utf-8'))
 
     def test_the_first_log_windows_own_draw_pin(self):
         rows = [r for r in self.rows if r['id'] == 'HH-V8']
@@ -139,9 +140,17 @@ class PatchStaticTest(unittest.TestCase):
         appended = (STAGE_ROWS + INPUT_ROWS + CHR_GATE_ROWS + ['IG-V12'] + PARTY_STAGE_ROWS +
                     ['MC-08', *[f'MC-V{k}' for k in range(1, 18)]] + BACKDROP_ROWS + MENU_AA_ROWS + ['RI-V31'] +
                     KO_HOLD_ROWS + CAMERA_CLAMP_ROWS + KO_END_ROWS + GROWTH_ROWS +
-                    SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS)
+                    SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS + OVERHEAD_ROWS)
         self.assertEqual(ids[ids.index('DN-01') + 1:], appended,
                          'appended: no earlier row number moves')
+
+    def test_the_overhead_row(self):
+        r = next(r for r in self.rows if r['id'] == 'OH-01')
+        self.assertEqual((r['rva'], r['length'], r['kind'], r['policy'], r['subsystem'], r['hook_len']),
+                         (0x1A7857, 8, 'DETOUR', 'PATCH', 'RENDER', 8))
+        self.assertEqual(checked(r), bytes.fromhex('41f6867a1d000001'), 'test byte [r14+1d7a],1')
+        self.assertEqual(r['flags'] & 0x09, 0x08, 'OPTIONAL, and no branch lands inside the window')
+        self.assertLessEqual(r['rva'] + 8, 0x1A7892, "ends before The Insurgent's Vision's call at 0x2C7892")
 
     def test_the_main_menu_stage_rows(self):
         by_id = {r['id']: (k, r) for k, r in enumerate(self.rows)}
@@ -230,7 +239,7 @@ class PatchStaticTest(unittest.TestCase):
         by_id = {r['id']: r for r in self.rows}
         ids = [r['id'] for r in self.rows]
         self.assertEqual(ids[-63:-50], KO_END_ROWS, 'appended after the SC rows: no earlier row number moves')
-        self.assertEqual(ids[-50:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS, 'appended after the KO end rows: no earlier row number moves')
+        self.assertEqual(ids[-51:], GROWTH_ROWS + SKILL_ROWS + SAVE_LOCK_ROWS + WORLD_HOLD_ROWS + WORLD_START_ROWS + WALK_ROWS + TITLE_ROWS + VIBRATION_ROWS + VOTE_ROWS + PAUSE_ROWS + AREA_START_ROWS + PICTURE_ROWS + OVERHEAD_ROWS, 'appended after the KO end rows: no earlier row number moves')
         expect = {'KH-14': (0x2F924B, 56, '410fb74518'), 'KH-15': (0x2FA3AF, 31, '410fb74516'),
                   'KH-16': (0x2F87CB, 32, '410fb74018'), 'KH-17': (0x30A93F, 42, '488bcbe8'),
                   'KH-18': (0x303A10, 74, '4053'), 'KH-19': (0x3082F5, 30, 'f7839402000000000100'),

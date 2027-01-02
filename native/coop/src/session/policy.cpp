@@ -151,7 +151,7 @@ bool resolve_identity_prefer(const identity& configured, const identity* prefer,
     member_list party = {};
     for (uint32_t k = 0; k < 4; ++k) {
         const uint16_t m = current[k];
-        if (is_regular(m) && contains(ui, m) && !party.has(m)) {
+        if (is_playable(m) && contains(ui, m) && !party.has(m)) {
             party.add(m);
         }
     }
@@ -232,7 +232,7 @@ bool identity_from_party_prefer(const identity& current_identity, const identity
     if (!w.roots || w.battle_state == 0 || !w.control_enabled || w.menu_open || w.modal_active || !w.location_read ||
         w.location_current == LOCATION_NONE || w.location_current != w.location_ui || cur.n == 0 ||
         has_duplicates(cur) || has_duplicates(ui) || !same_set(cur, ui) ||
-        (w.leader != LEADER_NONE && !is_regular(w.leader))) {
+        (w.leader != LEADER_NONE && !is_playable(w.leader))) {
         return false;
     }
     identity next;

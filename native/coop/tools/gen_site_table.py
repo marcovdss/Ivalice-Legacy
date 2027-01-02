@@ -163,6 +163,7 @@ OPTIONAL_BY_DECISION = {
     'DN-01': 'another mod may own the window draw at this point: the row is then skipped and the vanilla windows the '
              'overlay replaces keep drawing (the diorama and the vanilla HUD hide stay off) instead of refusing every '
              'co-op hook',
+    'OH-01': 'if another mod rewrote this point, the HP bars over heads stay as in the game, and nothing else is refused',
     'HD-01': "Vision's No Combat Log NOPs this call: the frame hook is then skipped (nothing is drawn and the co-op "
              'menus stay idle without a presenter) instead of refusing every co-op hook',
     'HD-02': 'the low-HP glow is cosmetic: if another mod rewrote the HP digits call, the native colour stays and '

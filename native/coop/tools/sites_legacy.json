@@ -3532,6 +3532,23 @@
         "hits_in_text": 1
       },
       "purpose": "The last call of the post-AA pass, 0x188730(scene): the scene colour is finished and the UI is not drawn yet. A callback recorded here runs on the render thread in this order."
+    },
+    {
+      "id": "OH-01",
+      "group": "overlay",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x2c7857",
+      "rva": "0x1a7857",
+      "length": 8,
+      "expected": "41 f6 86 7a 1d 00 00 01",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "f6 47 17 02 0f 84 ?? ?? ?? ?? 41 f6 86 7a 1d 00 00 01 74 38",
+        "site_offset": 10,
+        "hits_in_text": 1
+      },
+      "purpose": "One unit's HP bar and status icon over its head, in the overhead draw 0x2c7660. While the vanilla HUD is hidden the handler goes on at 0x2c78dc, where the game goes for a unit without them. Ends before The Insurgent's Vision's points 0x2c7892 and 0x2c78d5."
     }
   ]
 }

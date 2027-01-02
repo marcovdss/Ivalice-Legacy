@@ -14,7 +14,8 @@ enum piece : uint32_t {
     PIECE_LOGB = 4,
     PIECE_LOGA = 5,
     PIECE_CHAIN = 6,      // the native chain counter
-    PIECE_COUNT = 7,
+    PIECE_MINIMAP = 7,
+    PIECE_COUNT = 8,
 };
 
 // The overlay elements whose presentation hides a piece (the render thread stamps them).
@@ -52,6 +53,10 @@ constexpr uint32_t HUD_LOG_A = 0x1080;           // u64: the first combat-log wi
 constexpr uint64_t LOG_A_HANDLER = 0x2C0BE0;     // VA
 constexpr uint32_t UI_CHAIN = 0x57E0;            // the chain counter window, embedded at ui+0x57E0 (no pointer)
 constexpr uint64_t CHAIN_HANDLER = 0x3FAF10;     // VA
+constexpr uint64_t MINIMAP_PTR = 0x2B476B0;      // VA: u64, the small map's window, 0 while none
+constexpr uint64_t MINIMAP_HANDLER = 0x3C5910;   // VA
+constexpr uint64_t OVERHEAD_SITE = 0x2C7857;     // VA: OH-01, one unit's HP bar and status icon
+constexpr uint64_t OVERHEAD_NONE = 0x2C78DC;     // VA: where the game goes for a unit without them
 constexpr uint32_t WINDOW_FLAGS = 0x40;          // u32
 constexpr uint32_t FLAG_DRAWN = 0x001;           // NOTADDR
 constexpr uint32_t FLAG_DYING = 0x400;           // NOTADDR: being destroyed
@@ -65,7 +70,7 @@ constexpr uint32_t PIN_ROWS = 8;
 // ---- the rules (pure; tested directly) --------------------------------------------------------------------------------
 // May the window be in the never-draw set: its handler is the expected one and it is not being destroyed.
 bool may_hide(uint64_t handler, uint64_t expected, uint32_t flags);
-// The piece's never-draw mode (never_draw::MODE_*): OWN for LOGA, SUBTREE for every other piece.
+// The piece's never-draw mode (never_draw::MODE_*): OWN for LOGA and the minimap, else SUBTREE.
 uint32_t mode_of(uint32_t piece);
 // The field gate: no frontend, or only Player 1's own battle frontends.
 bool field_ui(uint32_t command_flag, uint32_t command_actor);
@@ -103,7 +108,7 @@ struct serve_state {
 uint32_t serve_step(serve_state& s, bool hud_up, uint64_t now, const uint64_t (&stamps)[ELEM_COUNT]);
 
 // ---- module -----------------------------------------------------------------------------------------------------------
-void attach(uintptr_t image_base);
+void attach(uintptr_t image_base);            // arms OH-01
 void set_forced(bool forced);                 // co-op thread: settings vanilla_hud == FORCED_OFF
 bool forced();
 void sample(uint64_t now_ms);                 // co-op thread: compare the HH-V rows (first call, then every recheck)
@@ -144,10 +149,12 @@ struct status_view {
     uint8_t unserved;                         // bit per element whose pieces are given back
     uint8_t reserved;
     int32_t pin_row;                          // the first HH-V row off (site index), -1 none
+    uint32_t overhead;                        // 1 while HP bars and status icons over heads are not drawn
 };
 status_view status();
 
 // ---- host tests ---------------------------------------------------------------------------------------------------------
+uint64_t test_overhead();   // VA where the game goes on, 0: its own code runs
 void test_reset();
 void test_set_image_base(uintptr_t image_base);
 void test_force_pins(int32_t state);

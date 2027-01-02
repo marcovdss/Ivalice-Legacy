@@ -113,6 +113,8 @@ constexpr uint16_t ESPER_FIRST = 27;                // 27..39; a summon replaces
 constexpr uint16_t ESPER_LAST = 39;
 
 constexpr bool is_regular(uint32_t member) { return member < REGULARS; }
+constexpr uint16_t REKS = 6;                        // the prologue's only character
+constexpr bool is_playable(uint32_t member) { return is_regular(member) || member == REKS; }
 constexpr bool is_esper(uint32_t member) { return member >= ESPER_FIRST && member <= ESPER_LAST; }
 // Regulars, story guests 6..14, the chocobo 26 and the Espers.
 constexpr bool is_named(uint32_t member) { return member <= 14 || (member >= 26 && member <= ESPER_LAST); }

@@ -376,6 +376,11 @@ class IdentityTest(DllCase):
         self.assertEqual(self.resolve(identity(0, 4, 1), (0, 3, 1, NONE), leader=0), [0, 3, 1])
         self.assertIsNone(self.resolve(identity(0, 5), (30, NONE, NONE, NONE)))
 
+    def test_the_prologue_gives_reks_to_player_1_alone(self):
+        self.assertEqual(self.resolve(identity(0, 5), (6, NONE, NONE, NONE), leader=6), [6, NONE, NONE])
+        self.assertEqual(self.resolve(identity(0, 5), (6, 8, 11, NONE), leader=6), [6, NONE, NONE], 'the soldiers stay guests')
+        self.assertEqual(self.resolve(identity(6, NONE), (0, NONE, NONE, NONE), leader=0), [0, NONE, NONE], 'and on to Vaan')
+
     def test_seats_out_of_session_get_no_character(self):
         id_ = identity(0, 5, NONE, in_session=0b011)
         self.assertEqual(self.resolve(id_, (0, 5, 1, 3), leader=0), [0, 5, NONE])

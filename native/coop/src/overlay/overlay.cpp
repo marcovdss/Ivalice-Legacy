@@ -704,7 +704,8 @@ void report(uint64_t now)
     const hide::status_view hs = hide::status();
     log::line e;
     e.s("overlay vanilla pieces: hidden ").x(hs.held).s(", wanted ").x(hs.wanted)
-        .s(" (party 1, help 2|4, target 8, log B 0x10, log A 0x20, chain 0x40); pins ")
+        .s(" (party 1, help 2|4, target 8, log B 0x10, log A 0x20, chain 0x40, minimap 0x80), over heads ")
+        .s(hs.overhead != 0 ? "hidden" : "drawn").s("; pins ")
         .s(hs.pins == 1 ? "ok" : (hs.pins == 2 ? "OFF" : "unknown")).s(", log box pin ")
         .s(hs.own == 1 ? "ok" : (hs.own == 2 ? "OFF" : "unknown"));
     log::post(log::INFO, e);
@@ -1088,7 +1089,7 @@ bool wipe_gate(const wipe_in& in)
 
 namespace {
 
-// Regulars in the current party's four slots and how many have fallen (KO or Stone), from their battle records. False on a
+// Player characters in the current party's four slots and how many have fallen (KO or Stone), from their battle records. False on a
 // failed read.
 bool party_down_count(uint8_t* regulars, uint8_t* down)
 {
@@ -1105,7 +1106,7 @@ bool party_down_count(uint8_t* regulars, uint8_t* down)
         if (!load_game(&m, reinterpret_cast<const void*>(layout + k * sizeof(m)), sizeof(m))) {
             return false;   // u16 reads: the layout is only 2-aligned
         }
-        if (m == gf::MEMBER_NONE || !gf::is_regular(m)) {
+        if (m == gf::MEMBER_NONE || !gf::is_playable(m)) {
             continue;
         }
         const uint64_t record = state + gf::MEMBER_RECORDS + uint64_t{m} * gf::MEMBER_RECORD_SIZE;

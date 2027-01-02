@@ -179,6 +179,7 @@ int32_t ILCT_HideMayHide(uint64_t handler, uint64_t expected, uint32_t flags)
 uint32_t ILCT_HideModeOf(uint32_t piece) { return hide::mode_of(piece); }
 void ILCT_HideForceNeverDraw(int32_t ready) { hide::test_force_never_draw(ready); }
 int32_t ILCT_HideFieldUi(uint32_t flag, uint32_t actor) { return hide::field_ui(flag, actor) ? 1 : 0; }
+uint64_t ILCT_HideOverhead(void) { return hide::test_overhead(); }
 void ILCT_HideReset(void) { hide::test_reset(); }
 void ILCT_HideSetBase(uint64_t base) { hide::test_set_image_base(static_cast<uintptr_t>(base)); }
 void ILCT_HideForcePins(int32_t s) { hide::test_force_pins(s); }
