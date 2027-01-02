@@ -13,11 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 LUA = ROOT / 'package/x64/scripts/IvaliceLegacy/coop'
 
 HARNESS = MENU_DOUBLE + r"""
-local S, C, V, B, ST, D, F, page, vision = ...
+local S, C, V, B, ST, D, F, page, vision, more = ...
 local calls = {}
 local mm = newMenu(calls)
 local P = page.create({modmenu = mm, store = ST, bridge = B, codec = C, views = V, flows = F, dialogs = D,
-                       statusview = S, vision = vision})
+                       statusview = S, vision = vision, world = more and more.world, settings = more and more.settings})
 assert(P.start())
 return P, calls, mm
 """
@@ -25,7 +25,7 @@ return P, calls, mm
 
 class PageEnv:
 
-    def __init__(self, seed=None, files=None, pre=None):
+    def __init__(self, seed=None, files=None, pre=None, more=None):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         if pre is not None:
             pre(self.lua)
@@ -67,7 +67,7 @@ class PageEnv:
         self.holder, vision = holder(self.vision_doc)
         run = self.lua.eval('function(src, ...) return assert(load(src, "@harness", "t", _ENV))(...) end')
         self.P, self.calls, self.menu = run(HARNESS, self.S, self.C, self.views, self.bridge, self.store, self.dialogs,
-                                            self.flows, self.page_mod, vision)
+                                            self.flows, self.page_mod, vision, self.lua.eval(more) if more else None)
 
     def lt(self, obj):
         if isinstance(obj, dict):

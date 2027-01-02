@@ -1233,7 +1233,7 @@ function M.create(deps)
     P.view = S.classify(bridge.status, P.native, C)
     store.flush(P.now)
     P.sinceRefresh = (P.sinceRefresh or M.REFRESH_EVERY) + 1
-    if P.sinceRefresh >= M.REFRESH_EVERY then P.readSettings() end
+    if P.sinceRefresh >= M.REFRESH_EVERY and not pcall(P.readSettings) then P.otherMods = {} end
     local v = P.view
     local fp = table.concat({tostring(v.kind), tostring(v.text), tostring(v.detail), tostring(v.advice),
                              tostring(F.player_count and F.player_count()), tostring(store.status_text()),

@@ -31,7 +31,7 @@ TREE = [
     ('online', 'submenu', [('onlineStatus', 'statusButton'), ('onlineAsks', 'statusButton'), ('onlineLetPlay', 'button'),
                            ('onlineLetAll', 'button'), ('onlineNo', 'button')] +
      [row for i in (1, 2, 3) for row in [(f'onlineFriend{i}', 'statusButton'), (f'onlineExtra{i}', 'toggle'), (f'onlineRemove{i}', 'statusButton')]] +
-     [('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'),
+     [('onlineTheirs', 'statusButton'), ('onlineOwn', 'statusButton'), ('onlineRoute', 'carousel'), ('onlineHost', 'button'), ('onlineConnect', 'button'),
       ('onlineStop', 'button'), ('onlineLeave', 'button')]),
     ('players', 'submenu', [('opCancelPlayers', 'button'), player_page(1), player_page(2), player_page(3), player_page(4),
                             ('keyboardSeat', 'carousel')]),
@@ -42,7 +42,7 @@ TREE = [
     ('dev', 'submenu', [
         ('devCoop', 'submenu', [('coop', 'toggle'), ('townView', 'carousel'), ('waitPause', 'carousel'), ('guestPause', 'toggle'),
                                 ('killSwitch', 'statusButton'), ('opCancelDev', 'button'), ('keepRunning', 'toggle'), ('moduleOn', 'toggle')]),
-        ('devRules', 'submenu', [('jobGrowth', 'toggle'), ('classSkills', 'toggle'), ('allyAnswers', 'toggle'), ('foeVariation', 'toggle'),
+        ('devRules', 'submenu', [('rulesHost', 'statusButton'), ('jobGrowth', 'toggle'), ('classSkills', 'toggle'), ('allyAnswers', 'toggle'), ('foeVariation', 'toggle'),
                                  ('expShare', 'toggle'), ('statusResist', 'toggle')]),
         ('devScreen', 'submenu', [
             ('hudStatusIcons', 'carousel'),
@@ -185,7 +185,7 @@ class TreeTest(unittest.TestCase):
                       'Works solo and with co-op off too', 'Applies from the next launch.\n'):
             self.assertNotIn(wrong, everything, wrong)
         restart = [i for i, t in texts.items() if re.search(r'next launch|restart the game', t, re.I)]
-        self.assertEqual(restart, ['moduleOn'], 'only the start-with-the-game switch')
+        self.assertEqual(restart, ['onlineTheirs', 'onlineOwn', 'moduleOn'])
         self.assertIn('restart the game', texts['moduleOn'])
         self.assertIn('not when co-op is Off at start', texts['keepRunning'])
         self.assertIn('Windowed and borderless only', texts['keepRunning'])
@@ -991,6 +991,9 @@ class OnlinePageTest(unittest.TestCase):
 
     def setUp(self):
         self.env = PageEnv()
+        self.prepare()
+
+    def prepare(self):
         self.P, self.rows = self.env.P, self.env.menu.rows
         self.env.go_ready()
         self.sent, self.reads, self.result = [], 0, (True, None)
@@ -1136,6 +1139,70 @@ class OnlinePageTest(unittest.TestCase):
         self.assertEqual(self.show(state='JOINED', peers=[self.peer(0, 'Player One')]), ['onlineStatus', 'onlineLeave'])
         self.assertEqual(self.env.calls.status['onlineStatus'], 'Connected to Player One.')
         self.assertEqual(self.press('onlineLeave'), [('close',)])
+
+    def test_the_settings_of_the_hosts_mods(self):
+        self.env = PageEnv(more='''{settings = (function()
+          X = {names = {}, done = {}}
+          function X.differ() return X.names end
+          function X.planned() return X.plan end
+          function X.keeps() return X.own == true end
+          for name, plan in pairs({take = 'host', giveBack = 'own'}) do
+            X[name] = function() X.done[#X.done + 1] = name if X.fail then return false end X.plan = plan return true end
+          end
+          function X.cancel() X.done[#X.done + 1] = 'cancel' X.plan = nil return true end
+          return X
+        end)()}''')
+        self.prepare()
+        X, status = self.env.lua.globals().X, self.env.calls.status
+        joined = {'state': 'JOINED', 'peers': [self.peer(0, 'Player One')]}
+        self.assertEqual(self.show(**joined), ['onlineStatus', 'onlineLeave'], 'nothing differs')
+        X.names = self.env.lt(['Manifesto', 'Companions'])
+        self.assertEqual(self.show(**joined), ['onlineStatus', 'onlineTheirs', 'onlineLeave'])
+        self.assertEqual(status['onlineTheirs'], 'Manifesto, Companions')
+        self.press('onlineTheirs')
+        self.show(**joined)
+        self.assertEqual(status['onlineTheirs'], 'Press again to use them')
+        for _ in range(5):
+            self.show(**joined)
+        self.press('onlineTheirs')
+        self.assertEqual(len(X.done), 0, 'the first press runs out')
+        X.fail = True
+        self.press('onlineTheirs')
+        self.assertEqual(self.env.last_note(), 'The choice could not be saved.')
+        X.fail = False
+        self.press('onlineTheirs')
+        self.press('onlineTheirs')
+        self.show(**joined)
+        self.assertEqual(status['onlineTheirs'], 'Restart the game. Press to undo')
+        self.assertIn('onlineTheirs', self.show(), 'also after leaving')
+        self.press('onlineTheirs')
+        self.assertEqual(self.show(), ['onlineStatus', 'onlineRoute', 'onlineHost', 'onlineConnect'])
+        X.own = True
+        self.assertIn('onlineOwn', self.show())
+        self.press('onlineOwn')
+        self.press('onlineOwn')
+        self.assertEqual(list(X.done.values()), ['take', 'take', 'cancel', 'giveBack'])
+
+    def test_the_hosts_rules_show_during_a_visit(self):
+        self.env = PageEnv(more='''{world = {RULE = {jobGrowth = 1, foeVariation = 2, expShare = 3, statusResist = 4, classSkills = 5, allies = 6},
+                                            rule = function(slot) return HOST and HOST[slot] end}}''')
+        self.prepare()
+        ids = ['jobGrowth', 'classSkills', 'allyAnswers', 'foeVariation', 'expShare', 'statusResist']
+        def seen():
+            self.show()
+            return [(self.rows[i].value, self.rows[i].active) for i in ids]
+        own = seen()
+        self.assertEqual(own, [(1, True)] * 6)
+        self.env.lua.execute('HOST = {0, 0, 0, 0, 0, 0}')
+        self.assertEqual(seen(), [(0, False)] * 6)
+        self.assertIs(self.rows['rulesHost'].visible, True)
+        self.P.onChange('IvaliceLegacyCoop', 'jobGrowth', 0)
+        self.assertIn('The host decides this', self.env.last_note())
+        self.assertIs(self.env.store.state.play.jobGrowth, True, 'the own choice is not touched')
+        self.env.lua.execute('HOST = nil')
+        self.assertEqual((seen(), self.rows['rulesHost'].visible), (own, False))
+        self.P.onChange('IvaliceLegacyCoop', 'jobGrowth', 0)
+        self.assertIs(self.env.store.state.play.jobGrowth, False)
 
     def test_only_with_the_network_module(self):
         self.show()
