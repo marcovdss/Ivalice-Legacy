@@ -764,6 +764,8 @@ class TickEmulator(pe.Emulator):
             uc.reg_write(X.UC_X86_REG_RAX, self.clock)
         elif name == 'GetCurrentThreadId':  # the probe's per-thread region cache: one emulated thread
             uc.reg_write(X.UC_X86_REG_RAX, 0x1F1C)
+        elif name == 'VirtualQuery':  # a page that cache does not hold yet: unreadable
+            uc.reg_write(X.UC_X86_REG_RAX, 0)
         elif name in ('memcpy', 'memmove'):
             uc.mem_write(rcx, bytes(uc.mem_read(rdx, r8)))
             uc.reg_write(X.UC_X86_REG_RAX, rcx)

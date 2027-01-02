@@ -40,6 +40,7 @@ class ChoiceTest(unittest.TestCase):
         d.ILCT_MirrorHear.argtypes = [U64, U64]
         d.ILCT_ChoiceGrant.argtypes = [U64, ctypes.c_void_p, ctypes.c_void_p]
         d.ILCT_SheetsFollow.argtypes = [U64, ctypes.c_void_p, U64, ctypes.c_void_p]
+        d.ILCT_LookWords.restype = U64
         d.ILCT_MusicFollow.argtypes = [U64, ctypes.c_void_p, U64]
         self.host, self.friend, self.now, self.calls = World(d, foes=0), World(d, foes=0, seed=2), 1000, []
         self.set = ctypes.CFUNCTYPE(U64, U8, ctypes.c_void_p)(self.sets)
@@ -183,6 +184,25 @@ class ChoiceTest(unittest.TestCase):
         self.assertEqual(follow(), [], 'silence between two tracks')
         self.hear(6)
         self.assertEqual(follow(), [('fade_out', 80, 45, 0), ('free_later', 80, 45, 1)])
+
+
+    def test_the_hosts_rules_count_in_their_world_only(self):
+        words = (U32 * 2062).from_address(self.dll.ILCT_LookWords())
+        self.addCleanup(ctypes.memset, ctypes.addressof(words), 0, ctypes.sizeof(words))
+        wanted, here, told, table, job_growth = 1930, 1931, 1932, 1934, 1
+        words[wanted] = words[here] = 1
+        words[table], words[table + 63] = 1, 1251
+        self.hear()
+        self.dll.ILCT_RulesShow()
+        self.assertEqual((words[told], words[table + 64], words[table + 65], words[table + 127]), (1, 1, 0, 1251))
+        self.assertEqual([self.dll.ILCT_RuleOn(job_growth, own) for own in (0, 1)], [0, 1], 'in the own world')
+        words[0] = 1
+        self.assertEqual([self.dll.ILCT_RuleOn(job_growth, own) for own in (0, 1)], [0, 0])
+        self.assertEqual([self.dll.ILCT_RuleOn(2, own) for own in (0, 1)], [0, 1], 'the host told none')
+        words[table] = 1001
+        self.hear()
+        self.dll.ILCT_RulesShow()
+        self.assertEqual([self.dll.ILCT_RuleOn(job_growth, own) for own in (0, 1)], [1, 1])
 
 
 if __name__ == '__main__':

@@ -98,6 +98,23 @@ class ModListTest(ModFolders):
             ['Some files are not the same:', '  Ivalice Legacy'],
             ['Other settings:', f"  The Insurgent's Forge   {PAGE}386"]])
 
+    def test_mods_that_differ_by_their_settings_only_are_named(self):
+        self.dll.ILCT_OnlineModSettings.restype = ctypes.c_char_p
+        names = ['ForgeConfig.lua', 'QuickCastingConfig.lua', *[f'SettingsOfMod{k}.lua' for k in range(6)]]
+
+        def told(count: int) -> bytes:
+            mine, theirs = (self.read(self.folder(who, MODS, {f'{LUA}config/{n}': who for n in names[:count]})) for who in ('host', 'friend'))
+            self.assertEqual(self.compare(mine, theirs)[0], count)
+            return self.dll.ILCT_OnlineModSettings()
+        self.assertEqual(told(0), b'')
+        self.assertRegex(told(1), rb'^[A-Z][A-Za-z ]+\.$')
+        many = told(8)
+        self.assertRegex(many, rb'^[^,]+(, [^,]+)+ and \d more\.$')
+        self.assertLess(len(many), 72)
+        host = self.read(self.folder('host', MODS, {f'{LUA}config/{names[0]}': 'a'}))
+        self.compare(self.read(self.folder('other', {FORGE: MODS[FORGE]}, {f'{LUA}config/{names[0]}': 'b'})), host)
+        self.assertEqual(self.dll.ILCT_OnlineModSettings(), b'', 'a missing mod comes first')
+
     def test_damaged_lists(self):
         good = self.read(self.folder('host', MODS))
         self.assertEqual(self.compare(good, good)[0], 0)
