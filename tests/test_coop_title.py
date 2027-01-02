@@ -123,25 +123,35 @@ class TitleScreenTest(to.HookTest):
         self.step()
         self.assertEqual(self.d.ILCT_TitleWish(), 0)
 
-    def test_our_list_comes_back_from_the_load_page(self):
-        for still in (0, 20000):
-            with self.subTest(still):
-                self.title_up()
-                self.script_opens(1)
-                self.step()
-                self.step(act_pressed=1 << CONFIRM)
-                self.assertEqual(self.get(MENU, '<Q'), 0)
-                for _ in range(200):
-                    self.step(draw=False)
-                self.step(ms=16 + still, draw=False)
-                self.script_opens(1)
-                self.assertEqual(self.d.ILCT_TitleOpen(), 1)
-                for _ in range(5):
-                    self.step()
-                self.assertEqual(self.d.ILCT_TitleOpen(), 1)
-                self.put(LOGO, '<Q', 0)
-                self.put(MENU, '<Q', 0)
-                self.step()
+    def test_our_list_comes_back_from_every_page(self):
+        pages = (('New Game', 0, 0, 0, 0), ('Load Game', 1, 0, 1, 1), ('Host Game', 1, 1, 1, 1), ('Trial Mode', 2, 0, 5, 2))
+        for location in (12, 0):
+            for name, opens_on, down, result, again in pages:
+                for still in (0, 20000):
+                    with self.subTest(name, location=location, still=still):
+                        self.put(LOGO, '<Q', 0)
+                        self.put(MENU, '<Q', 0)
+                        self.step()
+                        self.put(LOCATION, '<I', location)
+                        self.title_up()
+                        self.script_opens(opens_on)
+                        self.step()
+                        for _ in range(down):
+                            self.step(act_pressed=1 << MENU_DOWN)
+                        self.step(act_pressed=1 << CONFIRM)
+                        self.assertEqual((self.get(RESULT, '<B'), self.get(MENU, '<Q')), (result, 0))
+                        for _ in range(2):
+                            for _ in range(200):
+                                self.step(draw=False)
+                            self.step(ms=16 + still, draw=False)
+                            self.script_opens(again)
+                            for _ in range(100):
+                                self.step()
+                            self.assertEqual((self.d.ILCT_TitleOpen(), self.get(RESULT, '<B')), (1, 2))
+                            self.step(act_pressed=1 << CONFIRM)
+                            self.assertEqual(self.get(RESULT, '<B'), result, 'the same row is chosen again')
+                        self.script_opens(again)
+                        self.step()
 
     def test_joining_keeps_our_list_open_until_it_is_stopped(self):
         self.title_up()
