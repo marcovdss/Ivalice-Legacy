@@ -6,6 +6,7 @@ import runtime_world
 import test_coop_class_skills_lua as allies
 import test_king_spoils as spoils
 import test_signature_skills as skills
+import test_status_resist as resist
 from test_signature_skills import LuaRuntime, prototype
 
 LUA = kings.LUA
@@ -19,6 +20,11 @@ VISIT = '''
     WORLDS = WORLDS + 1
     memory.u32[0xA00000], memory.u32[0xA00004] = on and 1 or 0, WORLDS
     runTicks()
+  end
+  -- The host's rules as the module writes them: nil takes them away.
+  function told(slot, value)
+    memory.u32[0xA00000 + 4 * 1932] = value and 1 or 0
+    memory.u32[0xA00000 + 4 * (1934 + 64 + slot - 1)] = value and 1 + 1000 * value or 0
   end
 '''
 
@@ -78,6 +84,26 @@ class ShareTest(unittest.TestCase):
         ''')
         self.assertEqual(got, (None, 1, WORDS, 0))
 
+    def test_the_hosts_rules_count_only_in_their_world(self):
+        got = self.lua.execute('''
+          setmetatable(U32, {__index = function() return 0 end})
+          words(0, 0) local unknown = W.tellRules({1})
+          SYMBOLS.ilc_world_share = 0xA00000 W.start() tick()
+          local unasked = W.tellRules({1})
+          U32[0xA00000 + 4 * 1930] = 1
+          local said = W.tellRules({0, 1.25, [64] = 10})
+          local function at(i) return U32[0xA00000 + 4 * i] end
+          local sent = table.concat({at(1931), at(1934), at(1935), at(1936), at(1997), at(1998)}, ' ')
+          for i = 0, 63 do U32[0xA00000 + 4 * (1998 + i)] = at(1934 + i) end
+          local early = W.rule(1)
+          words(1, 1) local untold = W.rule(1)
+          U32[0xA00000 + 4 * 1932] = 1
+          local there = {W.rule(1), W.rule(2), W.rule(64), W.rule(3)}
+          words(0, 1)
+          return unknown, unasked, said, sent, early, untold, there[1], there[2], there[3], there[4], W.rule(1)
+        ''')
+        self.assertEqual(got, (False, False, True, '1 1 1251 0 10001 0', None, None, 0, 1.25, 10, None, None))
+
 
 @unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
 class ProficiencyTest(unittest.TestCase):
@@ -128,6 +154,49 @@ class SkillTest(skills.SkillWorld):
         self.assertEqual((got[1], got[2] > 0), (0, True))
         self.assertNotEqual(got[0], 0)
         self.assertEqual(got[0], self.run_visit("hero(0, 2) sit() return bpack.section14[208].name"))
+
+
+    def test_class_skills_follow_the_host_and_come_back(self):
+        got = self.run_visit('''
+          hero(0, 4) sit()
+          local function seen() sit() return S.mode() .. S.chosen('allies') .. (bpack.section14[208].bytes[0x24] == quickening(208)[0x24] and '-' or '+') end
+          local own = bpack.section14[208].name
+          local out = {seen()}
+          away(true) told(5, 0) told(6, 0) out[2] = seen()
+          told(5, 1) out[3] = seen()
+          told(5, 0) away(false) out[4] = seen()
+          return table.concat(out, ' '), S.settings.enabled, S.settings.allies, bpack.section14[208].name == own
+        ''')
+        self.assertEqual(got[1:], (1, 1, True))
+        self.assertEqual(got[0], 'on1+ off0- on0+ on1+')
+
+
+@unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
+class ResistTest(unittest.TestCase):
+    def test_status_resistance_follows_the_host_and_comes_back(self):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        setup = resist.SETUP
+        resist.SETUP = f'sources["scripts/IvaliceLegacy/world_share.lua"] = [==[{SHARE}]==]\n' + setup
+        try:
+            resist.world(lua, settings={'enabled': 0})
+        finally:
+            resist.SETUP = setup
+        lua.execute('function runTicks() local t = ticks ticks = {} for _, fn in ipairs(t) do fn() end end' + VISIT + 'runTicks()')
+        lua.execute('''
+          local function second(address)
+            local boss = foe(address, 16500)
+            land(boss, 15) clear(boss, 15) runTicks()
+            land(boss, 15) return lit(boss, 15)
+          end
+          assert(S.mode() == 'off' and second(900), 'own choice')
+          away(true) told(4, 1) runTicks()
+          assert(S.mode() == 'live' and not second(901), 'as the host plays')
+          told(4, 0) runTicks()
+          assert(S.mode() == 'off' and second(902))
+          told(4, 1) away(false) runTicks()
+          assert(S.mode() == 'off' and second(901), 'own choice again')
+          assert(#saved == 0 and S.settings.enabled == 0, 'nothing is saved')
+        ''')
 
 
 @unittest.skipIf(LuaRuntime is None, 'requires Lupa Lua5.5')
