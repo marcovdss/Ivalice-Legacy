@@ -17,6 +17,3 @@ package/x64/scripts/config/IvaliceLegacy/icons/
 *.bdpk
 package/x64/scripts/config/IvaliceLegacy/backdrops/
 
-# The title picture is packaged locally, never published.
-*.ilta
-package/x64/scripts/config/IvaliceLegacy/title/
