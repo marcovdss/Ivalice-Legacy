@@ -1054,6 +1054,7 @@ void ILCT_FriendsClear(void) { online::friends_clear(); }
 void ILCT_FriendIn(uint32_t peer) { online::friend_in(peer); }
 void ILCT_FriendAway(uint32_t peer) { online::friend_away(peer); }
 void ILCT_FriendMay(uint32_t peer, uint32_t talk) { online::friend_may(peer, talk != 0); }
+uint32_t ILCT_WhoDecides(uint32_t peer, uint32_t member) { return online::who_decides(peer, static_cast<uint16_t>(member)); }
 int32_t ILCT_FriendWish(uint32_t peer, const uint8_t* bytes, uint32_t len, uint32_t visit, uint64_t now)
 {
     online::record r;

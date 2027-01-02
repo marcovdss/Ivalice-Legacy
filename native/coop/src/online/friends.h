@@ -27,7 +27,8 @@ void friend_out(uint32_t peer);
 void friend_may(uint32_t peer, bool talk);  // else chests only
 // `late_ms`: how old the record was when it came. `rate`: game steps per frame.
 void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t late_ms, uint32_t rate, uint64_t now);
-// Their own character's gear, and with the second right everybody's.
+// Their own character, and with the second right also those nobody else plays.
+uint8_t who_decides(uint32_t peer, uint16_t member);
 void friend_dresses(uint32_t peer, const gear_record& r);
 // The same rights.
 void friend_buys(uint32_t peer, const licences_record& r);

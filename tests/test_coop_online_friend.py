@@ -335,6 +335,17 @@ class HostTest(online.OnlineCase):
             host.do('command', 'RIGHTS', peer=peer, rights=rights)
             self.until(host, [(net, told)], lambda: host.do('call', 'ILCT_TalkingSeats') == talking)
 
+    def test_nobody_changes_a_character_somebody_else_plays(self):
+        host, told = self.playing(), {}
+        net = self.raw()
+        self.until(host, [(net, told)], lambda: told.get('seat', (0, 0))[1] != 0xFFFF and 'visit' in told)
+        peer, own = host.status()['peers'][0]['peer'], told['seat'][1]
+        hosts, nobodys = (m for m in (0, 2, 3) if m != own)
+        for rights, allowed in ((3, {own, nobodys}), (1, {own})):
+            host.do('command', 'RIGHTS', peer=peer, rights=rights)
+            self.until(host, [(net, told)], lambda: (host.do('call', 'ILCT_TalkingSeats') != 0) == (rights == 3))
+            self.assertEqual({m for m in (own, nobodys, hosts) if host.do('call', 'ILCT_WhoDecides', peer, m) == told['seat'][0]}, allowed)
+
     def test_seats_pads_and_leaving(self):
         host, first, second, third = self.playing(1), {}, {}, {}
         nets = [(self.raw('Party One'), first)]

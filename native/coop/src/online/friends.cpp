@@ -432,14 +432,16 @@ void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint32_t 
     }
 }
 
-// NO_SEAT: not theirs to decide, and they hear of it.
-static uint8_t who_decides(uint32_t peer, uint16_t member)
+// NO_SEAT: not theirs to decide, and they hear of it. The extra right leaves out whom somebody else plays.
+uint8_t who_decides(uint32_t peer, uint16_t member)
 {
     const one_friend* const f = find(peer);
     if (f == nullptr || f->seat == NO_SEAT) {
         return NO_SEAT;
     }
-    if (!f->away && (f->talks || (f->told && f->last.member == member))) {
+    const bool own = f->told && f->last.member == member;
+    const bool free = member >= ILC_CHARACTERS || (session::human_members() >> member & 1) == 0;
+    if (!f->away && (own || (f->talks && free))) {
         return f->seat;
     }
     refuse_wish(f->seat);

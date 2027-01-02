@@ -19,7 +19,8 @@ Steam or a local network ("Play over" on the page).
   write the same text.
 - **The host answers for each friend.** The question shows at the top of the screen while no menu is open: hold Right on
   the D-pad to let them in, or Left for no (Y and N on a keyboard). A friend who is let in this way plays a character.
-  Under Online the host can also let them talk to people, trade and open doors, or remove them again.
+  Under Online the host can also let them talk to people, trade, open doors and set up characters nobody is playing, or
+  remove them again. Gear, licences and gambits of a character somebody else plays stay that player's own.
 - **One story, one save.** Everyone plays in the host's game, with the host's party, foes, gear and bag. A friend cannot
   save there, and their own saves are never changed. Leaving brings them back to their own game.
 - **Different mods.** Once connected, both games compare the files that change how the game plays. When they differ, the
