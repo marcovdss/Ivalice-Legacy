@@ -18,6 +18,9 @@
 #include "online/lines.h"
 #include "online/leave.h"
 #include "online/member.h"
+#include "online/looks.h"
+#include "online/music.h"
+#include "online/sheets.h"
 #include "online/mirror.h"
 #include "online/marks.h"
 #include "online/mod_check.h"
@@ -890,10 +893,16 @@ void ILCT_SecondGear(uint64_t at, uint32_t kept)
 }
 
 void ILCT_MemberSkip(void) { online::member_skip(); }
-void ILCT_MemberFollow(uint64_t image, const online::member_calls* calls)
+// Returns the bytes of the last wish it told.
+uint32_t ILCT_MemberFollow(uint64_t image, const online::member_calls* calls, uint8_t* out)
 {
     session::game_reader r(static_cast<uintptr_t>(image));
-    online::member_follow(r, g_mirror_scene, *calls);
+    static uint32_t len;
+    static uint8_t* bytes;
+    len = 0;
+    bytes = out;
+    online::member_follow(r, g_mirror_scene, *calls, [](void*, const online::record& rec) { len = online::write_record(rec, bytes, online::RECORD_MAX); }, nullptr);
+    return len;
 }
 void ILCT_LinesShow(uint64_t image, online::post_fn post)
 {
@@ -941,6 +950,64 @@ void ILCT_GearGrant(uint64_t image, const online::gear_calls* calls)
     session::game_reader r(static_cast<uintptr_t>(image));
     online::gear_grant(r, *calls);
 }
+
+// A friend's bytes by the rights of that friend, or with peer 0 as a wish of seat 1 that passed them.
+int32_t ILCT_ChoiceWish(uint32_t peer, const uint8_t* bytes, uint32_t len)
+{
+    online::record r;
+    if (online::read_record(bytes, len, &r) != len) {
+        return 0;
+    }
+    if (r.kind == online::REC_SHEET) {
+        peer != 0 ? online::friend_sets_gambits(peer, r.sheet) : online::sheet_wished(1, r.sheet);
+    } else if (r.kind == online::REC_LICENCES) {
+        peer != 0 ? online::friend_buys(peer, r.licences) : online::licences_wished(1, r.licences);
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
+void ILCT_ChoiceGrant(uint64_t image, online::set_sheet_fn set, const online::licence_calls* calls)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::sheets_grant(r, set);
+    online::licences_grant(r, *calls);
+}
+
+void ILCT_ChoiceClear(void)
+{
+    online::sheets_clear();
+    online::licences_clear();
+    online::music_skip();
+}
+
+uint32_t ILCT_SheetsFollow(uint64_t image, online::set_sheet_fn set, uint64_t now, uint8_t* out)
+{
+    static uint32_t len;
+    static uint8_t* bytes;
+    len = 0;
+    bytes = out;
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::sheets_follow(r, g_mirror_scene, set, now, [](void*, const online::record& rec) { len = online::write_record(rec, bytes, online::RECORD_MAX); }, nullptr);
+    return len;
+}
+
+void ILCT_MusicFollow(uint64_t image, const online::music_calls* calls, uint64_t now)
+{
+    session::game_reader r(static_cast<uintptr_t>(image));
+    online::music_follow(r, g_mirror_scene, *calls, now);
+}
+
+// Out: LOOKS entries as a friend's scripts find them. Returns how many.
+uint32_t ILCT_LooksShow(void* out)
+{
+    online::looks_show(g_mirror_scene);
+    const volatile uint32_t* const words = online::visit_words();
+    memcpy(out, const_cast<const uint32_t*>(&words[online::WORD_LOOKS + online::LOOK_WORDS / 2]), online::LOOKS * sizeof(online::look_record));
+    return words[online::WORD_LOOKS_TOLD];
+}
+uint64_t ILCT_LookWords(void) { return reinterpret_cast<uint64_t>(online::visit_words()); }
 
 // 0 nothing, 1 it walks, 2 it is put there, 3 the player walks it and it is put there.
 uint32_t ILCT_MirrorWay(uint64_t actor)

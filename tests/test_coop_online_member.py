@@ -22,7 +22,8 @@ class MemberTest(unittest.TestCase):
     def setUp(self):
         self.dll = d = ctypes.WinDLL(str(coop_dll()))
         d.ILCT_MirrorHear.argtypes = [U64, U64]
-        d.ILCT_MemberFollow.argtypes = [U64, ctypes.c_void_p]
+        d.ILCT_MemberFollow.argtypes = [U64, ctypes.c_void_p, ctypes.c_void_p]
+        self.out = ctypes.create_string_buffer(1100)
         self.host, self.friend, self.now, self.calls = World(d, foes=0), World(d, foes=0, seed=2), 1000, []
         self.fns = Calls(Calls._fields_[0][1](self.level_up), Calls._fields_[1][1](lambda at, what: self.calls.append(('stats', self.level(at), what)) or 0))
         for w in (self.host, self.friend):
@@ -58,7 +59,7 @@ class MemberTest(unittest.TestCase):
         self.now += 300
         self.calls.clear()
         self.assertTrue(self.dll.ILCT_MirrorHear(self.host.image.base, self.now))
-        self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns))
+        self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns), self.out)
         for m in self.host.members:
             for at, n in BLOCKS:
                 mine, theirs = (ctypes.string_at(self.at(w, m) + at, n) for w in (self.friend, self.host))
@@ -76,9 +77,13 @@ class MemberTest(unittest.TestCase):
         self.grow(self.host, member, level=12, hp=345, exp=5100, licences=b'\x81\x06')
         self.assertEqual(self.step(), [('stats', 12, 0)], 'a licence')
         self.grow(self.friend, member, level=12, hp=345, exp=5100, licences=b'\x81\x0E')
-        for _ in range(39):
-            self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns))
-        self.assertIn(self.step(), ([], [('stats', 12, 0)]), 'a licence bought here goes back')
+        follow = lambda: self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns), self.out)
+        asked = self.out.raw[:n] if (n := follow()) else b''
+        self.assertEqual(asked, struct.pack('<BHH46s', 25, 48, member, b'\x00\x08'), 'the host is asked for what was bought here')
+        self.assertEqual([follow() for _ in range(80)], [0] * 80, 'once, and it stays')
+        self.assertEqual(ctypes.string_at(self.at(self.friend, member) + 0x194, 2), b'\x81\x0E')
+        self.grow(self.host, member, level=12, hp=345, exp=5101, licences=b'\x81\x06')
+        self.assertEqual(self.step(), [('stats', 12, 0)], 'the host said no: it goes back')
 
     def test_a_job_that_does_not_exist_never_comes_in(self):
         self.step()
@@ -87,7 +92,7 @@ class MemberTest(unittest.TestCase):
         self.host.image.put(self.at(self.host, member) + 0x1C3, bytes([0xC8, 5, 12]))
         self.now += 300
         self.assertTrue(self.dll.ILCT_MirrorHear(self.host.image.base, self.now))
-        self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns))
+        self.dll.ILCT_MemberFollow(self.friend.image.base, ctypes.byref(self.fns), self.out)
         self.assertEqual(ctypes.string_at(self.at(self.friend, member) + 0x1C2, 4), bytes([11, 2, 5, 0]))
 
 

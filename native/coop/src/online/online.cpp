@@ -19,6 +19,7 @@
 #include "online/hits.h"
 #include "online/lines.h"
 #include "online/leave.h"
+#include "online/looks.h"
 #include "online/net_module.h"
 #include "online/password_file.h"
 #include "online/mirror.h"
@@ -26,6 +27,7 @@
 #include "online/member.h"
 #include "online/mod_check.h"
 #include "online/moments.h"
+#include "online/music.h"
 #include "online/own.h"
 #include "online/pace.h"
 #include "online/page_world.h"
@@ -34,6 +36,7 @@
 #include "online/puppets.h"
 #include "online/quiet_areas.h"
 #include "online/save_lock.h"
+#include "online/sheets.h"
 #include "online/show.h"
 #include "online/still.h"
 #include "online/scene.h"
@@ -440,6 +443,11 @@ void close_session()
     own_clear();
     roster_clear();
     gear_clear();
+    sheets_clear();
+    licences_clear();
+    looks_want(false);
+    looks_skip();
+    music_skip();
     member_skip();
     bag_skip();
     mods_clear();
@@ -765,6 +773,10 @@ void on_friend_record(const iln_event& e, uint64_t now)
         friend_wishes(e.peer, r.wish, watch_visit(), one_way_ms(e.peer), now);
     } else if (whole && r.kind == REC_GEAR && e.stream == STREAM_WORLD) {
         friend_dresses(e.peer, r.gear);
+    } else if (whole && r.kind == REC_LICENCES && e.stream == STREAM_WORLD) {
+        friend_buys(e.peer, r.licences);
+    } else if (whole && r.kind == REC_SHEET && e.stream == STREAM_WORLD) {
+        friend_sets_gambits(e.peer, r.sheet);
     } else {
         remove_for_nonsense(e.peer);
     }
@@ -1198,8 +1210,11 @@ void tell_world(uint64_t now)
     }
     const bool watched = g_hosting && somebody && world_stands();
     listen(watched);
+    looks_want(watched);
     if (watched) {
         gear_grant(r, gear_calls_at(g_image));
+        sheets_grant(r, set_sheet_at(g_image));
+        licences_grant(r, licence_calls_at(g_image));
         party_wish_step(r, reinterpret_cast<set_party_fn>(SET_PARTY + g_image - session::facts::IMAGE_VA), now);
         watch_step(r, now, tell_friends, nullptr);
         send_outbox();
@@ -1405,7 +1420,7 @@ void show_world(uint64_t now)
                                     stands_with_host() && g_scene.still != STILL_NO, g_stands};
         const bool follow = foes_held();
         if (area_is_shown(r)) {
-            member_follow(r, g_scene, member_calls_at(g_image));
+            member_follow(r, g_scene, member_calls_at(g_image), tell_host, nullptr);
         }
         shown = mirror_step(r, g_scene, calls, now, follow, &g_mirrored);
         static uint64_t away_at = 0;
@@ -1437,7 +1452,10 @@ void show_world(uint64_t now)
                 tell_host(nullptr, ask);
             }
             gear_follow(r, g_scene, gear_calls_at(g_image), now, tell_host, nullptr);
+            sheets_follow(r, g_scene, set_sheet_at(g_image), now, tell_host, nullptr);
             bag_follow(r, g_scene, gear_calls_at(g_image).add, now);
+            looks_show(g_scene);
+            music_follow(r, g_scene, music_calls_at(g_image), now);
             show_step(r, g_scene, show_calls_at(g_image), now);
             lines_show(r, g_scene, post_at(g_image));
             marks_show(g_scene, now);
@@ -1448,6 +1466,9 @@ void show_world(uint64_t now)
         lines_skip(g_scene);
         marks_skip(g_scene);
         gear_skip();
+        sheets_skip();
+        looks_skip();
+        music_skip();
         member_skip();
         bag_skip();
     }

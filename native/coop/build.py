@@ -155,7 +155,7 @@ SOURCES += ['src/online/online.cpp', 'src/online/net_module.cpp', 'src/online/te
             'src/online/units_here.cpp', 'src/online/mirror.cpp', 'src/online/walk.cpp', 'src/online/puppets.cpp',
             'src/online/perform.cpp', 'src/online/friends.cpp', 'src/online/own.cpp', 'src/online/pace.cpp', 'src/online/vote.cpp', 'src/online/roster.cpp',
             'src/online/hits.cpp', 'src/online/show.cpp', 'src/online/visit.cpp', 'src/online/still.cpp',
-            'src/online/leave.cpp', 'src/online/gear.cpp', 'src/online/foes.cpp', 'src/online/chests.cpp', 'src/online/marks.cpp',
+            'src/online/leave.cpp', 'src/online/gear.cpp', 'src/online/sheets.cpp', 'src/online/looks.cpp', 'src/online/music.cpp', 'src/online/foes.cpp', 'src/online/chests.cpp', 'src/online/marks.cpp',
             'src/online/doors.cpp', 'src/online/traps.cpp', 'src/online/film.cpp',
             'src/online/join_prompt.cpp', 'src/overlay/join_scene.cpp',
             'src/online/member.cpp', 'src/online/bag.cpp', 'src/online/moments.cpp', 'src/online/area_start.cpp', 'src/online/lines.cpp', 'src/online/mod_list.cpp', 'src/online/mod_check.cpp']

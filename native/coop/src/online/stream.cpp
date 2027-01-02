@@ -112,6 +112,7 @@ void fields(C& c, unit_record& r)
     c(r.mist);
     c(r.level);
     c(r.cover);
+    c(r.affinity);
     c(r.timed);
     c(r.lasting);
     for (uint32_t i = 0; c.ok && i < STATUSES; ++i) {
@@ -163,6 +164,46 @@ void fields(C& c, member_record& r)
     c(r.bars);
     c(r.level);
     c.ok = c.ok && r.member < GEAR_MEMBERS && r.level >= 1 && r.level <= LEVEL_MOST;
+}
+
+template <typename C>
+void fields(C& c, licences_record& r)
+{
+    c(r.member);
+    for (uint8_t& v : r.bought) {
+        c(v);
+    }
+    c.ok = c.ok && r.member < GEAR_MEMBERS;
+}
+
+template <typename C>
+void fields(C& c, sheet_record& r)
+{
+    c(r.member);
+    c(r.page);
+    c(r.is);
+    c.ok = c.ok && r.member < GEAR_MEMBERS && r.page < SHEETS_EACH && r.is.slots <= SHEET_ROWS;
+}
+
+template <typename C>
+void fields(C& c, look_record& r)
+{
+    c(r.number);
+    c(r.effect);
+    for (uint16_t& v : r.size) {
+        c(v);
+    }
+    c(r.tint);
+    c(r.colour);
+    c(r.name);
+    c.ok = c.ok && r.name[LOOK_TEXT - 1] == 0 && r.effect <= LOOK_EFFECTS;
+}
+
+template <typename C>
+void fields(C& c, music_record& r)
+{
+    c(r.track);
+    c.ok = c.ok && r.track >= NO_MUSIC && r.track <= MUSIC_LAST;
 }
 
 template <typename C>
@@ -398,6 +439,14 @@ void body(C& c, record& r)
         return fields(c, r.leave);
     case REC_VOTE:
         return fields(c, r.vote);
+    case REC_LICENCES:
+        return fields(c, r.licences);
+    case REC_SHEET:
+        return fields(c, r.sheet);
+    case REC_LOOK:
+        return fields(c, r.look);
+    case REC_MUSIC:
+        return fields(c, r.music);
     case REC_GEAR:
         return fields(c, r.gear);
     case REC_MEMBER:
@@ -501,7 +550,7 @@ uint32_t sum_of(const unit_record& u)
 {
     uint32_t sum = mix(mix(mix(SUM_START, u.number), u.hp), u.hp_max);
     sum = mix(mix(mix(sum, static_cast<uint16_t>(u.mp)), static_cast<uint16_t>(u.mp_max)), static_cast<uint16_t>(u.mist));
-    return mix(mix(mix(mix(sum, u.level), u.cover), u.timed), u.lasting);
+    return mix(mix(mix(mix(mix(sum, u.level), u.cover), u.affinity), u.timed), u.lasting);
 }
 
 uint32_t sum_of(const party_record& p)

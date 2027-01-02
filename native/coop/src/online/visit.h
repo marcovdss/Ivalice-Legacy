@@ -77,7 +77,12 @@ bool visit_stands(uint32_t number);
 constexpr uint32_t WORD_SECOND_GEAR = 2;   // u64
 constexpr uint32_t WORD_GEAR_KEPT = 4;
 constexpr uint32_t WORD_OWN_WORLD = 5;
-constexpr uint32_t WORLD_WORDS = 6;
+constexpr uint32_t WORD_LOOKS_WANTED = 6;  // looks.h
+constexpr uint32_t WORD_LOOKS_HERE = 7;
+constexpr uint32_t WORD_LOOKS_TOLD = 8;
+constexpr uint32_t WORD_LOOKS = 10;        // two tables of look_record: here, told
+constexpr uint32_t LOOK_WORDS = 1920;
+constexpr uint32_t WORLD_WORDS = WORD_LOOKS + LOOK_WORDS;
 const volatile uint32_t* visit_words();
 uint32_t visit_worlds();   // counts every world that was put in place
 bool visit_away();

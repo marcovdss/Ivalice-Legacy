@@ -29,6 +29,9 @@ void friend_may(uint32_t peer, bool talk);  // else chests only
 void friend_steers(uint32_t peer, const steer_record& r, uint8_t visit, uint32_t late_ms, uint32_t rate, uint64_t now);
 // Their own character's gear, and with the second right everybody's.
 void friend_dresses(uint32_t peer, const gear_record& r);
+// The same rights.
+void friend_buys(uint32_t peer, const licences_record& r);
+void friend_sets_gambits(uint32_t peer, const sheet_record& r);
 void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint32_t late_ms, uint64_t now);
 // The friend's place counts: a character that does not get there on foot is put there. `at_once`: this world stood while they walked on.
 void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now, bool at_once);

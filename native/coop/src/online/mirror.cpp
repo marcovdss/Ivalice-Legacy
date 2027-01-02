@@ -225,6 +225,9 @@ void values(game_reader& r, twin& t, const scene_unit& u, uintptr_t battle, uint
     if (member_record_at(r, u.who.member) == 0) {
         keep(battle + sf::REC_LEVEL, now.level, want.level);   // a member's comes with MEMBER
     }
+    if (u.who.member == NO_MEMBER) {
+        keep(battle + sf::REC_WEAKNESS, now.affinity, want.affinity);
+    }
     keep(battle + sf::REC_HP_MAX, now.hp_max, want.hp_max);
     keep(battle + REC_MP_MAX, now.mp_max, want.mp_max);
     keep(battle + REC_MP, now.mp, want.mp);

@@ -165,6 +165,7 @@ bool scene_apply(scene& s, const record& r)
         memset(static_cast<void*>(s.units), 0, sizeof(s.units));
         memset(s.gear, 0, sizeof(s.gear));
         memset(static_cast<void*>(s.members), 0, sizeof(s.members));
+        memset(static_cast<void*>(s.sheets), 0, sizeof(s.sheets));
         s.bag.told = 0;
         s.chests_told = false;
         s.doors.told = false;
@@ -210,6 +211,21 @@ bool scene_apply(scene& s, const record& r)
         return true;
     case REC_MEMBER:
         s.members[r.member.member] = {++s.members_told, r.member};
+        return true;
+    case REC_SHEET:
+        s.sheets[r.sheet.member] = {++s.sheets_told, r.sheet.page, r.sheet.is};
+        return true;
+    case REC_LOOK:
+        u = find(s, r.look.number);
+        if (u == nullptr) {
+            return false;
+        }
+        u->look = r.look;
+        u->looks = true;
+        return true;
+    case REC_MUSIC:
+        s.music = r.music.track;
+        ++s.musics;
         return true;
     case REC_BAG:
         bag(s, r.bag);

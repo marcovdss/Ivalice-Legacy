@@ -9,9 +9,12 @@
 #include "online/gear.h"
 #include "online/hits.h"
 #include "online/lines.h"
+#include "online/looks.h"
 #include "online/marks.h"
 #include "online/member.h"
+#include "online/music.h"
 #include "online/scene.h"
+#include "online/sheets.h"
 #include "online/traps.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
@@ -46,6 +49,7 @@ struct told_unit {
     action_here act;
     bool acting;             // friends were told that it began
     bool goes;
+    look_record look;
 };
 
 struct watch {
@@ -56,6 +60,9 @@ struct watch {
     bool gear_told[GEAR_MEMBERS];
     uint16_t gear[GEAR_MEMBERS][GEAR_SLOTS];
     member_record members[GEAR_MEMBERS];   // level 0 = not told
+    bool sheet_told[GEAR_MEMBERS];
+    sheet_record sheets[GEAR_MEMBERS];
+    music_told music;
     bool bag_told;
     bag_block bag;
     bool chests_told;
@@ -390,6 +397,48 @@ void tell_members(game_reader& r, teller& t)
     }
 }
 
+void tell_sheets(game_reader& r, teller& t)
+{
+    for (const uint16_t member : g_watch.party.roster) {
+        record g = {};
+        if (member >= GEAR_MEMBERS || !sheet_here(r, member, &g.sheet)) {
+            continue;
+        }
+        if (!g_watch.sheet_told[member] || g_watch.sheets[member].is.slots != g.sheet.is.slots || !same_sheet(g_watch.sheets[member], g.sheet)) {
+            g.kind = REC_SHEET;
+            g_watch.sheet_told[member] = true;
+            g_watch.sheets[member] = g.sheet;
+            t.tell(t.self, g);
+        }
+    }
+}
+
+// Only of what stands in the friends' tables.
+void tell_looks(teller& t)
+{
+    static look_record here[LOOKS];
+    const uint32_t count = looks_here(here);
+    for (uint32_t i = 0; i < count; ++i) {
+        told_unit* const u = told(here[i].number);
+        here[i].name[LOOK_TEXT - 1] = 0;
+        if (u != nullptr && !u->party && here[i].effect <= LOOK_EFFECTS && memcmp(&u->look, &here[i], sizeof(u->look)) != 0) {
+            record l = {};
+            l.kind = REC_LOOK;
+            l.look = u->look = here[i];
+            t.tell(t.self, l);
+        }
+    }
+}
+
+void tell_music(game_reader& r, teller& t)
+{
+    record m = {};
+    m.kind = REC_MUSIC;
+    if (music_tell(r, g_watch.music, &m.music.track)) {
+        t.tell(t.self, m);
+    }
+}
+
 void tell_bag(game_reader& r, teller& t)
 {
     bag_block here;
@@ -468,6 +517,20 @@ void watch_gear_again(uint16_t member)
     }
 }
 
+void watch_member_again(uint16_t member)
+{
+    if (member < GEAR_MEMBERS) {
+        g_watch.members[member].level = 0;
+    }
+}
+
+void watch_sheet_again(uint16_t member)
+{
+    if (member < GEAR_MEMBERS) {
+        g_watch.sheet_told[member] = false;
+    }
+}
+
 uint32_t watch_left_out()
 {
     return g_watch.left_out;
@@ -536,12 +599,15 @@ void watch_step(game_reader& r, uint64_t now, tell_fn tell, void* self)
         tell_chests(r, t);
         tell_doors(r, t);
         tell_traps(r, t);
+        tell_music(r, t);
         // The layout names the members the scan introduces.
         if (tell_party(r, t, entered)) {
             tell_gear(r, t);
             tell_members(r, t);
+            tell_sheets(r, t);
             tell_bag(r, t);
             scan(r, t);
+            tell_looks(t);
         }
     } else if (now - g_watch.party_at >= WATCH_PLACES_MS) {
         g_watch.party_at = now;

@@ -21,6 +21,8 @@ struct scene_unit {
     uint32_t move_ms;
     act_record act;         // the last action
     uint32_t acts;          // another number for every action, 0 none yet
+    bool looks;             // `look` is valid
+    look_record look;
 };
 
 struct scene_gear {
@@ -31,6 +33,12 @@ struct scene_gear {
 struct scene_member {
     uint32_t told;          // another number for every MEMBER, 0 none yet
     member_record is;
+};
+
+struct scene_sheet {
+    uint32_t told;          // another number for every SHEET, 0 none yet
+    uint8_t page;
+    sheet is;
 };
 
 struct scene_bag {
@@ -85,6 +93,10 @@ struct scene {
     uint32_t gears;
     scene_member members[GEAR_MEMBERS];
     uint32_t members_told;
+    scene_sheet sheets[GEAR_MEMBERS];
+    uint32_t sheets_told;
+    uint32_t musics;        // another number for every MUSIC, 0 none yet
+    int16_t music;
     scene_bag bag;
     uint32_t bags_told;
     bool chests_told;

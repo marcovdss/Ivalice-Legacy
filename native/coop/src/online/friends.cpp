@@ -10,6 +10,8 @@
 #include "hud/snapshot_facts.h"
 #include "input/input_service.h"
 #include "online/gear.h"
+#include "online/member.h"
+#include "online/sheets.h"
 #include "online/unit_facts.h"
 #include "online/units_here.h"
 #include "online/watch.h"
@@ -430,17 +432,48 @@ void friend_wishes(uint32_t peer, const wish_record& r, uint8_t visit, uint32_t 
     }
 }
 
-void friend_dresses(uint32_t peer, const gear_record& r)
+// NO_SEAT: not theirs to decide, and they hear of it.
+static uint8_t who_decides(uint32_t peer, uint16_t member)
 {
     const one_friend* const f = find(peer);
-    if (f != nullptr && !f->away && f->seat != NO_SEAT && (f->talks || (f->told && f->last.member == r.member))) {
-        gear_wished(f->seat, r);
-        return;
+    if (f == nullptr || f->seat == NO_SEAT) {
+        return NO_SEAT;
     }
-    if (f != nullptr && f->seat != NO_SEAT) {
-        refuse_wish(f->seat);
+    if (!f->away && (f->talks || (f->told && f->last.member == member))) {
+        return f->seat;
     }
-    watch_gear_again(r.member);
+    refuse_wish(f->seat);
+    return NO_SEAT;
+}
+
+void friend_dresses(uint32_t peer, const gear_record& r)
+{
+    const uint8_t seat = who_decides(peer, r.member);
+    if (seat != NO_SEAT) {
+        gear_wished(seat, r);
+    } else {
+        watch_gear_again(r.member);
+    }
+}
+
+void friend_buys(uint32_t peer, const licences_record& r)
+{
+    const uint8_t seat = who_decides(peer, r.member);
+    if (seat != NO_SEAT) {
+        licences_wished(seat, r);
+    } else {
+        watch_member_again(r.member);
+    }
+}
+
+void friend_sets_gambits(uint32_t peer, const sheet_record& r)
+{
+    const uint8_t seat = who_decides(peer, r.member);
+    if (seat != NO_SEAT) {
+        sheet_wished(seat, r);
+    } else {
+        watch_sheet_again(r.member);
+    }
 }
 
 void friends_catch_up(session::game_reader& r, place_fn put, uint64_t now, bool at_once)

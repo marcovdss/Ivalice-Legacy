@@ -32,5 +32,7 @@ bool watch_area(uint32_t* location, uint32_t* world);
 uint8_t watch_visit();
 // Friends hear once more what this member wears.
 void watch_gear_again(uint16_t member);
+void watch_member_again(uint16_t member);
+void watch_sheet_again(uint16_t member);
 
 }

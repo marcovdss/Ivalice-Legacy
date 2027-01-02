@@ -33,6 +33,10 @@ enum record_kind : uint8_t {
     REC_TRAPS = 22,
     REC_FILM = 23,      // the host watches one
     REC_VOTE = 24,      // on the speed
+    REC_LICENCES = 25,  // from a friend: what they bought
+    REC_SHEET = 26,     // from a friend too: what they chose
+    REC_LOOK = 27,
+    REC_MUSIC = 28,
 };
 
 enum stream_number : uint32_t { STREAM_WORLD = 0, STREAM_MOVE = 1, STREAM_IMAGE = 2, STREAM_MODS = 3 };   // world_image.h, mod_list.h
@@ -102,6 +106,7 @@ struct unit_record {
     int16_t mist;
     uint8_t level;
     uint8_t cover;                // why nobody sees this foe yet, foe_facts.h
+    uint32_t affinity;            // of a foe, one byte each: weak, absorbs, half, immune
     uint32_t timed;
     uint32_t lasting;
     uint32_t left_ms[STATUSES];   // travels for the bits of `timed` only
@@ -134,6 +139,49 @@ struct member_record {
     uint8_t reserved;
 };
 static_assert(sizeof(member_record) == 84);
+
+struct licences_record {
+    uint16_t member;
+    uint8_t bought[LICENCE_BYTES];
+};
+
+constexpr uint32_t SHEET_ROWS = 12;
+constexpr uint32_t SHEETS_EACH = 3;
+
+// The gambits a member uses, as the game keeps them.
+struct sheet {
+    uint16_t rows[SHEET_ROWS][2];   // target, action, 0xFFFF none
+    uint16_t on;                    // one bit a row
+    uint16_t slots;
+};
+static_assert(sizeof(sheet) == 0x34);
+
+struct sheet_record {
+    uint16_t member;
+    uint8_t page;
+    sheet is;
+};
+
+constexpr uint32_t LOOK_TEXT = 40;
+constexpr uint16_t LOOK_EFFECTS = 10000;
+
+// What the scripts of the host's game made of a foe. Their own shared table has the same fields.
+struct look_record {
+    uint32_t number;
+    uint16_t effect;        // 1 + the effect it wears, 0 none
+    uint16_t size[3];
+    uint32_t tint;          // of the effect, 0 none
+    uint32_t colour;        // of the body, 0x80 in each byte is its own
+    uint8_t name[LOOK_TEXT];   // as the game writes it, when a script gave it one; zeros fill it up
+};
+static_assert(sizeof(look_record) == 60);
+
+constexpr int16_t NO_MUSIC = -1;
+constexpr int16_t MUSIC_LAST = 255;
+
+struct music_record {
+    int16_t track;
+};
 
 struct bag_entry {
     uint16_t id;            // the game's content id
@@ -366,6 +414,10 @@ struct record {
         traps_record traps;
         film_record film;
         vote_record vote;
+        licences_record licences;
+        sheet_record sheet;
+        look_record look;
+        music_record music;
     };
 };
 

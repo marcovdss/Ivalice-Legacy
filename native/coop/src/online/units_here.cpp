@@ -210,10 +210,12 @@ uintptr_t outcome_of(game_reader& r, uintptr_t actor, uintptr_t target)
 bool read_values(game_reader& r, uintptr_t battle, uint32_t scale, unit_record* out)
 {
     int32_t left[STATUSES];
+    uint8_t foe = 0;
     if (!r.u32(battle + sf::REC_HP, &out->hp) || !r.u32(battle + sf::REC_HP_MAX, &out->hp_max) ||
         !r.u16(battle + REC_MP, reinterpret_cast<uint16_t*>(&out->mp)) || !r.u16(battle + REC_MP_MAX, reinterpret_cast<uint16_t*>(&out->mp_max)) ||
         !r.u16(battle + REC_MIST, reinterpret_cast<uint16_t*>(&out->mist)) || !r.u32(battle + sf::REC_STATUS_TIMED, &out->timed) ||
-        !r.u8(battle + sf::REC_LEVEL, &out->level) || !r.u32(battle + sf::REC_STATUS_LASTING, &out->lasting) || !r.read(battle + sf::REC_DURATIONS, left, sizeof(left))) {
+        !r.u8(battle + sf::REC_LEVEL, &out->level) || !r.u32(battle + sf::REC_STATUS_LASTING, &out->lasting) || !r.read(battle + sf::REC_DURATIONS, left, sizeof(left)) ||
+        !r.u8(battle + foe_facts::REC_IS_FOE, &foe) || (foe != 0 && !r.u32(battle + sf::REC_WEAKNESS, &out->affinity))) {
         return false;
     }
     for (uint32_t i = 0; i < STATUSES; ++i) {

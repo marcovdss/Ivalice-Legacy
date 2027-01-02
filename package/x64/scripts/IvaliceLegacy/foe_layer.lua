@@ -516,6 +516,7 @@ function L.schedule()
 end
 
 function L.onSpawn(foe, reason)
+  if L.world and L.world.away() then return end   -- the host's game decides what its foes are
   if reason == L.foes.RESPAWN then
     if L.kinds and L.kinds[foe.unit.name] == 'common' and L.crown.crownedByDynamic(foe) then
       L.keepLevel(foe.lifeId)
@@ -593,6 +594,17 @@ function L.startSpoils(foes)
   return true
 end
 
+-- Online, the foes of a host look the same in a friend's game.
+function L.startLooks(foes)
+  local world = L.moduleLoader('world_share')
+  local looks = L.moduleLoader('foe_looks')
+  L.looks = looks.new({memory = memory, world = world, foes = foes, after = event.executeAfterMs, log = log,
+                       listed = function(name) return L.kinds ~= nil and L.kinds[name] ~= nil end})
+  L.world = world
+  world.start()
+  L.looks.start()
+end
+
 function L.begin(foes)
   L.foes = foes
   L.crown = L.moduleLoader('foe_crown')
@@ -608,6 +620,8 @@ function L.begin(foes)
   if not L.claimAt then log('no user data block: foes are claimed by life id only') end
   foes.onSpawn(L.onSpawn)
   L.startSpoils(foes)
+  local looks, why = pcall(L.startLooks, foes)
+  if not looks then log('foes are not shared online (' .. tostring(why) .. ')') end
   if event.registerEventAsync then
     event.registerEventAsync('onMapJump', function(location)
       L.refreshDynamic()

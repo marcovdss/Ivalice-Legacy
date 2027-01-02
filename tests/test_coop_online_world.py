@@ -19,6 +19,7 @@ import test_coop_online as online
 AREA, UNIT_IN, UNIT_OUT, MOVE, UNIT, PARTY, CHECK, ACT, SEAT, STEER, WISH, REFUSED, HIT = range(1, 14)
 MARKS = 30
 DOORS, TRAPS, FILM = 21, 22, 23
+LICENCES, SHEET, LOOK, MUSIC = range(25, 29)
 
 
 def rec(kind: int, form: str, *values) -> bytes:
@@ -31,7 +32,7 @@ def move(count: int, visit: int = 1, ms: int = 5, at: float = 1.0) -> bytes:
 
 
 def unit(number: int, timed: int = 0, *left: int) -> bytes:
-    return rec(UNIT, 'III3h2B2I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, 3, timed, 5, *left)
+    return rec(UNIT, 'III3h2B3I' + 'I' * len(left), number, 90, 100, -1, 40, 7, 12, 3, 0x08000201, timed, 5, *left)
 
 
 GOOD = {
@@ -55,6 +56,11 @@ GOOD = {
     'refused': rec(REFUSED, ''),
     'marks': rec(MARKS, '3BI8BH2BIBH', 1, 1, 1, 0x10400002, 1, 9, 20, 2, 4, 255, 15, 7, 5, 4, 9, 0x10400001, 12, 300),
     'film': rec(FILM, 'BB', 32, 1),
+    'licences': rec(LICENCES, 'H46s', 5, b'\x01' * 46),
+    'gambits': rec(SHEET, 'HB26H', 5, 2, *[0x6001, 0x21] * 12, 0xFFF, 12),
+    'look': rec(LOOK, 'I4H2I40s', 0x10400001, 9, 130, 130, 130, 0x80FF8080, 0x80808080, b'Pyro Wolf'),
+    'music': rec(MUSIC, 'h', 74),
+    'no music': rec(MUSIC, 'h', -1),
     'traps': rec(TRAPS, 'I', 0x80000005),
     'doors': rec(DOORS, 'HHBB HB2I HB HB HB4f HBI', 80, 250, 1, 5, 35, 0, 3, 1, 0x62, 0x33, 0x100, 2, 0x30B, 0x81, 0, 60, 1, 0, 0x405, 0, 1 << 31),
 }
