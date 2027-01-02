@@ -37,5 +37,7 @@ void foes_free(bool scene);
 // The area changes its scripts ask for happen: an area this player is only passing through may open with a scene.
 void exits_free(bool on);
 bool exits_are_free();
+// Any thread: rises on every tick this game would have opened its own Game Over while the world is held.
+uint32_t game_overs_held();
 
 }

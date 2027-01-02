@@ -1,4 +1,4 @@
-"""The world hold (WH-01..WH-17): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
+"""The world hold (WH-01..WH-19): a friend's game decides nothing by itself, its orders and walking go on, and released it is the game."""
 from __future__ import annotations
 
 import ctypes
@@ -203,6 +203,31 @@ class WorldHoldTest(unittest.TestCase):
                 with self.subTest(row, when=before):
                     out = self.play(at, (at, at + 5))
                     self.assertEqual((out['exit'], out['calls'], out['changed']), (at + 5, [callee], set()))
+
+    def test_no_game_over_of_its_own(self):
+        """The Game Over asked for on every tick, and the one an open menu turns into. The choice of another member is the game's."""
+        self.install()
+        screen, behind, game_over, another = 0x35C7B0, 0x27EFA0, 0x0B, 0x18
+        for held in (True, False):
+            self.emulator(held)
+            for at, number, left_out in ((screen, game_over, True), (screen, another, False), (behind, 3, True)):
+                with self.subTest(held=held, at=hex(at), screen=number):
+                    out = self.play(at, (at, at + 5), (0x305CB4, 0x305CB5), RCX=number, RDX=1)
+                    if held and left_out:
+                        self.assertEqual((out['exit'], out['gpr']['RSP'], out['calls'], out['changed']), (BACK, STACK_AT + 8, [], set()))
+                        self.assertEqual({n: out['gpr'][n] for n in KEPT}, {n: self.given[n] for n in KEPT})
+                    else:
+                        self.assertTrue(at + 5 <= out['exit'] < at + 16, hex(out['exit']))
+                        self.assertEqual(out['changed'], set())
+
+    def test_without_the_game_over_rows_a_friend_still_gets_in(self):
+        for row in ('WH-18', 'WH-19'):
+            with self.subTest(row):
+                self.twin.reset()
+                self.twin.poke(pe.TWIN_BASE + self.twin.rows[self.twin.index[row]]['rva'], b'\xE9\x01\x02\x03\x00')
+                self.install()
+                self.assertEqual((self.d.ILCT_OnlineHoldWorld(), self.d.ILCT_OnlineWorldHeld()), (1, 1))
+                self.d.ILCT_OnlineReleaseWorld()
 
     def test_a_spawner_lets_nobody_in(self):
         """All of 0x2697A0: what its script did before ends either way, only the start of the entry function is left out."""

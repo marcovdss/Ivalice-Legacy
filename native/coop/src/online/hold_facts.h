@@ -36,6 +36,10 @@ constexpr uint32_t TITLE = 12;                 // the location of the title; 0 m
 constexpr uintptr_t CHEST_CALL = 0x354454;     // VA: 0x267CB0(row) -> 1 the chest stands. rbp = its script.
 constexpr uintptr_t ENTER = 0x2697A0;          // VA: (thread) every spawner's script calls it once it has decided to let its foe in
 
+constexpr uintptr_t SYSTEM_SCREEN = 0x35C7B0;  // VA: (screen, u32) asked for on every tick while it is due
+constexpr uint32_t GAME_OVER = 0x0B;           // 0x18 is the choice of another party member
+constexpr uintptr_t GAME_OVER_BEHIND_MENU = 0x27EFA0;   // VA: () the party fell behind an open menu: the menu becomes the Game Over
+
 // Where 0x3DBB60 returns to when the leader comes near, touches or enters something, or leaves it.
 constexpr uintptr_t LEADER_EVENTS[] = {
     0x25B3C8, 0x25BD6A, 0x25C4F9, 0x25C5BE, 0x25C66E, 0x25C7EC, 0x25D00A, 0x25D0BA, 0x25D187, 0x25D2E5, 0x25D3A0,   // VA

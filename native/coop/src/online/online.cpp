@@ -1785,9 +1785,25 @@ void log_foes(const picture& p, uint64_t now)
 
 }
 
+// Once for every world this player stands in.
+void log_game_over()
+{
+    static uint32_t seen = 0;
+    static uint32_t world = 0;
+    const uint32_t held = game_overs_held();
+    const uint32_t now_in = visit_worlds();
+    if (held != seen && now_in != world) {
+        world = now_in;
+        log::line l;
+        log::post(log::INFO, l.s("online: the party is down, and this game's own Game Over is held back"));
+    }
+    seen = held;
+}
+
 void log_changes()
 {
     log_moments();
+    log_game_over();
     static const char* const STATES[] = {"off", "opening", "hosting", "finding", "checking the password", "asking", "joined"};
     static uint32_t notice = 0;
     static uint8_t state = 0;

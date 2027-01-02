@@ -23,6 +23,7 @@ Steam or a local network ("Play over" on the page).
   remove them again. Gear, licences and gambits of a character somebody else plays stay that player's own.
 - **One story, one save.** Everyone plays in the host's game, with the host's party, foes, gear and bag. A friend cannot
   save there, and their own saves are never changed. Leaving brings them back to their own game.
+- **Defeat.** When the whole party falls, a friend sees no Game Over. They stay there until the host goes on.
 - **Different mods.** Once connected, both games compare the files that change how the game plays. When they differ, the
   battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod and where to get it. Nobody is
   refused and nothing is downloaded.

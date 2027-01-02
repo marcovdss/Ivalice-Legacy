@@ -39,6 +39,7 @@ foe_watcher g_foes = nullptr;
 chest_taker g_chests = nullptr;
 volatile uint32_t g_scene_runs = 0;
 volatile uint32_t g_exits = 0;
+volatile uint32_t g_game_overs = 0;
 
 uintptr_t at(uintptr_t va)
 {
@@ -188,6 +189,17 @@ int32_t no_area_change(ctx* c, uint32_t epoch)
     return goes ? static_cast<int32_t>(patch::RUN_ORIGINAL) : answer<1>(c, epoch);
 }
 
+// Nothing is set yet at this point: no flag, no pause, no menu request.
+template <bool AnyScreen>
+int32_t no_game_over(ctx* c, uint32_t epoch)
+{
+    if (!held() || (!AnyScreen && static_cast<uint32_t>(c->rcx) != hf::GAME_OVER)) {
+        return patch::RUN_ORIGINAL;
+    }
+    __atomic_add_fetch(&g_game_overs, 1u, __ATOMIC_RELAXED);
+    return answer<0>(c, epoch);
+}
+
 struct hold_row {
     uint32_t row;
     uintptr_t va;
@@ -212,9 +224,12 @@ constexpr hold_row ROWS[] = {
     {find_row("WH-15"), hf::AREA_CHANGE, false, no_area_change},
 };
 
-// Not among ROWS: without them a friend still gets in and sees foes or chests of their own.
+// Not in ROWS: without these a friend still gets in, with foes, chests or a Game Over of their own.
 constexpr hold_row ENTRY = {find_row("WH-16"), hf::ENTER, false, no_entry};
 constexpr hold_row CHEST = {find_row("WH-17"), hf::CHEST_CALL, true, no_chest_roll};
+constexpr hold_row SCREEN = {find_row("WH-18"), hf::SYSTEM_SCREEN, false, no_game_over<false>};
+constexpr hold_row BEHIND_MENU = {find_row("WH-19"), hf::GAME_OVER_BEHIND_MENU, false, no_game_over<true>};
+constexpr const hold_row* ALONE[] = {&ENTRY, &CHEST, &SCREEN, &BEHIND_MENU};
 
 constexpr bool fits(const hold_row& r)
 {
@@ -230,9 +245,14 @@ constexpr bool all_fit()
             return false;
         }
     }
-    return fits(ENTRY) && fits(CHEST);
+    for (const hold_row* r : ALONE) {
+        if (!fits(*r)) {
+            return false;
+        }
+    }
+    return true;
 }
-static_assert(all_fit(), "WH-01 to WH-05 and WH-12 to WH-16 are optional CORE MinHook rows, the others optional CORE call rows");
+static_assert(all_fit(), "WH-01 to WH-05, WH-12 to WH-16, WH-18 and WH-19 are optional CORE MinHook rows, the others optional CORE call rows");
 
 void prepare(const hold_row& r)
 {
@@ -269,8 +289,9 @@ void world_hold_attach(uintptr_t image_base)
     for (const hold_row& r : ROWS) {
         prepare(r);
     }
-    prepare(ENTRY);
-    prepare(CHEST);
+    for (const hold_row* r : ALONE) {
+        prepare(*r);
+    }
 }
 
 bool hold_world()
@@ -282,8 +303,9 @@ bool hold_world()
     for (const hold_row& r : ROWS) {
         patch::set_site_armed(r.row, true);
     }
-    patch::set_site_armed(ENTRY.row, true);
-    patch::set_site_armed(CHEST.row, true);
+    for (const hold_row* r : ALONE) {
+        patch::set_site_armed(r->row, true);
+    }
     if (!all_open()) {
         release_world();
         return false;
@@ -296,8 +318,9 @@ void release_world()
     for (const hold_row& r : ROWS) {
         patch::set_site_armed(r.row, false);
     }
-    patch::set_site_armed(ENTRY.row, false);
-    patch::set_site_armed(CHEST.row, false);
+    for (const hold_row* r : ALONE) {
+        patch::set_site_armed(r->row, false);
+    }
     exits_free(false);
     __atomic_store_n(&g_held, 0u, __ATOMIC_RELEASE);
 }
@@ -321,6 +344,8 @@ void exits_free(bool on)
 {
     __atomic_store_n(&g_exits, on ? 1u : 0u, __ATOMIC_RELEASE);
 }
+
+uint32_t game_overs_held() { return __atomic_load_n(&g_game_overs, __ATOMIC_RELAXED); }
 
 bool exits_are_free() { return __atomic_load_n(&g_exits, __ATOMIC_ACQUIRE) != 0; }
 

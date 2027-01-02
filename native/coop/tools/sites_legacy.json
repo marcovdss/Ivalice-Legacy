@@ -3549,6 +3549,40 @@
         "hits_in_text": 1
       },
       "purpose": "One unit's HP bar and status icon over its head, in the overhead draw 0x2c7660. While the vanilla HUD is hidden the handler goes on at 0x2c78dc, where the game goes for a unit without them. Ends before The Insurgent's Vision's points 0x2c7892 and 0x2c78d5."
+    },
+    {
+      "id": "WH-18",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x35c7b0",
+      "rva": "0x23c7b0",
+      "length": 5,
+      "expected": "48 89 5c 24 08",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 89 5c 24 08 57 48 83 ec 20 f7 05 ?? ?? ?? ?? 00 01 00 00",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "A system screen is asked for at 0x35c7b0 (ecx = screen): 0xb is the Game Over, 0x18 the choice of another party member. 0x234590 asks for 0xb on every tick while nobody of the party stands, and the script command callgameover asks too. While the world hold is on, 0xb returns before any flag, pause or menu request is set."
+    },
+    {
+      "id": "WH-19",
+      "group": "online",
+      "kind": "detour",
+      "legacy": "port",
+      "va": "0x27efa0",
+      "rva": "0x15efa0",
+      "length": 9,
+      "expected": "48 83 ec 28 b9 03 00 00 00",
+      "rip_relative_in_displaced": false,
+      "signature": {
+        "pattern": "48 83 ec 28 b9 03 00 00 00 e8 ?? ?? ?? ?? 85 c0",
+        "site_offset": 0,
+        "hits_in_text": 1
+      },
+      "purpose": "An open menu turns into the Game Over at 0x27efa0 when the party falls behind it; 0x254e50 asks for it on every frame of the menu loop and does not go through the test of WH-18. While the world hold is on, the menu stays."
     }
   ]
 }
