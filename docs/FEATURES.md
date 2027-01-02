@@ -972,7 +972,9 @@ To continue a very early Legacy game saved as `FFXII_###`, copy its `FFXII_###` 
 to `LEGCY_###` in the same save folder.
 
 **Settings of other mods.** Other mods keep your own settings, except where Legacy needs its own: Stat Lores, Dynamic
-Bosses and Orderkeeper. The [install guide](INSTALL.md#optional-mods) lists the options that fit Legacy.
+Bosses and Orderkeeper. The [install guide](INSTALL.md#optional-mods) lists the options that fit Legacy. Online, a friend
+can use the host's settings of Bountiful Bundle, Manifesto and Companions and go back to their own later. Both need a
+restart of the game, see [Co-op](CO-OP.md#playing-online).
 
 **Settings warning.** Mod Config > Ivalice Legacy shows a warning row while another mod's option breaks co-op: Vision's No
 Combat Log removes the call the co-op HUD is drawn from, and Manifesto's No Auto Pause changes the part of the game that

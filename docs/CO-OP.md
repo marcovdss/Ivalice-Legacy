@@ -25,6 +25,13 @@ Steam or a local network ("Play over" on the page).
 - **Different mods.** Once connected, both games compare the files that change how the game plays. When they differ, the
   battle log says so and `IvaliceLegacy-Mods.txt` in the game folder names each mod and where to get it. Nobody is
   refused and nothing is downloaded.
+- **The host's rules.** Foe variation, EXP share, status resistance, job growth, class skills and ally answers follow the
+  host while you are in their game. Your own choices come back when you leave.
+- **The host's settings of other mods.** Bountiful Bundle, Manifesto and Companions read their settings when the game
+  starts. If yours differ from the host's, "Use the host's settings" appears under Mod Config > Ivalice Legacy > Online.
+  Press it twice, restart the game and join again. This takes over the settings that change how the game plays, such as
+  the EXP and LP multipliers or the party in towns. They also count in your own game until you press "Back to your own
+  settings" twice and restart once more. Both games need the mod itself.
 - **The same area.** Friends see the host's chests and traps, and foes that hide or wait appear for them when they do for the host.
   A door, gate, bridge or switch stands for everybody as it does for the host, also for a friend who comes in later.
 - **Speed.** Everyone plays at the same speed. Pressing the speed button (L1) asks the others, and the game speeds up when
