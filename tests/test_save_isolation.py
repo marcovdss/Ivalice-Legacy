@@ -158,7 +158,7 @@ class SaveIsolationBuildTest(unittest.TestCase):
             exe=game/'x64/FFXII_TZA.exe';loader=game/'x64/modules/ff12-lua-loader.dll'
             loader.parent.mkdir(parents=True);exe.write_bytes(b'fixture exe');loader.write_bytes(b'fixture loader')
             with patch.object(save_isolation,'EXE_SHA256',hashlib.sha256(exe.read_bytes()).hexdigest()),\
-                 patch.object(save_isolation,'LOADER_SHA256',hashlib.sha256(loader.read_bytes()).hexdigest()):
+                 patch.object(save_isolation,'LOADERS',{hashlib.sha256(loader.read_bytes()).hexdigest(): '2.0.1'}):
                 self.assertEqual(save_isolation.validate_runtime(game)['earlyInitScript'],save_isolation.SCRIPT_PATH)
                 loader.write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError,'Unsupported luaLoader'):save_isolation.validate_runtime(game)

@@ -1690,7 +1690,7 @@ class HookTest(unittest.TestCase):
         d = self.d
         cases = {
             'one regular alive': dict(alive=(4,)),
-            'no regular in the party (a guest only)': dict(members=(6,)),
+            'no regular in the party (a guest only)': dict(members=(7,)),
             'the main menu': dict(frontend=0x2),
             'no frontend': dict(flag=0),
             "P1's battle menu": dict(frontend=0x1),
