@@ -586,14 +586,15 @@ class Layer(unittest.TestCase):
                     self.assertTrue(1000 <= s.maxHp <= 1500, s.maxHp)
                     self.assertEqual(s.strength, 10)
 
-    def test_a_party_of_one_leaves_marks_bosses_and_kings_their_hp(self):
-        for name, rolls in ((16448, False), (16449, True), (16450, True)):
+    def test_a_party_of_one_gets_a_lighter_mark_but_the_same_bosses_and_kings(self):
+        for name, hp, strength, defense in ((16448, 500, 8, 6), (16449, 1500, 10, 10), (16450, 1500, 38, 10)):
             rt = runtime()
             self.party_memory(rt, [0] + [0xFFFF] * 8)
             rt.execute('L.rng.uniform = function(low, high) return high end')
             foe = new_foe(rt, name=name)
             spawn_and_settle(rt, foe)
-            self.assertEqual(foe.defaultStats.maxHp, 1500 if rolls else 1000, name)
+            s = foe.defaultStats
+            self.assertEqual((s.maxHp, s.strength, s.defense), (hp, strength, defense), name)
 
     def test_a_party_of_one_can_beat_a_crowned_common(self):
         for slots, want in (([0] + [0xFFFF] * 8, (270, 23, 21, 30, None)), ([0, 1] + [0xFFFF] * 7, (900, 38, 35, 50, 23))):

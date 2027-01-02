@@ -32,8 +32,9 @@ L.OWNER = 'IvaliceLegacy.Foes'
 L.MP_CAP = 999                           -- the stat builder at 0x2FEF30 clamps keep max MP to 0..999 (VA 0x2FF817)
 L.HP_CAP = 1000000000                    -- foe HP cap of the same builder (VA 0x2FF7C3)
 L.VARIATION = {low = 1, high = 1.5}      -- HP and MP of every kind; Vitality and Defence of commons only
--- A party of one. Ordinary foes have about twice the original Strength and up to twice the HP in the enemy files.
-L.SOLO = {hpLow = 0.4, hpHigh = 0.5, strength = 0.5, crown = {hp = 0.3, offence = 0.75}}
+-- A party of one. The enemy files give early foes about twice the original Strength, and the first mark more Defence than a Dagger hits for.
+L.SOLO = {common = {hpLow = 0.4, hpHigh = 0.5, strength = 0.5, defense = 1}, mark = {hpLow = 0.5, hpHigh = 0.5, strength = 0.75, defense = 0.6},
+          crown = {hp = 0.3, offence = 0.75}}
 L.SIZE = {low = 0.95, high = 1.10}
 L.KING_FLOOR = {offence = 1.25, other = 1}
 
@@ -184,12 +185,11 @@ local function draw(foe, kind)
   end
 end
 
--- Replaces draw() for a common met by a party of one; no stat that was there falls to 0.
-local function fitOne(foe)
-  local O = L.SOLO
+-- Replaces draw() for a foe met by a party of one; no stat that was there falls to 0.
+local function fitOne(foe, O)
   local hp = L.rng.uniform(O.hpLow, O.hpHigh)
   for _, stats in pairs({foe.defaultStats, foe.additiveStats}) do
-    for name, times in pairs({maxHp = hp, strength = O.strength}) do
+    for name, times in pairs({maxHp = hp, strength = O.strength, defense = O.defense}) do
       local value = stats[name]
       stats[name] = L.crown.clamp(L.crown.round(value * times), math.min(value, 1), value)
     end
@@ -424,9 +424,9 @@ function L.shape(foe, context)
 
   if not kind or kind == 'ally' or L.dynamicRolls(kind) then return 'left to Dynamic Bosses or unlisted' end
   local did = {}
-  local one = (kind == 'common' or kind == 'mark') and solo()
-  if one and kind == 'common' then
-    fitOne(foe)
+  local one = L.SOLO[kind] and solo()
+  if one then
+    fitOne(foe, L.SOLO[kind])
     did[#did + 1] = 'fitted to one'
   end
   if settings.foeVariation == 1 then

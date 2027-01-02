@@ -709,7 +709,7 @@ Legacy ships Dynamic Bosses' settings file so that it only crowns ordinary foes,
 Dynamic Bosses does not, so nothing is rolled twice. If you change those settings, Legacy follows them.
 
 While your party is a single character, with no guest and nobody in reserve, ordinary foes have about half their HP and
-Strength, and marks do not roll extra HP. A foe Dynamic Bosses crowned then has less HP, hits lighter and casts no crown
+Strength, and marks have half their HP, less Defence and a little less Strength. A foe Dynamic Bosses crowned then has less HP, hits lighter and casts no crown
 magick, so one character can beat it.
 
 **Story-boss crown.** All 29 main-story bosses are crowned every time. They get twice their own HP, and their Strength, Magick and Attack rise to 1.25x the
